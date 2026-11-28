@@ -16,13 +16,16 @@
 .dt-day-heading {
   position: relative;
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) auto;
-  gap: var(--tv-space-4);
-  align-items: center;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: var(--tv-space-2) var(--tv-space-4);
+  align-items: start;
   margin-bottom: var(--tv-space-4);
 }
 
 .dt-timeline-node {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
   position: relative;
   z-index: 2;
   display: block;
@@ -36,9 +39,12 @@
 }
 
 .dt-day-title-wrap {
+  grid-column: 2;
+  grid-row: 1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--tv-space-3);
+  gap: var(--tv-space-2) var(--tv-space-3);
   min-width: 0;
 }
 
@@ -90,9 +96,12 @@
 }
 
 .dt-day-meta {
+  grid-column: 2;
+  width: fit-content;
+  max-width: 100%;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--tv-space-3);
+  gap: var(--tv-space-2) var(--tv-space-3);
   align-items: center;
   border-radius: var(--tv-radius-control);
   background: var(--tv-sunken);
@@ -106,6 +115,11 @@
   gap: 6px;
   font-size: var(--tv-text-sm);
   font-weight: 500;
+  min-width: 0;
+}
+
+.dt-day-meta .dt-day-route {
+  color: var(--tv-ink);
 }
 
 .dt-day-meta span + span {
@@ -168,7 +182,7 @@
 }
 
 .dt-visit-time span {
-  color: var(--tv-ink-3);
+  color: var(--tv-ink-2);
   font-size: var(--tv-text-xs);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
@@ -246,7 +260,7 @@
 }
 
 .dt-order-label {
-  color: var(--tv-ink-3);
+  color: var(--tv-ink-2);
   font-size: var(--tv-text-xs);
   font-weight: 500;
 }
@@ -555,6 +569,24 @@
   color: var(--tv-ink-2);
 }
 
+.dt-photo-group-list {
+  list-style: none;
+  margin: var(--tv-space-2) 0 0;
+  padding: var(--tv-space-2) 0 0;
+  border-top: 1px dashed var(--tv-line);
+  display: grid;
+  gap: 4px;
+  font-size: var(--tv-text-xs);
+  color: var(--tv-ink-2);
+}
+
+.dt-photo-group-subitem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tv-space-2);
+}
+
 .dt-evening-title {
   display: inline-flex;
   align-items: center;
@@ -708,8 +740,10 @@
   }
 
   .dt-lunch-wrap,
+  .dt-break-item > .dt-break-line,
   .dt-visit-main-col,
-  .dt-marker-body {
+  .dt-marker-body,
+  .dt-travel-leg {
     grid-column: 2;
     min-width: 0;
   }
@@ -723,7 +757,8 @@
     gap: var(--tv-space-2);
   }
 
-  .dt-suggestion-marker .dt-marker-time--empty {
+  .dt-suggestion-marker .dt-marker-time--empty,
+  .dt-leg-item .dt-marker-time--empty {
     display: none;
   }
 
@@ -779,11 +814,56 @@
   line-height: 1.35;
 }
 
+@container dt-day (max-width: 480px) {
+  .dt-day--compact .dt-visit-item,
+  .dt-day--compact .dt-break-item,
+  .dt-day--compact .dt-suggestion-marker {
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: var(--tv-space-2);
+  }
+}
+
 /* Slim C16: ensure inline access-leg icons stay on the same line on all traveler pages */
 .tripsage-access-segments li svg {
   display: inline-block;
   vertical-align: -2px;
   margin-right: 4px;
+}
+
+.tripsage-access-direction {
+  display: grid;
+  gap: 4px;
+}
+
+.tripsage-access-step--meta {
+  color: var(--tv-ink-2);
+  font-size: var(--tv-text-xs);
+  padding-left: 8px;
+  border-left: 2px solid var(--tv-line);
+}
+
+.tripsage-access-warn {
+  margin: 2px 0 0;
+  color: var(--tv-warn-ink);
+  font-size: var(--tv-text-xs);
+}
+
+.tripsage-access-total {
+  margin: 2px 0 0;
+  font-size: var(--tv-text-xs);
+  font-weight: 500;
+  color: var(--tv-ink-2);
+}
+
+.dt-travel-leg {
+  margin: 0;
+  font-size: var(--tv-text-xs);
+  color: var(--tv-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.dt-travel-leg.is-unverified {
+  color: var(--tv-ink-3);
 }
 
 @media (max-width: 768px) {
@@ -811,8 +891,10 @@
 
   /* The 2-column grid only places time and card explicitly; the lunch, stop-nearby, and marker content join column 2. */
   .dt-lunch-wrap,
+  .dt-break-item > .dt-break-line,
   .dt-visit-main-col,
-  .dt-marker-body {
+  .dt-marker-body,
+  .dt-travel-leg {
     grid-column: 2;
     min-width: 0;
   }
@@ -825,7 +907,8 @@
     gap: var(--tv-space-2);
   }
 
-  .dt-suggestion-marker .dt-marker-time--empty {
+  .dt-suggestion-marker .dt-marker-time--empty,
+  .dt-leg-item .dt-marker-time--empty {
     display: none;
   }
 
@@ -963,4 +1046,26 @@
   font-size: var(--tv-text-lg);
   font-weight: 600;
   color: var(--tv-ink);
+}
+
+.dt-photo-group-subitem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.dt-photo-group-thumb {
+  width: 48px;
+  height: 36px;
+  border-radius: 6px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--tv-sunken);
+}
+
+.dt-photo-group-thumb .dt-visit-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }

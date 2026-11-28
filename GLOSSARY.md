@@ -30,6 +30,10 @@ The single floating entry owned by the application layout. Its mounted panel kee
 
 ## Conversational trip planning
 
+**Queued message (tin nhắn chờ gửi)**:
+Câu người đi gõ trong lúc trợ lý còn đang trả lời. Chưa thuộc cuộc trò chuyện cho tới khi được gửi; các câu chờ được gộp thành một tin gửi ngay khi câu trả lời hiện tại kết thúc bình thường, và chỉ tồn tại trong phiên đang mở.
+_Avoid_: Tin đã gửi, tin nháp.
+
 **Conversational trip planning (lập hành trình trong hội thoại)**:
 Creating a new itinerary through a conversation, including reviewing needs, revising a proposal and explicitly saving the resulting trip.
 _Avoid_: Travel Q&A, editing an already-saved trip.
@@ -62,13 +66,33 @@ _Avoid_: Hidden destination, unavailable destination.
 The single calendar date intended for the start of the traveler's trip, including its day, month and year.
 _Avoid_: Indicative departure window, number of trip days.
 
+**Whole-trip dates (ngày cả chuyến)**:
+The full calendar date range from leaving home (`tripStartDate`) to returning home (`tripEndDate`), encompassing both any transit access days and the Hà Giang sightseeing days (`startDate`, `durationDays`) within that span.
+_Avoid_: Sightseeing dates alone when separate travel days exist.
+
+**Destination travel time (thời gian di chuyển giữa điểm)**:
+Verified road distance and driving duration cached between two catalog destinations for a given transport mode, used when ordering routes and fitting days prior to live final validation.
+_Avoid_: Straight-line distance estimate, final Validator PASS proof.
+
 **Trip origin (nơi xuất phát)**:
 Địa điểm người đi bắt đầu hành trình, bao gồm chặng từ đó đến khu vực tham quan Hà Giang. Nơi xuất phát khác với điểm tham quan đầu tiên và vị trí hiện tại khi đang đi.
 _Avoid_: First attraction, current in-trip location, departure date.
 
 **Return leg (chặng về)**:
-Chặng di chuyển từ điểm tham quan cuối cùng quay về nơi xuất phát trong ngày cuối của chuyến đi.
+Chặng di chuyển từ khu vực nghỉ đêm cuối cùng (hoặc điểm tham quan cuối cùng nếu nằm ngay tại khu vực đó) quay về nơi xuất phát trong ngày cuối của chuyến đi.
 _Avoid_: Last attraction, trip completion.
+
+**Day route header (nhãn tuyến đầu ngày)**:
+Dòng tóm tắt lộ trình ở đầu mỗi ngày trên lịch trình, hiển thị từ nơi xuất phát sạch (Ngày 1) hoặc khu vực nghỉ đêm của tối hôm trước tới khu vực tham quan trọng tâm trong ngày hoặc điểm về cuối chuyến.
+_Avoid_: Bus station suffix on self-drive trips, raw landmark endpoint as morning origin.
+
+**Arrival preparation step (bước chuẩn bị tại điểm đến)**:
+Bước chuyển tiếp linh động ngay sau chặng di chuyển tới Hà Giang hoặc điểm tập kết (về khách sạn gửi/cất đồ, nhận phòng tạm, nhận và kiểm tra xe thuê, nghỉ lấy sức) trước lượt tham quan đầu tiên. Bước này không áp khung phút cứng và không chặn lịch.
+_Avoid_: Fixed time block, scheduled visit, validation blocker.
+
+**Advisory notice (lưu ý linh động)**:
+Thông báo tư vấn gắn trên lịch trình khi giờ về dự kiến muộn hơn khung giờ mong muốn hoặc giờ nghỉ trưa lệch khung quen thuộc, kèm gợi ý điều chỉnh tùy chọn mà không đánh vi phạm hay khóa lưu chuyến.
+_Avoid_: Validation violation, save blocker.
 
 **Roadside rest allowance (thời gian nghỉ dọc đường dự kiến)**:
 Khoảng thời gian hệ thống dành thêm để nghỉ trong các chặng di chuyển của lịch trình, tách biệt với thời gian chạy xe ước tính.
@@ -227,8 +251,8 @@ The days of a trip together with the nights the traveler explicitly said they wi
 _Avoid_: Trip duration, lodging.
 
 **Overnight anchor (khu vực nghỉ đêm)**:
-The area in which a night between two itinerary days falls, taken from where the earlier day ends or chosen by the traveler. It is a suggestion about an area, not a stop, a lodging, a price or a booking.
-_Avoid_: Hotel, homestay, accommodation booking.
+The fixed town or commune area where a night between two itinerary days falls, acting as the evening check-in destination for that day and the departure anchor for the next morning or return leg. It remains distinct from a suggested or chosen lodging place, price, or booking.
+_Avoid_: Hotel, homestay, accommodation booking, unverified lodging pin.
 
 **Night-area preference (khu vực nghỉ đêm mong muốn)**:
 An area the traveler explicitly asks to sleep in on a given night. It is honoured when a selected stop belongs to that area and reported plainly when it cannot be arranged; it is a preference, not a validity rule.

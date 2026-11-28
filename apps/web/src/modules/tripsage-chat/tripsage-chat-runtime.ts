@@ -3,6 +3,7 @@ import { db } from "../../services";
 import { ENV } from "../../env.server";
 import { routingRegistry } from "../destination/destination-routing-registry";
 import { retrievePlannerCandidates } from "../trip-planner/planner-candidates";
+import { loadDestinationTravelTimeLookup } from "../trip-planner/destination-travel-cache";
 import { createRuntimeRouting } from "../map/runtime-routing";
 import { createPetrolimexFuelPrice, type FuelPriceLookup } from "./tripsage-fuel-price";
 import { createGooglePlacesSearch, type PlacesSearch } from "./tripsage-places";
@@ -14,6 +15,7 @@ import type { LocalKnowledge, OriginLookup, TripsagePlanningDeps } from "./trips
 import { createAssistantConversationStore, type AssistantConversationStore } from "./assistant-conversation-store";
 import { createQaRetriever } from "../ai/qa-retrieval";
 import { originSearchDependencies } from "../trip-origin/origin-search-server";
+import { tripReadDependencies } from "../trip-read/trip-read-server";
 
 export { tripsageMemoryRuntime } from "../tripsage-memory/memory-runtime";
 
@@ -38,6 +40,7 @@ export function tripsagePlanningRuntime(): TripsagePlanningDeps {
   return {
     candidates: () => retrievePlannerCandidates(db, undefined, registry.excludedIds),
     routes: createRuntimeRouting().routes,
+    travelLookup: (transport, list) => loadDestinationTravelTimeLookup(db, list, transport),
     now: () => new Date(),
   };
 }
@@ -85,3 +88,6 @@ export function tripsageHotelRuntime(): HotelLookup | undefined {
   const client = tripsageSerpApiRuntime();
   return client ? createSerpApiHotelLookup(client) : undefined;
 }
+
+/** Owner-scoped saved-trip reads for the chat's listMyTrips / getMyTrip tools. */
+export const tripsageTripReadRuntime = () => tripReadDependencies;

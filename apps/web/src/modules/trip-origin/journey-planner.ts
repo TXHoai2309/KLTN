@@ -1,28 +1,188 @@
 import type { TripRequirementInput } from "../trip-requirement/trip-requirement-contract";
 import type { PlannerCandidate } from "../trip-planner/planner-candidates";
-import { dateForDay, MORNING_DEPARTURE_MINUTE, PACE_STOP_LIMIT, PLANNING_WINDOW, schedulePlannerDays, visitDuration } from "../trip-planner/planner-engine";
+import { dateForDay, dayEndMinute, EARLIEST_DEPARTURE_MINUTE, MAX_STOPS_PER_DAY, MORNING_DEPARTURE_MINUTE, schedulePlannerDays, visitDuration } from "../trip-planner/planner-engine";
+import { OVERNIGHT_TOWN_CENTERS } from "../../lib/traveler-display-clean";
+import { HA_GIANG_CITY_CENTER, isMainLoopOvernightArea, resolveOvernightAnchorTown, type OvernightAnchorTown } from "../../lib/overnight-anchor";
 import { validatePlannerDays } from "../trip-planner/planner-validator";
 import { travelLegSchema, type PlannerCheck, type PlannerDay, type PlannerResult, type TravelLeg } from "../trip-planner/planner-contract";
 import { isFeaturedDestination } from "../trip-planner/planner-candidates";
-import { missingLeg, resolveBoundedRoutes, ROUTING_DEADLINE_MS, type CoordinateRoutePair, type RouteProvider, type RoutePair } from "../trip-planner/planner-routes";
+import { haversine } from "../trip-planner/planner-geography";
+import { estimateSeconds, missingLeg, resolveBoundedRoutes, ROUTING_DEADLINE_MS, type CoordinateRoutePair, type RouteProvider, type RoutePair } from "../trip-planner/planner-routes";
 import { optimizeScheduleForWeather } from "../trip-planner/planner-weather-preference";
 import type { ForecastOptions } from "../trip-weather/forecast";
-import { journeyRouteSchema, type JourneyPlan, type JourneyRoute } from "./journey-route-contract";
+import { journeyRouteSchema, type JourneyPlan, type JourneyRoute, type OvernightStayAnchor } from "./journey-route-contract";
 import { afterVisitDriving, driveWithRest, restPolicyOf, restProfileOf } from "./rest-policy";
 import { missingJourneyFields } from "./trip-origin-contract";
 
 const missing = (reason: NonNullable<JourneyRoute["reason"]>): JourneyRoute => ({ status: "INSUFFICIENT_DATA", reason, durationSeconds: null, distanceMeters: null, provider: null });
-type Request = { kind: "OUTBOUND" | "RETURN"; from: { latitude: number; longitude: number }; to: { latitude: number; longitude: number }; transport: TripRequirementInput["transport"] } | { kind: "TRANSFER"; pair: RoutePair };
+type Request =
+  | { kind: "OUTBOUND" | "RETURN"; from: { latitude: number; longitude: number }; to: { latitude: number; longitude: number }; transport: TripRequirementInput["transport"] }
+  | { kind: "TRANSFER"; pair: RoutePair }
+  | { kind: "MORNING_TRANSFER"; pair: RoutePair; originCoords: { latitude: number; longitude: number } }
+  | { kind: "CHECKIN"; day: number; fromDestinationId: string; from: { latitude: number; longitude: number }; to: { latitude: number; longitude: number }; transport: TripRequirementInput["transport"] };
+
+function buildOvernightStayAnchors(
+  partition: readonly (readonly PlannerCandidate[])[],
+  checkinByFromId?: ReadonlyMap<string, JourneyRoute>,
+): OvernightStayAnchor[] {
+  const stays: OvernightStayAnchor[] = [];
+  for (let dayIndex = 0; dayIndex < partition.length - 1; dayIndex++) {
+    const lastStop = partition[dayIndex]?.at(-1);
+    if (!lastStop) continue;
+    const anchor = resolveOvernightAnchorTown(lastStop);
+    if (!anchor) continue;
+    const checkinRoute = checkinByFromId?.get(lastStop.id);
+    stays.push({
+      day: dayIndex + 1,
+      area: anchor.area,
+      latitude: anchor.latitude,
+      longitude: anchor.longitude,
+      fromDestinationId: lastStop.id,
+      distanceFromLastStopKm: anchor.distanceKm,
+      ...(checkinRoute ? { checkinRoute } : {}),
+    });
+  }
+  return stays;
+}
+
+/** Soft scheduling preferences for S6 (gentle/family trips) and S14 (relax-on-add-day). Never alter Validator invariants. */
+export type JourneyBalancePreferences = {
+  /** S6: Family with young children or relaxed pace — prefer Day 1 overnight in TP Hà Giang when departing from far/Hanoi and penalize off-loop overnight towns like Bắc Mê. */
+  gentleFamily?: boolean;
+  /** S14: Relax-on-add-day mode — spread stops across days, pull penultimate overnight closer to TP Hà Giang, and prefer earlier return arrival. */
+  relaxSpreadAndPullReturn?: boolean;
+  /** 0-based day indices explicitly constrained by traveler-stated overnight areas (ADR-53); never penalized by S6/S14. */
+  explicitOvernightDays?: ReadonlySet<number>;
+};
+
+const FAR_ORIGIN_THRESHOLD_KM = 80;
+
+function isFarOrigin(requirement: TripRequirementInput): boolean {
+  const origin = requirement.journey?.origin?.confirmed ? requirement.journey.origin : null;
+  return origin != null && haversine(origin, HA_GIANG_CITY_CENTER) >= FAR_ORIGIN_THRESHOLD_KM;
+}
+
+function softNightPenalty(
+  requirement: TripRequirementInput,
+  dayIndex: number,
+  dayCount: number,
+  lastStop: { area?: string | null; name?: string | null; address?: string | null; latitude: number; longitude: number } | null,
+  preferences?: JourneyBalancePreferences,
+): { cost: number; load: number } {
+  if (!preferences || dayIndex >= dayCount - 1) return { cost: 0, load: 0 };
+  if (preferences.explicitOvernightDays?.has(dayIndex)) return { cost: 0, load: 0 };
+  let cost = 0;
+  let load = 0;
+  const anchor = lastStop ? resolveOvernightAnchorTown(lastStop) : null;
+  const area = anchor?.area ?? (dayIndex === 0 && !lastStop ? "TP Hà Giang" : null);
+
+  if (preferences.gentleFamily && isFarOrigin(requirement) && dayIndex === 0 && dayCount >= 3) {
+    if (area !== "TP Hà Giang") {
+      cost += 20;
+      load += 150_000;
+    }
+  }
+  if (preferences.gentleFamily && lastStop && area && !isMainLoopOvernightArea(area)) {
+    cost += 30;
+    load += 250_000;
+  }
+  if (preferences.relaxSpreadAndPullReturn && dayIndex === dayCount - 2 && lastStop) {
+    const kmToHg = haversine(lastStop, HA_GIANG_CITY_CENTER);
+    load += Math.round(kmToHg * kmToHg * 40);
+  }
+  return { cost, load };
+}
+
+function returnExcessCost(
+  end: number,
+  returnDeadlineMinute: number | null | undefined,
+  relaxMode: boolean,
+): number {
+  if (end >= 1440) return 100;
+  if (returnDeadlineMinute != null && end > returnDeadlineMinute) {
+    return relaxMode ? 5 + Math.min(25, Math.ceil((end - returnDeadlineMinute) / 30)) : 5;
+  }
+  return 0;
+}
+
+function journeyPreferenceScore(
+  requirement: TripRequirementInput,
+  days: readonly PlannerDay[],
+  plan: JourneyPlan,
+  preferences?: JourneyBalancePreferences,
+): number {
+  if (!preferences?.gentleFamily && !preferences?.relaxSpreadAndPullReturn) return 0;
+  let total = 0;
+  const dayCount = days.length;
+  for (let dayIndex = 0; dayIndex < dayCount - 1; dayIndex++) {
+    const lastStop = days[dayIndex]?.stops.at(-1)?.destination ?? null;
+    total += softNightPenalty(requirement, dayIndex, dayCount, lastStop, preferences).cost;
+  }
+  if (preferences.relaxSpreadAndPullReturn) {
+    const returnLeg = plan.legs.find(leg => leg.kind === "RETURN");
+    if (returnLeg?.endMinute != null && returnLeg.endMinute < 1440) {
+      total += returnExcessCost(returnLeg.endMinute, requirement.journey?.returnDeadlineMinute, true);
+    }
+  }
+  return total;
+}
 
 /** Extends the existing scheduler/Validator with explicit boundary legs. Never saves. */
-export async function planJourney(requirement: TripRequirementInput, selected: readonly PlannerCandidate[][], provider: RouteProvider, timeoutMs?: number, allowBoundaryRepartition = false, fixedArrivals?: ReadonlyMap<string, number>, preferFullDays = false) {
+export async function planJourney(requirement: TripRequirementInput, selected: readonly PlannerCandidate[][], provider: RouteProvider, timeoutMs?: number, allowBoundaryRepartition = false, fixedArrivals?: ReadonlyMap<string, number>, preferFullDays = false, preferences?: JourneyBalancePreferences) {
   const stops = selected.flat(), first = stops[0], last = stops.at(-1);
   const origin = requirement.journey?.origin?.confirmed ? requirement.journey.origin : null;
+  const dayIndexOf = new Map<string, number>();
+  const dayLastAnchors = new Map<number, { fromStop: PlannerCandidate; anchor: OvernightAnchorTown }>();
+  selected.forEach((dayStops, dayIndex) => {
+    for (const s of dayStops) dayIndexOf.set(s.id, dayIndex);
+    if (dayIndex < selected.length - 1 && dayStops.length > 0) {
+      const lastStop = dayStops.at(-1)!;
+      const anchor = resolveOvernightAnchorTown(lastStop);
+      if (anchor) dayLastAnchors.set(dayIndex, { fromStop: lastStop, anchor });
+    }
+  });
+  const returnOnly = requirement.durationDays > 1 && selected.at(-1)?.length === 0 && !!selected.at(-2)?.length;
+  const returnAnchor = returnOnly ? dayLastAnchors.get(selected.length - 2)?.anchor ?? null : null;
+
   const requests: Request[] = [];
   if (origin && first) requests.push({ kind: "OUTBOUND", from: origin, to: first, transport: requirement.transport });
-  for (let i = 1; i < stops.length; i++) requests.push({ kind: "TRANSFER", pair: { from: stops[i - 1]!, to: stops[i]!, transport: requirement.transport } });
-  if (origin && last) requests.push({ kind: "RETURN", from: last, to: origin, transport: requirement.transport });
+  for (let i = 1; i < stops.length; i++) {
+    const prev = stops[i - 1]!;
+    const curr = stops[i]!;
+    const prevDay = dayIndexOf.get(prev.id) ?? 0;
+    const currDay = dayIndexOf.get(curr.id) ?? 0;
+    const prevAnchor = currDay > prevDay ? dayLastAnchors.get(prevDay)?.anchor ?? null : null;
+    if (prevAnchor?.needsCheckinLeg && provider.coordinateRoute) {
+      requests.push({
+        kind: "MORNING_TRANSFER",
+        pair: { from: prev, to: curr, transport: requirement.transport },
+        originCoords: { latitude: prevAnchor.latitude, longitude: prevAnchor.longitude },
+      });
+    } else {
+      requests.push({ kind: "TRANSFER", pair: { from: prev, to: curr, transport: requirement.transport } });
+    }
+  }
+  if (origin && last) {
+    // ADR-57 (D2): on RETURN_ONLY final days, depart from the fixed overnight town center (> 1 km from lastStop).
+    const returnFrom = returnAnchor?.needsCheckinLeg ? { latitude: returnAnchor.latitude, longitude: returnAnchor.longitude } : last;
+    requests.push({ kind: "RETURN", from: returnFrom, to: origin, transport: requirement.transport });
+  }
+  if (provider.coordinateRoute) {
+    for (const [dayIndex, info] of dayLastAnchors.entries()) {
+      if (requests.length >= 29) break;
+      if (!info.anchor.needsCheckinLeg) continue;
+      requests.push({
+        kind: "CHECKIN",
+        day: dayIndex + 1,
+        fromDestinationId: info.fromStop.id,
+        from: info.fromStop,
+        to: { latitude: info.anchor.latitude, longitude: info.anchor.longitude },
+        transport: requirement.transport,
+      });
+    }
+  }
   const transfer = new Map<string, TravelLeg>();
+  const checkinByFromId = new Map<string, JourneyRoute>();
   const evidence = await resolveBoundedRoutes(requests, async (request, signal): Promise<JourneyRoute> => {
     if (request.kind === "TRANSFER") {
       const parsed = travelLegSchema.safeParse(await provider.route(request.pair, signal));
@@ -31,18 +191,29 @@ export async function planJourney(requirement: TripRequirementInput, selected: r
       return route;
     }
     if (!provider.coordinateRoute) return missing("NOT_CONFIGURED");
+    if (request.kind === "MORNING_TRANSFER") {
+      const parsed = journeyRouteSchema.safeParse(await provider.coordinateRoute({ from: request.originCoords, to: request.pair.to, transport: request.pair.transport }, signal));
+      return parsed.success ? parsed.data : missing("INVALID_RESPONSE");
+    }
     const parsed = journeyRouteSchema.safeParse(await provider.coordinateRoute(request, signal));
     return parsed.success ? parsed.data : missing("INVALID_RESPONSE");
   }, (_request, reason) => missing(reason), timeoutMs);
   requests.forEach((request, index) => {
-    if (request.kind === "TRANSFER") transfer.set(request.pair.to.id, { fromDestinationId: request.pair.from.id, toDestinationId: request.pair.to.id, ...evidence[index]! });
+    if (request.kind === "TRANSFER" || request.kind === "MORNING_TRANSFER") {
+      transfer.set(request.pair.to.id, { fromDestinationId: request.pair.from.id, toDestinationId: request.pair.to.id, ...evidence[index]! });
+    } else if (request.kind === "CHECKIN") {
+      checkinByFromId.set(request.fromDestinationId, evidence[index]!);
+    }
   });
-  const outbound = origin && first ? evidence[0]! : missing("NOT_CONFIGURED");
-  const returning = origin && last ? evidence.at(-1)! : missing("NOT_CONFIGURED");
-  const original = scheduleJourneyEvidence(requirement, selected, transfer, outbound, returning, fixedArrivals);
-  if (!allowBoundaryRepartition || selected.length < 2 || evidence.some(route => route.status !== "VERIFIED")) return original;
+  const outboundIndex = requests.findIndex(r => r.kind === "OUTBOUND");
+  const returnIndex = requests.findIndex(r => r.kind === "RETURN");
+  const outbound = outboundIndex >= 0 ? evidence[outboundIndex]! : missing("NOT_CONFIGURED");
+  const returning = returnIndex >= 0 ? evidence[returnIndex]! : missing("NOT_CONFIGURED");
+  const initialStays = buildOvernightStayAnchors(selected, checkinByFromId);
+  const original = scheduleJourneyEvidence(requirement, selected, transfer, outbound, returning, fixedArrivals, initialStays);
+  if (!allowBoundaryRepartition || selected.length < 2 || evidence.some((route, index) => requests[index]?.kind !== "CHECKIN" && route.status !== "VERIFIED")) return original;
   const partitions = [selected.map(day => [...day])];
-  const cap = PACE_STOP_LIMIT[requirement.pace ?? "MODERATE"];
+  const cap = MAX_STOPS_PER_DAY;
   // Bounded alternative day boundaries on the SAME directed chain. No extra
   // routing, visit removal, mode/day-count change or lodging coordinates.
   const moveFirst = (days: PlannerCandidate[][]) => {
@@ -58,49 +229,73 @@ export async function planJourney(requirement: TripRequirementInput, selected: r
   if (outboundDays) partitions.push(outboundDays);
   if (returnDays) partitions.push(returnDays);
   if (outboundDays) { const both = moveLast(outboundDays); if (both) partitions.push(both); }
-  const balanced = requirement.journey?.departureMinute != null ? balanceJourneyDays(requirement, stops, transfer, outbound, returning, cap) : [];
+  const balanced = requirement.journey?.departureMinute != null ? balanceJourneyDays(requirement, stops, transfer, outbound, returning, cap, preferences) : [];
   if (balanced.length) partitions.push(balanced);
   const score = (result: ReturnType<typeof scheduleJourneyEvidence>) => {
     const checked = validatePlannerDays(requirement, result.days, stops, result.travelOnlyDays);
     return (result.check.status === "VIOLATION" ? 100 : result.check.status === "INSUFFICIENT_DATA" ? 10 : 0)
       + checked.checks.reduce((sum, check) => sum + (check.status === "VIOLATION" ? 100 : check.status === "INSUFFICIENT_DATA" ? 10 : 0), 0)
-      + result.days.filter(day => day.journeyDayKind === "EMPTY").length * 100;
+      + result.days.filter(day => day.journeyDayKind === "EMPTY").length * 100
+      + journeyPreferenceScore(requirement, result.days, result.journeyPlan, preferences);
   };
-  let best = original, bestScore = score(original), bestIdle = idleBeforeLastDay(original.days, original.journeyPlan);
+  const compareLoad = preferFullDays || Boolean(preferences?.gentleFamily || preferences?.relaxSpreadAndPullReturn);
+  let best = original, bestScore = score(original), bestIdle = idleBeforeLastDay(requirement, original.days, original.journeyPlan, preferences);
   for (const partition of partitions.slice(1)) {
-    const result = scheduleJourneyEvidence(requirement, partition, transfer, outbound, returning);
-    const resultScore = score(result), resultIdle = idleBeforeLastDay(result.days, result.journeyPlan);
-    if (resultScore < bestScore || (preferFullDays && resultScore === bestScore && resultIdle < bestIdle)) { best = result; bestScore = resultScore; bestIdle = resultIdle; }
+    const result = scheduleJourneyEvidence(requirement, partition, transfer, outbound, returning, undefined, buildOvernightStayAnchors(partition, checkinByFromId));
+    const resultScore = score(result), resultIdle = idleBeforeLastDay(requirement, result.days, result.journeyPlan, preferences);
+    if (resultScore < bestScore || (compareLoad && resultScore === bestScore && resultIdle < bestIdle)) { best = result; bestScore = resultScore; bestIdle = resultIdle; }
   }
   return best;
 }
 
 /** Squared so one empty afternoon costs more than several short gaps. The last day is free: leaving early helps the return. */
-const idleCost = (endMinute: number) => Math.max(0, PLANNING_WINDOW.endMinute - endMinute) ** 2;
-function idleBeforeLastDay(days: readonly PlannerDay[], plan: JourneyPlan): number {
-  return days.slice(0, -1).reduce((sum, day) => {
-    const end = day.stops.at(-1)?.departureMinute ?? (day.day === 1 ? plan.legs.find(leg => leg.kind === "OUTBOUND")?.endMinute : null);
-    return end == null ? sum : sum + idleCost(end);
+const idleCost = (requirement: TripRequirementInput, endMinute: number) => Math.max(0, dayEndMinute(requirement) - endMinute) ** 2;
+/** ADR-55: a night should end near a town with lodging. Same squared scale as idleCost: 3 idle minutes per minute beyond 20. */
+export function townCost(requirement: TripRequirementInput, stop: { latitude: number; longitude: number }): number {
+  const minutes = Math.min(...Object.values(OVERNIGHT_TOWN_CENTERS).map(town => estimateSeconds(stop, town, requirement.transport) / 60));
+  return (Math.max(0, minutes - 20) * 3) ** 2;
+}
+function idleBeforeLastDay(requirement: TripRequirementInput, days: readonly PlannerDay[], plan: JourneyPlan, preferences?: JourneyBalancePreferences): number {
+  const farOrigin = isFarOrigin(requirement);
+  let total = days.slice(0, -1).reduce((sum, day, dayIndex) => {
+    const last = day.stops.at(-1);
+    const skipDay1OutboundIdle = Boolean(preferences?.gentleFamily && farOrigin && days.length >= 3 && dayIndex === 0 && !last && !preferences.explicitOvernightDays?.has(0));
+    const end = last?.departureMinute ?? (day.day === 1 && !skipDay1OutboundIdle ? plan.legs.find(leg => leg.kind === "OUTBOUND")?.endMinute : null);
+    const night = softNightPenalty(requirement, dayIndex, days.length, last?.destination ?? null, preferences);
+    return (end == null ? sum : sum + idleCost(requirement, end)) + (last ? townCost(requirement, last.destination) : 0) + night.load;
   }, 0);
+  if (preferences?.relaxSpreadAndPullReturn) {
+    const returnEnd = plan.legs.find(leg => leg.kind === "RETURN")?.endMinute;
+    if (returnEnd != null) total += Math.max(0, returnEnd - 720) ** 2;
+  }
+  return total;
 }
 
 /**
  * Best day boundaries for the SAME chain, all routes verified. Driving and clocks
  * restart each day, so each (day, offset) can be costed alone. Costs mirror planJourney's score.
  */
-function balanceJourneyDays(requirement: TripRequirementInput, stops: readonly PlannerCandidate[], transfer: ReadonlyMap<string, TravelLeg>, outbound: JourneyRoute, returning: JourneyRoute, cap: number): PlannerCandidate[][] {
+function balanceJourneyDays(requirement: TripRequirementInput, stops: readonly PlannerCandidate[], transfer: ReadonlyMap<string, TravelLeg>, outbound: JourneyRoute, returning: JourneyRoute, cap: number, preferences?: JourneyBalancePreferences): PlannerCandidate[][] {
   const dayCount = requirement.durationDays, journey = requirement.journey!;
+  const farOrigin = isFarOrigin(requirement);
+  const relaxMode = Boolean(preferences?.relaxSpreadAndPullReturn);
   const returnMinutes = (start: number, driven: number) => start + Math.ceil(returning.durationSeconds! / 60) + driveWithRest(returning.durationSeconds!, driven, restProfileOf(requirement)).restMinutes;
-  const returnCost = (end: number) => end >= 1440 || (journey.returnDeadlineMinute != null && end > journey.returnDeadlineMinute) ? 100 : 0;
+  const returnCost = (end: number) => returnExcessCost(end, journey.returnDeadlineMinute, relaxMode);
   const costOfDay = (dayIndex: number, offset: number, count: number) => {
     const isLast = dayIndex === dayCount - 1;
     if (!count) {
       if (dayIndex === 0 && offset === 0) {
         const arrival = journey.departureMinute! + Math.ceil(outbound.durationSeconds! / 60) + driveWithRest(outbound.durationSeconds!, 0, restProfileOf(requirement)).restMinutes;
-        return { cost: 0, load: isLast ? 0 : idleCost(arrival) };
+        const skipIdle = Boolean(preferences?.gentleFamily && farOrigin && dayCount >= 3 && !preferences.explicitOvernightDays?.has(0));
+        return { cost: 0, load: isLast || skipIdle ? 0 : idleCost(requirement, arrival) };
       }
       if (!isLast || offset !== stops.length) return { cost: 100, load: 0 };
-      return { cost: journey.returnDepartureMinute == null ? 10 : returnCost(returnMinutes(journey.returnDepartureMinute, 0)), load: 0 };
+      if (journey.returnDepartureMinute == null) return { cost: 10, load: 0 };
+      const returnEnd = returnMinutes(journey.returnDepartureMinute, 0);
+      return {
+        cost: returnCost(returnEnd),
+        load: relaxMode ? Math.max(0, returnEnd - 720) ** 2 : 0,
+      };
     }
     const today = stops.slice(offset, offset + count), restBefore = new Map<string, number>();
     let driven = 0, start: number | undefined;
@@ -121,9 +316,13 @@ function balanceJourneyDays(requirement: TripRequirementInput, stops: readonly P
     }
     const scheduled = schedulePlannerDays({ ...requirement, startDate: dateForDay(requirement.startDate, dayIndex) }, [today], transfer, { starts: new Map(start === undefined ? [] : [[1, start]]), restBefore })[0]!.stops;
     const departure = scheduled.at(-1)!.departureMinute;
+    const night = isLast ? { cost: 0, load: 0 } : softNightPenalty(requirement, dayIndex, dayCount, today.at(-1)!, preferences);
+    const returnEnd = isLast && departure !== null ? returnMinutes(departure, driven) : null;
     return {
-      cost: scheduled.filter(stop => stop.scheduleState !== "PLANNED").length * 100 + (isLast && departure !== null ? returnCost(returnMinutes(departure, driven)) : 0),
-      load: isLast || departure === null ? 0 : idleCost(departure),
+      cost: scheduled.filter(stop => stop.scheduleState !== "PLANNED").length * 100 + (returnEnd !== null ? returnCost(returnEnd) : 0) + night.cost,
+      load: isLast
+        ? (relaxMode && returnEnd !== null ? Math.max(0, returnEnd - 720) ** 2 : 0)
+        : (departure === null ? 0 : idleCost(requirement, departure) + townCost(requirement, today.at(-1)!)) + night.load,
     };
   };
   type Plan = { days: PlannerCandidate[][]; cost: number; load: number };
@@ -196,7 +395,7 @@ export function journeyDrivingWarnings(requirement: TripRequirementInput, days: 
     message: `Ngày ${day.day} chạy xe khoảng ${Math.round(day.travelSeconds! / 360) / 10} giờ, vượt mức ${hours} giờ nên cân nhắc. Hãy thêm ngày hoặc bớt điểm.` }));
 }
 
-export function scheduleJourneyEvidence(requirement: TripRequirementInput, selected: readonly PlannerCandidate[][], transfer: ReadonlyMap<string, TravelLeg>, outbound: JourneyRoute, returning: JourneyRoute, fixedArrivals?: ReadonlyMap<string, number>) {
+export function scheduleJourneyEvidence(requirement: TripRequirementInput, selected: readonly PlannerCandidate[][], transfer: ReadonlyMap<string, TravelLeg>, outbound: JourneyRoute, returning: JourneyRoute, fixedArrivals?: ReadonlyMap<string, number>, overnightStays?: readonly OvernightStayAnchor[]) {
   const stops = selected.flat(), first = stops[0], last = stops.at(-1);
   const outboundOnly = requirement.durationDays > 1 && selected[0]?.length === 0 && !!selected[1]?.length;
   const returnOnly = requirement.durationDays > 1 && selected.at(-1)?.length === 0 && !!selected.at(-2)?.length;
@@ -244,20 +443,28 @@ export function scheduleJourneyEvidence(requirement: TripRequirementInput, selec
     const day = days.find(day => day.stops.some(stop => stop.destination.id === current.id))!;
     const previousStop = days.flatMap(day => day.stops).find(stop => stop.destination.id === previous.id)!;
     const sameDay = day.stops.some(stop => stop.destination.id === previous.id);
-    const start = sameDay ? previousStop.departureMinute : MORNING_DEPARTURE_MINUTE;
     const route = transfer.get(current.id)!;
     const rest = rests.get(current.id) ?? null;
+    // A day's first drive starts at 07:30, or earlier when the (saved) arrival needs it; never before 06:00.
+    const arrival = day.stops.find(stop => stop.destination.id === current.id)?.arrivalMinute ?? null;
+    const latest = arrival === null || route.status !== "VERIFIED" || rest === null ? MORNING_DEPARTURE_MINUTE : arrival - Math.ceil(route.durationSeconds! / 60) - rest;
+    const start = sameDay ? previousStop.departureMinute : Math.max(EARLIEST_DEPARTURE_MINUTE, Math.min(MORNING_DEPARTURE_MINUTE, latest));
     legs.push({ kind: "TRANSFER", day: day.day, from: { kind: "ATTRACTION", destinationId: previous.id }, to: { kind: "ATTRACTION", destinationId: current.id },
       route: { status: route.status, reason: route.reason, durationSeconds: route.durationSeconds, distanceMeters: route.distanceMeters, provider: route.provider, ...(route.geometry ? { geometry: route.geometry } : {}) },
       startMinute: start, endMinute: start === null || route.status !== "VERIFIED" || rest === null ? null : start + Math.ceil(route.durationSeconds! / 60) + rest, restMinutes: rest });
   }
   if (last) legs.push({ kind: "RETURN", day: requirement.durationDays, from: { kind: "ATTRACTION", destinationId: last.id }, to: { kind: "ORIGIN" }, route: returning, startMinute: returnStart, endMinute: returnEnd, restMinutes: returnRest });
   const complete = legs.length > 0 && legs.every(leg => leg.route.status === "VERIFIED" && leg.restMinutes !== null);
-  const journeyPlan: JourneyPlan = { policy: restPolicyOf(requirement), legs, totals: {
-    drivingSeconds: complete ? legs.reduce((sum, leg) => sum + leg.route.durationSeconds!, 0) : null,
-    restMinutes: complete ? legs.reduce((sum, leg) => sum + leg.restMinutes!, 0) : null,
-    distanceMeters: complete ? legs.reduce((sum, leg) => sum + leg.route.distanceMeters!, 0) : null,
-  } };
+  const journeyPlan: JourneyPlan = {
+    policy: restPolicyOf(requirement),
+    legs,
+    totals: {
+      drivingSeconds: complete ? legs.reduce((sum, leg) => sum + leg.route.durationSeconds!, 0) : null,
+      restMinutes: complete ? legs.reduce((sum, leg) => sum + leg.restMinutes!, 0) : null,
+      distanceMeters: complete ? legs.reduce((sum, leg) => sum + leg.route.distanceMeters!, 0) : null,
+    },
+    ...(overnightStays && overnightStays.length > 0 ? { overnightStays: [...overnightStays] } : {}),
+  };
   // Per-day travel totals include origin legs exactly once; unknown is never zero.
   for (const day of days) {
     day.journeyDayKind = day.stops.length ? "VISITS" : outboundOnly && day.day === 1 ? "OUTBOUND_ONLY" : returnOnly && day.day === requirement.durationDays ? "RETURN_ONLY" : "EMPTY";
@@ -266,7 +473,9 @@ export function scheduleJourneyEvidence(requirement: TripRequirementInput, selec
     day.distanceMeters = known ? own.reduce((sum, leg) => sum + leg.route.distanceMeters!, 0) : null;
     day.travelSeconds = known ? own.reduce((sum, leg) => sum + leg.route.durationSeconds!, 0) : null;
   }
+  const formatClock = (minute: number) => `${String(Math.floor(minute / 60) % 24).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
   const findings: PlannerCheck["issues"] = [];
+  const warnings: import("../trip-planner/planner-contract").PlannerResult["warnings"] = [];
   let violation = false;
   const add = (code: string, message: string, day: number | null = null) => findings.push({ code, message, day, destinationId: null });
   if (missingJourneyFields(requirement.journey, returnOnly).length) add("JOURNEY_INPUT_MISSING", "Cần xác nhận nơi xuất phát và giờ đi/về để kiểm tra toàn hành trình.");
@@ -277,10 +486,18 @@ export function scheduleJourneyEvidence(requirement: TripRequirementInput, selec
   const timingCheck = validateJourneyTiming(requirement, days, journeyPlan);
   findings.push(...timingCheck.issues);
   if (timingCheck.status === "VIOLATION") violation = true;
-  if (returnEnd !== null && requirement.journey?.returnDeadlineMinute != null && returnEnd > requirement.journey.returnDeadlineMinute) { violation = true; add("RETURN_DEADLINE_MISSED", "Phương án không về kịp hạn đã chọn; hãy điều chỉnh giờ, điểm hoặc số ngày.", requirement.durationDays); }
+  // ADR-57 (D1): exceeding desired return window is an informational advisory, never a hard VIOLATION blocking save.
+  if (returnEnd !== null && returnEnd < 1440 && requirement.journey?.returnDeadlineMinute != null && returnEnd > requirement.journey.returnDeadlineMinute) {
+    warnings.push({
+      code: "RETURN_DEADLINE_MISSED",
+      day: requirement.durationDays,
+      destinationId: null,
+      message: `Lưu ý: dự kiến về tới nơi lúc ${formatClock(returnEnd)}, muộn hơn khung giờ mong muốn ${formatClock(requirement.journey.returnDeadlineMinute)} (chuyến vẫn đủ điều kiện lưu; bạn có thể giữ lịch này hoặc chỉnh giờ đi/bớt điểm cuối nếu muốn).`,
+    });
+  }
   if (!stops.length) { violation = true; add("NO_SIGHTSEEING_TIME", "Phương án chưa có lượt tham quan; cần điều chỉnh nhu cầu."); }
   const check: PlannerCheck = { key: "TRAVEL_TIME", status: violation ? "VIOLATION" : findings.length ? "INSUFFICIENT_DATA" : "PASS", issues: findings };
-  return { days, journeyPlan, check, travelOnlyDays };
+  return { days, journeyPlan, check, travelOnlyDays, warnings };
 }
 
 /** Independent deterministic check of schedule/rest against route evidence. */
@@ -347,6 +564,7 @@ export async function optimizeJourneyForWeather(input: {
   forecast?: ForecastOptions;
   allowedDayIndices?: readonly number[];
   lockedStopIds?: ReadonlySet<string>;
+  journeyPreferences?: JourneyBalancePreferences;
 }) {
   const cache = new Map<string, Promise<unknown>>();
   const once = <T>(key: string, load: () => Promise<T>) => {
@@ -382,6 +600,7 @@ export async function optimizeJourneyForWeather(input: {
         input.allowBoundaryRepartition ?? false,
         input.fixedArrivals,
         input.preferFullDays ?? false,
+        input.journeyPreferences,
       );
       candidateJourneys.set(keyOf(candidateDays), journey);
       return mergeJourneyChecks(input.requirement, journey, candidateDays.flat());
@@ -399,5 +618,6 @@ export async function optimizeJourneyForWeather(input: {
     stopStatuses: opt.evaluated.stopStatuses,
     journeyPlan: latestJourney.journeyPlan,
     selected: opt.days.flat(),
+    warnings: latestJourney.warnings ?? [],
   };
 }

@@ -14,6 +14,7 @@ import { AppError } from "@/server/http/app-error";
 
 export type JourneyDestination = {
   id: string; latitude: number; longitude: number; minimumDurationMinutes: number | null;
+  area?: string | null;
   /** Ticket 09: a place outside the KLTN catalogue, resolved by the server (never client data). The Validator reports it as unchecked. */
   external?: true;
   openingDays: { dayOfWeek: string; status: string; intervals: { opensAtMinute: number; closesAtMinute: number }[] }[];
@@ -56,7 +57,7 @@ export function journeySaveInput(proposal: TripProposal, destinations: ReadonlyM
       ...row,
       name: row.id,
       description: "",
-      area: "",
+      area: row.area ?? "",
       address: null,
       category: "",
       image: null,
@@ -114,6 +115,7 @@ export function journeyValidationResult(
   const travel = validated.checks.find(check => check.key === "TRAVEL_TIME")!;
   if (scheduled.check.status === "VIOLATION" || travel.status === "PASS") travel.status = scheduled.check.status;
   travel.issues.push(...scheduled.check.issues);
+  if (scheduled.warnings?.length) warnings.push(...scheduled.warnings);
   return plannerResultSchema.parse({ proposalId: "fresh-save-validation", phase: "PRELIMINARY_PROPOSAL", status: validated.checks.some(check => check.status === "VIOLATION") ? "NO_FEASIBLE_ITINERARY" : validated.checks.every(check => check.status === "PASS") ? "PROPOSAL_READY" : "INSUFFICIENT_DATA",
     requirement, timezone: "Asia/Ho_Chi_Minh", days: scheduled.days, checks: validated.checks, warnings, reasonCodes: [], eligibleForFinalConfirmation: validated.checks.every(check => check.status === "PASS") && requirement.startDate !== null, journeyPlan: scheduled.journeyPlan });
 }
@@ -136,7 +138,7 @@ export function revalidateJourneySnapshot(proposal: TripProposal, destinations: 
   for (const leg of plan.legs) if (leg.kind === "TRANSFER" && leg.from.kind === "ATTRACTION" && leg.to.kind === "ATTRACTION") transfers.set(leg.to.destinationId, { ...leg.route, fromDestinationId: leg.from.destinationId, toDestinationId: leg.to.destinationId });
   const outbound = plan.legs.find(leg => leg.kind === "OUTBOUND")!.route;
   const returning = plan.legs.find(leg => leg.kind === "RETURN")!.route;
-  const scheduled = scheduleJourneyEvidence(input.requirement, input.selected, transfers, outbound, returning, input.fixed);
+  const scheduled = scheduleJourneyEvidence(input.requirement, input.selected, transfers, outbound, returning, input.fixed, plan.overnightStays);
   const result = journeyValidationResult(proposal, scheduled, input.selected, now, input.canonicalMinimums);
   return { validation: toTripValidation(result, now), plan: scheduled.journeyPlan, result };
 }

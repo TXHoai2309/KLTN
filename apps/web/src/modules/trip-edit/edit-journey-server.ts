@@ -1,4 +1,5 @@
 import { fromMinute } from "../destination/destination-contract";
+import { resolveOvernightAnchorTown } from "../../lib/overnight-anchor";
 import { assertJourneyBeforeDeparture } from "../trip-origin/journey-cutoff";
 import {
   journeyPlanSchema,
@@ -19,7 +20,7 @@ import {
 import { assertJourneyCoverage, assertJourneyReady } from "../trip-origin/trip-origin-service";
 import { vietnamCoverageAt } from "../trip-origin/vietnam-coverage";
 import { mapsProviderFromEnv } from "../map/maps-provider";
-import type { TripValidation, ValidationFinding } from "../trip-validation/trip-validation";
+import type { TripValidation, ValidationAdvisory, ValidationFinding } from "../trip-validation/trip-validation";
 import { hasJourneyChanged, type EditCandidate } from "./edit-candidate";
 import type { PreviewJourneySummary } from "./edit-journey-helper";
 import type {
@@ -43,6 +44,7 @@ type EvaluateJourneyInput = {
 
 export type EvaluatedEditJourney = {
   extraFindings: ValidationFinding[];
+  advisories?: ValidationAdvisory[];
   journeySummary?: PreviewJourneySummary;
   nextJourneySnapshot?: SavedJourney | null;
 };
@@ -159,6 +161,17 @@ export async function evaluateEditJourney(
   const firstCoordsOk = input.hasUsableCoords?.get(firstEntry.visit.destinationId) ?? true;
   const lastCoordsOk = input.hasUsableCoords?.get(lastEntry.visit.destinationId) ?? true;
 
+  const lastAnchor = lastDayEmpty
+    ? resolveOvernightAnchorTown({
+        latitude: lastDest.latitude,
+        longitude: lastDest.longitude,
+      })
+    : null;
+  const returnOriginPoint =
+    lastAnchor?.needsCheckinLeg
+      ? { latitude: lastAnchor.latitude, longitude: lastAnchor.longitude }
+      : { latitude: lastDest.latitude, longitude: lastDest.longitude };
+
   const [rawOutbound, rawReturn] = await Promise.all([
     firstCoordsOk
       ? input.getRoute({
@@ -169,7 +182,7 @@ export async function evaluateEditJourney(
       : Promise.resolve({ kind: "unavailable" as const }),
     lastCoordsOk
       ? input.getRoute({
-          origin: { latitude: lastDest.latitude, longitude: lastDest.longitude },
+          origin: returnOriginPoint,
           destination: { latitude: originPoint.latitude, longitude: originPoint.longitude },
           vehicle: input.candidate.transport,
         })
@@ -246,7 +259,7 @@ export async function evaluateEditJourney(
         group: "travelTime",
         status: "VIOLATION",
         reasonCode: "JOURNEY_ARRIVAL_TOO_EARLY",
-        message: `Dự kiến đến nơi lúc ${fromMinute(estimatedArrivalAtFirstMinute)} (tính cả ${outboundRestMinutes} phút nghỉ), sớm hơn giờ mở đầu ${fromMinute(firstEntry.visit.startMinute)}.`,
+        message: `Dự kiến đến nơi lúc ${fromMinute(estimatedArrivalAtFirstMinute)} (tính cả ${outboundRestMinutes} phút nghỉ), muộn hơn giờ bắt đầu lượt đầu tiên ${fromMinute(firstEntry.visit.startMinute)}.`,
         affectedVisitId: firstEntry.visit.visitId,
       });
     }
@@ -330,8 +343,16 @@ export async function evaluateEditJourney(
       const prevCoordsOk = input.hasUsableCoords?.get(prev.visit.destinationId) ?? true;
       const currCoordsOk = input.hasUsableCoords?.get(curr.visit.destinationId) ?? true;
       if (prevDest && currDest && prevCoordsOk && currCoordsOk) {
+        const prevAnchor = resolveOvernightAnchorTown({
+          latitude: prevDest.latitude,
+          longitude: prevDest.longitude,
+        });
+        const morningOrigin =
+          prevAnchor?.needsCheckinLeg
+            ? { latitude: prevAnchor.latitude, longitude: prevAnchor.longitude }
+            : { latitude: prevDest.latitude, longitude: prevDest.longitude };
         const res = await input.getRoute({
-          origin: { latitude: prevDest.latitude, longitude: prevDest.longitude },
+          origin: morningOrigin,
           destination: { latitude: currDest.latitude, longitude: currDest.longitude },
           vehicle: input.candidate.transport,
         });
@@ -369,6 +390,7 @@ export async function evaluateEditJourney(
     ? activeJourney.returnDepartureMinute
     : lastEntry.visit.startMinute + lastEntry.visit.plannedDurationMinutes;
 
+  const advisories: ValidationAdvisory[] = [];
   if (returnRoute.status === "VERIFIED" && returnStartMinute !== null && returnRoute.durationSeconds !== null) {
     const accumulatedBeforeReturn = lastDayEmpty ? 0 : (currentDayAccumulated ?? 0);
     const retDrive = driveWithRest(
@@ -392,11 +414,10 @@ export async function evaluateEditJourney(
       activeJourney.returnDeadlineMinute != null &&
       estimatedReturnArrivalMinute > activeJourney.returnDeadlineMinute
     ) {
-      extraFindings.push({
-        group: "travelTime",
-        status: "VIOLATION",
+      // ADR-57 (D1): late return arrival is a non-blocking advisory, never a save blocker.
+      advisories.push({
         reasonCode: "RETURN_DEADLINE_MISSED",
-        message: `Dự kiến về đến nơi lúc ${fromMinute(estimatedReturnArrivalMinute)}, trễ hơn hạn về ${fromMinute(activeJourney.returnDeadlineMinute)}.`,
+        message: `Lưu ý: dự kiến về tới nơi lúc ${fromMinute(estimatedReturnArrivalMinute)}, trễ hơn khung giờ mong muốn ${fromMinute(activeJourney.returnDeadlineMinute)} (vẫn có thể lưu chuyến).`,
         affectedVisitId: lastEntry.visit.visitId,
       });
     }
@@ -461,6 +482,7 @@ export async function evaluateEditJourney(
 
   return {
     extraFindings,
+    ...(advisories.length > 0 ? { advisories } : {}),
     journeySummary,
     ...(nextJourneySnapshot !== undefined ? { nextJourneySnapshot } : {}),
   };
@@ -469,8 +491,12 @@ export async function evaluateEditJourney(
 export function mergeJourneyValidation(
   baseValidation: TripValidation,
   extraFindings: readonly ValidationFinding[],
+  extraAdvisories: readonly ValidationAdvisory[] = [],
 ): TripValidation {
-  if (extraFindings.length === 0) return baseValidation;
+  const combinedAdvisories = [...(baseValidation.advisories ?? []), ...extraAdvisories];
+  if (extraFindings.length === 0) {
+    return combinedAdvisories.length > 0 ? { ...baseValidation, advisories: combinedAdvisories } : baseValidation;
+  }
   const currentTravel = baseValidation.groups.travelTime;
   const combinedFindings = [...currentTravel.findings, ...extraFindings];
   const hasViolation =
@@ -499,5 +525,6 @@ export function mergeJourneyValidation(
       nextGroups.minimumDuration.status === "SATISFIED" &&
       nextGroups.travelTime.status === "SATISFIED" &&
       nextGroups.scheduleConflict.status === "SATISFIED",
+    ...(combinedAdvisories.length > 0 ? { advisories: combinedAdvisories } : {}),
   };
 }

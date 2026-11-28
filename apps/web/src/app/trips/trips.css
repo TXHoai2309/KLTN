@@ -42,7 +42,7 @@
   width: min(100%, 1400px);
 }
 
-.my-trips-page a {
+.my-trips-page a:not(.tv-btn):not(.my-trips-action) {
   color: inherit;
 }
 
@@ -124,7 +124,8 @@
   flex-shrink: 0;
 }
 
-.my-trips-action {
+.my-trips-action,
+.my-trips-page a.my-trips-action {
   background: var(--tv-accent);
   color: var(--tv-on-accent);
   border: 1px solid transparent;
@@ -234,7 +235,7 @@
 .my-trips-filter-count {
   font-size: var(--tv-text-xs);
   font-weight: 400;
-  color: var(--tv-ink-3);
+  color: var(--tv-ink-2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -272,7 +273,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--tv-ink-3);
+  color: var(--tv-ink-2);
   font-size: var(--tv-text-xs);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -1610,7 +1611,7 @@
 .my-trips-tab-count {
   font-size: var(--tv-text-xs);
   font-weight: 400;
-  color: var(--tv-ink-3);
+  color: var(--tv-ink-2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2010,7 +2011,7 @@
   margin: 0;
   padding: 0 10px 4px;
   font-size: var(--tv-text-xs);
-  color: var(--tv-ink-3);
+  color: var(--tv-ink-2);
 }
 
 .tv-overflow-menu-panel .my-trips-management {

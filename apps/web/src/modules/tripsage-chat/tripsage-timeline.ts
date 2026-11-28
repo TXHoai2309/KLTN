@@ -7,12 +7,13 @@ import {
   type OvernightAreaContext,
 } from "../../lib/traveler-display-clean";
 import type { PlannerResult } from "../trip-planner/planner-contract";
+import { LUNCH, scenicBufferMinutes, takesLunchAfter } from "../trip-planner/planner-engine";
 
 /**
  * Client-safe day timeline (ADR-42 §2). Built by the server from a scheduled itinerary; every clock time comes from
  * the planner. Suggestions attach to `slotId`s and never change a time or become a visit.
  */
-export const LUNCH_WINDOW = { fromMinute: 690, toMinute: 840 } as const;
+export const LUNCH_WINDOW = { fromMinute: LUNCH.fromMinute, toMinute: LUNCH.toMinute } as const;
 export const DEFAULT_LUNCH_MINUTES = 60;
 /** Days finishing before 16:00 show afternoon free time instead of placing "Nghỉ đêm" in the morning/midday. */
 export const EARLY_DAY_END_MINUTE = 960;
@@ -34,7 +35,7 @@ export const timelinePartSchema = z.object({
       address: z.string().trim().min(1).max(300).optional(),
       googleMapsUrl: z.string().url().max(2000).optional(),
       placeId: z.string().min(1).max(300).optional(),
-    }).strict()).max(20),
+    }).strict()).max(40),
   }).strict()).min(1).max(14),
 }).strict();
 export type TimelinePart = z.infer<typeof timelinePartSchema>;
@@ -170,17 +171,59 @@ export function timelineSlotIds(visitsPerDay: readonly number[]): Set<string> {
   return ids;
 }
 
-/** Mirrors the planner's lunch rule: the first visit ending 11:30–14:00 with a later visit that leaves room for lunch. */
+const driveMinutes = (seconds: number | null | undefined) => (seconds == null ? null : Math.ceil(seconds / 60));
+
+/** ADR-57 (D4): gentle advisory note when lunch falls outside the familiar 11:15–13:30 band. */
+export function formatLunchAdvisoryNote(fromMinute: number): string | undefined {
+  if (fromMinute < LUNCH.fromMinute) return "Nghỉ trưa sớm (trước điểm tham quan dài)";
+  if (fromMinute > 810) return "Nghỉ trưa muộn hơn khung quen thuộc";
+  return undefined;
+}
+
+/**
+ * Mirrors the planner's flexible lunch rule (ADR-55 / ADR-57 D4):
+ * checks validated gap between stops first (allowing pre-long-visit early or delayed lunch),
+ * falling back to trailing lunch only when active sightseeing crosses all of 12:00–13:00 with no earlier lunch break.
+ */
 function lunchAfter(
-  stops: readonly { departureMinute: number | null; arrivalMinute: number | null }[],
+  stops: readonly { arrivalMinute: number | null; departureMinute: number | null; visitDurationMinutes?: number; inbound?: { durationSeconds: number | null } | null }[],
   lunchMinutes: number = DEFAULT_LUNCH_MINUTES,
-): { afterIndex: number; fromMinute: number; toMinute: number; durationMinutes: number } | null {
+  requirement?: { transport: "MOTORCYCLE" | "CAR"; pace?: "RELAXED" | "MODERATE" | "PACKED" | null; hasJourney?: boolean },
+): { afterIndex: number; fromMinute: number; toMinute: number; durationMinutes: number; note?: string } | null {
   for (let index = 0; index < stops.length - 1; index++) {
     const departure = stops[index]!.departureMinute;
-    const nextArrival = stops[index + 1]!.arrivalMinute;
-    if (departure === null || departure < LUNCH_WINDOW.fromMinute || departure > LUNCH_WINDOW.toMinute) continue;
-    if (nextArrival !== null && nextArrival < departure + lunchMinutes) continue;
-    return { afterIndex: index, fromMinute: departure, toMinute: departure + lunchMinutes, durationMinutes: lunchMinutes };
+    const next = stops[index + 1]!;
+    const drive = driveMinutes(next.inbound?.durationSeconds);
+    const scenic = requirement?.hasJourney && next.inbound?.durationSeconds != null ? scenicBufferMinutes(next.inbound.durationSeconds, { transport: requirement.transport, pace: requirement.pace ?? null }) : 0;
+    const nextVisit = next.visitDurationMinutes ?? (next.arrivalMinute !== null && next.departureMinute !== null ? next.departureMinute - next.arrivalMinute : null);
+    if (!takesLunchAfter(departure, drive, {
+      nextVisitMinutes: nextVisit,
+      nextScenicMinutes: scenic,
+      isNextLastStop: index + 1 === stops.length - 1,
+      allowLateExtended: true,
+    })) continue;
+    if (next.arrivalMinute !== null && next.arrivalMinute < departure! + lunchMinutes + (drive ?? 0)) continue;
+    const fromMinute = departure!;
+    return {
+      afterIndex: index,
+      fromMinute,
+      toMinute: fromMinute + lunchMinutes,
+      durationMinutes: lunchMinutes,
+      ...(formatLunchAdvisoryNote(fromMinute) ? { note: formatLunchAdvisoryNote(fromMinute) } : {}),
+    };
+  }
+  if (stops.length >= 2) {
+    const firstArr = stops[0]!.arrivalMinute;
+    const lastDep = stops.at(-1)!.departureMinute;
+    if (firstArr !== null && lastDep !== null && firstArr < 750 && lastDep > 780) {
+      return {
+        afterIndex: stops.length - 1,
+        fromMinute: lastDep,
+        toMinute: Math.min(1080, lastDep + lunchMinutes),
+        durationMinutes: Math.max(30, Math.min(lunchMinutes, 1080 - lastDep)),
+        note: "Nghỉ trưa muộn (lịch liên tục qua trưa)",
+      };
+    }
   }
   return null;
 }
@@ -190,6 +233,7 @@ export interface ResolvedDayLunch {
   fromMinute: number;
   toMinute: number;
   durationMinutes: number;
+  note?: string;
 }
 
 /**
@@ -215,11 +259,12 @@ export function resolveDayLunchBreak(input: {
     if (!lunchItem) return null;
     const fromMinute = lunchItem.startMinute!;
     const toMinute = lunchItem.endMinute!;
-    for (let i = stops.length - 2; i >= 0; i--) {
+    const note = lunchItem.description ?? formatLunchAdvisoryNote(fromMinute);
+    for (let i = stops.length - 1; i >= 0; i--) {
       const dep = stops[i]!.departureMinute;
-      const nextArr = stops[i + 1]!.arrivalMinute;
+      const nextArr = i + 1 < stops.length ? stops[i + 1]!.arrivalMinute : null;
       if (dep !== null && dep <= fromMinute && (nextArr === null || toMinute <= nextArr)) {
-        return { afterStopIndex: i, fromMinute, toMinute, durationMinutes: toMinute - fromMinute };
+        return { afterStopIndex: i, fromMinute, toMinute, durationMinutes: toMinute - fromMinute, ...(note ? { note } : {}) };
       }
     }
     return null;
@@ -229,17 +274,30 @@ export function resolveDayLunchBreak(input: {
     const dep = stops[i]!.departureMinute;
     const next = stops[i + 1]!;
     const nextArr = next.arrivalMinute;
-    if (dep === null || dep < LUNCH_WINDOW.fromMinute || dep > LUNCH_WINDOW.toMinute) continue;
-    if (nextArr !== null && nextArr < dep + lunchMinutes) continue;
-    if (journeyPlan) {
-      const leg = journeyPlan.legs.find(
-        (item) => item.kind === "TRANSFER" && item.to.kind === "ATTRACTION" && item.to.destinationId === next.destinationId,
-      );
-      if (leg && leg.endMinute != null && nextArr !== null && nextArr - leg.endMinute < lunchMinutes) {
-        continue;
-      }
-    }
-    return { afterStopIndex: i, fromMinute: dep, toMinute: dep + lunchMinutes, durationMinutes: lunchMinutes };
+    const nextVisit = nextArr !== null && next.departureMinute !== null ? next.departureMinute - nextArr : null;
+    const leg = journeyPlan?.legs.find(
+      (item) => item.kind === "TRANSFER" && item.to.kind === "ATTRACTION" && item.to.destinationId === next.destinationId,
+    );
+    if (!takesLunchAfter(dep, driveMinutes(leg?.route.durationSeconds), {
+      nextVisitMinutes: nextVisit,
+      isNextLastStop: i + 1 === stops.length - 1,
+      allowLateExtended: true,
+    }) && !(dep !== null && dep >= LUNCH.earlyFromMinute && leg && leg.endMinute != null && nextArr !== null && nextArr - leg.endMinute >= lunchMinutes)) continue;
+    if (nextArr !== null && nextArr < dep! + lunchMinutes) continue;
+    if (leg && leg.endMinute != null && nextArr !== null && nextArr - leg.endMinute < lunchMinutes) continue;
+    const note = formatLunchAdvisoryNote(dep!);
+    return { afterStopIndex: i, fromMinute: dep!, toMinute: dep! + lunchMinutes, durationMinutes: lunchMinutes, ...(note ? { note } : {}) };
+  }
+  const firstArr = stops[0]!.arrivalMinute;
+  const lastDep = stops.at(-1)!.departureMinute;
+  if (firstArr !== null && lastDep !== null && firstArr < 750 && lastDep > 780) {
+    return {
+      afterStopIndex: stops.length - 1,
+      fromMinute: lastDep,
+      toMinute: Math.min(1080, lastDep + lunchMinutes),
+      durationMinutes: Math.max(30, Math.min(lunchMinutes, 1080 - lastDep)),
+      note: "Nghỉ trưa muộn (lịch liên tục qua trưa)",
+    };
   }
   return null;
 }
@@ -307,11 +365,40 @@ export function buildDayTimeline(result: PlannerResult): TimelinePart {
       } else if (travelOnlyLabel && !legs.some(leg => leg.kind === "RETURN" && leg.day === day.day)) {
         items.push({ slotId: `d${day.day}-drive-0`, kind: "DRIVE", startMinute: null, endMinute: null, label: travelOnlyLabel });
       }
-      const lunch = lunchAfter(day.stops, lunchMinutes);
+      const lunch = lunchAfter(day.stops, lunchMinutes, {
+        transport: result.requirement.transport,
+        pace: result.requirement.pace,
+        hasJourney: Boolean(result.journeyPlan),
+      });
       day.stops.forEach((stop, index) => {
-        if (index > 0 && stop.inbound) {
-          const minutes = stop.inbound.durationSeconds === null ? null : Math.ceil(stop.inbound.durationSeconds / 60);
-          items.push({ slotId: `d${day.day}-drive-${index}`, kind: "DRIVE", startMinute: null, endMinute: stop.arrivalMinute, label: minutes === null ? "Di chuyển (chưa có dữ liệu tuyến)" : `Di chuyển khoảng ${minutes} phút` });
+        if (index > 0 || (day.day > 1 && stop.inbound)) {
+          const prevStop = index > 0 ? day.stops[index - 1] : null;
+          const leg = legs.find(
+            item =>
+              item.day === day.day &&
+              item.kind === "TRANSFER" &&
+              item.to.kind === "ATTRACTION" &&
+              item.to.destinationId === stop.destination.id &&
+              (!prevStop || item.from.kind !== "ATTRACTION" || item.from.destinationId === prevStop.destination.id),
+          );
+          const route = leg?.route ?? stop.inbound;
+          const verified = route?.status === "VERIFIED" && route.distanceMeters != null && route.durationSeconds != null;
+          if (verified && route) {
+            const minutes = Math.max(1, Math.ceil(route.durationSeconds! / 60));
+            const kmValue = Math.round((route.distanceMeters! / 1000) * 10) / 10;
+            const kmLabel = `${new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 }).format(kmValue)} km`;
+            const icon = result.requirement.transport === "CAR" ? "🚗" : "🛵";
+            // ADR-55: the planner leaves roadside photo time on journey plans; say so instead of hiding it in the clock.
+            const photo = result.journeyPlan ? scenicBufferMinutes(route.durationSeconds, result.requirement) : 0;
+            const rest = leg?.restMinutes ?? 0;
+            const hoursPart = minutes >= 60 ? `khoảng ${Math.floor(minutes / 60)} giờ${minutes % 60 ? ` ${minutes % 60} phút` : ""}` : `khoảng ${minutes} phút`;
+            const parts = [`${icon} ${kmLabel}`, hoursPart];
+            if (rest > 0) parts.push(`nghỉ ${rest} phút`);
+            if (photo > 0) parts.push(`+${photo} phút chụp ảnh`);
+            items.push({ slotId: `d${day.day}-drive-${index}`, kind: "DRIVE", startMinute: null, endMinute: stop.arrivalMinute, label: parts.join(" · ") });
+          } else if (index > 0 || stop.inbound) {
+            items.push({ slotId: `d${day.day}-drive-${index}`, kind: "DRIVE", startMinute: null, endMinute: stop.arrivalMinute, label: "Chưa có dữ liệu tuyến" });
+          }
         }
         const description = formatVisitDescription(stop.destination.description);
         const externalPrefix = "ext:gplace:";
@@ -339,7 +426,14 @@ export function buildDayTimeline(result: PlannerResult): TimelinePart {
           ...(googleMapsUrl ? { googleMapsUrl } : {}),
         });
         if (lunch !== null && index === lunch.afterIndex) {
-          items.push({ slotId: `d${day.day}-lunch`, kind: "LUNCH", startMinute: lunch.fromMinute, endMinute: lunch.toMinute, label: `Nghỉ trưa ${lunch.durationMinutes} phút` });
+          items.push({
+            slotId: `d${day.day}-lunch`,
+            kind: "LUNCH",
+            startMinute: lunch.fromMinute,
+            endMinute: lunch.toMinute,
+            label: `Nghỉ trưa ${lunch.durationMinutes} phút`,
+            ...(lunch.note ? { description: lunch.note } : {}),
+          });
         }
       });
       const returning = legs.find(leg => leg.kind === "RETURN" && leg.day === day.day);
@@ -368,4 +462,42 @@ export function buildDayTimeline(result: PlannerResult): TimelinePart {
       return { day: day.day, date: day.date, items };
     }),
   };
+}
+
+export function foldSuggestionKey(text: string): string {
+  return text
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[\p{M}\p{Cf}]/gu, "")
+    .replace(/đ/gu, "d")
+    .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+}
+
+/**
+ * Deduplicates timeline suggestions across turns and noisy provider results by `(slotId, kind, placeId)`
+ * and `(slotId, kind, normalizedTitle)` while keeping first/richest entry order intact (ADR-57 D5).
+ */
+export function dedupeTimelineSuggestions(items: readonly TimelineSuggestion[]): TimelineSuggestion[] {
+  const seenPlaceKeys = new Set<string>();
+  const seenTitleKeys = new Set<string>();
+  const out: TimelineSuggestion[] = [];
+  for (const item of items) {
+    const scope = `${item.slotId}|${item.kind}`;
+    const placeId = item.place?.placeId?.trim();
+    if (placeId) {
+      const placeKey = `${scope}|id:${placeId}`;
+      if (seenPlaceKeys.has(placeKey)) continue;
+      seenPlaceKeys.add(placeKey);
+    }
+    const normTitle = foldSuggestionKey(cleanPlaceDisplayName(item.place?.name ?? item.title) || item.title);
+    if (normTitle) {
+      const titleKey = `${scope}|name:${normTitle}`;
+      if (seenTitleKeys.has(titleKey)) continue;
+      seenTitleKeys.add(titleKey);
+    }
+    out.push(item);
+  }
+  return out;
 }

@@ -4,8 +4,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { DayTimeline, type DayTimelineDay } from "./day-timeline";
-import { estimateCheckinTravelMinutes, splitTripNearbyBySlot } from "./suggestion-markers";
+import { buildDayTimelineTravelLeg, DayTimeline, formatTravelLegLine, resolveDayRouteLabel, resolveLegGapBreakdown, type DayTimelineDay } from "./day-timeline";
+import { buildDayEveningPlan } from "./evening-plan";
+import { buildDaySuggestionMarkers, estimateCheckinTravelMinutes, splitTripNearbyBySlot } from "./suggestion-markers";
+import { resolvePreviousOvernightArea } from "@/lib/overnight-anchor";
 import { PlacePreviewModal } from "@/components/place-preview/place-preview-modal";
 import { TripsageTimelineView } from "@/components/tripsage-chat/tripsage-timeline-view";
 import { formatVisitDescription } from "@/modules/tripsage-chat/tripsage-timeline";
@@ -525,5 +527,348 @@ describe("Ticket 06: Shared DayTimeline component (full & compact)", () => {
     });
     expect(travel).not.toBeNull();
     expect(travel!).toBeGreaterThanOrEqual(45);
+  });
+
+  it("stacks .dt-day-meta onto column 2 so day titles never crush vertically and displays from→to route span", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/components/trip-timeline/day-timeline.css"), "utf8");
+    expect(css).toMatch(/\.dt-day-heading\s*\{[^}]*grid-template-columns:\s*24px minmax\(0, 1fr\);/);
+    expect(css).toMatch(/\.dt-day-meta\s*\{[^}]*grid-column:\s*2;[^}]*max-width:\s*100%;/);
+
+    expect(
+      resolveDayRouteLabel({
+        dayIndex: 1,
+        originLabel: "Hà Nội",
+        stops: [{ destinationId: "d1", name: "[Tạm] Dốc Bắc Sum" }],
+        legs: [
+          {
+            kind: "OUTBOUND",
+            day: 1,
+            from: { kind: "ORIGIN" },
+            to: { kind: "ATTRACTION", destinationId: "d1" },
+          },
+        ],
+      }),
+    ).toBe("Hà Nội → Dốc Bắc Sum");
+
+    expect(
+      resolveDayRouteLabel({
+        dayIndex: 3,
+        originLabel: "Hà Nội",
+        previousDayStops: [{ destinationId: "d2", name: "Phố cổ Đồng Văn" }],
+        stops: [
+          { destinationId: "d3", name: "Đèo Mã Pì Lèng" },
+          { destinationId: "d4", name: "Sông Nho Quế" },
+        ],
+      }),
+    ).toBe("Phố cổ Đồng Văn → Sông Nho Quế");
+
+    expect(
+      resolveDayRouteLabel({
+        dayIndex: 5,
+        originLabel: "Hà Nội",
+        stops: [],
+        legs: [
+          {
+            kind: "RETURN",
+            day: 5,
+            from: { kind: "ATTRACTION", destinationId: "d4" },
+            to: { kind: "ORIGIN" },
+          },
+        ],
+        stopNamesById: { d4: "Sông Nho Quế" },
+      }),
+    ).toBe("Sông Nho Quế → Hà Nội");
+
+    expect(
+      resolveDayRouteLabel({
+        dayIndex: 1,
+        originLabel: "Hà Nội",
+        stops: [{ destinationId: "d1", name: "Cổng trời Quản Bạ" }],
+        legs: [
+          { kind: "OUTBOUND", day: 1, from: { kind: "ORIGIN" }, to: { kind: "ATTRACTION", destinationId: "d1" } },
+          { kind: "RETURN", day: 1, from: { kind: "ATTRACTION", destinationId: "d1" }, to: { kind: "ORIGIN" } },
+        ],
+      }),
+    ).toBe("Hà Nội → Cổng trời Quản Bạ → Hà Nội");
+
+    const html = renderToStaticMarkup(
+      createElement(DayTimeline, {
+        day: {
+          ...SAMPLE_DAY,
+          routeLabel: "Hà Nội → Phố cổ Đồng Văn",
+          totalDistanceMeters: 64_200,
+          totalTravelSeconds: 7_380,
+        },
+        variant: "full",
+      }),
+    );
+    expect(html).toContain("dt-day-route");
+    expect(html).toContain("Hà Nội → Phố cổ Đồng Văn");
+    expect(html).toContain("64,2 km");
+
+    // ADR-57 (D2): ngày sau xuất phát từ khu vực nghỉ đêm tối hôm trước và card nhận phòng hiển thị chặng từ điểm cuối
+    expect(
+      resolveDayRouteLabel({
+        dayIndex: 5,
+        originLabel: "Hà Nội",
+        previousOvernightArea: "Mèo Vạc",
+        stops: [],
+        legs: [
+          {
+            kind: "RETURN",
+            day: 5,
+            from: { kind: "ATTRACTION", destinationId: "d4" },
+            to: { kind: "ORIGIN" },
+          },
+        ],
+        stopNamesById: { d4: "Sông Nho Quế" },
+      }),
+    ).toBe("Mèo Vạc → Hà Nội");
+
+    expect(
+      resolveDayRouteLabel({
+        dayIndex: 3,
+        originLabel: "Hà Nội",
+        previousOvernightArea: "Quản Bạ",
+        previousDayStops: [{ destinationId: "d2", name: "Hang Lùng Khúy" }],
+        stops: [{ destinationId: "d3", name: "Rừng thông Yên Minh" }],
+      }),
+    ).toBe("Quản Bạ → Rừng thông Yên Minh");
+
+    const withCheckinSummary = renderToStaticMarkup(
+      createElement(DayTimeline, {
+        day: {
+          ...SAMPLE_DAY,
+          estimatedCheckinTravelMinutes: 14,
+          checkinRouteSummary: "Về khu vực Mèo Vạc: 6,6 km · khoảng 14 phút",
+          eveningPlan: {
+            nightIndex: 1,
+            overnightArea: "Mèo Vạc",
+            lodgingSuggestions: [],
+            eveningPlaces: [],
+          },
+        },
+        variant: "full",
+      }),
+    );
+    expect(withCheckinSummary).toContain("Nhận phòng · Mèo Vạc");
+    expect(withCheckinSummary).toContain("Về khu vực Mèo Vạc: 6,6 km · khoảng 14 phút");
+  });
+
+  it("D5 / B10: places direct .dt-break-line rows (breakfast, night rest) into column 2 on narrow containers and mobile viewports", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/components/trip-timeline/day-timeline.css"), "utf8");
+    const containerBlocks = Array.from(css.matchAll(/@container dt-day \(max-width: 480px\)\s*\{([\s\S]*?)\n\}/gu)).map((m) => m[1] ?? "");
+    expect(containerBlocks.some((block) => /\.dt-break-item > \.dt-break-line[\s\S]*?grid-column:\s*2;/.test(block))).toBe(true);
+    expect(containerBlocks.some((block) => /\.dt-day--compact \.dt-break-item[\s\S]*?grid-template-columns:\s*20px minmax\(0, 1fr\);/.test(block))).toBe(true);
+
+    const media768 = css.match(/@media \(max-width: 768px\)\s*\{([\s\S]*?)\n\}/u)?.[1] ?? "";
+    expect(media768).toMatch(/\.dt-break-item > \.dt-break-line[\s\S]*?grid-column:\s*2;/);
+    expect(media768).toMatch(/\.dt-travel-leg[\s\S]*?grid-column:\s*2;/);
+    expect(media768).toMatch(/\.dt-lunch-wrap[\s\S]*?grid-column:\s*2;/);
+    expect(media768).toMatch(/\.dt-marker-body[\s\S]*?grid-column:\s*2;/);
+
+    const html = renderToStaticMarkup(
+      createElement(DayTimeline, {
+        day: {
+          ...SAMPLE_DAY,
+          breakfast: { minute: 420, durationMinutes: 30, text: "07:00 – 07:30, khởi hành 07:30" },
+          nightRest: { startMinute: 1050, text: "Yên Minh" },
+        },
+        variant: "full",
+      }),
+    );
+    expect(html).toContain('<li class="dt-break-item"><span aria-hidden="true"></span><div class="dt-visit-time"><strong>07:00</strong><span>30 phút</span></div><p class="planner-break dt-break-line">');
+    expect(html).toContain("<strong>Nghỉ tối</strong>");
+  });
+
+  it("D3 / B3 & B5: unifies check-in overnight area with overnightStays and fixes Day 1 outbound-only route label", () => {
+    // B5: Day 1 has 0 visits and its OUTBOUND leg targets Day 2's first stop (Dốc Bắc Sum) -> Hà Nội → TP Hà Giang
+    expect(
+      resolveDayRouteLabel({
+        dayIndex: 1,
+        originLabel: "Hà Nội",
+        stops: [],
+        legs: [
+          {
+            kind: "OUTBOUND",
+            day: 1,
+            from: { kind: "ORIGIN" },
+            to: { kind: "ATTRACTION", destinationId: "d-bac-sum" },
+          },
+        ],
+        stopNamesById: { "d-bac-sum": "Dốc Bắc Sum" },
+      }),
+    ).toBe("Hà Nội → TP Hà Giang");
+
+    // B5 with explicit overnightArea override
+    expect(
+      resolveDayRouteLabel({
+        dayIndex: 1,
+        originLabel: "Hà Nội",
+        overnightArea: "TP Hà Giang",
+        stops: [],
+        legs: [
+          {
+            kind: "OUTBOUND",
+            day: 1,
+            from: { kind: "ORIGIN" },
+            to: { kind: "ATTRACTION", destinationId: "d-bac-sum" },
+          },
+        ],
+        stopNamesById: { "d-bac-sum": "Dốc Bắc Sum" },
+      }),
+    ).toBe("Hà Nội → TP Hà Giang");
+
+    // B3: buildDayEveningPlan + buildDaySuggestionMarkers honor canonical overnightStays ("Yên Minh") over lastStopArea ("Phố Bảng")
+    const eveningPlan = buildDayEveningPlan({
+      dayIndex: 2,
+      totalDays: 5,
+      overnightAreaOverride: "Yên Minh",
+      lastStopArea: "Phố Bảng",
+      lastStopName: "Phố cổ Phố Bảng",
+      eveningPlaces: [],
+    });
+    expect(eveningPlan?.overnightArea).toBe("Yên Minh");
+
+    const markers = buildDaySuggestionMarkers({
+      dayIndex: 2,
+      orderedStops: SAMPLE_DAY.stops,
+      overnightStayArea: "Yên Minh",
+      checkinRouteSummary: "Về khu vực Yên Minh: 18 km · khoảng 31 phút",
+      eveningPlan: {
+        nightIndex: 2,
+        overnightArea: "Phố Bảng",
+        lodgingSuggestions: [],
+        eveningPlaces: [],
+      },
+    });
+    const checkinMarker = markers.find((m) => m.kind === "CHECKIN");
+    expect(checkinMarker?.title).toBe("Nhận phòng · Yên Minh");
+    expect(checkinMarker?.checkinRouteSummary).toBe("Về khu vực Yên Minh: 18 km · khoảng 31 phút");
+
+    // Falls back to eveningPlan.overnightArea when overnightStayArea is absent
+    const fallbackMarkers = buildDaySuggestionMarkers({
+      dayIndex: 2,
+      orderedStops: SAMPLE_DAY.stops,
+      eveningPlan: {
+        nightIndex: 2,
+        overnightArea: "Đồng Văn",
+        lodgingSuggestions: [],
+        eveningPlaces: [],
+      },
+    });
+    expect(fallbackMarkers.find((m) => m.kind === "CHECKIN")?.title).toBe("Nhận phòng · Đồng Văn");
+
+    // resolvePreviousOvernightArea reads Day 1 overnightStays even if Day 1 had 0 sightseeing stops
+    expect(
+      resolvePreviousOvernightArea({
+        dayIndex: 2,
+        overnightStays: [{ day: 1, area: "TP Hà Giang" }],
+        previousDays: [{ dayIndex: 1, lastStop: null }],
+      }),
+    ).toBe("TP Hà Giang");
+  });
+
+  it("D6 / B4: explains post-lunch scenic photo buffer (+20m) alongside rest and flags opening-hours wait minutes", () => {
+    // Exact B4 case: lunch 13:00-14:00 (depart 840), 60 km / 1h49 (6540s) + 15m rest -> 16:04, next stop 16:25 (985)
+    const b4Gap = resolveLegGapBreakdown({
+      transport: "MOTORCYCLE",
+      durationSeconds: 109 * 60,
+      restMinutes: 15,
+      departMinute: 14 * 60,
+      arrivalMinute: 16 * 60 + 25,
+    });
+    expect(b4Gap).toEqual({ photoMinutes: 20, waitMinutes: 0 });
+    const leg = buildDayTimelineTravelLeg({
+      transport: "MOTORCYCLE",
+      route: { status: "VERIFIED", distanceMeters: 60_000, durationSeconds: 109 * 60 },
+      restMinutes: 15,
+      photoMinutes: b4Gap.photoMinutes,
+      waitMinutes: b4Gap.waitMinutes,
+    });
+    expect(formatTravelLegLine(leg)).toBe("🛵 60 km · khoảng 1 giờ 49 phút · nghỉ 15 phút · +20 phút chụp ảnh");
+
+    // Opening-hours wait gap: depart 07:30 (450), drive 20m, scenic 5m -> 07:55, stop opens 08:30 (510) -> 35m wait
+    const waitGap = resolveLegGapBreakdown({
+      transport: "MOTORCYCLE",
+      pace: "MODERATE",
+      durationSeconds: 20 * 60,
+      restMinutes: 0,
+      departMinute: 450,
+      arrivalMinute: 510,
+    });
+    expect(waitGap).toEqual({ photoMinutes: 5, waitMinutes: 35 });
+    const waitLeg = buildDayTimelineTravelLeg({
+      transport: "MOTORCYCLE",
+      route: { status: "VERIFIED", distanceMeters: 12_000, durationSeconds: 20 * 60 },
+      restMinutes: 0,
+      photoMinutes: waitGap.photoMinutes,
+      waitMinutes: waitGap.waitMinutes,
+    });
+    expect(formatTravelLegLine(waitLeg)).toContain("+5 phút chụp ảnh");
+    expect(formatTravelLegLine(waitLeg)).toContain("chờ mở cửa 35 phút");
+  });
+
+  it("S7: starts the day immediately after an outbound-only day from its overnight area ('TP Hà Giang' fallback when overnightStays is absent)", () => {
+    // Demo case: Day 1 has 0 stops (OUTBOUND leg to Dốc Bắc Sum), no overnightStays for Day 1 -> Day 2 starts from TP Hà Giang
+    expect(
+      resolveDayRouteLabel({
+        dayIndex: 2,
+        originLabel: "Hà Nội",
+        previousOvernightArea: null,
+        previousDayStops: [],
+        stops: [
+          { destinationId: "d-bac-sum", name: "Dốc Bắc Sum" },
+          { destinationId: "d-chin-khoanh", name: "Dốc Chín Khoanh" },
+        ],
+        legs: [
+          { kind: "OUTBOUND", day: 1, from: { kind: "ORIGIN" }, to: { kind: "ATTRACTION", destinationId: "d-bac-sum" } },
+          { kind: "TRANSFER", day: 2, from: { kind: "ATTRACTION", destinationId: "d-bac-sum" }, to: { kind: "ATTRACTION", destinationId: "d-chin-khoanh" } },
+        ],
+        stopNamesById: { "d-bac-sum": "Dốc Bắc Sum", "d-chin-khoanh": "Dốc Chín Khoanh" },
+      }),
+    ).toBe("TP Hà Giang → Dốc Chín Khoanh");
+
+    // When overnightStays explicitly specifies Day 1's overnight area, honor it over the TP Hà Giang fallback
+    expect(
+      resolveDayRouteLabel({
+        dayIndex: 2,
+        originLabel: "Hà Nội",
+        previousOvernightArea: "Quản Bạ",
+        previousDayStops: [],
+        stops: [
+          { destinationId: "d-bac-sum", name: "Dốc Bắc Sum" },
+          { destinationId: "d-chin-khoanh", name: "Dốc Chín Khoanh" },
+        ],
+        legs: [
+          { kind: "OUTBOUND", day: 1, from: { kind: "ORIGIN" }, to: { kind: "ATTRACTION", destinationId: "d-bac-sum" } },
+          { kind: "TRANSFER", day: 2, from: { kind: "ATTRACTION", destinationId: "d-bac-sum" }, to: { kind: "ATTRACTION", destinationId: "d-chin-khoanh" } },
+        ],
+      }),
+    ).toBe("Quản Bạ → Dốc Chín Khoanh");
+
+    // Also works when legs are absent (e.g. companion view with hidden origin) via previousDayOutboundOnly
+    expect(
+      resolveDayRouteLabel({
+        dayIndex: 2,
+        previousOvernightArea: null,
+        previousDayOutboundOnly: true,
+        previousDayStops: [],
+        stops: [
+          { destinationId: "d-bac-sum", name: "Dốc Bắc Sum" },
+          { destinationId: "d-chin-khoanh", name: "Dốc Chín Khoanh" },
+        ],
+      }),
+    ).toBe("TP Hà Giang → Dốc Chín Khoanh");
+
+    // Verify all 3 timeline views pass previousDayOutboundOnly consistently
+    for (const relPath of [
+      "src/app/trips/trips-view.tsx",
+      "src/components/tripsage-chat/tripsage-plan-panel.tsx",
+      "src/components/trip-companions/companion-group-view.tsx",
+    ]) {
+      const src = readFileSync(resolve(process.cwd(), relPath), "utf8");
+      expect(src, relPath).toContain("previousDayOutboundOnly");
+    }
   });
 });

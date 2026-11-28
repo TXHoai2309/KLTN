@@ -2,7 +2,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { FileText, Menu, MessageSquare, PanelLeft, PanelLeftOpen, Plus, Send, ShieldCheck, Sparkles, Square } from "lucide-react";
+import { FileText, Menu, MessageSquare, PanelLeft, PanelLeftOpen, Plus, Send, ShieldCheck, Sparkles, Square, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { createIdempotencyKey } from "@/lib/mutation-client";
@@ -58,7 +58,7 @@ import {
 } from "./assistant-unified-history";
 import { TripsageAccessLegCard } from "./tripsage-access-leg-card";
 import { TripsageChatNotice } from "./tripsage-chat-notice";
-import { isAssistantTurnTextDone, TripsageStreamedText } from "./tripsage-streamed-text";
+import { isAssistantTurnTextDone, shouldRecoverFinishedTurn, TripsageStreamedText } from "./tripsage-streamed-text";
 import { isProposalOutdated, readConversationState, STALE_ITINERARY_MESSAGE } from "./tripsage-conversation-state";
 import { TripsageCostCard } from "./tripsage-cost-card";
 import { parseItineraryPart } from "./tripsage-itinerary-view";
@@ -76,6 +76,14 @@ import { TripsagePlanSummaryCard } from "./tripsage-plan-summary-card";
 import { readTripsageResultTurns, TripsageResultCards } from "./tripsage-result-cards";
 import { TripsageSaveSection } from "./tripsage-save-section";
 import { parseSourcesPart, TripsageSourcesView } from "./tripsage-sources-view";
+import {
+  decideQueuePostTurnAction,
+  enqueueQueuedMessage,
+  evaluateComposerLength,
+  formatQueuedPreview,
+  removeQueuedMessage,
+  restoreQueueToDraft,
+} from "./tripsage-chat-queue";
 
 /**
  * Lifts the answer's closing question out of the prose so it sits right above its quick-reply buttons.
@@ -141,6 +149,16 @@ export function TripsageChatClient({
       : "",
   );
   const draftEditedRef = useRef(false);
+  const transcriptRef = useRef<HTMLDivElement>(null);
+  const lastStreamActivityRef = useRef(0);
+  const internalRecoveryAbortRef = useRef(false);
+  const sentUserTurnsRef = useRef(0);
+  const prevConversationIdRef = useRef<string | null>(null);
+  const errorRef = useRef<unknown>(undefined);
+  const [queued, setQueued] = useState<string[]>([]);
+  const queuedRef = useRef<string[]>([]);
+  const stopRequestedRef = useRef(false);
+  const pendingAutoFlushRef = useRef(false);
   const [status, setStatus] = useState<StatusPart | null>(null);
   const [planProgress, setPlanProgress] = useState<PlanProgressSnapshot | null>(null);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
@@ -179,7 +197,18 @@ export function TripsageChatClient({
 
   const transport = useMemo(() => new DefaultChatTransport({
     api: "/api/ai/chat",
-    fetch: createTripsageChatFetch(),
+    fetch: createTripsageChatFetch((...args) => fetch(...args), {
+      onChunkReceived: () => {
+        lastStreamActivityRef.current = Date.now();
+      },
+      onConversationId: id => {
+        if (!bodyRef.current.conversationId) {
+          bodyRef.current = { ...bodyRef.current, conversationId: id };
+          setActiveConversationId(prev => prev ?? id);
+          syncUrl(id);
+        }
+      },
+    }),
     prepareSendMessagesRequest: ({ messages }) => ({ body: buildTripsageChatBody({ messages, ...bodyRef.current }) }),
   }), []);
 
@@ -187,10 +216,46 @@ export function TripsageChatClient({
     transport,
     // The notice text is generic; keep the real cause (name and short message only, never the request) visible for debugging.
     onError: err => console.warn("[tripsage-chat] stream error", err.name, err.message.slice(0, 200)),
-    onFinish: ({ message, isAbort, isDisconnect, isError }) => {
-      if (isAbort || isDisconnect || isError) return;
-      const hasAnyText = message.parts.some(part => part.type === "text" && part.text.trim().length > 0);
-      if (!hasAnyText) {
+    onFinish: ({ message, isAbort, isDisconnect, isError, finishReason }) => {
+      if (isAbort && internalRecoveryAbortRef.current) {
+        internalRecoveryAbortRef.current = false;
+        return;
+      }
+      if (isAbort) {
+        pendingAutoFlushRef.current = false;
+        return;
+      }
+      if (isError && !isDisconnect) {
+        const classified = classifyChatError(errorRef.current);
+        const canRecover = classified?.kind === "INTERRUPTED" && Boolean(bodyRef.current.conversationId);
+        if (!canRecover) {
+          pendingAutoFlushRef.current = false;
+        }
+        return;
+      }
+      const rawText = message.parts.map(part => (part.type === "text" ? part.text : "")).join("");
+      const cleanedText = extractSuggestRepliesDirectives(rawText).text.trim();
+      const hasAnyText = cleanedText.length > 0;
+      const shouldRecover = shouldRecoverFinishedTurn({
+        isAbort,
+        isDisconnect,
+        isError,
+        stopRequested: stopRequestedRef.current,
+        finishReason,
+        hasVisibleText: hasAnyText,
+        hasConversationId: Boolean(bodyRef.current.conversationId),
+      });
+      if (shouldRecover) {
+        setRecoveryFailed(false);
+        setNeedsServerSync(true);
+        return;
+      }
+      if (isDisconnect) {
+        pendingAutoFlushRef.current = false;
+        return;
+      }
+      const splitBody = splitTrailingQuestion(cleanedText).body.trim();
+      if (!hasAnyText || !splitBody) {
         setFinishedTextIds(prev => {
           if (prev.has(message.id)) return prev;
           const next = new Set(prev);
@@ -200,6 +265,7 @@ export function TripsageChatClient({
       }
     },
     onData: part => {
+      lastStreamActivityRef.current = Date.now();
       if (part.type === "data-status") {
         setStatus(part.data as StatusPart);
       } else if (part.type === "data-plan-progress") {
@@ -228,7 +294,8 @@ export function TripsageChatClient({
   });
 
   const [saveState, setSaveState] = useState<SaveState>("idle");
-  // True while the saved answer is being fetched back after the stream dropped: the user sees progress, not a red error.
+  // True while the saved answer is being fetched back after the stream dropped or closed prematurely: the user sees progress, not a blank bubble or red error.
+  const [needsServerSync, setNeedsServerSync] = useState(false);
   const [recoveryFailed, setRecoveryFailed] = useState(false);
   // ADR-47 & Point 6: items pinned from cards, plus server-verified saved trip scoped to (conversationId, proposalId).
   const [pinned, setPinned] = useState<PinnedItem[]>([]);
@@ -257,13 +324,27 @@ export function TripsageChatClient({
   };
   const [chosenLodgings, setChosenLodgings] = useState<ChosenLodgingMap>({});
   const lastSyncedProposalRef = useRef<string | null>(null);
+  errorRef.current = error;
+  sentUserTurnsRef.current = messages.filter(message => message.role === "user").length;
   const saveLocked = isTripSaveNavigationLocked(saveState);
-  const rawNotice = chatStatus === "error" ? classifyChatError(error) : null;
+  const rawNotice = chatStatus === "error"
+    ? classifyChatError(error)
+    : needsServerSync && recoveryFailed
+      ? classifyChatError(new Error("tripsage stream disconnected"))
+      : null;
   const interrupted = rawNotice?.kind === "INTERRUPTED";
-  const recovering = interrupted && !!activeConversationId && !recoveryFailed;
+  const needsRecovery = interrupted || needsServerSync;
+  const recovering = needsRecovery && !!activeConversationId && !recoveryFailed;
   const notice = recovering ? null : rawNotice;
   const busy = chatStatus === "submitted" || chatStatus === "streaming";
-  const locked = busy || saveLocked || loadingConversation || recovering;
+  const inputLocked = saveLocked || loadingConversation || recovering;
+  const locked = busy || inputLocked;
+  const composerLength = evaluateComposerLength({
+    busy,
+    queued,
+    draft,
+    maxLength: MAX_LENGTH,
+  });
 
   const { turns: resultTurns, latestBudgetMessageId } = useMemo(() => readTripsageResultTurns(messages), [messages]);
   const state = useMemo(() => readConversationState(messages, data => parseItineraryPart(data) !== null), [messages]);
@@ -397,6 +478,7 @@ export function TripsageChatClient({
     itinerary: itineraryCurrent ? summarizeItinerary(latestItinerary) : null,
     suggestions: itineraryCurrent ? state.suggestions : undefined,
     accessLeg: state.accessLeg?.data ?? null,
+    cost: state.cost?.data ?? null,
     originCandidatesToken: state.originCandidatesToken,
     conversationId: activeConversationId,
   };
@@ -410,8 +492,15 @@ export function TripsageChatClient({
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
   }, [draft]);
-  // Pins belong to one conversation; savedRecord is already scoped by conversationId + proposalId.
-  useEffect(() => { setPinned([]); setPinMessage(null); setPlanProgress(null); }, [activeConversationId]);
+  // Pins belong to one conversation; skip clearing on initial draft -> conversationId assignment mid-turn.
+  useEffect(() => {
+    const prev = prevConversationIdRef.current;
+    prevConversationIdRef.current = activeConversationId;
+    if (prev === null || prev === activeConversationId) return;
+    setPinned([]);
+    setPinMessage(null);
+    setPlanProgress(null);
+  }, [activeConversationId]);
   // PARITY BR-3 & BR-4: before saving, keep any pinned ACCESS synced to the current access leg; after saving, keep the saved snapshot unchanged.
   useEffect(() => {
     if (savedTripId || !state.accessLeg?.data) return;
@@ -422,34 +511,114 @@ export function TripsageChatClient({
     });
   }, [savedTripId, state.accessLeg]);
 
-  // A cut connection does not stop the server: it finishes the turn and saves it. Poll the saved conversation and
-  // swap it in (same data as a reload) instead of leaving the user on "connection lost".
+  // A cut, stalled, or prematurely closed connection does not stop the server: it finishes the turn and saves it. Poll the saved conversation
+  // immediately and swap it in (same data as a reload) instead of leaving the user on a blank bubble, "connection lost", or hung stream.
   useEffect(() => {
-    if (!interrupted || !activeConversationId) return;
+    if (!needsRecovery || !activeConversationId) return;
     setRecoveryFailed(false);
     const conversationId = activeConversationId;
-    const sentUserTurns = messages.filter(message => message.role === "user").length;
+    const sentUserTurns = sentUserTurnsRef.current;
     let cancelled = false;
     let attempts = 0;
     const poll = async () => {
       while (!cancelled && attempts < 20) {
         attempts += 1;
-        await new Promise(resolve => setTimeout(resolve, 3000));
+        if (attempts > 1) {
+          await new Promise(resolve => setTimeout(resolve, 2500));
+        }
         if (cancelled) return;
         const detail = await fetchAssistantConversationDetail(conversationId).catch(() => null);
         const stored = detail?.messages ?? [];
-        if (stored.at(-1)?.role === "assistant" && stored.filter(message => message.role === "user").length === sentUserTurns) {
-          setMessages(storedMessagesToUiMessages(stored));
+        const latestStored = stored.at(-1);
+        if (
+          latestStored?.role === "assistant"
+          && latestStored.parts.length > 0
+          && stored.filter(message => message.role === "user").length === sentUserTurns
+        ) {
+          const uiMessages = storedMessagesToUiMessages(stored);
+          const lastId = uiMessages.at(-1)?.id;
+          if (lastId) {
+            setFinishedTextIds(prev => {
+              if (prev.has(lastId)) return prev;
+              const next = new Set(prev);
+              next.add(lastId);
+              return next;
+            });
+          }
+          streamedMessageIdsRef.current.clear();
+          setPlanProgress(null);
+          setNeedsServerSync(false);
+          setMessages(uiMessages);
           clearError();
           return;
         }
       }
-      if (!cancelled) setRecoveryFailed(true);
+      if (!cancelled) {
+        pendingAutoFlushRef.current = false;
+        setRecoveryFailed(true);
+      }
     };
     void poll();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [interrupted, activeConversationId]);
+  }, [needsRecovery, activeConversationId]);
+
+  // Safety probe: if the server already saved the finished reply while the SSE stream hung or buffered without closing,
+  // hydrate the persisted turn in-place so the traveler never has to press F5.
+  useEffect(() => {
+    if (!busy || !activeConversationId) return;
+    const conversationId = activeConversationId;
+    const startedAt = Date.now();
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const probe = async () => {
+      if (cancelled) return;
+      const elapsedMs = Date.now() - startedAt;
+      const quietMs = Date.now() - lastStreamActivityRef.current;
+      if (elapsedMs >= 8_000 || quietMs >= 5_000) {
+        const detail = await fetchAssistantConversationDetail(conversationId).catch(() => null);
+        if (cancelled) return;
+        const stored = detail?.messages ?? [];
+        const expectedUsers = sentUserTurnsRef.current;
+        const latestStored = stored.at(-1);
+        if (
+          expectedUsers > 0 &&
+          latestStored?.role === "assistant" &&
+          latestStored.parts.length > 0 &&
+          stored.filter(message => message.role === "user").length === expectedUsers
+        ) {
+          const uiMessages = storedMessagesToUiMessages(stored);
+          const lastId = uiMessages.at(-1)?.id;
+          if (lastId) {
+            setFinishedTextIds(prev => {
+              if (prev.has(lastId)) return prev;
+              const next = new Set(prev);
+              next.add(lastId);
+              return next;
+            });
+          }
+          internalRecoveryAbortRef.current = true;
+          await stop();
+          if (cancelled) return;
+          streamedMessageIdsRef.current.clear();
+          setPlanProgress(null);
+          setNeedsServerSync(false);
+          setMessages(uiMessages);
+          clearError();
+          return;
+        }
+      }
+      if (!cancelled) {
+        timer = setTimeout(() => void probe(), 4_000);
+      }
+    };
+    timer = setTimeout(() => void probe(), 8_000);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busy, activeConversationId]);
 
   // Restore any draft retained when a guest clicked sign-in from the planning invitation (ADR-35 / ADR-43).
   useEffect(() => {
@@ -574,8 +743,21 @@ export function TripsageChatClient({
     return () => { clearTimeout(timer); listFetch.current?.abort(); };
   }, [searchQuery, identity]);
 
+  function clearQueueState() {
+    queuedRef.current = [];
+    setQueued([]);
+    pendingAutoFlushRef.current = false;
+    stopRequestedRef.current = false;
+  }
+
   async function openConversationById(id: string, preferredSource?: "ASSISTANT" | "LEGACY") {
     if (busy || saveLocked) return;
+    clearQueueState();
+    setPinned([]);
+    setPinMessage(null);
+    setPlanProgress(null);
+    setNeedsServerSync(false);
+    setRecoveryFailed(false);
     setLoadingConversation(true);
     setHistoryNotice(null);
     try {
@@ -623,6 +805,7 @@ export function TripsageChatClient({
 
   function startNewChat() {
     if (busy || saveLocked) return;
+    clearQueueState();
     setLegacyReadOnly(null);
     setActiveConversationId(null);
     setHistoryNotice(null);
@@ -631,11 +814,13 @@ export function TripsageChatClient({
     setDraft("");
     setChosenLodgings({});
     setPlanProgress(null);
+    setNeedsServerSync(false);
+    setRecoveryFailed(false);
     streamedMessageIdsRef.current.clear();
     setFinishedTextIds(new Set());
     setPinned([]); setSavedRecord(null); setPinMessage(null);
     lastSyncedProposalRef.current = null;
-    bodyRef.current = { journey: null, tripInfo: null, itinerary: null, originCandidatesToken: null, conversationId: null };
+    bodyRef.current = { journey: null, tripInfo: null, itinerary: null, cost: null, originCandidatesToken: null, conversationId: null };
     setMessages([]);
     syncUrl(null);
   }
@@ -727,17 +912,112 @@ export function TripsageChatClient({
       }
       return next;
     });
+    stopRequestedRef.current = false;
+    internalRecoveryAbortRef.current = false;
+    lastStreamActivityRef.current = Date.now();
+    pendingAutoFlushRef.current = true;
+    setNeedsServerSync(false);
+    setRecoveryFailed(false);
     setPlanProgress(null);
     void sendMessage({ text });
+    if (typeof window !== "undefined") {
+      requestAnimationFrame(() => {
+        if (transcriptRef.current) {
+          transcriptRef.current.scrollTop = transcriptRef.current.scrollHeight;
+        }
+      });
+    }
+  }
+
+  /** Triggers a panel/card prompt immediately when idle, or queues it visibly and reveals chat if busy/collapsed. */
+  function submitOrQueuePrompt(rawText: string) {
+    const text = rawText.trim();
+    if (!text || inputLocked || legacyReadOnly) return;
+    setPlanDrawerOpen(false);
+    if (isDesktopSplitViewport && planPanelMode === "expanded") {
+      handlePlanPanelModeChange("split");
+    }
+    if (busy) {
+      if (queuedRef.current.includes(text)) return;
+      const result = enqueueQueuedMessage(queuedRef.current, text, MAX_LENGTH);
+      if (!result.accepted) return;
+      queuedRef.current = result.queued;
+      setQueued(result.queued);
+      return;
+    }
+    send(text);
+  }
+
+  function handleStop() {
+    stopRequestedRef.current = true;
+    pendingAutoFlushRef.current = false;
+    setNeedsServerSync(false);
+    setRecoveryFailed(false);
+    if (queuedRef.current.length > 0) {
+      const restored = restoreQueueToDraft(queuedRef.current, draft);
+      queuedRef.current = [];
+      setQueued([]);
+      if (restored) {
+        draftEditedRef.current = true;
+        setDraft(restored);
+      }
+    }
+    void stop();
+  }
+
+  function handleRegenerate() {
+    if (saveLocked) return;
+    stopRequestedRef.current = false;
+    internalRecoveryAbortRef.current = false;
+    lastStreamActivityRef.current = Date.now();
+    setNeedsServerSync(false);
+    setRecoveryFailed(false);
+    setPlanProgress(null);
+    void regenerate();
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
     const text = draft.trim();
-    if (!text || locked || legacyReadOnly) return;
+    if (!text || inputLocked || legacyReadOnly) return;
+    if (busy) {
+      const result = enqueueQueuedMessage(queuedRef.current, text, MAX_LENGTH);
+      if (!result.accepted) return;
+      queuedRef.current = result.queued;
+      setQueued(result.queued);
+      setDraft("");
+      return;
+    }
+    if (text.length > MAX_LENGTH) return;
     setDraft("");
     send(text);
   }
+
+  useEffect(() => {
+    const action = decideQueuePostTurnAction({
+      chatStatus,
+      inputLocked,
+      legacyReadOnly: Boolean(legacyReadOnly),
+      stopRequested: stopRequestedRef.current,
+      pendingAutoFlush: pendingAutoFlushRef.current,
+      queued: queuedRef.current,
+      draft,
+    });
+    if (action.type === "none") return;
+    queuedRef.current = [];
+    setQueued([]);
+    pendingAutoFlushRef.current = false;
+    stopRequestedRef.current = false;
+    if (action.type === "restore") {
+      draftEditedRef.current = true;
+      setDraft(action.draft);
+      return;
+    }
+    if (action.type === "flush") {
+      send(action.text);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatStatus, inputLocked, legacyReadOnly, queued]);
 
   const composer = useRef<HTMLTextAreaElement>(null);
   const subject = initialContext?.type === "DESTINATION" && destinationName?.trim() ? destinationName.trim() : "Hà Giang";
@@ -840,7 +1120,7 @@ export function TripsageChatClient({
           </div>
         </div>
 
-        <div className="assistant-transcript" tabIndex={0} aria-label="Danh sách tin nhắn">
+        <div ref={transcriptRef} className="assistant-transcript" tabIndex={0} aria-label="Danh sách tin nhắn">
           <div className="assistant-transcript-inner">
             <TripsageMemoryPanel enabled={memoryEnabled} />
             {historyNotice && <p role="status" className="assistant-muted">{historyNotice}</p>}
@@ -953,6 +1233,7 @@ export function TripsageChatClient({
                         : { body: text, question: null };
                     const isTextDone = isAssistantTurnTextDone({
                       hasBody: Boolean(body),
+                      hasText: Boolean(text.trim()),
                       isLatestMessage: isLastMessage,
                       live,
                       recovering,
@@ -960,6 +1241,13 @@ export function TripsageChatClient({
                       finished: finishedTextIds.has(message.id),
                     });
                     if (!text && !planEntry && !sources.length && !resultParts.length && !replies.length && !cost && !accessLeg && !showInlineSave) return null;
+                    if (
+                      message.role === "assistant"
+                      && !body
+                      && !(isTextDone && (planEntry || cost || accessLeg || sources.length || resultParts.length || showInlineSave || question || budgetSavingsChips.length || replies.length))
+                    ) {
+                      return null;
+                    }
                     return message.role === "user" ? (
                       <article key={message.id} className="assistant-message assistant-user"><p>{text}</p></article>
                     ) : (
@@ -986,6 +1274,8 @@ export function TripsageChatClient({
                             version={planEntry.version}
                             proposal={planEntry.proposal}
                             cost={isCurrentPlanMessage ? (state.cost?.data ?? cost) : null}
+                            tripInfo={isCurrentPlanMessage ? state.tripInfo : null}
+                            accessLeg={isCurrentPlanMessage ? (state.accessLeg?.data ?? accessLeg) : null}
                             isCurrent={isCurrentPlanMessage}
                             isOutdated={isCurrentPlanMessage && planOutdated}
                             isPanelOpen={isDesktopSplitViewport && hasActivePlan ? planPanelMode !== "collapsed" : planDrawerOpen}
@@ -998,7 +1288,7 @@ export function TripsageChatClient({
                             cost={cost}
                             pins={pinControl}
                             accessLeg={state.accessLeg?.data ?? null}
-                            onSelectSavingsOption={prompt => send(prompt)}
+                            onSelectSavingsOption={prompt => submitOrQueuePrompt(prompt)}
                           />
                         )}
                         {!planEntry && accessLeg && isTextDone && (
@@ -1019,6 +1309,8 @@ export function TripsageChatClient({
                               chosenLodgings={chosenLodgings}
                               suggestions={state.suggestions}
                               pinnedItems={reconciledPinned}
+                              latestCost={state.cost?.data ?? null}
+                              accessLeg={state.accessLeg?.data ?? null}
                               primaryLabel="Lưu chuyến"
                               buttonSize="md"
                               outdatedReason={planOutdated ? STALE_ITINERARY_MESSAGE : null}
@@ -1031,7 +1323,7 @@ export function TripsageChatClient({
                               }
                               onSaved={handleTripSaved}
                               onStateChange={setSaveState}
-                              onRequestFix={prompt => send(prompt)}
+                              onRequestFix={prompt => submitOrQueuePrompt(prompt)}
                             />
                           </div>
                         )}
@@ -1073,7 +1365,7 @@ export function TripsageChatClient({
                   <TripsagePlanProgress
                     snapshot={planProgress}
                     interrupted
-                    onRetryStream={saveLocked ? undefined : () => void regenerate()}
+                    onRetryStream={saveLocked ? undefined : handleRegenerate}
                   />
                 ) : !interrupted && planProgress && hasPlanProgressErrors(planProgress) ? (
                   <TripsagePlanProgress
@@ -1095,7 +1387,7 @@ export function TripsageChatClient({
                 <span>Đang hoàn tất câu trả lời</span>
               </div>
             )}
-            <TripsageChatNotice notice={notice} onResend={saveLocked ? undefined : () => void regenerate()} />
+            <TripsageChatNotice notice={notice} onResend={saveLocked ? undefined : handleRegenerate} />
             {!messages.length && !activeConversationId && candidateStops.length > 0 && (
               <div className="tripsage-preselected-bar" data-testid="assistant-preselected-stops" role="group" aria-label="Điểm bắt buộc trong lịch">
                 <span className="tripsage-preselected-label">Điểm bắt buộc ({selectedStops.length}/4):</span>
@@ -1119,6 +1411,33 @@ export function TripsageChatClient({
                 </div>
               </div>
             )}
+            {queued.length > 0 && (
+              <div className="assistant-queued-list" aria-live="polite" aria-label="Tin nhắn đang chờ gửi">
+                <span className="assistant-queued-header">Đang chờ gửi</span>
+                <ul className="assistant-queued-items">
+                  {queued.map((item, index) => {
+                    const preview = formatQueuedPreview(item);
+                    return (
+                      <li key={`${index}-${item.slice(0, 24)}`} className="assistant-queued-item">
+                        <span className="assistant-queued-text" title={item}>{preview}</span>
+                        <button
+                          type="button"
+                          className="assistant-queued-remove"
+                          aria-label={`Bỏ câu chờ: ${preview}`}
+                          onClick={() => {
+                            const next = removeQueuedMessage(queuedRef.current, index);
+                            queuedRef.current = next;
+                            setQueued(next);
+                          }}
+                        >
+                          <X size={13} aria-hidden="true" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
             <form noValidate className="assistant-composer" onSubmit={submit}>
               <label htmlFor="tripsage-chat-input" className="assistant-sr-only">Tin nhắn cho trợ lý</label>
               <div
@@ -1135,10 +1454,9 @@ export function TripsageChatClient({
                   id="tripsage-chat-input"
                   className="resize-none"
                   rows={1}
-                  maxLength={MAX_LENGTH}
                   placeholder="Hỏi về chuyến đi Hà Giang…"
                   value={draft}
-                  disabled={locked}
+                  disabled={inputLocked}
                   onChange={event => {
                     draftEditedRef.current = true;
                     setDraft(event.target.value);
@@ -1153,29 +1471,46 @@ export function TripsageChatClient({
                 <div className="assistant-composer-bar">
                   <div className="assistant-composer-left-tools" />
                   {busy ? (
-                    <button
-                      type="button"
-                      className="assistant-composer-send-circle is-stop"
-                      aria-label="Dừng trả lời"
-                      onClick={() => void stop()}
-                    >
-                      <Square size={14} aria-hidden="true" />
-                    </button>
+                    <>
+                      {draft.trim().length > 0 && (
+                        <button
+                          type="submit"
+                          className="assistant-composer-send-circle"
+                          aria-label="Thêm vào hàng chờ"
+                          disabled={inputLocked || legacyReadOnly !== null || composerLength.overLimit}
+                        >
+                          <Send size={15} aria-hidden="true" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="assistant-composer-send-circle is-stop"
+                        aria-label="Dừng trả lời"
+                        onClick={handleStop}
+                      >
+                        <Square size={14} aria-hidden="true" />
+                      </button>
+                    </>
                   ) : (
                     <button
                       type="submit"
                       className="assistant-composer-send-circle"
                       aria-label="Gửi tin nhắn"
-                      disabled={!draft.trim() || saveLocked || loadingConversation}
+                      disabled={!draft.trim() || inputLocked || legacyReadOnly !== null || composerLength.overLimit}
                     >
                       <Send size={15} aria-hidden="true" />
                     </button>
                   )}
                 </div>
               </div>
-              {draft.length > MAX_LENGTH * 0.8 && (
+              {(draft.length > MAX_LENGTH * 0.8 || composerLength.showCounter) && (
                 <div className="assistant-composer-footer">
-                  <span className="assistant-char-counter">{draft.length}/{MAX_LENGTH} ký tự</span>
+                  <span
+                    className={`assistant-char-counter${composerLength.overLimit ? " is-over-limit" : ""}`}
+                    role={composerLength.overLimit ? "alert" : undefined}
+                  >
+                    {composerLength.displayCount}/{MAX_LENGTH} ký tự
+                  </span>
                 </div>
               )}
             </form>
@@ -1216,9 +1551,15 @@ export function TripsageChatClient({
           onPanelModeChange={handlePlanPanelModeChange}
           onCloseDrawer={() => setPlanDrawerOpen(false)}
           onToggleChosenLodging={handleToggleChosenLodging}
-          onRequestMeals={day => send(`Tìm giúp mình quán ăn trưa cho ngày ${day}.`)}
-          onAskAccess={() => send(`So sánh giúp mình cách đi từ ${travelDays?.homeCity} ra ${travelDays?.hubName} cho cả đoàn.`)}
-          onSelectSavingsOption={prompt => send(prompt)}
+          onRequestMeals={day => submitOrQueuePrompt(`Tìm giúp mình quán ăn trưa cho ngày ${day}.`)}
+          onAskAccess={() =>
+            submitOrQueuePrompt(
+              travelDays
+                ? `So sánh giúp mình cách đi từ ${travelDays.homeCity} ra ${travelDays.hubName} cho cả đoàn.`
+                : "So sánh giúp mình các cách đi từ nơi xuất phát ra điểm tập kết cho cả đoàn.",
+            )
+          }
+          onSelectSavingsOption={prompt => submitOrQueuePrompt(prompt)}
           onSaved={handleTripSaved}
           onSaveStateChange={setSaveState}
         />

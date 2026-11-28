@@ -1058,7 +1058,367 @@ ADR-42/43 made the assistant collect origin, dates/duration and transport before
 - More first-turn tool work (routing, planning) per new conversation; admission limits are unchanged.
 ## ADR-44 — Thiết lập ứng dụng qua trang quản trị (2026-11-22)
 
+<<<<<<< HEAD
 - **Quyết định đã duyệt:** Owner yêu cầu để thông tin xác thực trong env và đưa các thiết lập tính năng vào `/admin/settings`. Nhà cung cấp Google/Stadia, Map ID, công tắc QA/cleanup, bộ lọc nguồn, model, thời gian chờ và công tắc TripSage chỉnh được theo Local, Preview hoặc Production.
 - **Khởi động và bảo mật:** Env cung cấp kết nối database, thông tin xác thực, URL xác thực và khóa mã hóa. Admin có quyền sửa thiết lập thông qua kho cấu hình hiện có. Phạm vi môi trường do server xác định. QA và cleanup tiếp tục kiểm tra đúng database, điều kiện chống lạm dụng hoặc xác thực job tùy luồng.
 - **Bản đồ:** Browser chỉ đọc provider và Map ID từ endpoint công khai. Server chọn cùng provider cho tìm nơi xuất phát và định tuyến. Mỗi lượt định tuyến giữ một lựa chọn. Khi lưu chặng, ghi provider trả dữ liệu thực tế.
 - **Chuyển tiếp:** Đọc thiết lập env cũ khi trường chưa có giá trị đã lưu. Admin có thể lưu giá trị hiệu lực trước khi dọn env. Khóa ghi đè cũ chỉ được bỏ khi Admin chọn chuyển sang khóa trong env. Xoay khóa mã hóa giữ nguyên nội dung cấu hình.
+=======
+## Owner decision 2026-11-22 — Longer provider timeouts and step cap for the assistant
+
+Live Vercel runs hit the tight limits (routing legs reported `TIMEOUT` so the travel-time check stayed `INSUFFICIENT_DATA`, Google Places and web lookups timed out, turns ended at the step cap). The owner asked to raise them modestly:
+
+- Routing: shared deadline and per-request timeout 10 s → 25 s (27-pair / three-concurrent budget unchanged; the Validator still never passes on missing route data). `/api/trip-proposals` `maxDuration` 30 → 60 s to keep margin.
+- Google Places lookup 5 s → 12 s; web search/scrape 8 s → 15 s; SerpApi 8 s → 20 s.
+- Assistant chat turn cap 12 → 16 steps (the 280 s turn budget is unchanged).
+
+### Amendment 2026-11-22 (same day, owner)
+
+The owner asked for more headroom still: routing shared deadline and per-request timeout 25 s → 40 s (`/api/trip-proposals` `maxDuration` 60 → 90 s); origin search timeouts raised to 8 s for Google, Stadia and Nominatim (was 4 s, 4 s, 3 s). The Nominatim minimum gap between two searches stays 4 s and is now independent of the 8 s I/O budget (the claim SQL returns `now + budget` as the lease), so a slower search does not lengthen "đang bận" for others.
+
+## ADR-45 — Nearby activity suggestions are found by the server and saved with the trip (2026-11-22)
+
+- **Status:** Accepted by the owner (design interview 2026-11-22: show all, about 4–5 per stop or night, saved with the trip, no validation). Implemented.
+- **Date:** 2026-11-22
+
+### Context
+
+A plan lists only the few catalogue stops the scheduler can fit. Travelers want to know what else is worth doing around a stop and in the evening near their lodging. Asking the model to call Places for every stop made the chat slow and unreliable, and suggestions vanished when the trip was saved.
+
+### Decision
+
+1. After each `proposeItinerary` the **server** (not the model) looks up Google Places near every stop (radius 5 km, query for sightseeing and play) and near each overnight stay (radius 3 km, evening and café/market query), at most 16 lookups per plan, 4 at a time, within a 20 s budget; a failed lookup only means no suggestions for that slot. The itinerary's own stops are excluded and each place is shown once, nearest first, up to 5 per slot.
+2. Results are `ACTIVITY` / `EVENING` planning suggestions: unchecked Google data, never a visit, no time, no Validator input, no cost.
+3. On save the client sends them with the trip and the server stores them in `trip_nearby_suggestion` (cascade with the trip). Malformed entries are dropped, never block the save.
+4. The saved trip page shows them per day under "Gợi ý vui chơi quanh đây".
+
+### Alternatives
+
+- Model-driven `searchPlaces` per stop: rejected (slow, flaky, uses the model's tool budget).
+- Schedule them as extra visits: rejected; would need opening-hours and routing validation the data cannot support.
+- Keep them only in the chat: rejected by the owner ("nên thêm vào chuyến đi để người dùng biết").
+
+### Consequences
+
+- One new table and migration (`20261122120000_trip_nearby_suggestion`); the migration is written but **not applied** to any shared database.
+- Up to 16 Places requests per plan (cost) with a 30-minute per-instance memory cache; move to a shared cache if instances multiply.
+- The browser supplies the place ids and names at save time, as it already does for chosen lodging; they are display-only and never trusted for validation.
+
+## ADR-46 — One-turn origin confirmation, fuller default days, return clock and live petrol price (2026-11-22)
+
+- **Status:** Accepted by the owner (2026-11-22, "đồng ý" to Q1–Q4 and "sao lại có suy nghĩ là giới hạn điểm vậy?"). Implemented. Amends ADR-43 §3 (two-turn confirmation of a searched origin) and ADR-44 (defaults).
+- **Date:** 2026-11-22
+
+### Decision
+
+1. **Origin.** When the traveler's message names the one place the search returned ("tôi xuất phát từ Đà Nẵng", or just "Đà Nẵng"), the server confirms it in the same turn (`statesSoleOrigin`, applied inside `findOrigin`). Several candidates, a different place than the one named, a contrast ("nhưng", "hay") or a negation still use the two-turn path. The model never supplies coordinates; the candidate comes from the server's own search.
+2. **Default pace.** The chat's default pace is `PACKED` ("Nhiều trải nghiệm", up to 4 stops a day) instead of `MODERATE`, so afternoons are not left empty by default. The 2/3/4 table is unchanged and the traveler can ask for a calmer pace; stops are still chosen by the planner and checked by the Validator.
+3. **Return clock.** A final day with no visit (only the drive home) leaves at the day-1 departure clock (07:00) unless the traveler chose another. Before this, that day had no start time, so the travel-time check stayed `INSUFFICIENT_DATA` and the trip could not be saved. The default is shown with the other clock defaults.
+4. **Petrol price.** The estimate reads the Petrolimex zone-2 price (E5 RON 92, else RON 95) from Petrolimex's public portal, cached six hours per instance; on any failure it keeps the fixed reference price. The approach is ported from the MIT-licensed VietFuelAPI (single source, no separate deployment). The undocumented endpoint and Petrolimex's terms for automated reads are not verified.
+5. **Free afternoon and evening suggestions (ADR-45 extension).** The server also looks up places for the free afternoon (`dN-free`, 8 km, café/viewpoint query) and evenings (5 km, café/night market query), and a night may repeat a place already shown for a visit.
+
+### Alternatives
+
+- Keep two-turn origin confirmation: rejected, the traveler had already stated the place.
+- Raise `MODERATE` to 4 for the whole system: rejected, it would also change the normal planner page.
+- Ask for the return clock: rejected, one more question for a value that rarely matters.
+- Deploy VietFuelAPI separately: rejected for now; its hosted address does not resolve and a second service is not needed for one price.
+
+### Consequences
+
+- Default plans are busier; tests that pinned `MODERATE` as the chat default were updated.
+- Cost lines may cite the Petrolimex price with its date; the fixed 23.000đ reference (`PRICE_REFERENCE`) is now only a fallback and is out of date (about 18.940đ at the 2026-11-19 table).
+
+## ADR-47 — Pinned items, shared projection and a calm "reconnecting" state (2026-11-22)
+
+- **Status:** Accepted by the owner (2026-11-22: Q2 pin buttons per card, Q3 dated snapshots, Q4 share stays/meals and the lodging and food cost lines, Q5 trip detail redesign, Q6 reasoning effort is NOT lowered, Q7 audit, Q8 chat honesty rules). Implemented.
+- **Date:** 2026-11-22
+
+### Decision
+
+1. **Pinned items.** A flight, a stay, a meal place or the cost estimate shown in the planning chat can be pinned to the trip ("Ghim vào chuyến đi"). Before the trip is saved the pins ride along with the save request (`pinnedItems`, lenient: a malformed pin is dropped, never fails the save). After saving, each pin is written at once with `POST /api/trips/[id]/pins` (idempotent, owner only, at most 24 per trip; a new cost estimate replaces the old one; an identical item is not stored twice).
+2. **Snapshot, not a booking.** A pin is a dated snapshot of provider reference data (`trip_pinned_item.payload`, validated on write and on read). It is never Validator input, never a booking, and the card says the price is a reference on the lookup date.
+3. **Sharing.** The companion group view receives `sharedPins`: stays, meals and only the lodging and food lines of the cost (with their own subtotal). Flights, fares, transport, other lines and the full total stay with the owner. Origin and clocks remain owner-private as before.
+4. **Chat honesty.** The assistant may not say it saved, pinned or attached something unless this turn's tool result shows it; saving is the "Lưu hành trình" button and pinning is the pin buttons. A traveler who names where the group meets ("tập trung ở Hà Nội") has chosen the hub; it is not asked again.
+5. **Dropped stream.** When the browser loses the stream but the server finishes and saves the turn, the chat shows "Đang hoàn tất câu trả lời" while it fetches the saved answer, and the red notice appears only if that fails for about a minute. Reply text types in steadily (reduced motion shows it at once).
+6. **Fuel fallback.** The fixed reference price is the Petrolimex zone-2 E5 RON 92 price of 2026-11-19 (18.940đ/L) and is labelled with that date; a failed live read logs a reason code (`[tripsage-fuel] unavailable <reason>`).
+
+### Alternatives
+
+- Pin everything automatically at save: rejected, the traveler picks what matters (a list of every fare would bury the trip).
+- Store prices without a date: rejected, a stale fare would look current.
+- Share the whole cost: rejected by the owner (fares and the total are personal).
+- Lower reasoning effort to speed up replies: rejected by the owner.
+
+### Consequences
+
+- New table `trip_pinned_item` (migration `20261122160000_trip_pinned_item`); production needs `prisma migrate deploy` before this build serves traffic.
+- There is no unpin after saving yet; before saving a pin can be toggled off.
+- The Petrolimex read from Vercel (Singapore region) is unproven; the logged reason will show whether it is blocked.
+
+## ADR-48 — Flexible schedule: shorter roadside breaks, traveler-chosen visit length, one-turn origin confirmation (2026-11-22)
+
+### Context
+
+In conversation 2df60a2a a 5-day plan kept failing TRAVEL_TIME by a small margin, the traveler could not ask for a 30-minute visit, and the same origin had to be confirmed three to four times. The owner approved (2026-11-22) relaxing these, including shorter rest.
+
+### Decision
+
+- **Compact rest.** A new rest policy `roadside-rest-compact-v1` keeps the break thresholds (90 min motorbike, 120 min car) and shortens each break from 15 to 10 minutes. It is used only by the planning chat's single flexible retry, recorded in `journeyPlan.policy` and `requirement.restMode = "COMPACT"`, and the Validator checks the plan against the same policy. The default stays `roadside-rest-v1`.
+- **Flexible retry.** When `proposeItinerary` returns a VIOLATION, the server retries once with compact rest and every visit at its catalogue minimum. The retry is kept only if it has fewer violations, and a `FLEX_SCHEDULE` warning tells the traveler.
+- **Traveler-chosen visit length.** `proposeItinerary.visitMinutes` (15–600 per stop) is set only when the traveler says how long they want to stay. That length becomes the stop's duration and minimum for this plan, and a `USER_SHORT_VISIT` warning records any value below the catalogue minimum.
+- **One-turn origin confirmation.** Naming the place or a plain agreement ("ok", "ok nhé", "xác nhận") confirms a single candidate or a fixed hub in the same turn. An origin that is already confirmed is never searched or asked again. A choice among 2–3 candidates still needs the traveler.
+
+### Consequences
+
+- The Validator stays deterministic: it does not guess. It now accepts two rest policies and a traveler-owned minimum per stop.
+- The save carries `restMode` in the trip proposal, so save-time validation uses the policy the plan was scheduled with.
+- The trip edit flow still recomputes with the standard policy, so a saved compact plan shows standard 15-minute breaks after an edit.
+- Not verified live with a long Đà Nẵng → Hà Nội → Hà Giang chat.
+
+
+## ADR-49 — Choose `places.types` over `places.primaryType` for lodging filtering (2026-11-23)
+
+- **Status:** Accepted (Ticket 04, PARITY BR-8 & BR-10).
+- **Date:** 2026-11-23
+
+### Context
+
+Nearby activity and evening suggestions (`ACTIVITY`, `FREE`, `EVENING`) included hotels, homestays, and resorts (e.g., Balana Hà Giang, H'mong Village Resort, Homestay Tommy house) because `GOOGLE_PLACES_FIELD_MASK` requested only `places.id,places.displayName,places.location`.
+
+### Decision
+
+Add `places.types` to `GOOGLE_PLACES_FIELD_MASK` (instead of `places.primaryType`) and combine type-based exclusion (`lodging`, `hotel`, `resort_hotel`, `guest_house`, `hostel`, `campground`, etc.) with a Vietnamese/English lodging-name fallback and generic-name exclusion (`"Khu Vui Chơi"`).
+
+### Rationale & Cost Impact
+
+- Google Places API (New) Text Search bills by the highest-tier SKU in `X-Goog-FieldMask`. `places.displayName` and `places.location` are already on the **Pro** SKU, and both `places.types` and `places.primaryType` are also on the **Pro** SKU (zero tier upgrade, zero increase in `ACTIVITY_MAX_ANCHORS = 16`).
+- `places.types` returns all types for a place, catching lodging venues whose `primaryType` is generic (`point_of_interest`) or absent. `types` stays server-side and is never forwarded to the model.
+
+## ADR-50 — `AssistantConversation.titleCustomized` & `savedTripId` (2026-11-23)
+
+- **Status:** Accepted (Ticket 14, slim B11 & BR-7). Migration `20261123022000_assistant_conversation_auto_title` created and schema-validated; awaiting deployment (`prisma migrate deploy`) on target DB.
+- **Date:** 2026-11-23
+
+### Context
+
+`AssistantConversation` previously stored only `title`, with no flag distinguishing user-renamed conversations from automatically titled ones, and no indicator of whether the conversation produced a saved trip.
+
+### Decision
+
+Add two additive columns to `assistant_conversation` via Prisma migration `20261123022000_assistant_conversation_auto_title`:
+- `titleCustomized Boolean @default(false)`: auto-titling in `recordAssistantMessage` updates `title` strictly from confirmed trip info (`Đà Nẵng → HG · 4 người · 12/12`) only while `titleCustomized` is `false`; explicit user renames via idempotent `PATCH /api/ai/assistant-conversations/:id` set `titleCustomized = true`.
+- `savedTripId String?`: recorded via idempotent `PATCH` (verifying owner-scoped trip existence) once a trip save confirms `SUCCESS`, powering the 6px `--tv-accent` sidebar indicator without introducing a cascading delete dependency on `Trip`.
+
+## ADR-51 — Explicit traveler flexibility metadata (`userChosenDuration` & `dayRhythm`) for chat-to-save validation parity (2026-11-23)
+
+- **Status:** Accepted and implemented (`af12416`, `0f54dcc`). Extends `ADR-48` and `ADR-42` §3.
+- **Date:** 2026-11-23
+
+### Context
+
+In production conversation `cdccdd0e-aa56-4127-b040-ebcfffda46e8` (Turn 8), the traveler explicitly asked for a 30-minute stop at Đèo Mã Pì Lèng (catalogue minimum 60 minutes). `proposeItinerary` accepted `visitMinutes` in memory and reported `5/5 kiểm tra đạt` with a `USER_SHORT_VISIT` warning, but `POST /api/trips` rejected the save with HTTP `422 TRIP_VALIDATION_FAILED`: `trip-save-adapter` and `journey-save-validation` did not receive an explicit marker that the 30-minute visit was traveler-chosen, so save-time validation clamped `visitDuration` back up to `max(30, 60) = 60` minutes, shifting departure by +30 minutes and triggering cascading `VISIT_TOO_SHORT`, `TRANSFER_TOO_SHORT`, and `JOURNEY_ARRIVAL_TOO_EARLY` violations.
+
+### Decision
+
+1. **Explicit per-visit flag (`userChosenDuration?: boolean`):** `PlannerStop` (`planner-contract.ts`) and `TripProposalVisit` (`trip-proposal-contract.ts`) carry an explicit optional boolean `userChosenDuration`. It is set to `true` **only** when the traveler explicitly specified a visit duration (`visitMinutes[destinationId]`) and the duration satisfies the deterministic 15-minute hard floor (`>= 15` and `<= 600` minutes).
+2. **Deterministic save-time parity:** Both `validateTripProposal` (`trip-save-adapter.ts`) and `validateJourneyForSave` (`journey-save-validation.ts`) read `visit.userChosenDuration === true` together with `proposal.restMode` and optional `proposal.dayRhythm` (`lunchBreakMinutes`, `latestVisitEndMinute`). When `userChosenDuration === true` and `visitDurationMinutes >= 15`, that stop's effective minimum for `MINIMUM_DURATION` and `visitDuration(candidate)` equals `visitDurationMinutes`, and a deterministic `USER_SHORT_VISIT` warning is preserved. When `userChosenDuration` is absent or `false`, the canonical catalogue minimum (`destination.minDurationMinutes`) remains strictly enforced — general rules are never relaxed and AI never bypasses the Validator.
+3. **Actionable 422 feedback:** Save-time `422 TRIP_VALIDATION_FAILED` responses map concrete violated check groups/messages (`MINIMUM_DURATION`, `TRAVEL_TIME`, `OPENING_HOURS`, `SCHEDULE_CONFLICTS`, `MOBILITY`) into user-visible Vietnamese reasons in `TripsageSaveSection` / `TripsagePlanPanel` rather than showing a generic validation error.
+
+### Consequences
+
+- A schedule that passes `5/5` in chat with explicit `visitMinutes` and/or `restMode: "COMPACT"` passes the identical deterministic Constraint Validator at `POST /api/trips` without altering database schema (no Prisma migration required).
+- Missing validation data (routing, opening hours, or catalogue records) remains strictly non-passing (`INSUFFICIENT_DATA` / `VIOLATION`).
+- Subsequent edits on `/trips/[id]/edit` continue to validate against canonical catalogue minimums unless explicitly overridden.
+
+## ADR-52 — Deterministic server-side access-leg pricing priority and cross-turn preservation (2026-11-23)
+
+- **Status:** Accepted and implemented (`74a3618`). Extends `ADR-42` §4 and `ADR-47`.
+- **Date:** 2026-11-23
+
+### Context
+
+In production conversation `eca7ea7f-fdff-4519-9778-c907d895831e`:
+1. In v1, the model passed `priceVndPerPerson: 0` for `SLEEPER_BUS Hà Nội → TP Hà Giang` (which is present in `docs/fixtures/price-reference-ha-giang.md` at `250.000–400.000đ/lượt`), and `buildAccessLeg` marked it `MISSING` (`0đ`) instead of consulting the approved price reference. Meanwhile, `docs/fixtures/price-reference-ha-giang.md` is outside the Vercel serverless bundle and prod `rag_document` contains 0 price-reference documents.
+2. In v2 (after editing Day 2 stops), the model rebuilt `planAccessLeg` with `priceVndPerPerson: 0` for the flight segment; because `data-flights` is not persisted and Turn 1 had recovered via DB polling, `flightLookups` was empty on Turn 2, causing v1's Google Flights fare (`1.164.181đ`) to be overwritten with `MISSING` while the saved trip (`cmwt3nfzl000107lbf8uetc0l`) received the inverted prices (flight missing, bus `325.000đ`).
+
+### Decision
+
+1. **Single canonical bundled price reference (`APPROVED_ACCESS_ROUTE_PRICES`):** Sync the approved transport corridors from `docs/fixtures/price-reference-ha-giang.md` (`updatedAt: "2026-11-21"`) directly in `tripsage-access-leg.ts` (and as the embedded fallback in `tripsage-price-reference.ts`) so Vercel prod, local dev, chat cost tables, ACCESS pins, and saved trips always read the exact same source without fabricating unlisted corridors.
+2. **Strict 3-tier deterministic pricing priority in `buildAccessLeg`:**
+   - **Priority 1:** Live Google Flights lookup matching route & dates (±1 day, verified against `originAirport`), OR a preserved `GOOGLE_FLIGHTS` segment from the previous access leg when `homeCity` and dates (±1 day) have not changed.
+   - **Priority 2:** Approved price reference range for the exact `(mode, from, to)` corridor — deterministically uses the range midpoint (`ESTIMATE`), accepting a model-supplied number **only** if it falls inside `[minVnd, maxVnd]`.
+   - **Priority 3:** `MISSING` (`priceVndPerPerson: 0`, `"chưa có giá"`) — never trusts unverified model-invented prices for unlisted corridors.
+3. **Single price object across chat, cost table, pin, and saved trip:** Whenever `planAccessLeg` or `searchFlights` updates `latestAccessLeg` after `estimateCosts` ran in the same turn, the server re-emits `data-cost` with the exact same `latestAccessLeg` (`accessLegId`, `totalVnd`, `missingItems`), and `reconcileAccessPins` ensures the saved `ACCESS` pin carries the identical `AccessLegPart`.
+
+### Consequences
+
+- Unlisted corridors (such as `Đà Nẵng ⇄ Hà Nội` sleeper bus/train or `Đà Nẵng ⇄ Hà Nội` flight when Google Flights is unavailable) never show fabricated estimates and stay truthfully marked `"chưa có giá"` until the owner adds approved ranges to the reference table or uploads a reviewed RAG price-reference document.
+- Rebuilding an itinerary (e.g., v1 → v2 stop edits) preserves looked-up Google Flights fares and approved bus fares across turns and reloads.
+
+## ADR-53 — Traveler-stated overnight area constraints and day-boundary preservation (2026-11-23)
+
+- **Status:** Accepted and implemented (`e0459cf`). Extends `ADR-42` and `ADR-48`.
+- **Date:** 2026-11-23
+
+### Context
+
+In production conversation `66a36527-9de1-4420-a464-4106c09e83d9` (Turn L4), the traveler requested `"thêm đi thuyền sông Nho Quế vào ngày 2 nhé, và tối ngày 2 nghỉ ở Đồng Văn"`. Two root causes prevented the itinerary from honoring that request until Turn L10:
+1. `TripsageTripInfo` had no structured field for per-night overnight area constraints (`afterDay`, `area`), so the requirement was neither persisted across edit turns nor enforced deterministically.
+2. When the model passed Day 2 ending at `Phố cổ Đồng Văn` (`[["D5"], ["D14", "D13"], ["D11"]]`), `planJourney` ran with `allowBoundaryRepartition = true`, silently moving Day 2 stops across day boundaries; in the fallback call Day 2 ended at `Sông Nho Quế` (~21 km mountain road from Đồng Văn), causing `addSuggestions` to reject Đồng Văn homestays (`TOO_FAR_16KM_LIMIT_5KM`) and `estimateCosts` to hijack the closing question to bus tickets.
+
+### Decision
+
+1. **Structured `overnightAreas` constraint in `tripInfoSchema`:** Add optional `overnightAreas: Array<{ afterDay: number; area: string }>` (extracted deterministically from traveler messages and writable via `recordTripInfo`), persisted across subsequent itinerary edit turns until explicitly changed or removed (`"Bỏ yêu cầu nghỉ X"`).
+2. **Deterministic arrangement & day-boundary preservation:** Before calling `scheduleSelection`, `arrangeSelectionForOvernightAreas` reorders stops inside day `N` (or brings an area-matching stop to the end of day `N`) so day `N` ends in area `X` or within `15 km` estimated mountain road distance (`haversine * 1.45 <= 15`, resolving areas through `resolveOvernightAreaLabel` + `OVERNIGHT_TOWN_CENTERS` because prod destinations store a placeholder `area = "khu vực hà giang"`). When explicit overnight constraints are active, `scheduleSelection` disables `allowBoundaryRepartition` so `planJourney` cannot silently move day `N`'s final stop. `addSuggestions` accepts `LODGING` in the requested overnight town center radius even when the last scenic stop is slightly outside the default 5 km lodging anchor radius.
+3. **Truthful unmet handling without Validator bypass:** If an overnight constraint cannot be satisfied (e.g., trip shortened to 2 days so night 2 is the return day, or day `N` ends too far from `X`), `proposeItinerary` returns `unmetOvernightAreas` with a concrete reason and 2–3 resolution chips (e.g., `"Nghỉ Đồng Văn đêm 1"`, `"Thêm 1 ngày"`, `"Bỏ yêu cầu nghỉ Đồng Văn"`), and `suggestReplies` / `estimateCosts` enforce `UNMET_OVERNIGHT_PRIORITY` so the closing question stays focused on resolving the overnight conflict. The deterministic Constraint Validator still independently checks all 5 check groups and is never bypassed.
+
+### Consequences
+
+- Explicit overnight requests remain honored across L4-style additions and L7-style duration edits without any Prisma schema migration.
+- `overnightAreaConstraintSchema` lives in `tripsage-chat-context.ts` so heavy scheduling helpers in `tripsage-overnight.ts` stay out of the browser bundle.
+
+## ADR-54 — Inline confirmed `data-save-action` part for explicit chat save requests (2026-11-23)
+
+- **Status:** Accepted and implemented (`743966b`). Extends `ADR-35`, `ADR-42`, and `ADR-43`.
+- **Date:** 2026-11-23
+
+### Context
+
+In production conversation `66a36527-9de1-4420-a464-4106c09e83d9` (Turn L11: `"ok lưu lịch này giúp mình luôn nhé"`), the assistant refused with outdated pre-redesign UI instructions (`"Bạn bấm 'Lưu hành trình' ngay dưới thẻ lịch nhé"`), whereas the actual button is labeled **`Lưu chuyến`** at the top-right of the desktop plan panel header and the bottom footer of the mobile plan sheet.
+
+### Decision
+
+1. **Accurate persona copy:** Update `PERSONA_INSTRUCTIONS` to reference the exact button label **`Lưu chuyến`** and its real desktop (`góc phải đầu panel lịch`) and mobile (`chân sheet`) locations.
+2. **Inline confirmed save action (`data-save-action`):** When the traveler explicitly asks to save an existing itinerary (excluding negations like `"không cần lưu"` / `"đừng lưu"` / `"do not save"`), the server emits a schema-validated, persisted `data-save-action` part (`{ eligible: boolean, reason?: string }`) during stream `flush()`. The assistant **never** auto-saves on the server.
+3. **Reuse single confirmed save seam:** `TripsageChatClient` renders `TripsageSaveSection` inline on the latest save-action assistant message (`primaryLabel="Lưu chuyến"`), reusing the exact same confirmed `POST /api/trips` flow, `SUCCESS`/`FAILED`/`UNKNOWN` contract, deterministic `Idempotency-Key`, assumed-draft guard, stale-proposal lock (`STALE_ITINERARY_MESSAGE`), and `Đã lưu · Mở chuyến đi` restored state as `TripsagePlanPanel`.
+
+### Consequences
+
+- Travelers asking `"ok lưu lịch này giúp mình luôn nhé"` can click **`Lưu chuyến`** directly inside the reply (or in the panel header/mobile sheet) while preserving the locked product invariant that saving only happens on explicit user confirmation.
+- Ineligible plans (unconfirmed assumed fields, stale itinerary after new requirements, or failed/unchecked checks) surface the exact blocking reason rather than silently failing or misleading the user.
+
+## ADR-55 — Server-owned route order, time-budget days, no stop-count pace (2026-11-24)
+
+- **Status:** Accepted by the owner (2026-11-24, "Duyệt hết, làm luôn"). Spec: [itinerary-route-time-redesign-spec.md](specs/itinerary-route-time-redesign-spec.md). Supersedes ADR-46 §2 (pace as a 2/3/4 stop cap) and the owner-approved 2026-11-07 rules for a 06:00 next-day departure and the conditional lunch break. Amends ADR-42 (the AI's day split).
+- **Date:** 2026-11-24
+
+### Context
+
+Conversation `fdf35a74-25b4-4283-b313-d096c17373f0` produced a 5-day loop that doubled back (Yên Minh → Dinh Vương → Sủng Là → Đồng Văn), ended four of five days before 13:00, and used 15 of 22 public places. The AI chose the order without coordinates, each day was capped by a stop count, visits were scheduled as early as possible from a 06:00 departure, and the flexible retry shortened every day's visits. Analysis: [17-itinerary-planning-redesign.md](analysis/17-itinerary-planning-redesign.md).
+
+### Decision
+
+1. **Route order is the server's.** For a whole-plan proposal the server takes the AI's set of stops, orders it as a round trip from the confirmed origin (cheapest insertion, 2-opt, Or-opt on an estimated mountain-road time) and re-splits the days. The AI's day split is only a tie-breaker. Must-visit stops, overnight areas (ADR-53) and traveler visit lengths (ADR-48/51) still hold. Scoped edits keep the traveler's day membership.
+2. **No stop-count pace.** `PACE_STOP_LIMIT` no longer caps stops per day; the day's time budget and the Validator do. `pace = RELAXED` now means a 17:00 day end and longer roadside buffers. The assistant does not ask for a pace.
+3. **Next-day departure 07:30** (was 06:00).
+4. **Roadside photo buffer and lunch.** Each same-trip drive of 10 minutes or more gets a buffer (motorbike 20 %, car 15 % of driving, at most 25 minutes, ×1.5 when relaxed) placed after the route leg ends and before the visit; arrivals are rounded up to 5 minutes. A lunch break is taken once a visit ends from 11:15 or the drive to the next stop passes 12:00. The route leg itself is unchanged, so the Validator's exact leg/rest checks are unchanged.
+5. **Fill free time.** When the estimated plan leaves time, the server adds unused catalogue places with the best value per added minute (well-known places first, then roadside viewpoints and interests). When a day does not fit, the least valuable non-required stop is dropped, not the day's last stop. The flexible retry shortens visits only on the days the checks name.
+6. **Data.** The destination seed in [17-destination-seed-2026-11-24.sql](analysis/17-destination-seed-2026-11-24.sql) is approved; coordinates come from OpenStreetMap and stay `locationVerified = false`.
+
+### Alternatives
+
+- Give the AI coordinates and keep it in charge of the order: rejected, an LLM does not reliably solve routing.
+- Keep the 2/3/4 cap and raise it: rejected, a count says nothing about how long the stops and drives take.
+- Put the photo buffer inside the route leg: rejected, the Validator checks leg end = start + driving + rest exactly.
+
+### Consequences
+
+- The scheduler needs no extra routing calls to order and fill: estimates are local; only the final chain is routed, as before.
+- Tests that pinned the 2/3/4 cap, the 06:00 departure or the old lunch rule were updated.
+- Save-time validation reuses the proposal's arrivals (`fixedArrivals`), so buffers are not recomputed at save.
+
+## ADR-56: Queued assistant messages and trip-review fixes from c6be04d7
+
+- Status: Accepted
+- Date: 2026-11-25
+- Specs: [assistant-queued-message-spec.md](specs/assistant-queued-message-spec.md), [trip-review-lessons-c6be04d7-spec.md](specs/trip-review-lessons-c6be04d7-spec.md)
+
+### Context
+
+Live review of conversation `c6be04d7` and assistant UX testing surfaced two approved sets of changes: allowing travelers to queue follow-up messages while the assistant is busy responding, and addressing 13 trip-planning accuracy, cost consistency, whole-trip date, visual fallback, duration, and timeline presentation gaps (D1–D13).
+
+### Decision
+
+Adopt both [assistant-queued-message-spec.md](specs/assistant-queued-message-spec.md) and the 6 owner-approved product/technical choices from [trip-review-lessons-c6be04d7-spec.md](specs/trip-review-lessons-c6be04d7-spec.md):
+
+1. **Real travel-time cache table (`destination_travel_time`)**: Add table `destination_travel_time` keyed by `(fromDestinationId, toDestinationId, transport)` with Stadia duration, distance, provider, source/target destination revisions, and timestamp. Populate it via a manual script (never inside request handlers) with `--dry-run` and bounded concurrency (max 3), fallback to median winding-factor calibration (`2.0` default, `[1.5, 3.5]` clamped).
+2. **Server-calculated cost inputs (`estimateCosts`) & auto-recompute**: Narrow AI inputs on `estimateCosts` to tier choices (`lodgingTier`, `mealTier`, `rental`) plus optional extras; compute nights, meal days/meals, vehicles, rental days, and whole-trip `perPersonPerDay` server-side. Automatically recompute costs when the itinerary or access leg changes.
+3. **Whole-trip date boundaries (`tripStartDate`, `tripEndDate`)**: Add `tripStartDate` and `tripEndDate` to `tripInfoSchema`, derived from access-leg travel dates when available, with one clarifying two-choice prompt if sightseeing `durationDays` conflicts with the full travel span.
+4. **Revised attraction durations (D10) & large-group adjustment**: Apply updated suggested/minimum durations for Hang Lùng Khúy (`120/75`), Sông Nho Quế (`180/120`), and Lùng Tám (`60/45`) via an idempotent SQL script in `docs/analysis/` (DEV first, PROD run separately after approval), and apply `+15%` suggested visit duration (rounded to 5 minutes) for groups of `>= 6` travelers on stops with `suggestedDurationMinutes >= 45` (excluding short photo stops and without relaxing minimum durations or Validator checks).
+5. **Phased implementation order**: Land queued messages, D12–D13 display updates, D1–D4 routing/overtime fixes, D5–D6 cost computation, D7 whole-trip dates, and D8–D11 visuals/diversity/durations/validation scope as sequential commits.
+6. **Airport transfer reference & check-in rule**: Record Nội Bài ↔ Mỹ Đình at 60 minutes reference transit time and standard 2-hour pre-flight airport arrival for outbound/return schedule breakdowns and connection warnings.
+
+### Consequences
+
+- Database schema gains `destination_travel_time` via Prisma migration plus manual DEV seeding before PROD rollout.
+- Server cost logic becomes deterministic from itinerary and access-leg state, eliminating AI miscounts across travel days and vehicles.
+- Existing `estimateCosts`, overtime trimming, estimation winding-factor, and timeline tests that pinned superseded defaults must be updated with comments explaining the spec change.
+
+## ADR-57 — Flexible return deadline & lunch windows, fixed overnight town routing anchors, Day 1 arrival preparation & origin deduplication (2026-11-25)
+
+- **Status:** Accepted
+- **Date:** 2026-11-25
+- **Spec:** [trip-review-lessons-d1ada90d-spec.md](specs/trip-review-lessons-d1ada90d-spec.md)
+
+### Context
+
+Live review of conversation `d1ada90d-d88c-4f22-8488-954aa3825f1f` (4 travelers, motorcycle, 5 days from Hanoi/Giáp Bát) and three rounds of design alignment (Q1–Q12) uncovered blocking UX and planning gaps:
+1. System-default `18:00` (`DEFAULT_RETURN_DEADLINE_MINUTE`) and even traveler-stated return windows triggered hard `RETURN_DEADLINE_MISSED` `VIOLATION`s blocking trip saving and prompting the AI to suggest adding an unwanted 6th day.
+2. Multi-day route headers and return routing used raw first/last sightseeing attractions (`Núi Cấm`, `Sông Nho Quế`) instead of resolved overnight areas (`TP Hà Giang`, `Mèo Vạc`).
+3. Self-drive trips from Hanoi displayed `"Hà Nội (bến xe Mỹ Đình) → <attraction>"` and omitted the Day 1 outbound transit step plus flexible arrival preparation (`hotel drop-off/check-in, vehicle pickup, rest`).
+4. `takesLunchAfter` only checked arrival time at the next stop, letting a 180-minute midday activity (`Sông Nho Quế` `11:45–14:45`) erase lunch completely.
+5. Short scenic photo stops grouped into `dt-photo-group` hid photos on subsequent stops, and cross-turn/near-duplicate Google Maps evening suggestions repeated `"Nhà của Đức · 2,9 km"`.
+6. Nominatim returned multiple nodes for one landmark (`(A) Bến Xe Giáp Bát`), while `labelSegments` dropped `< 4`-char tokens like `A`, causing repeated confirmation loops and extra date turns before drafting an itinerary.
+
+### Decision
+
+Adopt all approved decisions D1–D7 from [trip-review-lessons-d1ada90d-spec.md](specs/trip-review-lessons-d1ada90d-spec.md):
+
+1. **Flexible return deadline (superseding `RETURN_DEADLINE_MISSED` as a hard save blocker):** Exceeding `returnDeadlineMinute` (whether system-default `18:00` or traveler-specified) emits an informational `warnings` advisory (`RETURN_DEADLINE_MISSED` / advisory message with predicted vs desired arrival clock and optional adjustments) without marking `TRAVEL_TIME` as `VIOLATION` or blocking trip saving (`eligibleForFinalConfirmation`). Planners still try pulling the penultimate overnight closer to the exit route when feasible within the user's chosen day count.
+2. **Fixed overnight town anchors (`OVERNIGHT_TOWN_CENTERS`) & clean day route headers:** Route late-day return-to-town legs when the final stop sits `> 1 km` outside its resolved overnight town center, and anchor next-day departure / `RETURN` routing on that fixed town center rather than raw attractions or unverified Google hotel pins (`Chosen lodging` remains informational with zero impact on PASS/clocks). Render day headers as `<origin/overnight area> → <focus region/destination>`.
+3. **Clean self-drive hub labels & flexible Day 1 arrival preparation:** Reserve `"bến xe Mỹ Đình"` strictly for bus access legs; display clean `"Hà Nội"` (or preserved specific origin like `Bến xe Giáp Bát`) for self-drive trips. Render explicit outbound transit + flexible arrival preparation cards on Day 1 (and return card on final day) across both `/assistant` and saved trips without enforcing rigid minute deductions or hard failures.
+4. **Flexible mandatory lunch window:** Ensure days with pre-lunch sightseeing overlapping lunch past `12:30` always allocate a `Nghỉ trưa` break (preferring pre-activity lunch before long midday stops or flexible early/late placement with an informational note), never blocking save or dropping stops due to meal timing.
+5. **Per-stop timeline visuals & evening deduplication:** Keep individual photo frames visible for every stop (never hiding photos in grouped lists), improve fallback visuals, and deduplicate evening/meal suggestions by normalized name/distance across server and client conversation state.
+6. **Origin candidate deduplication & single-step drafting:** Merge nearby same-name Nominatim results (`<= 2 km`, stripping short platform prefixes when comparing canonical names), fix short distinguishing segment matching in `permitsOriginConfirmation`, preserve specific confirmed origins over fixed-hub fallback, and generate the initial draft immediately once origin + day count are known.
+
+### Alternatives
+
+- Keeping `RETURN_DEADLINE_MISSED` as a hard `VIOLATION` whenever the user typed a return time was rejected by the owner ("cấm được chặn cứng"); hard-enforcing arrival prep minutes was likewise rejected in favor of flexible advisory placement.
+- Routing overnight transfers directly through unverified external hotel coordinates (`chosenLodgings`) was rejected to preserve deterministic Validator parity and prevent clicking a hotel suggestion from destabilizing verified status.
+
+### Consequences
+
+- Real-constraint Validator invariants (`CLOSED`/`OUTSIDE_OPENING_HOURS`, `VISIT_TOO_SHORT` unless user-chosen, `TRANSFER_TOO_SHORT`, `SCHEDULE_CONFLICT`, `INSUFFICIENT_DATA`) remain strictly enforced.
+- `journeyPlan` and day timelines include verified overnight town-center legs (`coordinateRoute`), requiring `INSUFFICIENT_DATA` reporting if an overnight town-center leg lacks verified routing rather than fabricating estimates.
+- Existing tests pinning `RETURN_DEADLINE_MISSED` as a `VIOLATION`, `"Hà Nội (bến xe Mỹ Đình)"` for self-drive titles/headers, hidden grouped photos, and two-turn origin loops will be updated alongside regression coverage from `d1ada90d`.
+
+## ADR-58 — Always show estimated trip cost on `/trips/[id]` without requiring manual pin (2026-11-26)
+
+- **Status:** Accepted by the owner (2026-11-26, Q1–Q5 in [trip-review-lessons-demo-2026-11-26-spec.md](specs/trip-review-lessons-demo-2026-11-26-spec.md)). Partially supersedes `ADR-47` for `COST` items only.
+- **Date:** 2026-11-26
+
+### Context
+
+Under `ADR-47`, estimated trip costs were saved onto a trip only when the traveler manually clicked `"Ghim vào chuyến đi"` on the cost card in `/assistant`, and `/trips/[id]` rendered them only inside `"Mục đã ghim"`. During the 2026-11-26 demo run (B9), travelers who saved a trip from chat without manually pinning the cost card opened `/trips/[id]`, saw no cost estimate at all, and assumed the feature was broken.
+
+### Decision
+
+Partially supersede `ADR-47` **for cost estimates (`kind: "COST"`) only** (flights, hotels, and meal places remain manual opt-in pins):
+
+1. **Auto-include latest matching cost on save from chat (Q1, Q5):** Saving a trip from `/assistant` always attaches the conversation's latest cost estimate that matches the current `accessLegId` and current itinerary as a `COST` item in `pinnedItems`, even if the traveler did not click `"Ghim vào chuyến đi"`. If an older `COST` item was manually pinned earlier, the latest matching cost replaces it (preserving the ADR-47 single-cost-pin rule). No server-side recomputation runs during save; the `SUCCESS / FAILED / UNKNOWN` contract and deterministic `Idempotency-Key` hashing remain unchanged (including the `COST` item deterministically in the save signature).
+2. **Dedicated `"Chi phí ước tính"` section on `/trips/[id]` (D4 §2, Q3):** For the trip owner, `/trips/[id]` displays a dedicated `"Chi phí ước tính"` section separate from `"Mục đã ghim"` (flights, hotels, meals stay in `"Mục đã ghim"`), always showing the dated reference disclaimer (`"Ước tính tại ngày …, chưa phải báo giá"`). Trips without a saved cost estimate (saved from the manual form or older trips; no backfill per Q4) still render the `"Chi phí ước tính"` section with empty-state text `"Chưa có ước tính chi phí"` and the existing `"Hỏi trợ lý"` link.
+3. **Stale indicator after `/trips/[id]/edit` (Q2):** Editing a saved trip at `/trips/[id]/edit` does not auto-recompute the saved cost estimate. The saved `COST` snapshot optionally records the itinerary `visitFingerprint` at save time (inside `trip_pinned_item.payload`, no DB schema migration); when the saved itinerary's visits, duration, or access leg differ from the snapshot, `/trips/[id]` displays the existing `"Cần tính lại"` badge.
+4. **Companion sharing invariant preserved:** Companion group views (`shareablePins`) remain strictly governed by `ADR-47` (sharing stays, meals, and only the lodging + food lines of the cost, never fares/transport/full total).
+
+### Alternatives
+
+- Recomputing cost server-side on save or on every `/trips/[id]/edit` apply: rejected (Q1, Q2) to avoid introducing server-side pricing side effects or silent number changes after explicit review.
+- Backfilling existing saved trips: rejected (Q4).
+- Hiding the cost section when empty: rejected (Q3) so travelers understand cost estimation is available via the assistant.
+
+### Consequences
+
+- No Prisma schema migration is required (`trip_pinned_item.payload` stores optional `visitFingerprint` backward-compatibly).
+- Every newly saved chat trip with a matching cost estimate displays `"Chi phí ước tính"` immediately on `/trips/[id]`, while keeping flights/hotels/meals opt-in and companion privacy intact.
+>>>>>>> 66d159d92ce0744f751048c4344bbcf52c19b475

@@ -4,13 +4,13 @@ import { AppError } from "../../server/http/app-error";
 import type { TripRequirementInput } from "../trip-requirement/trip-requirement-contract";
 import { assertTripRequirementClear } from "../trip-requirement/trip-clarification-server";
 import type { PlannerCandidate } from "../trip-planner/planner-candidates";
-import { plannerRoutePairs, schedulePlannerDays, visitDuration, openingFor, PACE_STOP_LIMIT } from "../trip-planner/planner-engine";
+import { plannerRoutePairs, schedulePlannerDays, visitDuration, openingFor, MAX_STOPS_PER_DAY } from "../trip-planner/planner-engine";
 import { resolvePlannerRoutes, type RouteProvider } from "../trip-planner/planner-routes";
 import { validatePlannerDays } from "../trip-planner/planner-validator";
 import { plannerResultSchema, type PlannerResult, type TravelLeg } from "../trip-planner/planner-contract";
 import { arrangeOvernightAreas, unmetOvernightAreas, type UnmetOvernight } from "./planning-trip-structure";
 import { planningSelectionSchema, type PlanningSelection, type PlanningNeeds, type PlanningGenerated, type PlanningEdit } from "./planning-contract";
-import { journeyDrivingWarnings, optimizeJourneyForWeather, planJourney } from "../trip-origin/journey-planner";
+import { journeyDrivingWarnings, optimizeJourneyForWeather, planJourney, type JourneyBalancePreferences } from "../trip-origin/journey-planner";
 import type { ForecastOptions } from "../trip-weather/forecast";
 import { optimizeScheduleForWeather, WEATHER_PREFERENCE_WARNING } from "../trip-planner/planner-weather-preference";
 
@@ -46,25 +46,28 @@ export function assertPlanningSelection(raw: unknown, needs: PlanningNeeds, cand
   if (problems.length) throw new AppError("INVALID_AI_PLAN", `Lựa chọn điểm chưa hợp lệ (chưa tới bộ kiểm tra): ${problems.join(" ")}`, 422);
   if (needs.requiredDestinationIds.some(id => !ids.includes(id))) throw new AppError("MANDATORY_DESTINATION_MISSING", "Đề xuất chưa đáp ứng điểm bắt buộc. Hãy điều chỉnh nhu cầu hoặc tạo lại.", 422);
   if (ids.some(id => needs.excludedDestinationIds?.includes(id))) throw new AppError("EXCLUDED_DESTINATION", "Đề xuất còn chứa điểm bạn đã yêu cầu bỏ. Vui lòng tạo lại.", 422);
-  if (selection.data.days.some(day => day.length > PACE_STOP_LIMIT[requirement.pace ?? "MODERATE"])) throw new AppError("PACE_LIMIT", "Đề xuất vượt nhịp độ đã xác nhận. Hãy tạo lại hoặc đổi nhu cầu.", 422);
+  // ADR-55: no stop-count pace; time and the Validator bound a day. This only bounds the payload.
+  if (selection.data.days.some(day => day.length > MAX_STOPS_PER_DAY)) throw new AppError("PACE_LIMIT", `Mỗi ngày tối đa ${MAX_STOPS_PER_DAY} điểm; hãy bớt điểm hoặc thêm ngày.`, 422);
   return selection.data.days.map(day => day.map(id => eligible.get(id)!));
 }
 
-export async function scheduleSelection(needs: PlanningNeeds, selection: PlanningSelection, candidates: readonly PlannerCandidate[], routes: RouteProvider, now: Date, scope?: { current: PlannerResult; affectedDays: readonly number[] }, forecast?: ForecastOptions, options?: { allowBoundaryRepartition?: boolean }): Promise<PlannerResult> {
+export async function scheduleSelection(needs: PlanningNeeds, selection: PlanningSelection, candidates: readonly PlannerCandidate[], routes: RouteProvider, now: Date, scope?: { current: PlannerResult; affectedDays: readonly number[] }, forecast?: ForecastOptions, options?: { allowBoundaryRepartition?: boolean; journeyPreferences?: JourneyBalancePreferences }): Promise<PlannerResult> {
   const requirement = assertTripRequirementClear(needs.requirement, now);
   const selected = assertPlanningSelection(selection, needs, candidates, now);
   const allowedDayIndices = scope ? scope.affectedDays.map(d => d - 1) : undefined;
   const allowBoundaryRepartition = options?.allowBoundaryRepartition ?? !scope;
+  const journeyPreferences = options?.journeyPreferences;
   if (requirement.journey) {
     // A scoped edit retains requested day membership. Whole-brief generation may
     // try the bounded boundary-day partitions, through the same form scheduler.
-    const journey = await planJourney(requirement, selected, routes, 10_000, allowBoundaryRepartition);
+    const journey = await planJourney(requirement, selected, routes, 10_000, allowBoundaryRepartition, undefined, false, journeyPreferences);
     let { checks, stopStatuses } = validatePlannerDays(requirement, journey.days, selected.flat(), journey.travelOnlyDays);
     const travel = checks.find(check => check.key === "TRAVEL_TIME")!;
     if (journey.check.status === "VIOLATION" || travel.status === "PASS") travel.status = journey.check.status;
     travel.issues.push(...journey.check.issues);
     let days = journey.days;
     let journeyPlan = journey.journeyPlan;
+    let journeyAdvisories = journey.warnings ?? [];
     let weatherAdjusted = false;
     const jOpt = await optimizeJourneyForWeather({
       requirement,
@@ -75,6 +78,7 @@ export async function scheduleSelection(needs: PlanningNeeds, selection: Plannin
       allowBoundaryRepartition,
       forecast,
       allowedDayIndices,
+      journeyPreferences,
     });
     if (jOpt.adjusted) {
       weatherAdjusted = true;
@@ -82,10 +86,11 @@ export async function scheduleSelection(needs: PlanningNeeds, selection: Plannin
       checks = jOpt.checks;
       stopStatuses = jOpt.stopStatuses;
       journeyPlan = jOpt.journeyPlan;
+      journeyAdvisories = jOpt.warnings ?? [];
     }
     for (const day of days) for (const stop of day.stops) stop.validationStatus = stopStatuses.get(stop.destination.id) ?? "PASS";
     const allPass = checks.every(check => check.status === "PASS");
-    const warnings: PlannerResult["warnings"] = [{ code: "PRELIMINARY_ONLY", message: "Đề xuất chưa được lưu chính thức.", day: null, destinationId: null }, { code: "LODGING_LEGS_NOT_INCLUDED", message: "Mốc định tuyến là điểm tham quan, không phải nơi nghỉ. Chưa tính chặng ra/vào nơi nghỉ.", day: null, destinationId: null }, ...journeyDrivingWarnings(requirement, days)];
+    const warnings: PlannerResult["warnings"] = [{ code: "PRELIMINARY_ONLY", message: "Đề xuất sơ bộ; chưa lưu chính thức.", day: null, destinationId: null }, { code: "LODGING_LEGS_NOT_INCLUDED", message: "Mốc định tuyến là điểm tham quan, không phải nơi nghỉ. Chưa tính chặng ra/vào nơi nghỉ.", day: null, destinationId: null }, ...journeyDrivingWarnings(requirement, days), ...journeyAdvisories];
     if (weatherAdjusted) warnings.push(WEATHER_PREFERENCE_WARNING);
     return plannerResultSchema.parse({ proposalId: randomUUID(), phase: "PRELIMINARY_PROPOSAL", requirement, timezone: "Asia/Ho_Chi_Minh", days,
       journeyPlan, checks, status: checks.some(check => check.status === "VIOLATION") ? "NO_FEASIBLE_ITINERARY" : allPass ? "PROPOSAL_READY" : "INSUFFICIENT_DATA",
@@ -229,7 +234,7 @@ export async function generatePlanningProposal(input: { needs: PlanningNeeds; ca
     } catch (error) {
       if (!result && !input.edit && attempt === 0 && error instanceof AppError && (error.code === "PACE_LIMIT" || error.code === "INVALID_AI_PLAN")) {
         selectionNote = error.code === "PACE_LIMIT"
-          ? `Lần trước có ngày vượt nhịp độ: mỗi ngày tối đa ${PACE_STOP_LIMIT[requirement.pace ?? "MODERATE"]} điểm.`
+          ? `Lần trước có ngày quá ${MAX_STOPS_PER_DAY} điểm.`
           : `Lần trước cấu trúc chưa hợp lệ: đúng ${requirement.durationDays} ngày, không lặp điểm, chỉ dùng ID trong danh sách.`;
         continue;
       }

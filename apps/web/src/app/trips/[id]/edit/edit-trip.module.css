@@ -42,8 +42,8 @@
   overflow: hidden;
 }
 :global(.dark) .page {
-  --edit-green: #48a07c;
-  --edit-green-hover: #58b68f;
+  --edit-green: var(--tv-accent, #6fb894);
+  --edit-green-hover: var(--tv-accent-hover, #85c7a5);
   --edit-green-deep: #1d4d38;
   --edit-soft: #1d2c23;
   --edit-accent: var(--edit-green);
@@ -458,10 +458,12 @@
   background: var(--edit-green);
   color: var(--primary-foreground);
 }
+/* S12: Keep toast in-flow above .content inside .workspaceStage so it never overlaps chat messages. */
 .toastPill {
-  position: absolute;
-  top: 12px;
-  right: 16px;
+  position: relative;
+  flex-shrink: 0;
+  align-self: flex-end;
+  margin: 10px 16px 0;
   z-index: 28;
   max-width: min(520px, calc(100% - 32px));
   display: flex;
@@ -1328,9 +1330,9 @@
     display: none;
   }
   .toastPill {
-    left: 12px;
-    right: 12px;
-    top: 10px;
+    align-self: stretch;
+    margin: 8px 12px 0;
+    max-width: none;
     border-radius: 12px;
   }
   .workspaceGrid,
@@ -2746,7 +2748,7 @@
 
 .aiComposerHint {
   font-size: 12px;
-  color: var(--tv-ink-3, var(--muted-foreground));
+  color: var(--tv-ink-2, var(--muted-foreground));
 }
 
 .aiCharCounter {

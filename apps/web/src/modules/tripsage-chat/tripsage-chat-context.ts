@@ -1,9 +1,11 @@
 import { z } from "zod";
 import { cleanDocumentSourceTitle } from "@/lib/traveler-display-clean";
+import { formatTripDateRangeShort } from "../../lib/traveler-trip-title";
 import { tripJourneySchema, type TripJourney } from "../trip-origin/trip-origin-contract";
 import type { PlannerResult } from "../trip-planner/planner-contract";
 import { ASSUMABLE_FIELDS, type AssumableField } from "../trip-validation/trip-proposal-contract";
 import type { AccessLegPart } from "./tripsage-access-leg";
+import type { CostPart } from "./tripsage-cost";
 import { LODGING_KINDS } from "./tripsage-chat-parts";
 import type { TimelineSuggestion } from "./tripsage-timeline";
 import {
@@ -47,6 +49,9 @@ export const tripInfoSchema = z.object({
   transport: z.enum(TRANSPORT_VALUES).optional(),
   durationDays: z.number().int().min(MIN_DURATION_DAYS).max(MAX_DURATION_DAYS).optional(),
   startDate: z.string().refine(isValidCalendarDate).optional(),
+  /** D7: whole-trip departure & return dates including transit days (YYYY-MM-DD). Sightseeing stays within [tripStartDate, tripEndDate]. */
+  tripStartDate: z.string().refine(isValidCalendarDate).optional(),
+  tripEndDate: z.string().refine(isValidCalendarDate).optional(),
   interests: z.array(z.enum(INTEREST_VALUES)).min(1).max(INTEREST_VALUES.length).optional(),
   pace: z.enum(PACE_VALUES).optional(),
   travelers: z.number().int().min(1).max(20).optional(),
@@ -125,7 +130,7 @@ const minute = z.number().int().min(0).max(1440).nullable();
 export const tripsageItinerarySummarySchema = z.object({
   days: z.array(z.object({
     day: z.number().int().min(1).max(MAX_DURATION_DAYS),
-    stops: z.array(z.object({ id: z.string().min(1).max(320), name: z.string().min(1).max(200), arrivalMinute: minute, departureMinute: minute }).strict()).max(4),
+    stops: z.array(z.object({ id: z.string().min(1).max(320), name: z.string().min(1).max(200), arrivalMinute: minute, departureMinute: minute }).strict()).max(8),
   }).strict()).max(MAX_DURATION_DAYS),
   /** Routed distance of the whole trip, for the fuel estimate only (never a validation input). */
   distanceKm: z.number().min(0).max(10_000).nullable().optional(),
@@ -248,6 +253,108 @@ export function compactChatMessagesForRequest(messages: readonly unknown[]): unk
     : compacted;
 }
 
+export function addCalendarDaysIso(iso: string, delta: number): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return iso;
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + delta)).toISOString().slice(0, 10);
+}
+
+export function calendarDayDiff(fromIso: string, toIso: string): number {
+  return Math.round((Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) / 86_400_000);
+}
+
+export function resolveWholeTripDates(input: {
+  tripInfo?: TripsageTripInfo | null;
+  sightseeingStartDate?: string | null;
+  sightseeingEndDate?: string | null;
+  durationDays?: number | null;
+  accessLeg?: Pick<AccessLegPart, "outbound" | "return" | "outboundMinutes" | "returnMinutes"> | null;
+}): {
+  tripStartDate: string | null;
+  tripEndDate: string | null;
+  sightseeingStartDate: string | null;
+  sightseeingEndDate: string | null;
+  hasPreTravelDay: boolean;
+  hasPostTravelDay: boolean;
+} {
+  const sightseeingStartDate = input.sightseeingStartDate ?? input.tripInfo?.startDate ?? null;
+  const days = input.durationDays ?? input.tripInfo?.durationDays ?? null;
+  const sightseeingEndDate =
+    input.sightseeingEndDate
+    ?? (sightseeingStartDate && days ? addCalendarDaysIso(sightseeingStartDate, Math.max(0, days - 1)) : sightseeingStartDate);
+
+  const explicitStart = input.tripInfo?.tripStartDate ?? null;
+  const explicitEnd = input.tripInfo?.tripEndDate ?? null;
+  if (explicitStart && explicitEnd && explicitEnd >= explicitStart) {
+    return {
+      tripStartDate: explicitStart,
+      tripEndDate: explicitEnd,
+      sightseeingStartDate,
+      sightseeingEndDate,
+      hasPreTravelDay: Boolean(sightseeingStartDate && explicitStart < sightseeingStartDate),
+      hasPostTravelDay: Boolean(sightseeingEndDate && explicitEnd > sightseeingEndDate),
+    };
+  }
+
+  if (input.accessLeg && (input.accessLeg.outbound.length > 0 || input.accessLeg.return.length > 0) && sightseeingStartDate && sightseeingEndDate) {
+    const outMins =
+      input.accessLeg.outboundMinutes > 0
+        ? input.accessLeg.outboundMinutes
+        : input.accessLeg.outbound.reduce((sum, s) => sum + s.durationMinutes, 0);
+    const retMins =
+      input.accessLeg.returnMinutes > 0
+        ? input.accessLeg.returnMinutes
+        : input.accessLeg.return.reduce((sum, s) => sum + s.durationMinutes, 0);
+    const hasPreTravelDay = outMins >= 300 || input.accessLeg.outbound.length >= 2;
+    const hasPostTravelDay = retMins >= 300 || input.accessLeg.return.length >= 2;
+    return {
+      tripStartDate: explicitStart ?? (hasPreTravelDay ? addCalendarDaysIso(sightseeingStartDate, -1) : sightseeingStartDate),
+      tripEndDate: explicitEnd ?? (hasPostTravelDay ? addCalendarDaysIso(sightseeingEndDate, 1) : sightseeingEndDate),
+      sightseeingStartDate,
+      sightseeingEndDate,
+      hasPreTravelDay,
+      hasPostTravelDay,
+    };
+  }
+
+  return {
+    tripStartDate: explicitStart ?? sightseeingStartDate,
+    tripEndDate: explicitEnd ?? sightseeingEndDate,
+    sightseeingStartDate,
+    sightseeingEndDate,
+    hasPreTravelDay: false,
+    hasPostTravelDay: false,
+  };
+}
+
+export function formatTravelSplitLabel(input: {
+  tripStartDate?: string | null;
+  tripEndDate?: string | null;
+  sightseeingStartDate?: string | null;
+  sightseeingEndDate?: string | null;
+}): string | null {
+  const { tripStartDate, tripEndDate, sightseeingStartDate, sightseeingEndDate } = input;
+  if (!tripStartDate || !tripEndDate || !sightseeingStartDate || !sightseeingEndDate) return null;
+  const hasPre = tripStartDate < sightseeingStartDate;
+  const hasPost = tripEndDate > sightseeingEndDate;
+  if (!hasPre && !hasPost) return null;
+  const sightseeingRange = formatTripDateRangeShort(sightseeingStartDate, sightseeingEndDate);
+  const s = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tripStartDate);
+  const e = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tripEndDate);
+  if (!s || !e) return null;
+  let travelText: string;
+  if (hasPre && hasPost) {
+    travelText = s[1] === e[1] && s[2] === e[2]
+      ? `Di chuyển ${Number(s[3])} và ${Number(e[3])}/${Number(e[2])}`
+      : `Di chuyển ${Number(s[3])}/${Number(s[2])} và ${Number(e[3])}/${Number(e[2])}`;
+  } else if (hasPre) {
+    travelText = `Di chuyển ${Number(s[3])}/${Number(s[2])}`;
+  } else {
+    travelText = `Di chuyển ${Number(e[3])}/${Number(e[2])}`;
+  }
+  return `Tham quan ${sightseeingRange} · ${travelText}`;
+}
+
 export function buildTripsageChatBody(input: {
   messages: unknown[];
   journey: TripJourney | null;
@@ -255,6 +362,7 @@ export function buildTripsageChatBody(input: {
   itinerary: TripsageItinerarySummary | null;
   suggestions?: readonly TimelineSuggestion[];
   accessLeg?: AccessLegPart | null;
+  cost?: CostPart | null;
   originCandidatesToken?: string | null;
   conversationId?: string | null;
 }) {
@@ -265,7 +373,42 @@ export function buildTripsageChatBody(input: {
     currentItinerary: input.itinerary,
     ...(input.suggestions?.length ? { suggestions: input.suggestions.slice(0, 60) } : {}),
     accessLeg: input.accessLeg ?? null,
+    ...(input.cost ? { cost: input.cost } : {}),
     originCandidatesToken: input.originCandidatesToken ?? null,
     ...(input.conversationId ? { conversationId: input.conversationId } : {}),
   };
+}
+
+const OUT_OF_SCOPE_TOURIST_DESTINATIONS_RE =
+  // \b is ASCII-only in JS, so accented names (Đà Lạt, Ba Bể, Y Tý) need Unicode-aware boundaries.
+  /(?<![\p{L}\p{N}])(?:sa\s*pa|m[oộ]c\s+ch[aâ]u|đ[aà]\s+l[aạ]t|ph[uú]\s+qu[oố]c|ninh\s+b[iì]nh|tr[aà]ng\s+an|h[aạ]\s+long|c[aá]t\s+b[aà]|h[oộ]i\s+an|nha\s+trang|m[uù]\s+cang\s+ch[aả]i|t[aà]\s+x[uù]a|y\s+t[yý]|cao\s+b[aằ]ng|b[aả]n\s+gi[oố]c|ba\s+b[eể]|mai\s+ch[aâ]u|p[uù]\s+lu[oô]ng|fansipan|l[aà]o\s+cai)(?![\p{L}\p{N}])/iu;
+
+/** D7 (B11): true when a quick-reply chip assumes an existing itinerary (e.g. "Bỏ … khỏi lịch", "Giữ Cột cờ…") before any plan exists. */
+export function isItineraryActionChipWithoutPlan(reply: string): boolean {
+  const trimmed = reply.trim();
+  if (!trimmed) return false;
+  if (
+    /(?:kh[oỏ]i\s+l[iị]ch|trong\s+l[iị]ch|b[oớ]t\s+đi[eể]m|đ[oổ]i\s+đi[eể]m\s+trong\s+l[iị]ch|x[oó]a\s+đi[eể]m|remove\s+from\s+(?:the\s+)?itinerary|keep\s+in\s+(?:the\s+)?itinerary)/iu.test(
+      trimmed,
+    )
+  ) {
+    return true;
+  }
+  if (
+    /^gi[uữ]\s+/iu.test(trimmed)
+    && !/^gi[uữ]\s+(?:nguy[eê]n|b[aả]n\s+nh[aá]p|xe|tuy[eế]n|ch[aặ]ng|l[iị]ch|\d+\s+ng[aà]y)/iu.test(trimmed)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/** D7 (B12): true when a quick-reply chip promotes a destination outside Hà Giang (e.g. "Ưu tiên nhẹ nhàng ở Sa Pa"). */
+export function isOutOfScopeDestinationChip(reply: string): boolean {
+  const trimmed = reply.trim();
+  if (!trimmed || !OUT_OF_SCOPE_TOURIST_DESTINATIONS_RE.test(trimmed)) return false;
+  if (/^(?:t[uừ]|xu[aấ]t\s+ph[aá]t\s+t[uừ]|kh[oở]i\s+h[aà]nh\s+t[uừ]|đi\s+(?:t[aà]u|xe|m[aá]y\s+bay)\s+t[uừ])/iu.test(trimmed)) {
+    return false;
+  }
+  return true;
 }

@@ -34,12 +34,20 @@ import {
 } from "lucide-react";
 import { ItineraryMap } from "@/components/trip-planner/itinerary-map";
 import { TripPinnedSection } from "@/components/trip-pinned/trip-pinned-section";
-import { DayTimeline, type DayTimelineDay } from "@/components/trip-timeline/day-timeline";
+import {
+  buildDayTimelineTravelLeg,
+  DayTimeline,
+  resolveDayRouteLabel,
+  resolveLegGapBreakdown,
+  type DayTimelineDay,
+} from "@/components/trip-timeline/day-timeline";
 import { splitTripNearbyBySlot } from "@/components/trip-timeline/suggestion-markers";
 import { buildDayEveningPlan } from "@/components/trip-timeline/evening-plan";
 import { RouteStrip } from "@/components/trip-timeline/route-strip";
 import { TravelerDayTabs, type TravelerDayTabItem } from "@/components/traveler-ui/traveler-day-tabs";
 import { cleanAreaDisplayLabel, cleanOvernightAreaLabel, cleanPlaceDisplayName } from "@/lib/traveler-display-clean";
+import { resolveOvernightCheckinPresentation, resolvePreviousOvernightArea } from "@/lib/overnight-anchor";
+import { formatTravelerOriginLabel } from "@/lib/traveler-trip-title";
 import { resolveDayLunchBreak } from "@/modules/tripsage-chat/tripsage-timeline";
 import type { PlannerDay, PlannerStop, TravelLeg } from "@/modules/trip-planner/planner-contract";
 import {
@@ -350,6 +358,7 @@ function CompanionGroupContent({
       label: `Ngày ${day.dayIndex}`,
       count: day.visits.length,
       dayNumber: day.dayIndex,
+      date: day.localDate,
       kind: "trip",
     }));
     return [allItem, ...dayItems];
@@ -1122,9 +1131,34 @@ function CompanionGroupContent({
                     (item) => item.dayIndex === day.dayIndex && item.kind === "EVENING",
                   );
                   const lastVisit = day.visits.at(-1);
+                  const overnightStay = currentGroup.meetingPoint?.plan?.overnightStays?.find(
+                    (stay) => stay.day === day.dayIndex,
+                  );
+                  const checkinPresentation =
+                    day.dayIndex < totalDays
+                      ? resolveOvernightCheckinPresentation({
+                          overnightStay,
+                          lastStop: lastVisit?.destination
+                            ? {
+                                area:
+                                  lastVisit.destination.area ||
+                                  inferDestinationArea(lastVisit.destination.name),
+                                name: lastVisit.destination.name,
+                              }
+                            : null,
+                          transport: currentGroup.introduction.transport === "CAR" ? "CAR" : "MOTORCYCLE",
+                        })
+                      : { area: null, estimatedCheckinTravelMinutes: null, checkinRouteSummary: null };
+                  const dayHasOutboundOnly =
+                    day.dayIndex === 1 &&
+                    day.visits.length === 0 &&
+                    Boolean(currentGroup.meetingPoint?.plan?.legs.some((leg) => leg.day === 1 && leg.kind === "OUTBOUND"));
+                  const canonicalOvernightArea =
+                    overnightStay?.area ?? checkinPresentation.area ?? (dayHasOutboundOnly ? "TP Hà Giang" : null);
                   const eveningPlan = buildDayEveningPlan({
                     dayIndex: day.dayIndex,
                     totalDays,
+                    overnightAreaOverride: canonicalOvernightArea,
                     lastStopArea:
                       lastVisit?.destination.area ||
                       (lastVisit ? inferDestinationArea(lastVisit.destination.name) : ""),
@@ -1156,46 +1190,157 @@ function CompanionGroupContent({
                     }),
                   );
 
+                  const planTransferLegs = (currentGroup.meetingPoint?.plan?.legs ?? []).filter(
+                    (leg) => leg.day === day.dayIndex && leg.kind === "TRANSFER",
+                  );
+                  const stops = day.visits.map((visit, visitIdx) => {
+                    const destId = visit.destination.destinationId || visit.visitId;
+                    const isUnavailable = visit.destination.availability === "UNAVAILABLE";
+                    const area = cleanAreaDisplayLabel(visit.destination.area) ?? inferDestinationArea(visit.destination.name);
+                    const fallbackVisual = getDestinationVisual(visit.destination.name, area);
+                    const stopNearby = nearbyByStopOrder.get(visit.order);
+                    const prevVisit = visitIdx > 0 ? day.visits[visitIdx - 1] : null;
+                    const transferLeg =
+                      visitIdx > 0 || day.dayIndex > 1
+                        ? planTransferLegs.find(
+                            (leg) =>
+                              leg.to.kind === "ATTRACTION" &&
+                              leg.to.destinationId === visit.destination.destinationId &&
+                              (!prevVisit ||
+                                leg.from.kind !== "ATTRACTION" ||
+                                leg.from.destinationId === prevVisit.destination.destinationId),
+                          ) ?? null
+                        : null;
+                    const groupTransport = currentGroup.introduction.transport === "CAR" ? "CAR" : "MOTORCYCLE";
+                    const prevDeparture = prevVisit ? prevVisit.startMinute + prevVisit.plannedDurationMinutes : null;
+                    const lunchBefore = dayLunch && visitIdx === dayLunch.afterStopIndex + 1 ? dayLunch : null;
+                    const legDepartMinute = lunchBefore
+                      ? lunchBefore.toMinute
+                      : prevDeparture ?? transferLeg?.startMinute ?? null;
+                    const gapBreakdown =
+                      transferLeg?.route.status === "VERIFIED"
+                        ? resolveLegGapBreakdown({
+                            transport: groupTransport,
+                            durationSeconds: transferLeg.route.durationSeconds,
+                            restMinutes: transferLeg.restMinutes ?? 0,
+                            departMinute: legDepartMinute,
+                            arrivalMinute: visit.startMinute,
+                          })
+                        : { photoMinutes: 0, waitMinutes: 0 };
+                    const travelFromPrevious =
+                      visitIdx > 0 || transferLeg !== null
+                        ? buildDayTimelineTravelLeg({
+                            transport: groupTransport,
+                            route: transferLeg?.route ?? null,
+                            restMinutes: transferLeg?.restMinutes ?? 0,
+                            photoMinutes: gapBreakdown.photoMinutes,
+                            waitMinutes: gapBreakdown.waitMinutes,
+                          })
+                        : null;
+                    return {
+                      id: visit.visitId,
+                      destinationId: destId,
+                      order: visit.order,
+                      name: visit.destination.name,
+                      area,
+                      startMinute: visit.startMinute,
+                      durationMinutes: visit.plannedDurationMinutes,
+                      image: visit.destination.image ?? null,
+                      fallbackVisual,
+                      href: !isUnavailable && visit.destination.destinationId
+                        ? `/destinations/${visit.destination.destinationId}`
+                        : null,
+                      unavailable: isUnavailable,
+                      travelFromPrevious,
+                      nearbyAfter: stopNearby && stopNearby.length > 0 ? stopNearby : undefined,
+                      lunchAfter:
+                        dayLunch && visitIdx === dayLunch.afterStopIndex
+                          ? {
+                              fromMinute: dayLunch.fromMinute,
+                              toMinute: dayLunch.toMinute,
+                              durationMinutes: dayLunch.durationMinutes,
+                            }
+                          : null,
+                    };
+                  });
+                  const legSteps = stops.filter((s) => s.travelFromPrevious != null);
+                  const allGroupLegsVerified =
+                    legSteps.length > 0 && legSteps.every((s) => s.travelFromPrevious!.verified);
+                  const groupTotalDistance = allGroupLegsVerified
+                    ? planTransferLegs.reduce((sum, l) => sum + (l.route.distanceMeters ?? 0), 0)
+                    : null;
+                  const groupTotalSeconds = allGroupLegsVerified
+                    ? planTransferLegs.reduce((sum, l) => sum + (l.route.durationSeconds ?? 0), 0)
+                    : null;
+
+                  const groupStopNamesById: Record<string, string> = {};
+                  for (const gDay of currentGroup.itinerary.days) {
+                    for (const v of gDay.visits) {
+                      groupStopNamesById[v.destination.destinationId || v.visitId] = v.destination.name;
+                    }
+                  }
+                  const prevGroupDay = currentGroup.itinerary.days.find(
+                    (item) => item.dayIndex === day.dayIndex - 1,
+                  );
+                  const previousOvernightArea = resolvePreviousOvernightArea({
+                    dayIndex: day.dayIndex,
+                    overnightStays: currentGroup.meetingPoint?.plan?.overnightStays,
+                    previousDays: currentGroup.itinerary.days.map((d) => {
+                      const tail = d.visits.at(-1);
+                      return {
+                        dayIndex: d.dayIndex,
+                        lastStop: tail?.destination
+                          ? {
+                              area:
+                                tail.destination.area ||
+                                inferDestinationArea(tail.destination.name),
+                              name: tail.destination.name,
+                            }
+                          : null,
+                      };
+                    }),
+                  });
+                  const previousDayOutboundOnly = Boolean(
+                    prevGroupDay
+                    && prevGroupDay.visits.length === 0
+                    && (
+                      currentGroup.meetingPoint?.plan?.legs.some((l) => l.day === prevGroupDay.dayIndex && l.kind === "OUTBOUND")
+                      || prevGroupDay.dayIndex === 1
+                    ),
+                  );
+                  const routeLabel = resolveDayRouteLabel({
+                    dayIndex: day.dayIndex,
+                    originLabel:
+                      formatTravelerOriginLabel(currentGroup.meetingPoint?.origin?.label, false) ||
+                      currentGroup.meetingPoint?.origin?.label,
+                    previousOvernightArea,
+                    previousDayOutboundOnly,
+                    overnightArea: canonicalOvernightArea ?? eveningPlan?.overnightArea ?? null,
+                    stops,
+                    previousDayStops: (prevGroupDay?.visits ?? []).map((v) => ({
+                      destinationId: v.destination.destinationId || v.visitId,
+                      name: v.destination.name,
+                    })),
+                    legs: currentGroup.meetingPoint?.plan?.legs,
+                    stopNamesById: groupStopNamesById,
+                  });
+
                   const timelineDay: DayTimelineDay = {
                     dayIndex: day.dayIndex,
                     localDate: day.localDate,
+                    routeLabel,
                     transportLabel,
+                    totalDistanceMeters: groupTotalDistance && groupTotalDistance > 0 ? groupTotalDistance : null,
+                    totalTravelSeconds: groupTotalSeconds && groupTotalSeconds > 0 ? groupTotalSeconds : null,
                     emptyMessage: "Chưa có điểm dừng nào được lên lịch cho ngày này.",
-                    stops: day.visits.map((visit, visitIdx) => {
-                      const destId = visit.destination.destinationId || visit.visitId;
-                      const isUnavailable = visit.destination.availability === "UNAVAILABLE";
-                      const area = cleanAreaDisplayLabel(visit.destination.area) ?? inferDestinationArea(visit.destination.name);
-                      const fallbackVisual = getDestinationVisual(visit.destination.name, area);
-                      const stopNearby = nearbyByStopOrder.get(visit.order);
-                      return {
-                        id: visit.visitId,
-                        destinationId: destId,
-                        order: visit.order,
-                        name: visit.destination.name,
-                        area,
-                        startMinute: visit.startMinute,
-                        durationMinutes: visit.plannedDurationMinutes,
-                        image: visit.destination.image ?? null,
-                        fallbackVisual,
-                        href: !isUnavailable && visit.destination.destinationId
-                          ? `/destinations/${visit.destination.destinationId}`
-                          : null,
-                        unavailable: isUnavailable,
-                        nearbyAfter: stopNearby && stopNearby.length > 0 ? stopNearby : undefined,
-                        lunchAfter:
-                          dayLunch && visitIdx === dayLunch.afterStopIndex
-                            ? {
-                                fromMinute: dayLunch.fromMinute,
-                                toMinute: dayLunch.toMinute,
-                                durationMinutes: dayLunch.durationMinutes,
-                              }
-                            : null,
-                      };
-                    }),
+                    stops,
                     chosenLodging: day.dayIndex < totalDays && !eveningPlan && dayLodging
                       ? { nightIndex: dayLodging.nightIndex, name: dayLodging.name, placeId: dayLodging.placeId }
                       : null,
                     eveningPlan,
+                    overnightStayArea: canonicalOvernightArea,
+                    estimatedCheckinTravelMinutes: eveningPlan ? checkinPresentation.estimatedCheckinTravelMinutes : null,
+                    checkinRouteSummary: eveningPlan ? checkinPresentation.checkinRouteSummary : null,
                     freeTimeSuggestions: freeTimeSuggestions.length > 0 ? freeTimeSuggestions : undefined,
                   };
 

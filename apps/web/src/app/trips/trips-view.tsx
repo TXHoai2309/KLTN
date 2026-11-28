@@ -7,11 +7,12 @@ import { BREAKFAST_MINUTES, MORNING_DEPARTURE_MINUTE } from "@/modules/trip-plan
 import { Fragment, useEffect, useRef, useState, useMemo, type CSSProperties } from "react";
 import { travelerButtonClassName } from "@/components/traveler-ui/traveler-button";
 import { TravelerDayTabs, travelerDayColorVar, type TravelerDayTabItem } from "@/components/traveler-ui/traveler-day-tabs";
-import { DayTimeline, type DayTimelineDay, type DayTimelineStop } from "@/components/trip-timeline/day-timeline";
-import { estimateCheckinTravelMinutes, splitTripNearbyBySlot } from "@/components/trip-timeline/suggestion-markers";
+import { buildDayTimelineTravelLeg, DayTimeline, resolveDayRouteLabel, resolveLegGapBreakdown, type DayTimelineDay, type DayTimelineStop } from "@/components/trip-timeline/day-timeline";
+import { splitTripNearbyBySlot } from "@/components/trip-timeline/suggestion-markers";
+import { resolveOvernightCheckinPresentation, resolvePreviousOvernightArea } from "@/lib/overnight-anchor";
 import { buildDayEveningPlan } from "@/components/trip-timeline/evening-plan";
 import { RouteStrip } from "@/components/trip-timeline/route-strip";
-import { buildDataTripTitle, daysUntilTrip } from "@/lib/traveler-trip-title";
+import { buildDataTripTitle, daysUntilTrip, formatTravelerOriginLabel } from "@/lib/traveler-trip-title";
 import { uncheckedItemLabel } from "@/modules/trip-save/unchecked-checks";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { Route } from "next";
@@ -49,7 +50,8 @@ import {
 } from "lucide-react";
 
 import { PlacePreviewModal } from "@/components/place-preview/place-preview-modal";
-import { TripPinnedSection } from "@/components/trip-pinned/trip-pinned-section";
+import { TripCostEstimateSection, TripPinnedSection } from "@/components/trip-pinned/trip-pinned-section";
+import { journeyVisitFingerprint } from "@/modules/trip-origin/journey-saved-contract";
 import { resolveTravelDaysContext } from "@/modules/tripsage-chat/tripsage-access-leg";
 import { TripsageAccessLegCard } from "@/components/tripsage-chat/tripsage-access-leg-card";
 import type { PinnedItem } from "@/modules/trip-save/trip-pin-contract";
@@ -61,6 +63,7 @@ import {
   nightRestText,
   ItineraryOriginDepartureCard,
   ItineraryOriginReturnCard,
+  shouldShowHaGiangArrivalPrep,
   durationText,
 } from "@/components/trip-planner/planner-presentation";
 import { formatMinuteLabel } from "@/modules/trip-origin/journey-time-utils";
@@ -860,8 +863,51 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
       ),
     [accessLeg, trip.journey?.journey.origin?.label],
   );
+  const latestCostPin = useMemo(() => {
+    if (!isOwner) return null;
+    const costPins = (trip.pinnedItems ?? []).filter(
+      (item): item is Extract<PinnedItem, { kind: "COST" }> => item.kind === "COST",
+    );
+    return costPins.at(-1) ?? null;
+  }, [isOwner, trip.pinnedItems]);
+  const costNeedsRecompute = useMemo(() => {
+    if (!latestCostPin) return false;
+    const currentFingerprint = journeyVisitFingerprint(
+      trip.days.map((day) => ({
+        dayIndex: day.dayIndex,
+        visits: day.visits.map((visit) => ({
+          destinationId: visit.destination.id,
+          order: visit.order,
+          startMinute: visit.startMinute,
+          plannedDurationMinutes: visit.plannedDurationMinutes,
+        })),
+      })),
+    );
+    if (latestCostPin.visitFingerprint && latestCostPin.visitFingerprint !== currentFingerprint) {
+      return true;
+    }
+    if (trip.journey && !trip.journey.plan) {
+      return true;
+    }
+    const costSightseeingDays = latestCostPin.cost.sightseeingDays ?? latestCostPin.cost.days;
+    if (costSightseeingDays !== trip.durationDays) {
+      return true;
+    }
+    if (accessLeg) {
+      if (latestCostPin.cost.accessLegId && accessLeg.id && latestCostPin.cost.accessLegId !== accessLeg.id) {
+        return true;
+      }
+      if (
+        !latestCostPin.cost.accessLegId &&
+        !latestCostPin.cost.lines.some((line) => line.label === "Chặng tiếp cận (đi và về)")
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }, [latestCostPin, trip.days, trip.durationDays, trip.journey, accessLeg]);
   const nonAccessPins = useMemo(
-    () => (trip.pinnedItems ?? []).filter((item) => item.kind !== "ACCESS"),
+    () => (trip.pinnedItems ?? []).filter((item) => item.kind !== "ACCESS" && item.kind !== "COST"),
     [trip.pinnedItems],
   );
   const outboundDate = useMemo(() => shiftIsoDate(trip.days[0]?.localDate ?? trip.startDate, -1), [trip.days, trip.startDate]);
@@ -1292,6 +1338,14 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
         </section>
       )}
 
+      {isOwner && (
+        <TripCostEstimateSection
+          costPin={latestCostPin}
+          needsRecompute={costNeedsRecompute}
+          headingLevel={2}
+        />
+      )}
+
       {isOwner && nonAccessPins.length > 0 && <TripPinnedSection items={nonAccessPins} headingLevel={2} />}
 
       {/* Legacy Trip Disclosure Banner (for Owner when journey does not exist) */}
@@ -1352,6 +1406,7 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                 label: `Ngày ${day.dayIndex}`,
                 count: day.visits.length,
                 dayNumber: day.dayIndex,
+                date: day.localDate,
                 kind: "trip",
               }),
             ),
@@ -1457,9 +1512,36 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                 const lastVisit = day.visits.at(-1);
                 const lastDeparture = lastVisit ? lastVisit.startMinute + lastVisit.plannedDurationMinutes : null;
                 const nightText = lastDeparture !== null && trip.journey?.plan && nextDay ? nightRestText(lastDeparture) : null;
+                const overnightStay = trip.journey?.plan?.overnightStays?.find(
+                  (stay) => stay.day === day.dayIndex,
+                );
+                const checkinPresentation =
+                  day.dayIndex < trip.days.length
+                    ? resolveOvernightCheckinPresentation({
+                        overnightStay,
+                        lastStop: lastVisit?.destination
+                          ? {
+                              area: lastVisit.destination.area,
+                              name: lastVisit.destination.name,
+                              latitude: lastVisit.destination.latitude,
+                              longitude: lastVisit.destination.longitude,
+                            }
+                          : null,
+                        transport: trip.transport,
+                      })
+                    : { area: null, estimatedCheckinTravelMinutes: null, checkinRouteSummary: null };
+                const dayHasOutboundOnly =
+                  day.dayIndex === 1 &&
+                  day.visits.length === 0 &&
+                  Boolean(trip.journey?.plan?.legs.some((leg) => leg.day === 1 && leg.kind === "OUTBOUND"));
+                const canonicalOvernightArea =
+                  overnightStay?.area ??
+                  checkinPresentation.area ??
+                  (dayHasOutboundOnly ? "TP Hà Giang" : null);
                 const eveningPlan = buildDayEveningPlan({
                   dayIndex: day.dayIndex,
                   totalDays: trip.days.length,
+                  overnightAreaOverride: canonicalOvernightArea,
                   lastStopArea: lastVisit?.destination.area,
                   lastStopName: lastVisit?.destination.name,
                   lastStopAddress: (lastVisit?.destination as { address?: string | null } | undefined)?.address ?? null,
@@ -1490,17 +1572,79 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                   }),
                 );
 
+                const dayTransferLegs = (trip.journey?.plan?.legs ?? []).filter(
+                  (leg) => leg.day === day.dayIndex && leg.kind === "TRANSFER",
+                );
+                let dayVerifiedDistance = 0;
+                let dayVerifiedSeconds = 0;
+                let dayHasAnyStopLeg = false;
+                let dayAllLegsVerified = true;
+
                 const stops: DayTimelineStop[] = day.visits.map((visit, visitIndex) => {
                   const nextVisit = day.visits[visitIndex + 1];
+                  const prevVisit = visitIndex > 0 ? day.visits[visitIndex - 1] : null;
                   const departure = visit.startMinute + visit.plannedDurationMinutes;
                   const lunch = nextVisit ? lunchBreakAfter(trip.journey?.plan, nextVisit.destination.id, departure, nextVisit.startMinute) : null;
                   const stopNearby = nearbyByStopOrder.get(visit.order);
+                  const inboundTransferLeg =
+                    visitIndex > 0 || day.dayIndex > 1
+                      ? dayTransferLegs.find(
+                          (leg) =>
+                            leg.to.kind === "ATTRACTION" &&
+                            leg.to.destinationId === visit.destination.id &&
+                            (!prevVisit || leg.from.kind !== "ATTRACTION" || leg.from.destinationId === prevVisit.destination.id),
+                        ) ?? null
+                      : null;
+                  const legRoute = inboundTransferLeg?.route ?? visit.inbound ?? null;
+                  const prevDeparture = prevVisit ? prevVisit.startMinute + prevVisit.plannedDurationMinutes : null;
+                  const lunchBefore = prevVisit && prevDeparture !== null
+                    ? lunchBreakAfter(trip.journey?.plan, visit.destination.id, prevDeparture, visit.startMinute)
+                    : null;
+                  const legDepartMinute = lunchBefore
+                    ? lunchBefore.to
+                    : prevDeparture !== null
+                      ? prevDeparture
+                      : inboundTransferLeg?.startMinute ?? MORNING_DEPARTURE_MINUTE;
+                  const prevArrivalGap =
+                    prevVisit != null
+                      ? visit.startMinute - (inboundTransferLeg?.endMinute ?? prevDeparture!)
+                      : 0;
+                  const gapBreakdown =
+                    legRoute?.status === "VERIFIED" && legRoute.durationSeconds != null
+                      ? resolveLegGapBreakdown({
+                          transport: trip.transport,
+                          durationSeconds: legRoute.durationSeconds,
+                          restMinutes: inboundTransferLeg?.restMinutes ?? 0,
+                          departMinute: legDepartMinute,
+                          arrivalMinute: visit.startMinute,
+                        })
+                      : { photoMinutes: 0, waitMinutes: 0 };
+                  const hasInboundLeg = visitIndex > 0 || inboundTransferLeg !== null || (day.dayIndex > 1 && visit.inbound != null && prevArrivalGap >= 0);
+                  const travelFromPrevious = hasInboundLeg
+                    ? buildDayTimelineTravelLeg({
+                        transport: trip.transport,
+                        route: legRoute,
+                        restMinutes: inboundTransferLeg?.restMinutes ?? 0,
+                        photoMinutes: gapBreakdown.photoMinutes,
+                        waitMinutes: gapBreakdown.waitMinutes,
+                      })
+                    : null;
+                  if (travelFromPrevious) {
+                    dayHasAnyStopLeg = true;
+                    if (travelFromPrevious.verified && legRoute?.distanceMeters != null && legRoute.durationSeconds != null) {
+                      dayVerifiedDistance += legRoute.distanceMeters;
+                      dayVerifiedSeconds += legRoute.durationSeconds;
+                    } else {
+                      dayAllLegsVerified = false;
+                    }
+                  }
                   return {
                     id: visit.id,
                     destinationId: visit.destination.id,
                     order: visit.order,
                     name: visit.destination.name,
                     area: visit.destination.area,
+                    category: (visit.destination as { category?: string }).category ?? null,
                     startMinute: visit.startMinute,
                     durationMinutes: visit.plannedDurationMinutes,
                     image: visit.destination.image,
@@ -1510,40 +1654,99 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                     external: Boolean(visit.destination.external),
                     unavailable: visit.destination.availability === "UNAVAILABLE",
                     weatherSlot: <StopWeather day={day.dayIndex} destinationId={visit.destination.id} />,
+                    travelFromPrevious,
                     nearbyAfter: stopNearby && stopNearby.length > 0 ? stopNearby : undefined,
                     lunchAfter: lunch ? { fromMinute: lunch.from, toMinute: lunch.to, durationMinutes: 60 } : null,
                   };
                 });
 
                 const estimatedCheckinTravelMinutes =
-                  (eveningPlan || (day.dayIndex < trip.days.length && chosen)) && chosen
-                    ? estimateCheckinTravelMinutes({
-                        lastStopLat: lastVisit?.destination.latitude,
-                        lastStopLng: lastVisit?.destination.longitude,
-                        targetLat: chosen.latitude,
-                        targetLng: chosen.longitude,
-                        transport: trip.transport,
-                      })
+                  eveningPlan || (day.dayIndex < trip.days.length && lastVisit)
+                    ? checkinPresentation.estimatedCheckinTravelMinutes
                     : null;
+                const checkinRouteSummary =
+                  eveningPlan || (day.dayIndex < trip.days.length && lastVisit)
+                    ? checkinPresentation.checkinRouteSummary
+                    : null;
+
+                const tripStopNamesById: Record<string, string> = {};
+                for (const tripDay of trip.days) {
+                  for (const visit of tripDay.visits) {
+                    tripStopNamesById[visit.destination.id] = visit.destination.name;
+                  }
+                }
+                const prevTripDay = trip.days.find((item) => item.dayIndex === day.dayIndex - 1);
+                const previousOvernightArea = resolvePreviousOvernightArea({
+                  dayIndex: day.dayIndex,
+                  overnightStays: trip.journey?.plan?.overnightStays,
+                  previousDays: trip.days.map((d) => ({
+                    dayIndex: d.dayIndex,
+                    lastStop: d.visits.at(-1)?.destination
+                      ? {
+                          area: d.visits.at(-1)!.destination.area,
+                          name: d.visits.at(-1)!.destination.name,
+                          latitude: d.visits.at(-1)!.destination.latitude,
+                          longitude: d.visits.at(-1)!.destination.longitude,
+                        }
+                      : null,
+                  })),
+                });
+                const hasAccessLeg = Boolean(accessLeg);
+                const cleanOriginLabel =
+                  formatTravelerOriginLabel(trip.journey?.journey.origin?.label, hasAccessLeg) ||
+                  trip.journey?.journey.origin?.label;
+                const previousDayOutboundOnly = Boolean(
+                  prevTripDay
+                  && prevTripDay.visits.length === 0
+                  && (
+                    trip.journey?.plan?.legs.some((l) => l.day === prevTripDay.dayIndex && l.kind === "OUTBOUND")
+                    || (prevTripDay.dayIndex === 1 && Boolean(trip.journey?.journey.origin))
+                  ),
+                );
+                const routeLabel = resolveDayRouteLabel({
+                  dayIndex: day.dayIndex,
+                  originLabel: cleanOriginLabel,
+                  previousOvernightArea,
+                  previousDayOutboundOnly,
+                  overnightArea: canonicalOvernightArea ?? eveningPlan?.overnightArea ?? null,
+                  stops,
+                  previousDayStops: (prevTripDay?.visits ?? []).map((visit) => ({
+                    destinationId: visit.destination.id,
+                    name: visit.destination.name,
+                  })),
+                  legs: trip.journey?.plan?.legs,
+                  stopNamesById: tripStopNamesById,
+                });
+                const outboundPlanLeg = trip.journey?.plan?.legs.find((l) => l.kind === "OUTBOUND");
+                const returnPlanLeg = trip.journey?.plan?.legs.find((l) => l.kind === "RETURN");
 
                 const timelineDay: DayTimelineDay = {
                   dayIndex: day.dayIndex,
                   localDate: day.localDate,
+                  routeLabel,
                   transportLabel: transportLabel(trip.transport),
+                  totalDistanceMeters: dayHasAnyStopLeg && dayAllLegsVerified && dayVerifiedDistance > 0 ? dayVerifiedDistance : null,
+                  totalTravelSeconds: dayHasAnyStopLeg && dayAllLegsVerified && dayVerifiedDistance > 0 ? dayVerifiedSeconds : null,
                   sunSlot: <DaySun day={day.dayIndex} />,
                   departureCard:
                     day.dayIndex === 1 && trip.journey?.journey.origin ? (
                       <ItineraryOriginDepartureCard
-                        originLabel={trip.journey.journey.origin.label}
+                        originLabel={cleanOriginLabel ?? trip.journey.journey.origin.label}
                         startMinute={trip.journey.journey.departureMinute ?? null}
                         outboundLeg={
-                          trip.journey.plan?.legs.find((l) => l.kind === "OUTBOUND")
+                          outboundPlanLeg
                             ? {
-                                route: trip.journey.plan.legs.find((l) => l.kind === "OUTBOUND")!.route,
-                                restMinutes: trip.journey.plan.legs.find((l) => l.kind === "OUTBOUND")!.restMinutes,
+                                route: outboundPlanLeg.route,
+                                restMinutes: outboundPlanLeg.restMinutes,
                               }
                             : undefined
                         }
+                        showArrivalPrep={shouldShowHaGiangArrivalPrep({
+                          originLabel: trip.journey.journey.origin.label,
+                          outboundDistanceMeters: outboundPlanLeg?.route.distanceMeters,
+                          hasAccessLeg,
+                        })}
+                        hasAccessLeg={hasAccessLeg}
                       />
                     ) : undefined,
                   breakfast:
@@ -1559,16 +1762,14 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                   returnCard:
                     day.dayIndex === trip.days.length && trip.journey?.journey.origin ? (
                       <ItineraryOriginReturnCard
-                        originLabel={trip.journey.journey.origin.label}
-                        endMinute={
-                          trip.journey.plan?.legs.find((l) => l.kind === "RETURN")?.endMinute ?? null
-                        }
+                        originLabel={cleanOriginLabel ?? trip.journey.journey.origin.label}
+                        endMinute={returnPlanLeg?.endMinute ?? null}
                         returnDeadlineMinute={trip.journey.journey.returnDeadlineMinute ?? null}
                         returnLeg={
-                          trip.journey.plan?.legs.find((l) => l.kind === "RETURN")
+                          returnPlanLeg
                             ? {
-                                route: trip.journey.plan.legs.find((l) => l.kind === "RETURN")!.route,
-                                restMinutes: trip.journey.plan.legs.find((l) => l.kind === "RETURN")!.restMinutes,
+                                route: returnPlanLeg.route,
+                                restMinutes: returnPlanLeg.restMinutes,
                               }
                             : undefined
                         }
@@ -1583,7 +1784,9 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                       }
                     : null,
                   eveningPlan,
+                  overnightStayArea: canonicalOvernightArea,
                   estimatedCheckinTravelMinutes,
+                  checkinRouteSummary,
                   freeTimeSuggestions: freeTimeSuggestions.length > 0 ? freeTimeSuggestions : undefined,
                 };
 

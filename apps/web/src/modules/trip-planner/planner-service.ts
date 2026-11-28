@@ -2,10 +2,13 @@ import { createHash, randomUUID } from "node:crypto";
 import { AppError } from "@/server/http/app-error";
 import { assertTripRequirementClear } from "../trip-requirement/trip-clarification-server";
 import { plannerResultSchema, type PlannerResult } from "./planner-contract";
-import { plannerRoutePairs, schedulePlannerDays, selectPlannerDays } from "./planner-engine";
+import { applyGroupSizeDurationScale, plannerRoutePairs, schedulePlannerDays, selectPlannerDays } from "./planner-engine";
 import { resolvePlannerRoutes, type RouteProvider } from "./planner-routes";
 import { validatePlannerDays } from "./planner-validator";
 import { balancePlannerDays } from "./planner-day-balance";
+import { arrangeTripRoute } from "./planner-route";
+import type { TravelTimeCacheBundle } from "./destination-travel-cache";
+import type { TripTransport } from "../trip-requirement/trip-requirement-contract";
 import type { PlannerCandidate, PlannerCandidateInventory } from "./planner-candidates";
 import { journeyDrivingWarnings, optimizeJourneyForWeather, planJourneyFittingStops } from "../trip-origin/journey-planner";
 import type { ForecastOptions } from "../trip-weather/forecast";
@@ -13,7 +16,16 @@ import { optimizeScheduleForWeather, WEATHER_PREFERENCE_WARNING } from "./planne
 
 export type PlannerRepository = { candidates: () => Promise<PlannerCandidate[]>; inventory?: () => Promise<PlannerCandidateInventory>; recheck: (selected: readonly PlannerCandidate[]) => Promise<boolean> };
 type Completed = { result: PlannerResult; selected: PlannerCandidate[] };
-export function createPlannerService(deps: { repository: PlannerRepository; routes: RouteProvider; forecast?: ForecastOptions; now?: () => Date; id?: () => string; routeTimeoutMs?: number; databaseTimeoutMs?: number }) {
+export function createPlannerService(deps: {
+  repository: PlannerRepository;
+  routes: RouteProvider;
+  travelLookup?: (transport: TripTransport, candidates: readonly PlannerCandidate[]) => Promise<TravelTimeCacheBundle | null>;
+  forecast?: ForecastOptions;
+  now?: () => Date;
+  id?: () => string;
+  routeTimeoutMs?: number;
+  databaseTimeoutMs?: number;
+}) {
   const entries = new Map<string, { hash: string; expires: number; promise: Promise<Completed> }>();
   const admissions = new Map<string, number[]>();
   let active = 0;
@@ -46,8 +58,18 @@ export function createPlannerService(deps: { repository: PlannerRepository; rout
     admissions.set(userId, [...recent, time]); active++;
     const promise = (async (): Promise<Completed> => {
       const inventory = deps.repository.inventory ? await dbCall(deps.repository.inventory) : null;
-      const candidates = inventory ? inventory.candidates : await dbCall(deps.repository.candidates);
-      const selectedDays = selectPlannerDays(requirement, candidates);
+      const rawCandidates = inventory ? inventory.candidates : await dbCall(deps.repository.candidates);
+      const candidates = applyGroupSizeDurationScale(rawCandidates, requirement.companions?.groupSize);
+      // ADR-55/D1: the picked places are ordered as a loop, fitted to days using cached DB travel times when available.
+      const cachedTravel = deps.travelLookup ? await deps.travelLookup(requirement.transport, candidates).catch(() => null) : null;
+      const selectedDays = (await arrangeTripRoute({
+        requirement,
+        days: selectPlannerDays(requirement, candidates),
+        pool: candidates,
+        fill: true,
+        travelLookup: cachedTravel?.lookup,
+        windingFactor: cachedTravel?.windingFactor,
+      })).days;
       const pairs = plannerRoutePairs(selectedDays, requirement.transport);
       const journey = requirement.journey ? await planJourneyFittingStops(requirement, selectedDays, deps.routes, deps.routeTimeoutMs) : null;
       let selected = journey?.selected ?? selectedDays.flat();
@@ -96,6 +118,7 @@ export function createPlannerService(deps: { repository: PlannerRepository; rout
         }
       }
       let journeyPlan = journey?.journeyPlan;
+      let journeyAdvisories = journey?.warnings ?? [];
       if (journey) {
         const travel = checks.find(check => check.key === "TRAVEL_TIME")!;
         if (journey.check.status === "VIOLATION" || travel.status === "PASS") travel.status = journey.check.status;
@@ -119,6 +142,7 @@ export function createPlannerService(deps: { repository: PlannerRepository; rout
           stopStatuses = jOpt.stopStatuses;
           journeyPlan = jOpt.journeyPlan;
           selected = jOpt.selected;
+          journeyAdvisories = jOpt.warnings ?? [];
         }
       }
       for (const day of days) for (const stop of day.stops) stop.validationStatus = stopStatuses.get(stop.destination.id) ?? "PASS";
@@ -126,7 +150,7 @@ export function createPlannerService(deps: { repository: PlannerRepository; rout
         { code: "ORIGIN_AND_LODGING_UNKNOWN", message: "Điểm đầu được đề xuất theo vị trí và sở thích; chưa biết nơi xuất phát, chỗ nghỉ hoặc điểm kết thúc của bạn. Chưa tính các chặng này. Chuyển ngày dùng chặng từ điểm cuối ngày trước.", day: null, destinationId: null }];
       if (journey) warnings[1] = { code: "LODGING_LEGS_NOT_INCLUDED", message: "Đã yêu cầu tính hai chặng nơi xuất phát; xem kết quả kiểm tra dữ liệu. Chưa tính đường ra/vào nơi nghỉ; không có nơi nghỉ hoặc booking được xác nhận.", day: null, destinationId: null };
       if (journey?.reduced) warnings.push({ code: "JOURNEY_STOPS_REDUCED", message: "Đã giảm số điểm tham quan so với nhịp độ đã chọn để kịp chặng đi và về. Thêm ngày hoặc đổi giờ đi/về để có thêm điểm.", day: null, destinationId: null });
-      if (journey) warnings.push(...journeyDrivingWarnings(requirement, days), { code: "LUNCH_ALLOWANCE", message: "Lịch chừa 60 phút nghỉ trưa khi một lượt tham quan kết thúc khoảng 11:30–14:00 và trong ngày còn điểm tiếp theo.", day: null, destinationId: null });
+      if (journey) warnings.push(...journeyDrivingWarnings(requirement, days), ...journeyAdvisories, { code: "LUNCH_ALLOWANCE", message: "Lịch luôn bố trí 60 phút nghỉ trưa linh động khi ngày tham quan vắt qua trưa (kèm lưu ý nếu ăn sớm hoặc muộn hơn khung quen thuộc) và không chặn lưu chuyến.", day: null, destinationId: null });
       if (pairs.length) warnings.push({ code: "ROUTE_ESTIMATE", message: "Tuyến đường và thời gian di chuyển là ước tính theo mạng đường, đã giới hạn tốc độ trung bình theo đường núi (tối đa ô tô 50 và xe máy 40, tính bằng km/h); không xác minh giao thông, thời tiết hay điều kiện đường thực tế.", day: null, destinationId: null });
       if (requirement.transport === "MOTORCYCLE") warnings.push({ code: "MOTORCYCLE_CAUTION", message: "Tuyến xe máy có thể thiếu lối đi hoặc hướng dẫn chính xác; cần kiểm tra điều kiện đường trước chuyến đi.", day: null, destinationId: null });
       if (selected.length < candidates.length) warnings.push({ code: "BOUNDED_SELECTION", message: "Chỉ đề xuất các điểm có tọa độ và thời lượng trong giới hạn kế hoạch; không phải danh sách đầy đủ điểm đến Hà Giang.", day: null, destinationId: null });
