@@ -2,8 +2,7 @@ import { z } from "zod";
 import { cleanDocumentSourceTitle } from "@/lib/traveler-display-clean";
 import { formatTripDateRangeShort } from "../../lib/traveler-trip-title";
 import { tripJourneySchema, type TripJourney } from "../trip-origin/trip-origin-contract";
-import { RED_LINE_KEYS, type PlannerResult, type RedLineKey } from "../trip-planner/planner-contract";
-import { derivePlanningPolicy } from "../trip-planner/planning-policy";
+import type { PlannerResult } from "../trip-planner/planner-contract";
 import { ASSUMABLE_FIELDS, type AssumableField } from "../trip-validation/trip-proposal-contract";
 import type { AccessLegPart } from "./tripsage-access-leg";
 import type { CostPart } from "./tripsage-cost";
@@ -44,27 +43,6 @@ export const partySchema = z.object({
   seniors: z.number().int().min(0).max(20).optional(),
 }).strict();
 export const roomPlanSchema = z.object({ rooms: z.number().int().min(1).max(20).optional(), familyRoom: z.boolean().optional() }).strict();
-/**
- * Ticket 08 (ADR-59 §4): red-line issues the traveler chose to keep ("Giữ, mình đã biết"). `dayKey` is the day's stop ids at
- * that moment; once the plan changes that day the acceptance no longer applies.
- */
-export const acceptedRedLineSchema = z.object({
-  key: z.enum(RED_LINE_KEYS),
-  code: z.string().min(1).max(80),
-  day: z.number().int().min(1).max(14).nullable(),
-  dayKey: z.string().max(1200),
-}).strict();
-export type AcceptedRedLine = z.infer<typeof acceptedRedLineSchema>;
-/** Ticket 13 (Q16): wishes that map to destination experience tags (see tripsage-desires.ts). */
-export const DESIRED_EXPERIENCES = ["CLOUD_SUNRISE", "MARKET_DAY", "BOAT", "CRAFT_WORKSHOP", "CULTURE", "VIEWPOINT"] as const;
-export type DesiredExperience = (typeof DESIRED_EXPERIENCES)[number];
-export const KEEP_RED_LINES_CHIP = "Giữ, mình đã biết";
-export const isKeepRedLinesReply = (text: string | null | undefined) => /^\s*gi[ữu],?\s*m[iì]nh\s*đ[aã]\s*bi[eế]t/iu.test(text ?? "");
-export const dayKeyOf = (days: readonly { day: number; stops: readonly { id: string }[] }[], day: number | null) =>
-  day === null ? days.map(d => d.stops.map(s => s.id).join(",")).join("|") : (days.find(d => d.day === day)?.stops.map(s => s.id).join(",") ?? "");
-export const isRedLineAccepted = (accepted: readonly AcceptedRedLine[] | undefined, item: { key: RedLineKey; code: string; day: number | null }, dayKey: string) =>
-  Boolean(accepted?.some(a => a.key === item.key && a.code === item.code && a.day === item.day && a.dayKey === dayKey));
-
 export const budgetSchema = z.object({ capVnd: z.number().int().min(0).max(1_000_000_000).optional(), style: z.enum(BUDGET_STYLES).optional() }).strict();
 
 /** Default departure (07:00) and final-day return deadline (18:00) applied when the traveler has not set clocks (ADR-43). */
@@ -80,6 +58,10 @@ export function formatDocumentSourceTitle(rawTitle: string): string {
  * Trip info the conversation has recorded so far (ADR-42 / ADR-43). Every field is optional: the assistant fills it through
  * `recordTripInfo` as the traveler answers. Confirmed origin coordinates travel separately in `journey`.
  */
+/** Wishes the traveler stated (săn mây, chợ phiên…); kept for the advice tab. The planner does not enforce them (ADR-62). */
+export const DESIRED_EXPERIENCES = ["CLOUD_SUNRISE", "MARKET_DAY", "BOAT", "CRAFT_WORKSHOP", "CULTURE", "VIEWPOINT"] as const;
+export type DesiredExperience = (typeof DESIRED_EXPERIENCES)[number];
+
 export const tripInfoSchema = z.object({
   transport: z.enum(TRANSPORT_VALUES).optional(),
   durationDays: z.number().int().min(MIN_DURATION_DAYS).max(MAX_DURATION_DAYS).optional(),
@@ -114,8 +96,6 @@ export const tripInfoSchema = z.object({
   mobilityConstraints: z.array(z.enum(MOBILITY_CONSTRAINT_VALUES)).max(MOBILITY_CONSTRAINT_VALUES.length).optional(),
   roomPlan: roomPlanSchema.optional(),
   budget: budgetSchema.optional(),
-  acceptedRedLines: z.array(acceptedRedLineSchema).max(20).optional(),
-  /** Ticket 13: wishes the traveler stated (săn mây, chợ phiên…); each needs a block in the plan or a reason. */
   desiredExperiences: z.array(z.enum(DESIRED_EXPERIENCES)).max(DESIRED_EXPERIENCES.length).optional(),
 }).strict();
 export type TripsageTripInfo = z.infer<typeof tripInfoSchema>;
@@ -130,8 +110,7 @@ export const TRIP_INFO_DEFAULTS: {
   returnDeadlineMinute: number;
 } = {
   interests: ["NATURE"], // ADR-60 §3: no default ADVENTURE (it pulled hiking stops into family trips)
-  // ADR-60 §3 (replaces the fixed PACKED of ADR-46): this is only the adults-only value; withTripInfoDefaults derives the pace from the party.
-  pace: "PACKED",
+  pace: "PACKED", // owner decision 2026-11-22 (ADR-46): afternoons are used by default; the traveler can still ask for a calmer pace
   travelers: 2,
   departureMinute: DEFAULT_DEPARTURE_MINUTE,
   returnDeadlineMinute: DEFAULT_RETURN_DEADLINE_MINUTE,
@@ -140,14 +119,7 @@ export type DefaultedField = keyof typeof TRIP_INFO_DEFAULTS;
 
 export function withTripInfoDefaults(info: TripsageTripInfo) {
   const defaulted = (Object.keys(TRIP_INFO_DEFAULTS) as DefaultedField[]).filter(key => info[key] === undefined);
-  return { info: { ...TRIP_INFO_DEFAULTS, pace: profilePace(info), ...info }, defaulted };
-}
-
-/** Ticket 14 (ADR-60 §3): the default pace follows the party (derivePlanningPolicy); only an adults-only party is dense. */
-export function profilePace(info: Pick<TripsageTripInfo, "party" | "mobilityConstraints">): TripPace {
-  const flags = new Set(info.mobilityConstraints ?? []);
-  const youngChild = Boolean(info.party?.children?.some(child => child.ageAssumed || (child.age !== undefined && child.age <= 5)));
-  return derivePlanningPolicy({ youngChildren: youngChild || flags.has("YOUNG_CHILDREN"), seniors: (info.party?.seniors ?? 0) > 0 || flags.has("SENIORS"), motionSickness: flags.has("MOTION_SICKNESS") }, "CAR").pace;
+  return { info: { ...TRIP_INFO_DEFAULTS, ...info }, defaulted };
 }
 
 /** Merges chat-recorded clocks (or visible 07:00 / 18:00 defaults) into a journey without touching origin coordinates. */
@@ -198,8 +170,6 @@ export const tripsageItinerarySummarySchema = z.object({
   }).strict()).max(MAX_DURATION_DAYS),
   /** Routed distance of the whole trip, for the fuel estimate only (never a validation input). */
   distanceKm: z.number().min(0).max(10_000).nullable().optional(),
-  /** Ticket 08: red-line violations of the shown plan, so "Giữ, mình đã biết" can be recorded without a new plan. */
-  violations: z.array(z.object({ key: z.enum(RED_LINE_KEYS), code: z.string().min(1).max(80), day: z.number().int().min(1).max(14).nullable() }).strict()).max(20).optional(),
 }).strict();
 export type TripsageItinerarySummary = z.infer<typeof tripsageItinerarySummarySchema>;
 
@@ -209,9 +179,7 @@ export function itineraryDistanceKm(result: PlannerResult): number | null {
 }
 
 export function summarizeItinerary(result: PlannerResult): TripsageItinerarySummary {
-  const violations = (result.redLines ?? []).flatMap(check => check.status === "VIOLATION" ? check.issues.map(issue => ({ key: check.key, code: issue.code, day: issue.day })) : []).slice(0, 20);
   return {
-    ...(violations.length ? { violations } : {}),
     distanceKm: itineraryDistanceKm(result),
     days: result.days.map(day => ({
       day: day.day,

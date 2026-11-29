@@ -51,7 +51,7 @@ export function assertPlanningSelection(raw: unknown, needs: PlanningNeeds, cand
   return selection.data.days.map(day => day.map(id => eligible.get(id)!));
 }
 
-export async function scheduleSelection(needs: PlanningNeeds, selection: PlanningSelection, candidates: readonly PlannerCandidate[], routes: RouteProvider, now: Date, scope?: { current: PlannerResult; affectedDays: readonly number[] }, forecast?: ForecastOptions, options?: { allowBoundaryRepartition?: boolean; journeyPreferences?: JourneyBalancePreferences; keepOrder?: boolean }): Promise<PlannerResult> {
+export async function scheduleSelection(needs: PlanningNeeds, selection: PlanningSelection, candidates: readonly PlannerCandidate[], routes: RouteProvider, now: Date, scope?: { current: PlannerResult; affectedDays: readonly number[] }, forecast?: ForecastOptions, options?: { allowBoundaryRepartition?: boolean; journeyPreferences?: JourneyBalancePreferences }): Promise<PlannerResult> {
   const requirement = assertTripRequirementClear(needs.requirement, now);
   const selected = assertPlanningSelection(selection, needs, candidates, now);
   const allowedDayIndices = scope ? scope.affectedDays.map(d => d - 1) : undefined;
@@ -69,8 +69,7 @@ export async function scheduleSelection(needs: PlanningNeeds, selection: Plannin
     let journeyPlan = journey.journeyPlan;
     let journeyAdvisories = journey.warnings ?? [];
     let weatherAdjusted = false;
-    // ADR-59: the chat designer's order is kept; the weather re-order only runs for other flows.
-    const jOpt = options?.keepOrder ? { adjusted: false as const } : await optimizeJourneyForWeather({
+    const jOpt = await optimizeJourneyForWeather({
       requirement,
       baselineJourney: journey,
       selectedByDay: selected,

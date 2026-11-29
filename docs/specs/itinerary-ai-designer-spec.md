@@ -1,6 +1,6 @@
 # Spec: AI thiết kế chuyến đi, server kiểm tra — lịch hợp với từng đoàn khách
 
-Trạng thái: **ĐÃ DUYỆT (2026-11-29), ĐÃ CODE bước 0–7 trên nhánh `feat/itinerary-ai-designer` (ticket 01–20, chưa merge)**. Quyết định ghi tại ADR-59, ADR-60, ADR-61 trong [decisions.md](../decisions.md). Còn chờ chủ dự án: duyệt nhãn điểm (ticket 12), nhập danh bạ (18), duyệt 2 tài liệu RAG nháp (15), bật trường Google Places (19), kiểm trên trình duyệt có đăng nhập và chấm LLM (20). Số liệu trước/sau: báo cáo 19 mục 9–10.
+Trạng thái: **ĐÃ GỠ MỘT PHẦN (2026-11-30, ADR-62)**. Bước 2–3 (AI thiết kế ngày, lằn ranh đỏ, vòng sửa, ngày đi/về có lịch), bước 4 phần khối mong muốn và bước 5 phần nhịp/khung trả lời đã bị gỡ vì lịch kém hơn; lập lịch quay về ADR-55. Giữ hồ sơ đoàn (không gửi bộ kiểm tra), chi phí, không hỏi lại, lịch cần cập nhật, dữ liệu điểm, giao diện, tab Tư vấn, đổi hạng chi phí, danh bạ và thẻ nhà xe.
 Phạm vi: luồng `tripsage-chat` trên `/assistant` (`/api/ai/chat`), lõi `trip-planner` dùng chung, bảng chi phí, panel lịch trình, dữ liệu điểm đến. Không đụng `assistant-agent-v2`.
 Nền: [19-itinerary-benchmark-chatgpt-gemini.md](../analysis/19-itinerary-benchmark-chatgpt-gemini.md) (lỗi E1–E13 và nguyên nhân), [17-itinerary-planning-redesign.md](../analysis/17-itinerary-planning-redesign.md), [itinerary-route-time-redesign-spec.md](itinerary-route-time-redesign-spec.md) (ADR-55).
 Ca tham chiếu: hội thoại `06a4bbcf-15df-4ed9-9708-f16cd8409a64` (gia đình 2 người lớn + bé 4 tuổi, 5 ngày tính cả di chuyển, xe khách + thuê ô tô, ~10 triệu).

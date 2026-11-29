@@ -1,10 +1,3 @@
-import { derivePlanningPolicy, profileFromRequirement } from "../trip-planner/planning-policy";
-import { validateAccessLegFit, validateBacktrack, validateMealDaylightDrive, validateOvernightFit, type TravelMinutes } from "../trip-planner/planner-red-lines";
-import { SOFT_BLOCK_KINDS, type DayDesign, type RedLineCheck, type RedLineKey, type SoftBlock } from "../trip-planner/planner-contract";
-/** Ticket 07: towns with known lodging (fixed overnight anchors). */
-const LODGING_TOWNS: ReadonlySet<string> = new Set(Object.keys(OVERNIGHT_TOWN_CENTERS));
-
-import { computeSunTimes } from "../trip-weather/sun-times";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 import { AppError } from "../../server/http/app-error";
@@ -13,16 +6,14 @@ import { formatDistanceKm } from "../../lib/traveler-number-format";
 import { isUsablePlanningCandidate, scheduleSelection } from "../assistant-planning/planning-engine";
 import type { JourneyBalancePreferences } from "../trip-origin/journey-planner";
 import { detectRelaxAndFamilySignals, findMustVisitIds, foldSignalText } from "./tripsage-relax-signals";
-import { desireHints, evaluateDesires } from "./tripsage-desires";
-import { planMetrics } from "./tripsage-advice";
 import { suggestOperators, type OperatorDeps } from "./tripsage-operators";
-import { CHILD_AGE_CHIP, mergeProfileSignals, profileAssumptionNote, requirementProfileFields, youngChildCount } from "./tripsage-party-profile";
+import { CHILD_AGE_CHIP, mergeProfileSignals, profileAssumptionNote, youngChildCount } from "./tripsage-party-profile";
 import { applyGroupSizeDurationScale, selectPlannerDays } from "../trip-planner/planner-engine";
-import { orderRoundTrip, stopValue } from "../trip-planner/planner-route";
+import { arrangeTripRoute, orderRoundTrip, stopValue } from "../trip-planner/planner-route";
 import type { TravelTimeCacheBundle } from "../trip-planner/destination-travel-cache";
 import { planningSelectionSchema } from "../assistant-planning/planning-contract";
 import type { PlannerResult } from "../trip-planner/planner-contract";
-import { EXTERNAL_PLACE_ID_PREFIX, externalPlannerCandidate, isFeaturedDestination, isSchedulablePlaceId, type PlannerCandidate } from "../trip-planner/planner-candidates";
+import { EXTERNAL_PLACE_ID_PREFIX, externalPlannerCandidate, isSchedulablePlaceId, type PlannerCandidate } from "../trip-planner/planner-candidates";
 import type { RouteProvider } from "../trip-planner/planner-routes";
 import { INTEREST_VALUES, PACE_VALUES, tripRequirementInputSchema, type TripTransport } from "../trip-requirement/trip-requirement-contract";
 import { QUESTION_BY_FIELD } from "../trip-requirement/trip-clarification-rules";
@@ -31,11 +22,11 @@ import type { ExternalPlaceSuggestion, PlacesSearch } from "./tripsage-places";
 import { haversine } from "../trip-planner/planner-geography";
 import { resolveOvernightAnchorTown } from "../../lib/overnight-anchor";
 import { activityAnchors, nearbyActivitySuggestions, nearbyLodgingSuggestions, OVERNIGHT_TOWN_CENTERS, type EveningAnchorDiagnostic } from "./tripsage-activities";
-import { buildDayTimeline, SUGGESTION_KINDS, suggestionSchema, timelineSlotIds, type TimelineSuggestion } from "./tripsage-timeline";
+import { SUGGESTION_KINDS, suggestionSchema, timelineSlotIds, type TimelineSuggestion } from "./tripsage-timeline";
 import { computeBudgetSavingsChips, computeCostDateSpan, computeTieredTripCost, costSelectionsSchema, LODGING_TIERS, MEAL_TIERS, parseTicketPriceVnd, type CostPart, type CostSelectionsInput, type LodgingTier, type MealTier, type RentalTier } from "./tripsage-cost";
 import { buildGroundedPreferenceLabels, detectStatedPreferences, preferenceLabelsToSuggestions } from "./tripsage-preference-labels";
-import { accessLegClocksChanged, addCalendarDaysIso, changesItinerary, dayKeyOf, isKeepRedLinesReply, isRedLineAccepted, itineraryDistanceKm, KEEP_RED_LINES_CHIP } from "./tripsage-chat-context";
-import { ACCESS_PICKUP_MINUTES, ACCESS_RETURN_BUFFER_MINUTES, accessLegClocks, accessLegInputSchema, deriveAccessLegSchedule, applyFlightOverrideToAccessLeg, buildAccessLeg, formatAccessLegCostBasis, isHaNoiOriginOrHome, isHubOrigin, resolveMissingPriceChips, sameAccessPlace, shouldSuggestHub, type AccessLegPart, type FlightPriceOverride } from "./tripsage-access-leg";
+import { accessLegClocksChanged, addCalendarDaysIso, changesItinerary, itineraryDistanceKm } from "./tripsage-chat-context";
+import { accessLegInputSchema, applyFlightOverrideToAccessLeg, buildAccessLeg, formatAccessLegCostBasis, isHaNoiOriginOrHome, isHubOrigin, resolveMissingPriceChips, sameAccessPlace, shouldSuggestHub, type AccessLegPart, type FlightPriceOverride } from "./tripsage-access-leg";
 import { domainOf, isSafePublicHttpsUrl, WEB_DATA_MARKER, type WebLookup } from "./tripsage-web";
 import { formatDocumentSourceTitle, isItineraryActionChipWithoutPlan, isOutOfScopeDestinationChip, quickRepliesPartSchema, resolveEffectiveJourney, tripInfoSchema, withTripInfoDefaults, type ChatSourceItem, type OriginCandidatesPart, type TripsageItinerarySummary, type TripsageTripInfo } from "./tripsage-chat-context";
 import {
@@ -385,48 +376,10 @@ export function missingTripInfo(input: { transport?: string | null; durationDays
   return out;
 }
 
-const designBlockSchema = z.union([
-  z.object({ kind: z.literal("VISIT"), ref: z.string().trim().min(1).max(160).describe("Mã ngắn (D1, D2…) từ listDestinations hoặc id trong lịch hiện tại."), minutes: z.number().int().min(15).max(600).optional().describe("Thời lượng mong muốn; không ngắn hơn mức tối thiểu trừ khi khách tự nói."), why: z.string().trim().max(160).optional().describe("Một câu vì sao điểm này hợp với đoàn.") }).strict(),
-  z.object({ kind: z.enum(SOFT_BLOCK_KINDS), title: z.string().trim().min(1).max(80), minutes: z.number().int().min(5).max(240), placeId: z.string().regex(/^[A-Za-z0-9_-]{1,300}$/u).optional().describe("placeId lấy từ searchPlaces của cùng lượt, nếu có."), note: z.string().trim().max(160).optional() }).strict(),
-]);
-/** Ticket 09 (ADR-59): the model designs each day; the server routes, times and checks it without re-ordering or filling. */
-const designInputSchema = z.object({
-  days: z.array(z.object({
-    theme: z.string().trim().max(80).optional().describe("Chủ đề ngày, ví dụ 'Cao nguyên đá, nhịp chậm'."),
-    why: z.string().trim().max(220).optional().describe("Một câu vì sao ngày này hợp với đoàn."),
-    overnightTown: z.string().trim().max(60).optional().describe("Thị trấn/bản ngủ đêm đó (ví dụ Đồng Văn). Có trẻ nhỏ hoặc người già thì nên ngủ nhiều đêm một chỗ."),
-    planB: z.string().trim().max(220).optional().describe("Phương án nếu mưa, sương dày hoặc bé mệt."),
-    blocks: z.array(designBlockSchema).max(14).describe("Các khối theo đúng thứ tự trong ngày: VISIT (điểm trong danh mục), MEAL, REST, VIEWPOINT, CLOUD (săn mây), EXPERIENCE, FREE, MARKET (gợi ý mềm)."),
-  }).strict()).min(1).max(14),
-  alternative: z.string().trim().max(40).optional().describe("Một phương án khác, viết như nút bấm (ví dụ 'Ngủ 2 đêm ở Mèo Vạc')."),
-}).strict();
-type DesignInput = z.infer<typeof designInputSchema>;
-
 const proposeInputSchema = z.object({
-  design: designInputSchema.optional().describe("Bản thiết kế ngày (ưu tiên dùng): thứ tự khối, nơi ngủ từng đêm, gợi ý mềm. Số ngày phải đúng số ngày đã ghi."),
-  selection: planningSelectionSchema.optional().describe("Cách cũ: days[i] là danh sách id điểm đến của ngày i+1 theo đúng thứ tự đi; số ngày phải đúng bằng số ngày đã ghi; tối đa 8 điểm mỗi ngày. Máy chủ giữ nguyên thứ tự và cách chia ngày của bạn."),
+  selection: planningSelectionSchema.optional().describe("days[i] là danh sách id điểm đến (lấy từ listDestinations, hoặc scheduleId từ searchPlaces của cùng lượt) của ngày i+1; số ngày phải đúng bằng số ngày đã ghi; tối đa 8 điểm mỗi ngày. Máy chủ tự sắp thứ tự và chia lại ngày theo tuyến đường; cách chia ngày của bạn chỉ là gợi ý."),
   visitMinutes: z.record(z.string().min(1).max(160), z.number().int().min(15).max(600)).optional().describe("CHỈ khi người dùng tự nói muốn ở một điểm bao lâu: id điểm → số phút (ví dụ 30). Được phép ngắn hơn gợi ý; hệ thống sẽ ghi chú điều đó."),
 }).strict();
-
-/** Visits of a design in order, the visit durations it asks for, and its soft blocks positioned after the visits before them. */
-export function designToSelection(design: DesignInput) {
-  const minutes: Record<string, number> = {};
-  const dayDesigns: DayDesign[] = design.days.map((day, index) => {
-    let visits = 0;
-    const softBlocks: SoftBlock[] = [];
-    const visitWhy: Record<string, string> = {};
-    for (const block of day.blocks) {
-      if (block.kind === "VISIT") { visits += 1; if (block.minutes) minutes[block.ref] = block.minutes; if (block.why) visitWhy[block.ref] = block.why; continue; }
-      softBlocks.push({ kind: block.kind, title: block.title, minutes: block.minutes, afterVisit: Math.min(8, visits), ...(block.placeId ? { placeId: block.placeId } : {}), ...(block.note ? { note: block.note } : {}) });
-    }
-    return { day: index + 1, ...(day.theme ? { theme: day.theme } : {}), ...(day.why ? { why: day.why } : {}), ...(day.overnightTown ? { overnightTown: day.overnightTown } : {}), softBlocks: softBlocks.slice(0, 8), ...(day.planB ? { planB: day.planB } : {}), ...(Object.keys(visitWhy).length ? { visitWhy } : {}) };
-  });
-  return {
-    selection: { days: design.days.map(day => day.blocks.flatMap(block => (block.kind === "VISIT" ? [block.ref] : []))) },
-    minutes,
-    dayDesigns,
-  };
-}
 
 export const ASSUMED_DRAFT_DAYS = 4;
 export const ASSUMED_DRAFT_TRANSPORT = "MOTORCYCLE" as const;
@@ -463,7 +416,6 @@ const recordInputSchema = tripInfoSchema.omit({ assumedFields: true }).extend({
   party: tripInfoSchema.shape.party.describe("Thành phần đoàn khách đã nói: adults (người lớn), children (mỗi trẻ { age } nếu biết tuổi; KHÔNG biết tuổi thì bỏ trống age), seniors (số người cao tuổi). Ghi [] cho children khi khách nói không có trẻ em."),
   mobilityConstraints: tripInfoSchema.shape.mobilityConstraints.describe("Ràng buộc vận động khách nêu: AVOID_LONG_WALKING, NO_STEEP_TERRAIN, WHEELCHAIR_OR_MOBILITY_AID, YOUNG_CHILDREN, SENIORS, MOTION_SICKNESS (say xe)."),
   roomPlan: tripInfoSchema.shape.roomPlan.describe("Số phòng khách muốn (rooms) và có muốn phòng gia đình (familyRoom) không; chỉ ghi khi khách nói."),
-  desiredExperiences: tripInfoSchema.shape.desiredExperiences.describe("Mong muốn khách nêu: CLOUD_SUNRISE (săn mây), MARKET_DAY (chợ phiên), BOAT (đi thuyền), CRAFT_WORKSHOP (làng nghề), CULTURE (văn hóa bản địa), VIEWPOINT (ngắm cảnh)."),
   budget: tripInfoSchema.shape.budget.describe("Ngân sách cả đoàn: capVnd (trần, VND, ví dụ 'tối đa 10 triệu' = 10000000) và style (SAVING tiết kiệm, STANDARD, COMFORT thoải mái)."),
   overnightAreas: tripInfoSchema.shape.overnightAreas.describe("CHỈ ghi khi người dùng trực tiếp nói rõ muốn nghỉ/ngủ đêm ngày N ở khu vực X hoặc bấm chip nghỉ đêm (ví dụ [{ afterDay: 2, area: 'Đồng Văn' }]); TUYỆT ĐỐI KHÔNG tự đặt để rút ngắn chặng về (hãy dùng departureMinute hoặc bớt/đổi điểm ngày cuối); gửi [] để bỏ."),
 }).strict();
@@ -531,14 +483,6 @@ export function createTripsageChatTools(context: TripsageToolContext) {
     const merged = mergeProfileSignals(tripInfo, profileTexts());
     if (merged !== tripInfo) { tripInfo = merged; context.emitTripInfo?.(tripInfo); }
   };
-  // Ticket 08: "Giữ, mình đã biết" accepts the shown plan's red-line violations, even when no new plan is made this turn.
-  if (isKeepRedLinesReply(context.latestUserText) && context.currentItinerary?.violations?.length) {
-    const shown = context.currentItinerary;
-    const added = shown.violations!.map(v => ({ ...v, dayKey: dayKeyOf(shown.days.map(d => ({ day: d.day, stops: d.stops })), v.day) }))
-      .filter(v => !isRedLineAccepted(tripInfo.acceptedRedLines, v, v.dayKey));
-    if (added.length) { tripInfo = { ...tripInfo, acceptedRedLines: [...(tripInfo.acceptedRedLines ?? []), ...added].slice(-20) }; context.emitTripInfo?.(tripInfo); }
-  }
-  let redLineChipsShown = false;
   let currentJourney: TripJourney | null = context.journey ?? null;
   /** Stop ids per day of the itinerary suggestions attach to: this turn's newest proposal, else the one the browser shows. */
   let latestDays: string[][] | null = context.currentItinerary?.days.map(day => day.stops.map(stop => stop.id)) ?? null;
@@ -1609,12 +1553,10 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       const effectiveJourney = resolveEffectiveJourney(candidateJourney, candidateTripInfo);
       proposals += 1;
       try {
-        const designed = input.design ? designToSelection(input.design) : null;
-        const selectionInput = designed?.selection ?? input.selection;
-        if (!selectionInput) throw new AppError("INVALID_AI_PLAN", "Thiếu bản thiết kế ngày. Hãy gọi listDestinations rồi gửi design.", 422);
-        if (selectionInput.days.length !== effective.durationDays) throw new AppError("INVALID_AI_PLAN", `Lịch phải có đúng ${effective.durationDays} ngày như đã ghi. Muốn đổi số ngày thì hỏi người dùng rồi ghi bằng recordTripInfo.`, 422);
+        if (!input.selection) throw new AppError("INVALID_AI_PLAN", "Thiếu danh sách điểm đến theo ngày. Hãy gọi listDestinations rồi chọn điểm.", 422);
+        if (input.selection.days.length !== effective.durationDays) throw new AppError("INVALID_AI_PLAN", `Lịch phải có đúng ${effective.durationDays} ngày như đã ghi. Muốn đổi số ngày thì hỏi người dùng rồi ghi bằng recordTripInfo.`, 422);
         const dayRhythm = effective.lunchMinutes !== undefined || effective.dayEndMinute !== undefined ? { lunchMinutes: effective.lunchMinutes ?? 60, dayEndMinute: effective.dayEndMinute ?? 1080 } : undefined;
-        const requirement = tripRequirementInputSchema.parse({ startDate: effective.startDate ?? null, durationDays: effective.durationDays, transport: effective.transport, interests: effective.interests, pace: effective.pace, journey: effectiveJourney, ...requirementProfileFields(effective), ...(dayRhythm ? { dayRhythm } : {}) });
+        const requirement = tripRequirementInputSchema.parse({ startDate: effective.startDate ?? null, durationDays: effective.durationDays, transport: effective.transport, interests: effective.interests, pace: effective.pace, journey: effectiveJourney, ...(dayRhythm ? { dayRhythm } : {}) });
         context.emitPlanProgress?.({ step: "SELECT", state: "running" });
         const base = await candidates();
         const usableBase = base.filter(isUsablePlanningCandidate);
@@ -1622,7 +1564,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           usableBase.forEach((c, idx) => shortCodeToId.set(`D${idx + 1}`, c.id));
         }
         context.emitPlanProgress?.({ step: "SELECT", state: "done" });
-        const rawResolvedDays = selectionInput.days.map(day => day.map(resolveCatalogRef));
+        const rawResolvedDays = input.selection.days.map(day => day.map(resolveCatalogRef));
         const usableById = new Map(usableBase.map(c => [c.id, c]));
         // Point 1: deterministically arrange stops so each requested overnight day ends in/near its target area.
         const arrangedDays = effectiveOvernightAreas.length > 0
@@ -1691,12 +1633,12 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             : all,
           effective.travelers,
         );
-        // Ticket 09: a design may ask for a longer visit; it never shortens one (ADR-48: only the traveler's own words do).
-        const designedMinutes = Object.fromEntries(Object.entries(designed?.minutes ?? {}).map(([ref, value]) => [resolveCatalogRef(ref), value]));
-        if (Object.keys(designedMinutes).length) chosen = chosen.map(c => (designedMinutes[c.id] && overrides[c.id] === undefined && designedMinutes[c.id]! > (c.suggestedDurationMinutes ?? 0) ? { ...c, suggestedDurationMinutes: designedMinutes[c.id]! } : c));
-        // ADR-59: the model owns order and day split; increasing durationDays still restores missing required stops.
+        // ADR-55 + D2 (B1, B2, Q6): the server orders the loop, splits the days and fills free time.
+        // Re-proposing the exact same day count and same stops keeps the traveler's arrangement;
+        // increasing durationDays ("Thêm 1 ngày") always rebuilds to use all days and restores missing required stops.
+        // When real traveler-stated overnight areas exist, arrangeTripRoute still fills free time in unconstrained days
+        // without moving any constrained day's final stop.
         const shownIds = latestDays?.flat() ?? [];
-        const previousDaysSnapshot = latestDays ? latestDays.map(day => day.join(",")) : null;
         const previousDayCount = latestDays?.length ?? 0;
         const durationIncreased = previousDayCount > 0 && effective.durationDays > previousDayCount;
         const chosenById = new Map(chosen.map(c => [c.id, c]));
@@ -1765,6 +1707,24 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             };
           }
         }
+        const pickedIds = resolvedSelection.days.flat();
+        const reshuffleOfShown =
+          !durationIncreased
+          && previousDayCount === effective.durationDays
+          && shownIds.length > 0
+          && shownIds.length === pickedIds.length
+          && pickedIds.every(id => shownIds.includes(id));
+        const lockedDayEndIndices = new Set<number>();
+        for (const constraint of effectiveOvernightAreas) {
+          const dayIdx = constraint.afterDay - 1;
+          if (dayIdx >= 0 && dayIdx < resolvedSelection.days.length - 1) {
+            const lastId = resolvedSelection.days[dayIdx]?.at(-1);
+            const stop = lastId ? usableById.get(lastId) : undefined;
+            if (stop && isStopNearOvernightArea(stop, constraint.area, usableBase)) {
+              lockedDayEndIndices.add(dayIdx);
+            }
+          }
+        }
         const explicitOvernightDays = new Set(
           effectiveOvernightAreas
             .map(c => c.afterDay - 1)
@@ -1781,13 +1741,38 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         const travelCache = context.planning.travelLookup
           ? await context.planning.travelLookup(requirement.transport, chosen).catch(() => null)
           : null;
-        // ADR-59 §3 (replaces ADR-55 §1, §5): the server keeps the model's order and day split and never fills free time.
-        const addedStops: string[] = [];
+        let addedStops: string[] = [];
+        if (!reshuffleOfShown && pickedIds.length > 0 && pickedIds.every(id => chosenById.has(id))) {
+          const arranged = await arrangeTripRoute({
+            requirement,
+            days: resolvedSelection.days.map(day => day.map(id => chosenById.get(id)!)),
+            pool: chosen.filter(isUsablePlanningCandidate),
+            // A place the traveler just removed is never added back unless they expanded durationDays to recover dropped stops.
+            excludedIds: durationIncreased ? new Set<string>() : new Set(shownIds.filter(id => !pickedIds.includes(id))),
+            prioritizeIds: requiredDestinationIds.length > 0 ? new Set(requiredDestinationIds) : undefined,
+            lockedDayEndIndices: lockedDayEndIndices.size > 0 ? lockedDayEndIndices : undefined,
+            journeyPreferences,
+            fill: relaxSignals.relaxAddDayMode ? false : (durationIncreased || shownIds.length === 0 || pickedIds.length >= shownIds.length),
+            travelLookup: travelCache?.lookup,
+            windingFactor: travelCache?.windingFactor,
+            coordinateRoute: context.planning.routes.coordinateRoute,
+          }).catch(() => null);
+          if (arranged) {
+            resolvedSelection = { days: arranged.days.map(day => day.map(c => c.id)) };
+            addedStops = arranged.added.map(c => c.id);
+            if (arranged.stretched.size) chosen = chosen.map(c => arranged.stretched.has(c.id) && overrides[c.id] === undefined ? { ...c, suggestedDurationMinutes: arranged.stretched.get(c.id)! } : c);
+          }
+        }
         const violations = (r: PlannerResult) => r.checks.filter(check => check.status === "VIOLATION").length;
         // Point 1: when explicit overnight constraints exist, disable boundary repartitioning first so planJourney
         // cannot shift the requested overnight stop out of its day (e.g. L4 Day 2 Đồng Văn).
-        // ADR-59: stops never move between days on the server.
-        const scheduleOpts = { allowBoundaryRepartition: false, keepOrder: true, ...(journeyPreferences ? { journeyPreferences } : {}) };
+        const scheduleOpts =
+          effectiveOvernightAreas.length > 0 || journeyPreferences
+            ? {
+                ...(effectiveOvernightAreas.length > 0 ? { allowBoundaryRepartition: false } : {}),
+                ...(journeyPreferences ? { journeyPreferences } : {}),
+              }
+            : undefined;
         context.emitPlanProgress?.({ step: "VALIDATE", state: "running", detail: "đợt 1/5" });
         let rawResult = await scheduleSelection(needs, resolvedSelection, chosen, context.planning.routes, now(), undefined, undefined, scheduleOpts);
         let flexApplied = false;
@@ -1796,8 +1781,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         let droppedChosenStops: string[] = [];
         let droppedSuggestedStops: string[] = [];
         const addedSet = new Set(addedStops);
-        // A design's violations go back to the model (ticket 08); only the legacy id-list path keeps the server's overtime repair.
-        if (violations(rawResult) > 0 && !designed) {
+        if (violations(rawResult) > 0) {
           const protectedOvernightEnds = new Set(
             effectiveOvernightAreas
               .filter(c => c.afterDay >= 1 && c.afterDay < resolvedSelection.days.length)
@@ -1865,34 +1849,6 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           currentJourney = effectiveJourney;
           context.emitJourney?.(effectiveJourney);
         }
-        // Ticket 06/07 (ADR-59 §4): red lines are reported, never used to re-order or to take away Save.
-        // Ticket 09: soft blocks keep only place ids this turn's searchPlaces returned (never a model-written id).
-        const dayDesigns = designed?.dayDesigns.map(day => ({ ...day, ...(day.visitWhy ? { visitWhy: Object.fromEntries(Object.entries(day.visitWhy).map(([ref, why]) => [resolveCatalogRef(ref), why])) } : {}), softBlocks: day.softBlocks.map(block => (block.placeId && !foundPlaces.has(block.placeId) ? (({ placeId: _drop, ...rest }) => rest)(block) : block)) }));
-        if (dayDesigns) rawResult = { ...rawResult, dayDesigns };
-        rawResult = { ...rawResult, redLines: computeRedLines(rawResult, {
-          wantedTowns: new Map((dayDesigns ?? []).flatMap(d => (d.overnightTown ? [[d.day, d.overnightTown] as const] : []))),
-          travel: travelCache ? (from, to) => { const hit = travelCache.lookup(from, to, requirement.transport); return hit ? hit.durationSeconds / 60 : null; } : null,
-          lockedEndDays: new Set(effectiveOvernightAreas.map(c => c.afterDay)),
-          tripStartDate: candidateTripInfo.tripStartDate ?? candidateTripInfo.startDate ?? null,
-          tripEndDate: candidateTripInfo.tripEndDate ?? null,
-        }) };
-        // Ticket 08: keep acceptances only for days the plan did not change; a keep reply accepts this plan's violations.
-        const planDays = rawResult.days.map(d => ({ day: d.day, stops: d.stops.map(s => ({ id: s.destination.id })) }));
-        const stillValid = (candidateTripInfo.acceptedRedLines ?? []).filter(a => a.dayKey === dayKeyOf(planDays, a.day));
-        const keepNow = isKeepRedLinesReply(context.latestUserText)
-          ? (rawResult.redLines ?? []).flatMap(c => c.status === "VIOLATION" ? c.issues.map(i => ({ key: c.key, code: i.code, day: i.day, dayKey: dayKeyOf(planDays, i.day) })) : [])
-          : [];
-        const acceptedNext = [...stillValid, ...keepNow.filter(k => !isRedLineAccepted(stillValid, k, k.dayKey))].slice(-20);
-        const acceptChanged = JSON.stringify(acceptedNext) !== JSON.stringify(candidateTripInfo.acceptedRedLines ?? []);
-        if (acceptChanged) {
-          if (acceptedNext.length) candidateTripInfo.acceptedRedLines = acceptedNext; else delete candidateTripInfo.acceptedRedLines;
-        }
-        rawResult = { ...rawResult, redLines: rawResult.redLines?.map(c => ({ ...c, issues: c.issues.map(i => (isRedLineAccepted(acceptedNext, { key: c.key, code: i.code, day: i.day }, dayKeyOf(planDays, i.day)) ? { ...i, accepted: true as const } : i)) })) };
-        const openViolations = (rawResult.redLines ?? []).flatMap(c => c.status === "VIOLATION" ? c.issues.filter(i => !i.accepted).map(i => ({ check: c.key, code: i.code, day: i.day, message: i.message, ...(i.hint ? { hint: i.hint } : {}) })) : []).slice(0, 12);
-        if (acceptChanged) {
-          tripInfo = candidateTripInfo;
-          context.emitTripInfo?.(tripInfo);
-        }
         const assumedFields = candidateTripInfo.assumedFields ?? [];
         const blockingAssumed = blockingAssumedFields(assumedFields);
         const result: PlannerResult = assumedFields.length > 0
@@ -1902,19 +1858,13 @@ export function createTripsageChatTools(context: TripsageToolContext) {
               eligibleForFinalConfirmation: blockingAssumed.length > 0 ? false : rawResult.eligibleForFinalConfirmation,
             }
           : rawResult;
-        const emittedIds = new Set(rawResult.days.flatMap(day => day.stops.map(stop => stop.destination.id)));
-        // Ticket 09 (ADR-59 §6): a featured stop left out is named with its reason so the assistant can explain and offer it back.
-        const droppedChosenSet = new Set(droppedChosenStops);
-        const avoidTags = new Set(derivePlanningPolicy(profileFromRequirement(requirement), requirement.transport).avoidTags);
-        const droppedFeatured = usableBase.filter(c => isFeaturedDestination(c) && !emittedIds.has(c.id)).slice(0, 6).map(c => ({
-          id: c.id, name: cleanStopName(c.id),
-          reason: droppedChosenSet.has(c.id) ? "bỏ để kịp giờ trong ngày"
-            : shownIds.includes(c.id) ? "bạn đã bỏ khỏi lịch"
-            : c.experienceTags?.some(tag => avoidTags.has(tag)) ? "đường đi bộ dốc hoặc nhiều bậc, không hợp đoàn"
-            : "chưa xếp vừa vòng đi lần này",
-        }));
         context.emitPlanProgress?.({ step: "VALIDATE", state: "done" });
-        context.emitItinerary(droppedFeatured.length ? { ...result, excluded: droppedFeatured.map(({ name, reason }) => ({ name, reason })) } : result);
+        // Advice tab "Mình chủ động không đưa vào": only places the server dropped, with neutral reasons; never "you removed it".
+        const excluded = [
+          ...droppedChosenStops.map(id => ({ name: cleanStopName(id), reason: "bớt để vừa thời gian trong ngày" })),
+          ...droppedSuggestedStops.map(id => ({ name: cleanStopName(id), reason: "đường thực tế dài hơn ước tính" })),
+        ].slice(0, 8);
+        context.emitItinerary(excluded.length ? { ...result, excluded } : result);
         const overnightCheck = effectiveOvernightAreas.length > 0
           ? evaluateOvernightConstraints(effectiveOvernightAreas, result, usableBase)
           : { met: [], unmet: [] };
@@ -1944,14 +1894,6 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           );
         } else if (result.checks.some(check => check.status === "VIOLATION")) {
           context.emitQuickReplies?.(statedDate?.tentative ? ["Đổi ngày", "Bớt điểm", "Đi thong thả hơn", "Giữ bản nháp này"] : ["Bớt điểm", "Đi thong thả hơn", "Giữ bản nháp này"]);
-        } else if (openViolations.length > 0) {
-          // Ticket 08: the traveler decides: shorten the day that breaks a red line, or keep it knowingly.
-          const day = openViolations.find(v => v.day !== null)?.day;
-          context.emitQuickReplies?.(day ? [`Rút gọn ngày ${day}`, KEEP_RED_LINES_CHIP] : ["Đi thong thả hơn", KEEP_RED_LINES_CHIP]);
-          redLineChipsShown = true;
-        } else if (redLineChipsShown) {
-          context.emitQuickReplies?.(["Xem bảng chi phí", "Đổi điểm dừng"]);
-          redLineChipsShown = false;
         } else if (returnAdvisory) {
           context.emitQuickReplies?.(["Giữ lịch này", "Đi sớm hơn ngày cuối", "Bớt điểm ngày cuối"]);
         } else if (statedDate?.tentative) {
@@ -2006,16 +1948,6 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         const names = new Map(all.map(c => [c.id, c.name]));
         const scheduledIds = new Set(result.days.flatMap(day => day.stops.map(stop => stop.destination.id)));
         const missingRequiredIds = requiredDestinationIds.filter(id => !scheduledIds.has(id));
-        // Ticket 13 (Q16): each stated wish has a block in the plan, or the assistant must say why not.
-        const desireStatuses = evaluateDesires(result, candidateTripInfo.desiredExperiences ?? [], usableBase);
-        const unmetDesires = desireStatuses.filter(d => !d.met);
-        const desireTips = unmetDesires.length ? desireHints(unmetDesires.map(d => d.desire), usableBase, result.days.map(d => d.date)) : [];
-        const priorityChips = overnightCheck.unmet.length > 0 || suggestHub || result.checks.some(check => check.status === "VIOLATION") || openViolations.length > 0 || Boolean(returnAdvisory);
-        // Ticket 14: a featured stop left out gets a one-tap way back, plus the designer's alternative.
-        const comebackChip = droppedFeatured.find(d => d.reason !== "khách đã bỏ khỏi lịch");
-        if (!priorityChips && (comebackChip || input.design?.alternative)) {
-          context.emitQuickReplies?.([...(comebackChip ? [`Thêm lại ${comebackChip.name}`.slice(0, 40)] : []), ...(input.design?.alternative ? [input.design.alternative] : []), "Xem bảng chi phí"]);
-        }
         const missingRequiredNote = missingRequiredIds.length > 0
           ? ` CHƯA XẾP ĐƯỢC ĐIỂM BẮT BUỘC (${missingRequiredIds.map(cleanStopName).join(", ")}) do giới hạn thời gian/chặng di chuyển — hãy giải thích rõ lý do cho người dùng và gợi ý phương án (thêm ngày hoặc bớt điểm).`
           : "";
@@ -2037,40 +1969,19 @@ export function createTripsageChatTools(context: TripsageToolContext) {
               : "Chặng ngày 1 từ điểm xuất phát quá dài hoặc không khả thi. Không mặc định đi máy bay: nếu người dùng chưa nói phương tiện ra Hà Nội, hãy hỏi đúng một lần 'Bạn muốn ra Hà Nội bằng máy bay, tàu hỏa hay xe khách? (hoặc để mình so sánh giúp)'. Gợi ý điểm tập kết gần hơn (TP Hà Giang: hub:HA_GIANG_CITY hoặc Hà Nội: hub:HA_NOI) rồi thuê xe: ghi homeCity nếu cần, xác nhận hub bằng confirmOrigin khi họ đồng ý, và gọi planAccessLeg (mọi mức giá chặng tiếp cận là ước tính).",
           } : {}),
           days: result.days.map(day => ({ day: day.day, stops: day.stops.map(stop => names.get(stop.destination.id) ?? stop.destination.name) })),
-          planningBrief: {
-            highlights: result.days.map(day => {
-              const design = result.dayDesigns?.find(d => d.day === day.day);
-              const stay = result.journeyPlan?.overnightStays?.find(s => s.day === day.day);
-              return { day: day.day, ...(design?.theme ? { theme: design.theme } : {}), ...(design?.why ? { why: design.why } : {}), stops: day.stops.map(s => cleanStopName(s.destination.id)), ...(design?.overnightTown ?? stay?.area ? { sleep: design?.overnightTown ?? stay?.area } : {}), ...(design?.planB ? { planB: design.planB } : {}) };
-            }),
-            ...(droppedFeatured.length ? { dropped: droppedFeatured } : {}),
-            ...(desireStatuses.length ? { desires: desireStatuses } : {}),
-            metrics: planMetrics(result, desireStatuses),
-            ...(input.design?.alternative ? { alternative: input.design.alternative } : {}),
-          },
-          // Ticket 14: a new plan gets the full advice frame; a change of at most one day gets a short reply.
-          replyMode: !previousDaysSnapshot || previousDaysSnapshot.length !== result.days.length || result.days.filter((day, i) => day.stops.map(s => s.destination.id).join(",") !== previousDaysSnapshot[i]).length > 1 ? "FULL" : "SHORT",
-          ...(desireTips.length ? { desireHints: desireTips } : {}),
           checks: result.checks.map(check => ({ key: check.key, status: check.status })),
           ...(nearbySummary && nearbySummary.eveningAnchors > 0 ? { nearbySummary } : {}),
           ...(droppedChosenStops.length ? { droppedStops: `Đã bỏ bớt ${droppedChosenStops.length} điểm để kịp giờ (${droppedChosenStops.map(cleanStopName).join(", ")}). Hãy nói tự nhiên theo góc nhìn người dùng kèm tên điểm cụ thể; KHÔNG dùng từ 'hệ thống đã lược' và KHÔNG gọi proposeItinerary lại trong lượt này.` } : droppedStops.length ? { droppedStops: `Đã bỏ bớt ${droppedStops.length} điểm gợi ý thêm để kịp giờ (${droppedStops.map(cleanStopName).join(", ")}).` } : {}),
           ...(droppedSuggestedStops.length ? { droppedSuggestedStops: droppedSuggestedStops.map(cleanStopName) } : {}),
           ...(missingRequiredIds.length > 0 ? { unscheduledRequiredStops: missingRequiredIds.map(cleanStopName) } : {}),
           ...(flexApplied ? { flexApplied: flexMessage } : {}),
-          // Ticket 08 (ADR-59 §4): red lines never block Save; the model repairs them itself, at most 2 proposals per turn.
-          ...(openViolations.length > 0 ? {
-            violations: openViolations,
-            redLineRepair: proposals < maxProposals
-              ? `Có ${openViolations.length} lằn ranh đỏ. Sửa theo hint (bỏ hoặc dời điểm, đổi thứ tự, đổi nơi ngủ) rồi gọi proposeItinerary lại một lần trong lượt này; giữ nguyên các ngày không bị nêu.`
-              : "Đã hết lượt tự sửa. Nói rõ với khách từng lằn ranh còn lại bằng lời tự nhiên (giờ, ngày, hậu quả), nói rõ chuyến vẫn lưu được, và mời chọn một trong hai nút đã hiện: rút gọn ngày đó hoặc 'Giữ, mình đã biết'.",
-          } : {}),
           ...(returnAdvisory ? { returnAdvisory: returnAdvisory.message } : {}),
           // Without the reasons the model re-proposes blindly; tell it which day broke which rule so one repair is enough.
           ...(result.checks.some(check => check.status === "VIOLATION") ? {
             problems: result.checks.filter(check => check.status === "VIOLATION").flatMap(check => check.issues.slice(0, 6).map(issue => ({ check: check.key, day: issue.day ?? null, code: issue.code, message: issue.message }))),
             repairHint: "Có vi phạm. Đọc problems rồi chỉnh đúng ngày bị nêu (máy chủ đã thử bớt điểm kém nổi bật nhất; nếu vẫn chưa đạt thì thay điểm xa nhất của ngày đó bằng điểm gần tuyến hơn) và gọi proposeItinerary lại một lần; đừng đổi các ngày không bị nêu. Nếu vẫn không đạt, nói thẳng với người dùng nguyên nhân và đề xuất điều chỉnh.",
           } : {}),
-          note: `Lịch đầy đủ đã hiển thị cho người dùng. Chỉ nhận xét ngắn; trạng thái khác PASS nghĩa là chưa được xác nhận. Máy chủ giữ đúng thứ tự và cách chia ngày bạn thiết kế, chỉ tính giờ và kiểm tra.${unmetDesires.length ? ` Mong muốn chưa có khối đáp ứng: ${unmetDesires.map(d => `${d.label} (${d.reason})`).join("; ")} — thêm khối nếu được, nếu không thì nói rõ lý do với khách.` : ""}${droppedFeatured.length ? ` Điểm nổi bật chưa có trong lịch: ${droppedFeatured.map(d => `${d.name} (${d.reason})`).join(", ")} — nêu tên và lý do với khách, mời thêm lại bằng nút nếu hợp.` : ""}${survivingAddedStops.length ? ` Máy chủ đã thêm ${survivingAddedStops.map(cleanStopName).join(", ")} để lấp thời gian trống.` : ""}${relaxSpreadNote}${profileNote ? ` ${profileNote}` : ""}${missingRequiredNote}${unmetOvernightNote}${returnAdvisory ? ` QUAN TRỌNG — LƯU Ý GIỜ VỀ (KHÔNG CHẶN LƯU): ${returnAdvisory.message} Hãy nêu ngắn gọn 1 câu về giờ về dự kiến so với giờ mong muốn, khẳng định CHUYẾN VẪN LƯU ĐƯỢC (tuyệt đối KHÔNG gạ thêm ngày hay nhận là AI lên sai lịch), rồi mời chọn giữ lịch hoặc chỉnh nhẹ.` : ""}${blockingAssumed.length > 0 ? ` Đây là bản nháp giả định (${assumedFields.join(", ")}): viết đúng một dòng nêu các giả định đang dùng, hỏi ĐÚNG MỘT câu về giả định quan trọng nhất (nơi xuất phát hoặc ngày đi), đưa giả định còn lại vào suggestReplies; lịch chưa lưu được cho tới khi xác nhận nơi xuất phát và ngày đi.` : context.features?.has("hotels") && result.days.length > 1 ? " Ngày đi và nơi xuất phát đã xác nhận: hãy gọi song song trong cùng một bước searchHotels (stays gồm các khu nghỉ đêm, gộp đêm liên tiếp cùng điểm cuối ngày) cùng estimateCosts / planAccessLeg (nếu không phụ thuộc nhau) để panel cập nhật nhanh." : " Có thể gọi song song các công cụ độc lập như searchPlaces (chỗ nghỉ) và estimateCosts trong cùng một bước."}${external.length ? " Có địa điểm ngoài danh mục (Google Maps): chưa được kiểm tra, thời gian ở lại chỉ là ước tính, lịch này chưa thể lưu." : ""}` };
+          note: `Lịch đầy đủ đã hiển thị cho người dùng. Chỉ nhận xét ngắn; trạng thái khác PASS nghĩa là chưa được xác nhận. Máy chủ đã sắp thứ tự và chia ngày theo tuyến đường; giới thiệu đúng thứ tự trong lịch.${survivingAddedStops.length ? ` Máy chủ đã thêm ${survivingAddedStops.map(cleanStopName).join(", ")} để lấp thời gian trống.` : ""}${relaxSpreadNote}${profileNote ? ` ${profileNote}` : ""}${missingRequiredNote}${unmetOvernightNote}${returnAdvisory ? ` QUAN TRỌNG — LƯU Ý GIỜ VỀ (KHÔNG CHẶN LƯU): ${returnAdvisory.message} Hãy nêu ngắn gọn 1 câu về giờ về dự kiến so với giờ mong muốn, khẳng định CHUYẾN VẪN LƯU ĐƯỢC (tuyệt đối KHÔNG gạ thêm ngày hay nhận là AI lên sai lịch), rồi mời chọn giữ lịch hoặc chỉnh nhẹ.` : ""}${blockingAssumed.length > 0 ? ` Đây là bản nháp giả định (${assumedFields.join(", ")}): viết đúng một dòng nêu các giả định đang dùng, hỏi ĐÚNG MỘT câu về giả định quan trọng nhất (nơi xuất phát hoặc ngày đi), đưa giả định còn lại vào suggestReplies; lịch chưa lưu được cho tới khi xác nhận nơi xuất phát và ngày đi.` : context.features?.has("hotels") && result.days.length > 1 ? " Ngày đi và nơi xuất phát đã xác nhận: hãy gọi song song trong cùng một bước searchHotels (stays gồm các khu nghỉ đêm, gộp đêm liên tiếp cùng điểm cuối ngày) cùng estimateCosts / planAccessLeg (nếu không phụ thuộc nhau) để panel cập nhật nhanh." : " Có thể gọi song song các công cụ độc lập như searchPlaces (chỗ nghỉ) và estimateCosts trong cùng một bước."}${external.length ? " Có địa điểm ngoài danh mục (Google Maps): chưa được kiểm tra, thời gian ở lại chỉ là ước tính, lịch này chưa thể lưu." : ""}` };
       } catch (error) {
         // A plan the server rejected for its input (wrong day count, unknown id) is a correction, not one of the turn's tries.
         if (error instanceof AppError && error.code === "INVALID_AI_PLAN") {
@@ -2090,38 +2001,6 @@ export function createTripsageChatTools(context: TripsageToolContext) {
     },
   });
   rerunPropose = (input, options) => proposeItinerary.execute!(input, options as Parameters<NonNullable<typeof proposeItinerary.execute>>[1]) as Promise<unknown>;
-
-  /** Ticket 06: MEAL_WINDOW, DAYLIGHT and DAILY_DRIVE for the party's policy; sunset from coordinates (sun-times), else the seasonal table. */
-  const computeRedLines = (plan: PlannerResult, extra: { wantedTowns?: ReadonlyMap<number, string>; travel: TravelMinutes | null; lockedEndDays: ReadonlySet<number>; tripStartDate: string | null; tripEndDate: string | null }): RedLineCheck[] => {
-    const policy = derivePlanningPolicy(profileFromRequirement(plan.requirement), plan.requirement.transport);
-    const timeline = buildDayTimeline(plan);
-    const lunchByDay = new Map(timeline.days.map(day => {
-      const lunch = day.items.find(item => item.kind === "LUNCH" && item.startMinute !== null);
-      return [day.day, lunch ? { startMinute: lunch.startMinute!, endMinute: lunch.endMinute ?? lunch.startMinute! + 60 } : null] as const;
-    }));
-    const sunset = (date: string, point: { latitude: number; longitude: number }) => {
-      try {
-        const minute = computeSunTimes(point.latitude, point.longitude, date).sunsetMinute;
-        return minute === null ? null : { minute, source: "tính theo tọa độ" };
-      } catch { return null; }
-    };
-    const collector = validateMealDaylightDrive({ result: plan, policy, lunchByDay, sunset });
-    validateOvernightFit({ result: plan, lodgingTowns: LODGING_TOWNS, wantedTowns: extra.wantedTowns }, collector);
-    validateBacktrack({ result: plan, travel: extra.travel, lockedEndDays: extra.lockedEndDays }, collector);
-    const keys: RedLineKey[] = ["MEAL_WINDOW", "DAYLIGHT", "DAILY_DRIVE", "OVERNIGHT_FIT", "BACKTRACK"];
-    if (latestAccessLeg) {
-      const clocks = extra.tripStartDate && extra.tripEndDate ? accessLegClocks(latestAccessLeg, extra.tripStartDate, extra.tripEndDate) : null;
-      validateAccessLegFit({
-        result: plan,
-        arrival: clocks && clocks.arrivalMinute !== null ? { date: clocks.arrivalDate, minute: clocks.arrivalMinute } : null,
-        departure: clocks && clocks.departureMinute !== null ? { date: clocks.departureDate, minute: clocks.departureMinute } : null,
-        pickupMinutes: ACCESS_PICKUP_MINUTES,
-        bufferMinutes: ACCESS_RETURN_BUFFER_MINUTES,
-      }, collector);
-      keys.splice(3, 0, "ACCESS_LEG_FIT");
-    }
-    return collector.list(keys);
-  };
 
   let placeCalls = 0;
   const maxPlaceCalls = context.maxPlacesCalls ?? TRIPSAGE_CHAT_TURN_LIMITS.maxPlacesCalls;
@@ -2512,17 +2391,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         const found = await suggestOperators({ deps: context.operators, fromCity: busFrom, hasYoungChild: youngChildCount(info) > 0 });
         latestAccessLeg = { ...latestAccessLeg, ...(found.operators.length ? { operators: found.operators } : {}), ...(found.pickupTaxi ? { pickupTaxi: found.pickupTaxi } : {}) };
       }
-      // Ticket 10 (ADR-59 §2): when the plan starts at the access hub, the arrival and departure days are days of the plan.
-      const derived = currentJourney?.origin?.label === latestAccessLeg.hubName ? deriveAccessLegSchedule(latestAccessLeg, { ...info, tripStartDate: tripInfo.tripStartDate, tripEndDate: tripInfo.tripEndDate }) : null;
-      if (derived) {
-        const next = { ...tripInfo, ...derived };
-        if (JSON.stringify(next) !== JSON.stringify(tripInfo)) {
-          tripInfo = next;
-          context.emitTripInfo?.(tripInfo);
-          const effective = resolveEffectiveJourney(currentJourney, tripInfo);
-          if (effective) { currentJourney = effective; context.emitJourney?.(effective); }
-        }
-      } else if (info.startDate && info.durationDays) {
+      if (info.startDate && info.durationDays) {
         const span = computeCostDateSpan({
           startDate: info.startDate,
           durationDays: info.durationDays,

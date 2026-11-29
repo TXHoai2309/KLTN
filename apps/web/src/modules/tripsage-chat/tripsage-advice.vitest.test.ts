@@ -10,7 +10,7 @@ import { PERSONA_CASES, runPersona } from "./__fixtures__/persona-cases";
 describe("advice tab (ticket 15)", () => {
   it("a family with a young child gets Chuẩn bị and child food advice; riders get no child prep", async () => {
     const family = await runPersona(PERSONA_CASES.find(p => p.id === "06a4bbcf")!);
-    const sections = buildAdviceSections({ plan: family.plan!, tripInfo: family.tripInfo, cost: family.cost, renting: true });
+    const sections = buildAdviceSections({ plan: family.plan!, tripInfo: { ...family.tripInfo, desiredExperiences: ["CLOUD_SUNRISE"] }, cost: family.cost, renting: true });
     const ids = sections.map(s => s.id);
     expect(ids).toEqual(expect.arrayContaining(["prep", "booking", "food", "weather", "desire-CLOUD_SUNRISE"]));
     expect(sections.find(s => s.id === "prep")!.items.map(i => i.title).join(" ")).toContain("cho bé");

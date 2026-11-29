@@ -6,7 +6,7 @@ import {
   resolveOvernightAreaLabel,
   type OvernightAreaContext,
 } from "../../lib/traveler-display-clean";
-import { SOFT_BLOCK_KINDS, type PlannerResult } from "../trip-planner/planner-contract";
+import type { PlannerResult } from "../trip-planner/planner-contract";
 import { LUNCH, scenicBufferMinutes, takesLunchAfter } from "../trip-planner/planner-engine";
 
 /**
@@ -18,7 +18,7 @@ export const DEFAULT_LUNCH_MINUTES = 60;
 /** Days finishing before 16:00 show afternoon free time instead of placing "Nghỉ đêm" in the morning/midday. */
 export const EARLY_DAY_END_MINUTE = 960;
 const minute = z.number().int().min(0).max(2880).nullable();
-export const TIMELINE_KINDS = ["DEPART", "DRIVE", "VISIT", "LUNCH", "FREE_TIME", "OVERNIGHT", "ARRIVE_HOME", "SOFT"] as const;
+export const TIMELINE_KINDS = ["DEPART", "DRIVE", "VISIT", "LUNCH", "FREE_TIME", "OVERNIGHT", "ARRIVE_HOME"] as const;
 export const timelinePartSchema = z.object({
   days: z.array(z.object({
     day: z.number().int().min(1).max(14),
@@ -35,10 +35,6 @@ export const timelinePartSchema = z.object({
       address: z.string().trim().min(1).max(300).optional(),
       googleMapsUrl: z.string().url().max(2000).optional(),
       placeId: z.string().min(1).max(300).optional(),
-      /** Ticket 09: a soft block of the day design (never checked by the Validator). */
-      softKind: z.enum(SOFT_BLOCK_KINDS).optional(),
-      /** Ticket 14: the long catalog description, folded under "Xem thêm" when `description` is the one-line why. */
-      details: z.string().trim().min(1).max(1000).optional(),
     }).strict()).max(40),
   }).strict()).min(1).max(14),
 }).strict();
@@ -216,18 +212,21 @@ function lunchAfter(
       ...(formatLunchAdvisoryNote(fromMinute) ? { note: formatLunchAdvisoryNote(fromMinute) } : {}),
     };
   }
-  // ADR-59 / ticket 06: no invented "late lunch after the last stop" any more. Lunch follows the last stop only when that stop
-  // ends inside the lunch window; otherwise the day has no lunch and the MEAL_WINDOW red line says so.
-  const lastDep = stops.at(-1)?.departureMinute ?? null;
-  if (lastDep !== null && lastDep >= LUNCH_TRAILING_WINDOW.fromMinute && lastDep <= LUNCH_TRAILING_WINDOW.toMinute) {
-    return { afterIndex: stops.length - 1, fromMinute: lastDep, toMinute: lastDep + lunchMinutes, durationMinutes: lunchMinutes };
+  if (stops.length >= 2) {
+    const firstArr = stops[0]!.arrivalMinute;
+    const lastDep = stops.at(-1)!.departureMinute;
+    if (firstArr !== null && lastDep !== null && firstArr < 750 && lastDep > 780) {
+      return {
+        afterIndex: stops.length - 1,
+        fromMinute: lastDep,
+        toMinute: Math.min(1080, lastDep + lunchMinutes),
+        durationMinutes: Math.max(30, Math.min(lunchMinutes, 1080 - lastDep)),
+        note: "Nghỉ trưa muộn (lịch liên tục qua trưa)",
+      };
+    }
   }
   return null;
 }
-
-/** Ticket 06: a lunch right after the day's last stop is real only when that stop ends between 11:00 and 13:30. */
-export const LUNCH_TRAILING_WINDOW = { fromMinute: 660, toMinute: 810 } as const;
-export const DAWN_BLOCK_START_MINUTE = 360;
 
 export interface ResolvedDayLunch {
   afterStopIndex: number;
@@ -289,10 +288,16 @@ export function resolveDayLunchBreak(input: {
     const note = formatLunchAdvisoryNote(dep!);
     return { afterStopIndex: i, fromMinute: dep!, toMinute: dep! + lunchMinutes, durationMinutes: lunchMinutes, ...(note ? { note } : {}) };
   }
-  // ADR-59 / ticket 06: same rule as the timeline — no invented late lunch after the last stop.
+  const firstArr = stops[0]!.arrivalMinute;
   const lastDep = stops.at(-1)!.departureMinute;
-  if (lastDep !== null && lastDep >= LUNCH_TRAILING_WINDOW.fromMinute && lastDep <= LUNCH_TRAILING_WINDOW.toMinute) {
-    return { afterStopIndex: stops.length - 1, fromMinute: lastDep, toMinute: lastDep + lunchMinutes, durationMinutes: lunchMinutes };
+  if (firstArr !== null && lastDep !== null && firstArr < 750 && lastDep > 780) {
+    return {
+      afterStopIndex: stops.length - 1,
+      fromMinute: lastDep,
+      toMinute: Math.min(1080, lastDep + lunchMinutes),
+      durationMinutes: Math.max(30, Math.min(lunchMinutes, 1080 - lastDep)),
+      note: "Nghỉ trưa muộn (lịch liên tục qua trưa)",
+    };
   }
   return null;
 }
@@ -360,31 +365,6 @@ export function buildDayTimeline(result: PlannerResult): TimelinePart {
       } else if (travelOnlyLabel && !legs.some(leg => leg.kind === "RETURN" && leg.day === day.day)) {
         items.push({ slotId: `d${day.day}-drive-0`, kind: "DRIVE", startMinute: null, endMinute: null, label: travelOnlyLabel });
       }
-      // Ticket 09: soft blocks sit in the free time after their visit; they never move a checked clock.
-      const design = result.dayDesigns?.find(item => item.day === day.day);
-      let softIndex = 0;
-      const pushSoft = (afterVisit: number) => {
-        for (const block of design?.softBlocks.filter(item => item.afterVisit === afterVisit) ?? []) {
-          const previousEnd = [...items].reverse().find(item => item.endMinute !== null || item.startMinute !== null);
-          // Ticket 13: cloud watching before the first visit is a dawn block near where the party slept (from 06:00).
-          const dawn = block.kind === "CLOUD" && afterVisit === 0 && day.day > 1 ? DAWN_BLOCK_START_MINUTE : null;
-          const start = dawn ?? (previousEnd ? previousEnd.endMinute ?? previousEnd.startMinute : null);
-          const next = day.stops[afterVisit];
-          const latest = next?.arrivalMinute != null ? next.arrivalMinute - Math.ceil((next.inbound?.durationSeconds ?? 0) / 60) : null;
-          const fits = start !== null && (latest === null || start + block.minutes <= latest);
-          items.push({
-            slotId: `d${day.day}-soft-${++softIndex}`,
-            kind: "SOFT",
-            softKind: block.kind,
-            startMinute: fits ? start : null,
-            endMinute: fits ? start! + block.minutes : null,
-            label: block.title,
-            description: block.note ?? (fits ? `Gợi ý, khoảng ${block.minutes} phút` : `Gợi ý, nếu kịp giờ (khoảng ${block.minutes} phút)`),
-            ...(block.placeId ? { placeId: block.placeId } : {}),
-          });
-        }
-      };
-      pushSoft(0);
       const lunch = lunchAfter(day.stops, lunchMinutes, {
         transport: result.requirement.transport,
         pace: result.requirement.pace,
@@ -420,11 +400,7 @@ export function buildDayTimeline(result: PlannerResult): TimelinePart {
             items.push({ slotId: `d${day.day}-drive-${index}`, kind: "DRIVE", startMinute: null, endMinute: stop.arrivalMinute, label: "Chưa có dữ liệu tuyến" });
           }
         }
-        // Ticket 14 (Q31): one sentence on why this stop suits the party; the catalog text moves under "Xem thêm".
-        const why = design?.visitWhy?.[stop.destination.id];
-        const catalog = formatVisitDescription(stop.destination.description);
-        const description = why ?? catalog;
-        const details = why && stop.destination.description.trim() ? cleanTravelerDisplay(stop.destination.description)?.slice(0, 1000) : undefined;
+        const description = formatVisitDescription(stop.destination.description);
         const externalPrefix = "ext:gplace:";
         const placeId = stop.destination.external && stop.destination.id.startsWith(externalPrefix)
           ? stop.destination.id.slice(externalPrefix.length)
@@ -444,7 +420,6 @@ export function buildDayTimeline(result: PlannerResult): TimelinePart {
           endMinute: stop.departureMinute,
           label: cleanPlaceDisplayName(stop.destination.name) || stop.destination.name,
           ...(description ? { description } : {}),
-          ...(details ? { details } : {}),
           ...(placeId ? { placeId } : {}),
           ...(hasCoords ? { latitude: stop.destination.latitude, longitude: stop.destination.longitude } : {}),
           ...(address ? { address } : {}),
@@ -460,7 +435,6 @@ export function buildDayTimeline(result: PlannerResult): TimelinePart {
             ...(lunch.note ? { description: lunch.note } : {}),
           });
         }
-        pushSoft(index + 1);
       });
       const returning = legs.find(leg => leg.kind === "RETURN" && leg.day === day.day);
       if (returning) {

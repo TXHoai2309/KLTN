@@ -33,7 +33,6 @@ import {
 const ITEM_ICON: Record<TimelineItem["kind"], ReactNode> = {
   DEPART: <Flag size={13} aria-hidden="true" />, DRIVE: <Car size={13} aria-hidden="true" />, VISIT: <MapPin size={13} aria-hidden="true" />,
   LUNCH: <UtensilsCrossed size={13} aria-hidden="true" />, FREE_TIME: <Clock size={13} aria-hidden="true" />, OVERNIGHT: <Moon size={13} aria-hidden="true" />, ARRIVE_HOME: <Home size={13} aria-hidden="true" />,
-  SOFT: <Sparkles size={13} aria-hidden="true" />,
 };
 const SUGGESTION_ICON: Record<TimelineSuggestion["kind"], ReactNode> = {
   MEAL: <UtensilsCrossed size={13} aria-hidden="true" />, EVENING: <Moon size={13} aria-hidden="true" />, LODGING: <BedDouble size={13} aria-hidden="true" />, TIP: <Lightbulb size={13} aria-hidden="true" />, ACTIVITY: <Sparkles size={13} aria-hidden="true" />,
@@ -264,7 +263,6 @@ export function TripsageTimelineView({
                 <div className="tripsage-timeline-body">
                   <div className="tripsage-timeline-title-row">
                     <span className="tripsage-timeline-title">{cleanItemLabel}</span>
-                    {item.kind === "SOFT" && <span className="tripsage-timeline-soft-badge">Gợi ý</span>}
                     {itemPreview && (
                       <button
                         type="button"
@@ -278,16 +276,6 @@ export function TripsageTimelineView({
                     )}
                   </div>
                   {cleanItemDesc && <p className="tripsage-timeline-desc">{cleanItemDesc}</p>}
-                  {item.details && (
-                    <details className="tripsage-timeline-more">
-                      <summary>Xem thêm</summary>
-                      <p className="tripsage-timeline-desc">{item.details}</p>
-                    </details>
-                  )}
-                  {item.kind === "SOFT" && item.placeId && (
-                    // ADR-61 §1: the link is built here from the place id, never written by the model.
-                    <a className="tripsage-maps-link" href={`https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(item.placeId)}`} target="_blank" rel="noopener noreferrer">Mở Google Maps</a>
-                  )}
                   {item.kind === "LUNCH" && onRequestMeals && !(bySlot.get(item.slotId) ?? []).some(suggestion => suggestion.kind === "MEAL") && (
                     <button type="button" className="tripsage-preview-btn" onClick={() => onRequestMeals(activeDay.day)}>
                       <UtensilsCrossed size={12} aria-hidden="true" />

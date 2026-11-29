@@ -180,10 +180,8 @@ describe("ADR-57 (D1 & D4): return deadline advisory & flexible mandatory lunch"
 
     const timeline = buildDayTimeline(result);
     const lunch = timeline.days[0]!.items.find((item) => item.kind === "LUNCH");
-    // ADR-59 (ticket 06): the invented "late lunch after the last stop" branch is gone. A lunch after the last stop exists
-    // only when that stop ends inside 11:00–13:30; otherwise the day has no lunch and the MEAL_WINDOW red line reports it.
-    const lastDeparture = stops[1]!.departureMinute!;
-    if (lastDeparture <= 810) expect(lunch?.startMinute).toBe(lastDeparture);
-    else expect(lunch).toBeUndefined();
+    expect(lunch).toBeDefined();
+    expect(lunch!.startMinute).toBe(stops[1]!.departureMinute);
+    expect(lunch!.description).toBe("Nghỉ trưa muộn (lịch liên tục qua trưa)");
   });
 });

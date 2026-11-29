@@ -1423,7 +1423,7 @@ Partially supersede `ADR-47` **for cost estimates (`kind: "COST"`) only** (fligh
 
 ## ADR-59 — AI thiết kế chuyến đi, server kiểm tra (2026-11-29)
 
-- **Status:** Accepted by the owner (2026-11-29, "Duyệt, viết ADR"). Spec: [itinerary-ai-designer-spec.md](specs/itinerary-ai-designer-spec.md) (bước 2, 3). **Thay một phần ADR-55**: mục 1 (server sở hữu thứ tự và chia ngày) và mục 5 (server tự lấp điểm). Giữ nguyên các mục 2–4 và 6 của ADR-55. Sửa ADR-57 §4: bữa trưa trở thành khối bắt buộc trong khung giờ.
+- **Status:** Superseded by ADR-62 (2026-11-30). Was accepted by the owner (2026-11-29, "Duyệt, viết ADR"). Spec: [itinerary-ai-designer-spec.md](specs/itinerary-ai-designer-spec.md) (bước 2, 3). **Thay một phần ADR-55**: mục 1 (server sở hữu thứ tự và chia ngày) và mục 5 (server tự lấp điểm). Giữ nguyên các mục 2–4 và 6 của ADR-55. Sửa ADR-57 §4: bữa trưa trở thành khối bắt buộc trong khung giờ.
 - **Date:** 2026-11-29
 
 ### Context
@@ -1468,7 +1468,7 @@ Partially supersede `ADR-47` **for cost estimates (`kind: "COST"`) only** (fligh
 
 ## ADR-60 — Hồ sơ đoàn quyết định nhịp và chính sách lập lịch (2026-11-29)
 
-- **Status:** Accepted by the owner (2026-11-29). Spec: [itinerary-ai-designer-spec.md](specs/itinerary-ai-designer-spec.md) (bước 1, 5). **Thay mặc định `pace: "PACKED"` của ADR-46** và mặc định sở thích có `ADVENTURE`. Sửa ADR-56 §2 về số phòng và suất ăn.
+- **Status:** Accepted by the owner (2026-11-29); **amended by ADR-62 (2026-11-30)**: §3 (nhịp và chính sách theo hồ sơ) và §5 (MOBILITY) bị gỡ, hồ sơ đoàn không còn gửi vào yêu cầu cho bộ kiểm tra. §1, §2, §4, §6 giữ. Spec: [itinerary-ai-designer-spec.md](specs/itinerary-ai-designer-spec.md) (bước 1, 5). **Thay mặc định `pace: "PACKED"` của ADR-46** và mặc định sở thích có `ADVENTURE`. Sửa ADR-56 §2 về số phòng và suất ăn.
 - **Date:** 2026-11-29
 
 ### Context
@@ -1548,3 +1548,25 @@ ChatGPT gợi ý nhà xe, đơn vị thuê xe, bến thuyền kèm link. Khách 
 
 - Cần migration và trang admin cho danh bạ. Hiệu quả phụ thuộc vào việc admin nhập và cập nhật dữ liệu.
 - Field mask Google Places mở rộng (website, SĐT, link Maps) ở luồng tìm dịch vụ, làm tăng chi phí cho mỗi lần gọi.
+
+## ADR-62 — Quay lại lập lịch do server sắp (2026-11-30)
+
+- **Status:** Accepted by the owner (2026-11-30, "có quay lại đi"). Supersedes ADR-59; amends ADR-60. Restores ADR-55 for planning.
+- **Date:** 2026-11-30
+
+### Context
+
+Sau khi triển khai ADR-59 (AI thiết kế ngày, server chỉ kiểm tra), lịch thật trên production kém hơn trước: hội thoại `e5baa61d-f27e-42b9-8912-b8c47acbf66e` có Ngày 1 trống từ 11:35 trong khi Ngày 2 không xếp vừa, ngày cuối chờ xe hơn 5 giờ, AI tự đặt giờ kết thúc 16:30, nghỉ trưa 90 phút và chọn xe đêm khi khách không nói. MOBILITY báo thiếu dữ liệu nên mọi chuyến có trẻ nhỏ không lưu được. ADR-55 đã ghi lý do không giao việc sắp tuyến cho mô hình ngôn ngữ.
+
+### Decision
+
+1. Gỡ logic của ticket 06, 07, 08, 09, 10, 13, 14: lập lịch quay về ADR-55 (server sắp tuyến, chia ngày, lấp điểm; AI chỉ chọn danh sách điểm), lời nhắc trả lời quay về bản cũ.
+2. Hồ sơ đoàn vẫn lưu trong trò chuyện (chip, tab Tư vấn, chi phí) nhưng không gửi vào yêu cầu cho bộ kiểm tra; MOBILITY đạt như trước.
+3. Giữ: chi phí đúng (đêm, phòng, suất trẻ), không hỏi lại, lịch cần cập nhật, dữ liệu điểm, giao diện panel, tab Tư vấn, đổi hạng chi phí, danh bạ và thẻ nhà xe. Các kiểu `dayDesigns`, `redLines` giữ là trường tùy chọn để giao diện đọc được, planner không sinh ra; giao diện tự ẩn phần đó.
+4. "Mình chủ động không đưa vào" chỉ liệt kê điểm server phải bớt, lý do trung tính, không ghi "bạn đã bỏ".
+5. DB giữ các cột và bảng đã migrate; không xóa migration.
+
+### Consequences
+
+- Cải tiến tiếp theo đi trên nền server (khung giờ theo hồ sơ, xe ngày cho gia đình, cảnh báo không chặn lưu), mỗi bước đo bằng bộ kiểm thử nhân vật.
+- Thuật ngữ "Ngày đi / ngày về" giữ định nghĩa cũ trong GLOSSARY.

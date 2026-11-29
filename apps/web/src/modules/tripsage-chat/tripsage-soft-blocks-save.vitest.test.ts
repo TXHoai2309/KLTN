@@ -26,7 +26,13 @@ describe("soft blocks saved with the trip (ticket 11)", () => {
       throw new Error("network");
     }) as unknown as typeof fetch;
     const controller = createChatSaveController({ fetcher });
-    const plan = { ...run.plan!, checks: run.plan!.checks.map(c => ({ ...c, status: "PASS" as const, issues: [] })), status: "PROPOSAL_READY" as const, eligibleForFinalConfirmation: true };
+    // ADR-62: the server planner emits no day design, so the test supplies one to exercise the save path.
+    const dayDesigns = [{ day: 1, softBlocks: [
+      { kind: "MEAL" as const, title: "Ăn trưa", minutes: 60, afterVisit: 1 },
+      { kind: "REST" as const, title: "Nghỉ trưa", minutes: 45, afterVisit: 1 },
+      { kind: "FREE" as const, title: "Dạo phố", minutes: 60, afterVisit: 2 },
+    ] }];
+    const plan = { ...run.plan!, dayDesigns, checks: run.plan!.checks.map(c => ({ ...c, status: "PASS" as const, issues: [] })), status: "PROPOSAL_READY" as const, eligibleForFinalConfirmation: true };
     expect((await controller.save(plan)).state).toBe("unknown");
     await controller.save(plan);
     expect(bodies).toHaveLength(2);

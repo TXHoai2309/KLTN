@@ -54,19 +54,18 @@ describe("party profile extraction (ticket 02, ADR-60 §1–2)", () => {
 });
 
 describe("06a4bbcf requirement carries the party (ticket 02)", () => {
-  it("passes YOUNG_CHILDREN and FAMILY into the planner requirement", async () => {
+  // ADR-62: the party stays in the chat (chips, advice, cost) but is not sent to the Validator, so a family trip can be saved.
+  it("keeps the party in the chat without sending mobility flags to the planner requirement", async () => {
     const run = await runPersona(PERSONA_CASES.find(p => p.id === "06a4bbcf")!);
-    expect(run.plan!.requirement.mobilityConstraints?.flags).toContain("YOUNG_CHILDREN");
-    expect(run.plan!.requirement.companions).toEqual({ type: "FAMILY", groupSize: 3 });
+    expect(run.plan!.requirement.mobilityConstraints ?? null).toBeNull();
     expect(run.tripInfo.party).toMatchObject({ adults: 2, children: [{ age: 4 }] });
     expect(run.tripInfo.roomPlan).toEqual({ rooms: 1 });
-    // Missing effort data stays INSUFFICIENT_DATA in the shown plan (never PASS)…
-    expect(run.plan!.checks.find(c => c.key === "MOBILITY")?.status).toBe("INSUFFICIENT_DATA");
+    expect(run.plan!.checks.find(c => c.key === "MOBILITY")?.status).toBe("PASS");
   });
 
   it("a MOBILITY data gap alone does not take away Save, a MOBILITY violation does", async () => {
     const run = await runPersona(PERSONA_CASES.find(p => p.id === "06a4bbcf")!);
-    const allOtherPass = { ...run.plan!, checks: run.plan!.checks.map(c => (c.key === "MOBILITY" ? c : { ...c, status: "PASS" as const, issues: [] })), status: "INSUFFICIENT_DATA" as const, eligibleForFinalConfirmation: false };
+    const allOtherPass = { ...run.plan!, checks: run.plan!.checks.map(c => (c.key === "MOBILITY" ? { ...c, status: "INSUFFICIENT_DATA" as const, issues: [{ code: "ACCESSIBILITY_UNKNOWN", message: "x", day: null, destinationId: null }] } : { ...c, status: "PASS" as const, issues: [] })), status: "INSUFFICIENT_DATA" as const, eligibleForFinalConfirmation: false };
     expect(chatSavePlan(allOtherPass)).not.toBeNull();
     expect(withoutMobilityDataGap(allOtherPass).checks.find(c => c.key === "MOBILITY")?.status).toBe("PASS");
     expect(allOtherPass.checks.find(c => c.key === "MOBILITY")?.status).toBe("INSUFFICIENT_DATA");

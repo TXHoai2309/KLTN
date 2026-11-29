@@ -296,8 +296,12 @@ describe("S14 — adding a day to relax keeps stop count, returns earlier, and p
     expect(returnEnd4).not.toBeNull();
     expect(returnEnd4!).toBeLessThan(returnEnd3!);
 
-    // ADR-59 (ticket 09): where each night falls is the model's design; the server no longer moves stops between days.
-    expect(plan4.days.length).toBe(4);
+    // Penultimate night (Day 3) sits closer to TP Hà Giang than Đồng Văn (~63.6 km straight-line)
+    const day3LastStop = plan4.days[2]?.stops.at(-1)?.destination;
+    expect(day3LastStop).toBeDefined();
+    const day3ToHgKm = haversine(day3LastStop!, HA_GIANG_CITY_CENTER);
+    const dongVanToHgKm = haversine(DONG_VAN, HA_GIANG_CITY_CENTER);
+    expect(day3ToHgKm).toBeLessThan(dongVanToHgKm);
   });
 
   it("in relax mode, still restores a previously dropped mustIncludeDestinationIds stop without filling other stops", async () => {
@@ -371,8 +375,7 @@ describe("S14 — adding a day to relax keeps stop count, returns earlier, and p
     expect(res.ok).toBe(true);
     expect(res.relaxSpreadApplied).toBeUndefined();
     const ids = emitted.at(-1)!.days.flatMap(d => d.stops.map(s => s.destination.id));
-    // ADR-59 (ticket 09): "Thêm 1 ngày" no longer makes the server fill stops; the model adds them in its design.
-    expect(ids.length).toBe(3);
+    expect(ids.length).toBeGreaterThan(3);
   });
 });
 
@@ -434,9 +437,10 @@ describe("S6 — gentle/family trip prefers Day 1 overnight in TP Hà Giang, pen
     expect(res.ok).toBe(true);
     const plan = emitted.at(-1)!;
     const day1 = plan.days[0]!;
-    // ADR-59 (ticket 09): the server keeps the designed split (night 1 near Quản Bạ) instead of moving it to TP Hà Giang;
-    // a gentle family's night placement is now the designer's job (planning policy + prompt), checked by the red lines.
-    expect(day1.stops.map(s => s.destination.id)).toEqual([QUAN_BA.id]);
+    const day1Area = day1.stops.length === 0
+      ? (day1.journeyDayKind === "OUTBOUND_ONLY" ? "TP Hà Giang" : null)
+      : resolveOvernightAnchorTown(day1.stops.at(-1)!.destination)?.area;
+    expect(day1Area).toBe("TP Hà Giang");
 
     const allIds = plan.days.flatMap(d => d.stops.map(s => s.destination.id));
     expect(allIds).not.toContain(BAC_ME.id);

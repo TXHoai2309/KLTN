@@ -50,15 +50,6 @@ export function validatePlannerDays(requirement: TripRequirementInput, days: rea
     }
   }
   if (!seen.size) for (const key of CHECK_KEYS.filter(key => key !== "MOBILITY")) add(key, "INSUFFICIENT_DATA", "NO_STOPS", "Chưa có điểm dừng để kiểm tra.", null, null);
-  const flags = requirement.mobilityConstraints?.flags ?? [];
-  // ADR-60 §5: a party with children or seniors needs each stop's effort level; a stop without one is missing data, never PASS.
-  if (flags.includes("YOUNG_CHILDREN") || flags.includes("SENIORS")) {
-    for (const day of days) for (const stop of day.stops) {
-      const candidate = data.get(stop.destination.id);
-      if (!candidate?.effortLevel) add("MOBILITY", "INSUFFICIENT_DATA", "EFFORT_UNKNOWN", "Điểm đến chưa có mức vận động để kiểm cho trẻ nhỏ hoặc người cao tuổi.", day.day, stop.destination.id);
-    }
-  }
-  // Other needs (mobility aid, long walks, steep terrain, motion sickness) have no destination data to verify yet.
-  if (flags.some(flag => flag !== "YOUNG_CHILDREN" && flag !== "SENIORS")) add("MOBILITY", "INSUFFICIENT_DATA", "ACCESSIBILITY_UNKNOWN", "Nhu cầu di chuyển đã được ghi nhận; dữ liệu điểm đến chưa đủ để xác minh khả năng tiếp cận và mức vận động phù hợp.", null, null);
+  if (requirement.mobilityConstraints) add("MOBILITY", "INSUFFICIENT_DATA", "ACCESSIBILITY_UNKNOWN", "Nhu cầu di chuyển đã được ghi nhận; dữ liệu điểm đến chưa đủ để xác minh khả năng tiếp cận và mức vận động phù hợp.", null, null);
   return { checks, stopStatuses };
 }

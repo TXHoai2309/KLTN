@@ -54,26 +54,7 @@ export const PERSONA_CASES: PersonaCase[] = [
     tripInfo: { homeCity: "Hà Nội", travelers: 3, transport: "CAR", startDate: "2026-12-05", durationDays: 3, tripStartDate: "2026-12-04", tripEndDate: "2026-12-08", interests: ["NATURE", "CULTURE_HISTORY", "ETHNIC_VILLAGES"] },
     origin: "HA_GIANG_CITY",
     accessLeg: { hubId: "HA_GIANG_CITY", outbound: [bus("03:30", "Hà Nội", "TP Hà Giang")], return: [bus("13:30", "TP Hà Giang", "Hà Nội")] },
-    // Ticket 10: with the 03:30 bus and the 13:30 return, 4/12 and 8/12 are days of the plan (5 days).
-    selection: [["nui-cam", "quan-ba"], ["nui-doi", "yen-minh", "tham-ma", "sung-la", "nha-vuong"], ["cho-dong-van", "lung-cu", "dong-van"], ["ma-pi-leng", "lung-tam"], ["bac-sum"]],
-    // Ticket 09: what a designing model sends for this family (gentle pace, lunch and nap blocks, two nights in Đồng Văn).
-    design: { days: [
-      { theme: "Tới nơi, đi nhẹ", why: "Xe tới 10:00: nhận xe, ăn trưa, nghỉ trưa rồi lên Quản Bạ.", overnightTown: "Quản Bạ", planB: "Mưa hoặc bé mệt: ngủ lại TP Hà Giang, sáng mai lên Quản Bạ sớm.", blocks: [
-        { kind: "VISIT", ref: "nui-cam" }, { kind: "MEAL", title: "Ăn trưa ở TP Hà Giang", minutes: 60 }, { kind: "REST", title: "Nghỉ trưa cho bé", minutes: 45 }, { kind: "VISIT", ref: "quan-ba" },
-      ] },
-      { theme: "Thung lũng và dinh thự", overnightTown: "Đồng Văn", blocks: [
-        { kind: "CLOUD", title: "Săn mây ở Cổng trời Quản Bạ", minutes: 45 }, { kind: "VISIT", ref: "nui-doi" }, { kind: "VISIT", ref: "yen-minh" }, { kind: "MEAL", title: "Ăn trưa ở Yên Minh", minutes: 60 }, { kind: "VISIT", ref: "tham-ma" }, { kind: "VISIT", ref: "sung-la" }, { kind: "VISIT", ref: "nha-vuong" },
-      ] },
-      { theme: "Chợ phiên Chủ nhật và cực Bắc", overnightTown: "Đồng Văn", blocks: [
-        { kind: "VISIT", ref: "cho-dong-van" }, { kind: "VISIT", ref: "lung-cu" }, { kind: "MEAL", title: "Ăn trưa ở Đồng Văn", minutes: 60 }, { kind: "REST", title: "Nghỉ trưa cho bé", minutes: 45 }, { kind: "VISIT", ref: "dong-van" }, { kind: "FREE", title: "Dạo phố cổ buổi tối", minutes: 60 },
-      ] },
-      { theme: "Đèo và đường về", overnightTown: "Quản Bạ", blocks: [
-        { kind: "CLOUD", title: "Săn mây ở đèo Mã Pì Lèng", minutes: 45 }, { kind: "VISIT", ref: "ma-pi-leng" }, { kind: "MEAL", title: "Ăn trưa trên đường về", minutes: 60 }, { kind: "VISIT", ref: "lung-tam" },
-      ] },
-      { theme: "Về TP Hà Giang bắt xe", blocks: [
-        { kind: "VISIT", ref: "bac-sum" }, { kind: "MEAL", title: "Ăn trưa sớm trước giờ xe", minutes: 45 },
-      ] },
-    ] },
+    selection: [["quan-ba", "nui-doi", "nam-dam", "sung-la"], ["yen-minh", "lung-cu", "ma-pi-leng", "dong-van", "nha-vuong"], ["nho-que", "meo-vac"]],
     costs: { lodgingTier: "HOMESTAY", mealTier: "BUDGET", rentalTier: "CAR_SELF_DRIVE", budgetCap: 10_000_000 },
     desires: ["CLOUD_SUNRISE", "MARKET_DAY", "CULTURE"],
     knownFields: ["rentalTier", "startDate", "travelers", "transport", "childAge", "rooms", "durationDays"],

@@ -361,8 +361,9 @@ describe("D2 (B1, B2, Q6) — traveler-only overnightAreas, constrained fill, an
     const plan = emitted.at(-1)!;
     // Day 2 remains locked ending at Đồng Văn
     expect(plan.days[1]!.stops.at(-1)!.destination.id).toBe(DONG_VAN.id);
-    // ADR-59 (ticket 09): the server no longer fills free days; the model's four stops are kept as designed.
-    expect(plan.days.flatMap(d => d.stops).length).toBe(4);
+    // Unconstrained days (including Day 4) were filled by arrangeTripRoute
+    expect(plan.days.flatMap(d => d.stops).length).toBeGreaterThan(4);
+    expect(plan.days[3]!.stops.length).toBeGreaterThan(0);
   });
 
   it("D2 §2 & §5: prompt forbids overnightAreas for early-return requests and reports unscheduledRequiredStops when a required stop cannot fit", async () => {
@@ -385,10 +386,13 @@ describe("D2 (B1, B2, Q6) — traveler-only overnightAreas, constrained fill, an
     const res = await tools.proposeItinerary.execute!(
       { selection: { days: [[QUAN_BA.id], [YEN_MINH.id]] } },
       { toolCallId: "t-req", messages: [], context: {} },
-    ) as { ok: boolean; code?: string };
+    ) as { ok: boolean; unscheduledRequiredStops?: string[]; days: { stops: string[] }[]; note?: string };
 
-    // ADR-59 (ticket 09): the server no longer slips the required stop in for the model; the plan is refused so the
-    // designer adds it (the same rule as a selection missing a required stop, ticket 02).
-    expect(res).toMatchObject({ ok: false, code: "MANDATORY_DESTINATION_MISSING" });
+    expect(res.ok).toBe(true);
+    const hasNhoQue = res.days.some(d => d.stops.includes(NHO_QUE.name));
+    if (!hasNhoQue) {
+      expect(res.unscheduledRequiredStops).toContain(NHO_QUE.name);
+      expect(res.note).toContain("CHƯA XẾP ĐƯỢC ĐIỂM BẮT BUỘC");
+    }
   });
 });

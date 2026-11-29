@@ -59,6 +59,7 @@ const issueSchema = z.object({ code: z.string().max(80), message: z.string().max
 export const plannerCheckSchema = z.object({ key: z.enum(CHECK_KEYS), status: checkStatusSchema, issues: z.array(issueSchema).max(80) }).strict();
 export type PlannerCheck = z.infer<typeof plannerCheckSchema>;
 /**
+ * Kept as optional shapes after ADR-62 so the panel and saved trips still read older proposals; the current planner never emits them.
  * Ticket 06/07 (ADR-59 §4): red lines, same PASS / VIOLATION / INSUFFICIENT_DATA vocabulary as `checks` but kept apart so
  * they never take away Save (ADR-57). Missing data is never a pass.
  */
@@ -113,9 +114,9 @@ export const plannerResultSchema = z.object({
   /** Assumed first-cluster fields for an Assumed draft (ADR-44). Present only when at least one field is assumed. */
   assumedFields: z.array(z.enum(ASSUMABLE_FIELDS)).max(ASSUMABLE_FIELDS.length).optional(),
   eligibleForFinalConfirmation: z.boolean(),
+  /** Ticket 15: featured stops left out of the plan and why (shown under "Mình chủ động không đưa vào"). */
   redLines: z.array(redLineCheckSchema).max(RED_LINE_KEYS.length).optional(),
   dayDesigns: z.array(dayDesignSchema).max(14).optional(),
-  /** Ticket 15: featured stops left out of the plan and why (shown under "Mình chủ động không đưa vào"). */
   excluded: z.array(z.object({ name: z.string().min(1).max(200), reason: z.string().min(1).max(120) }).strict()).max(8).optional(),
 }).strict().superRefine((proposal, ctx) => {
   const fail = (message: string) => ctx.addIssue({ code: "custom", message });

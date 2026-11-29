@@ -2,7 +2,6 @@
 
 import { Check, Circle, CloudRain, Sparkles } from "lucide-react";
 import { seasonalSunriseMinute, seasonalSunsetMinute } from "@/modules/trip-planner/planner-daylight";
-import { dayDriveMinutes } from "@/modules/trip-planner/planner-red-lines";
 import type { PlannerResult } from "@/modules/trip-planner/planner-contract";
 import { desireCoverage } from "@/modules/tripsage-chat/tripsage-advice";
 import type { TripsageTripInfo } from "@/modules/tripsage-chat/tripsage-chat-context";
@@ -11,6 +10,18 @@ import type { TripsageTripInfo } from "@/modules/tripsage-chat/tripsage-chat-con
 const clock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(Math.round(m) % 60).padStart(2, "0")}`;
 const hours = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} giờ${m % 60 ? ` ${m % 60} phút` : ""}` : `${m} phút`);
 export const mapsLinkForPlace = (placeId: string) => `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(placeId)}`;
+/** Driving minutes of a day from routed legs only: total, and the longest stretch without a planned roadside rest. */
+function dayDriveMinutes(result: PlannerResult, dayNo: number): { total: number; longest: number } | null {
+  const legs = result.journeyPlan?.legs.filter(leg => leg.day === dayNo);
+  const items = legs?.length
+    ? legs.map(leg => ({ seconds: leg.route.durationSeconds, rested: (leg.restMinutes ?? 0) > 0 }))
+    : (result.days.find(day => day.day === dayNo)?.stops ?? []).filter(stop => stop.inbound).map(stop => ({ seconds: stop.inbound!.durationSeconds, rested: false }));
+  if (items.some(item => item.seconds === null)) return null;
+  const minutes = items.map(item => ({ value: Math.round(item.seconds! / 60), rested: item.rested }));
+  const unbroken = minutes.filter(item => !item.rested).map(item => item.value);
+  return { total: minutes.reduce((sum, item) => sum + item.value, 0), longest: unbroken.length ? Math.max(...unbroken) : 0 };
+}
+
 const WEEKDAYS = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
 const dayLabel = (day: number, date: string | null) => {
   if (!date) return `Ngày ${day}`;

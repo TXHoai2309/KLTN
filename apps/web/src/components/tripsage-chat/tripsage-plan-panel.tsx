@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
-import { AlertTriangle, Calendar, Columns2, Map, Maximize2, PanelRightClose, PanelRightOpen, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { Calendar, Columns2, Map, Maximize2, PanelRightClose, PanelRightOpen, RefreshCw, X } from "lucide-react";
 
 import { travelerButtonClassName } from "@/components/traveler-ui/traveler-button";
 import { TravelerDayTabs, type TravelerDayTabItem } from "@/components/traveler-ui/traveler-day-tabs";
@@ -33,10 +33,7 @@ import type { PinnedItem } from "@/modules/trip-save/trip-pin-contract";
 import type { SaveState } from "@/modules/trip-save/trip-save-state";
 import { collectAccessLegWarnings, type AccessLegPart } from "@/modules/tripsage-chat/tripsage-access-leg";
 import {
-  dayKeyOf,
   formatTravelSplitLabel,
-  isRedLineAccepted,
-  KEEP_RED_LINES_CHIP,
   itineraryDistanceKm,
   resolveWholeTripDates,
   type TripsageTripInfo,
@@ -326,10 +323,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
     ],
   );
 
-  // Ticket 10: a travel tab exists only for a travel day apart from the plan; when the bus arrives or leaves on a plan day,
-  // its card sits at the start of day 1 / end of the last day instead.
-  const showOutboundTab = wholeDates.hasPreTravelDay || (!accessLeg && Boolean(travel));
-  const showReturnTab = wholeDates.hasPostTravelDay || (!accessLeg && Boolean(travel));
+  const hasTravel = Boolean(accessLeg || travel || wholeDates.hasPreTravelDay || wholeDates.hasPostTravelDay);
   const outboundDate =
     wholeDates.tripStartDate && firstDate && wholeDates.tripStartDate < firstDate
       ? wholeDates.tripStartDate
@@ -341,7 +335,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
 
   const dayTabs: TravelerDayTabItem[] = useMemo(() => {
     const items: TravelerDayTabItem[] = [];
-    if (showOutboundTab) {
+    if (hasTravel) {
       items.push({
         id: "travel-outbound",
         label: outboundDate ? `Ngày đi ${shortDayMonth(outboundDate)}` : "Ngày đi",
@@ -358,7 +352,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
         kind: "trip",
       });
     }
-    if (showReturnTab) {
+    if (hasTravel) {
       items.push({
         id: "travel-return",
         label: returnDate ? `Ngày về ${shortDayMonth(returnDate)}` : "Ngày về",
@@ -366,7 +360,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
       });
     }
     return items;
-  }, [showOutboundTab, showReturnTab, outboundDate, returnDate, proposal.days]);
+  }, [hasTravel, outboundDate, returnDate, proposal.days]);
 
   const effectiveDayKey = dayTabs.some((tab) => tab.id === selectedDayKey)
     ? selectedDayKey
@@ -718,13 +712,6 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
   );
   const passedChecks = proposal.checks.filter((c) => c.status === "PASS").length;
   const planOutdated = isProposalOutdated({ proposal, tripInfo, cost, itineraryStale: isOutdated });
-  // Ticket 08: red lines the traveler has not kept yet (state C) vs kept ones; acceptance may live only in tripInfo.
-  const planDays = proposal.days.map((d) => ({ day: d.day, stops: d.stops.map((st) => ({ id: st.destination.id })) }));
-  const redLineIssues = (proposal.redLines ?? []).flatMap((c) => (c.status === "VIOLATION" ? c.issues.map((i) => ({ ...i, key: c.key })) : []));
-  const isKept = (i: (typeof redLineIssues)[number]) => i.accepted === true || isRedLineAccepted(tripInfo?.acceptedRedLines, { key: i.key, code: i.code, day: i.day }, dayKeyOf(planDays, i.day));
-  const openRedLines = redLineIssues.filter((i) => !isKept(i));
-  const keptRedLines = redLineIssues.filter(isKept);
-  const redLineDay = openRedLines.find((i) => i.day !== null)?.day ?? null;
   const outdatedReason = planOutdated ? STALE_ITINERARY_MESSAGE : null;
   const statusNotice = !busy
     ? resolveSaveStatusNotice({
@@ -893,37 +880,6 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
             </button>
           </div>
         )}
-        {!planOutdated && openRedLines.length > 0 && (
-          <div role="alert" className="tripsage-panel-state-banner tripsage-panel-state-banner--redline" data-testid="plan-panel-redlines">
-            <AlertTriangle size={18} aria-hidden="true" className="tripsage-panel-state-icon" />
-            <div className="tripsage-panel-state-copy">
-              <p className="tripsage-panel-state-title">Lịch còn {openRedLines.length} lằn ranh đỏ</p>
-              <ul className="tripsage-panel-state-text">
-                {openRedLines.slice(0, 3).map((issue, i) => <li key={`${issue.key}-${issue.code}-${i}`}>{issue.message}</li>)}
-              </ul>
-              <p className="tripsage-panel-state-text">Chuyến vẫn lưu được; bạn chọn cách xử lý.</p>
-            </div>
-            <div className="tripsage-panel-state-actions">
-              {redLineDay !== null && (
-                <button type="button" className={travelerButtonClassName({ variant: "primary", size: "sm", className: "tripsage-panel-state-action" })} disabled={busy} onClick={() => onSelectSavingsOption(`Rút gọn ngày ${redLineDay}`)}>
-                  Rút gọn ngày {redLineDay}
-                </button>
-              )}
-              <button type="button" className={travelerButtonClassName({ variant: "secondary", size: "sm", className: "tripsage-panel-state-action" })} disabled={busy} onClick={() => onSelectSavingsOption(KEEP_RED_LINES_CHIP)}>
-                {KEEP_RED_LINES_CHIP}
-              </button>
-            </div>
-          </div>
-        )}
-        {!planOutdated && openRedLines.length === 0 && keptRedLines.length > 0 && (
-          <div role="status" className="tripsage-panel-state-banner tripsage-panel-state-banner--ok" data-testid="plan-panel-redlines-kept">
-            <ShieldCheck size={18} aria-hidden="true" className="tripsage-panel-state-icon" />
-            <div className="tripsage-panel-state-copy">
-              <p className="tripsage-panel-state-title">Bạn đã chọn giữ {keptRedLines.length} lưu ý</p>
-              <p className="tripsage-panel-state-text">{keptRedLines.slice(0, 2).map(issue => issue.message).join(" ")}</p>
-            </div>
-          </div>
-        )}
         {statusNotice && !planOutdated && (
           <div
             id={statusNoticeId}
@@ -1041,9 +997,6 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
                   ) : (
                     activeTimelineDay && (
                       <>
-                        {accessLeg && !wholeDates.hasPreTravelDay && activePlannerDay?.day === proposal.days[0]?.day && (
-                          <TripsageAccessLegCard leg={accessLeg} only="outbound" lastSightseeingEndMinute={lastSightseeingEndMinute} returnDepartsSameDay={returnDepartsSameDay} />
-                        )}
                         {activePlannerDay && <TripsageDayHeader proposal={proposal} day={activePlannerDay} />}
                         <DayTimeline
                           day={activeTimelineDay}
@@ -1052,9 +1005,6 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
                           onSelectDestination={setSelectedDestinationId}
                           onPreview={(target, trigger) => setPreview({ target, trigger })}
                         />
-                        {accessLeg && !wholeDates.hasPostTravelDay && activePlannerDay?.day === proposal.days.at(-1)?.day && (
-                          <TripsageAccessLegCard leg={accessLeg} only="return" lastSightseeingEndMinute={lastSightseeingEndMinute} returnDepartsSameDay={returnDepartsSameDay} />
-                        )}
                       </>
                     )
                   )}

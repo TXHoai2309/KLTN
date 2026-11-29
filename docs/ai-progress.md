@@ -6527,12 +6527,11 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
 - **Code/DB/migrations:** Chưa có thay đổi code hay schema.
 - **Next:** Bước 0 của spec: bộ kiểm thử theo nhân vật, đo hiện trạng trước khi sửa.
 
-## 2026-11-29 — AI thiết kế chuyến đi, server kiểm tra (ticket 01–20)
+## 2026-11-30 — Quay lại lập lịch do server sắp (ADR-62)
 
-- **Branch:** `feat/itinerary-ai-designer`, 20 commit từ `f185292` tới ticket 20. Không push, không merge.
-- **Task:** Làm lần lượt 20 ticket trong `.scratch/itinerary-ai-designer/` theo spec [itinerary-ai-designer-spec.md](specs/itinerary-ai-designer-spec.md), ADR-59/60/61.
-- **Completed:** Bộ đo theo nhân vật; hồ sơ đoàn trong `tripInfo`; chi phí đúng đêm/phòng/suất trẻ; lớp chặn hỏi lại; cờ "Lịch cần cập nhật" (server từ chối lưu lịch cũ); 6 lằn ranh đỏ không chặn lưu; vòng AI tự sửa tối đa 2 lần và "Giữ, mình đã biết"; bản thiết kế ngày (server thôi tự sắp, thôi lấp điểm); ngày đến/ngày về có lịch; gợi ý mềm lưu cùng chuyến; dữ liệu điểm (ưu tiên, nhãn, mức vận động, khung giờ); mong muốn có khối đáp ứng; nhịp theo hồ sơ và khung trả lời; thẻ chi phí đổi hạng; tab Tư vấn; panel mới; danh bạ dịch vụ; nhà xe trong thẻ chặng.
-- **DB/migration:** `destination_planning_data`, `service_directory`, `trip_soft_block` đã áp trên DEV (`prisma migrate status`: up to date). Chưa chạy gì trên PROD.
-- **Validation:** tsc sạch; `next build` thành công; vitest toàn bộ 5062 đạt (1 lỗi CSS có sẵn, 4 lỗi `trips-view` chỉ khi chạy chung); legacy 353/353; `git diff --check` sạch. Số liệu trước/sau: báo cáo 19 mục 9–10.
-- **Waiting on owner:** duyệt nhãn điểm và chạy script nhập (ticket 12), nhập 10–15 dịch vụ (18), duyệt 2 tài liệu RAG nháp trong `docs/rag-drafts/` (15), bật trường website/SĐT/Maps cho khóa Google Places (19), kiểm luồng có đăng nhập trên trình duyệt và chấm LLM (20). Canvas thiết kế không đọc được trong phiên làm việc (artifact không tồn tại hoặc chưa chia sẻ).
-- **Next:** Chủ dự án rà các commit trên nhánh, làm các việc chờ ở trên, rồi quyết định merge.
+- **Branch:** `feat/itinerary-ai-designer`.
+- **Task:** Lịch do AI thiết kế (ADR-59) kém hơn trên production (hội thoại `e5baa61d`): ngày trống, ngày quá tải, tự chọn xe đêm, chuyến có trẻ nhỏ không lưu được. Owner chọn quay lại logic cũ, giữ giao diện và tab Tư vấn.
+- **Completed:** Dựng lại từ `ed132c9` rồi áp lại các ticket được giữ (01–05, 11, 12, 15–19, sửa giao diện, commit của người khác); gỡ ticket 06–10, 13, 14. Hồ sơ đoàn không còn gửi vào yêu cầu cho bộ kiểm tra. "Không đưa vào" lấy từ điểm server phải bớt. ADR-62; ADR-59 superseded, ADR-60 amended.
+- **Code/DB/migrations:** Không đổi schema; 3 migration đã áp trên DEV và PROD được giữ (cột, bảng không còn được logic lập lịch dùng).
+- **Validation:** tsc sạch; vitest các module tripsage-chat, trip-planner, trip-origin, assistant-planning và component tripsage-chat: 1082 đạt, 1 lỗi CSS có sẵn (`tripsage-cost-card` Bug 3); không còn import tới module đã gỡ; `git diff --check` sạch. Chưa chạy `next build`, legacy và vitest toàn bộ.
+- **Next:** Cải tiến trên nền server: khung giờ theo hồ sơ, xe ngày cho gia đình, cảnh báo không chặn lưu; đo bằng bộ kiểm thử nhân vật.
