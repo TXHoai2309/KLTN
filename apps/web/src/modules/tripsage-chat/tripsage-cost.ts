@@ -108,6 +108,8 @@ export const costPartSchema = z.object({
   /** Bug 2: items whose price could not be estimated from the reference table; total is incomplete and never "withinCap: true". */
   isIncomplete: z.literal(true).optional(),
   missingItems: z.array(z.string().max(120)).max(8).optional(),
+  /** Ticket 03 (Q29): child seat, rental deposit and contingency are noted but never added to `total`. */
+  notIncluded: z.array(z.object({ label: z.string().max(60), note: z.string().max(160) }).strict()).max(6).optional(),
 }).strict();
 export type CostPart = z.infer<typeof costPartSchema>;
 
@@ -198,7 +200,9 @@ function isDirectionOvernight(segments: AccessLegPart["outbound"], direction: "o
     if (seg.mode !== "SLEEPER_BUS" && seg.mode !== "TRAIN") continue;
     const dep = parseClockMinuteOrNull(seg.departTime);
     if (dep !== null) {
-      if (dep >= 19 * 60 || dep < 4 * 60 || dep + seg.durationMinutes >= 24 * 60) return true;
+      // Ticket 03 (ADR-60 §4): outbound only replaces a night when an evening departure arrives the next morning;
+      // a 03:30 bus arriving 10:00 still needs a bed that night.
+      if (direction === "outbound" ? dep >= 18 * 60 && dep + seg.durationMinutes >= 24 * 60 : dep >= 19 * 60 || dep < 4 * 60 || dep + seg.durationMinutes >= 24 * 60) return true;
     } else if (direction === "return" && seg.mode === "SLEEPER_BUS") {
       // Return sleeper buses from TP Hà Giang commonly depart overnight unless a daytime clock is given.
       return true;
@@ -309,6 +313,11 @@ export function computeTieredTripCost(input: {
   fuelVndPerLiter?: number;
   fuelSource?: string;
   budgetCap?: number | null;
+  /** Ticket 03: children aged 5 or under share a bed and eat half a portion (ADR-60 §4). */
+  youngChildren?: number;
+  /** Rooms the traveler asked for; wins over the default. */
+  rooms?: number | null;
+  familyRoom?: boolean;
 }): CostPart {
   const span = computeCostDateSpan({
     startDate: input.startDate,
@@ -319,25 +328,32 @@ export function computeTieredTripCost(input: {
   });
   const rentalTier = input.rentalTier ?? defaultRentalTierForTrip(input.transport, input.usesLocalRental);
   const serverLines: CostLineInput[] = [];
+  const youngChildren = Math.max(0, Math.min(input.travelers - 1, input.youngChildren ?? 0));
+  const bedTakers = input.travelers - youngChildren;
 
   if (span.lodgingNights > 0) {
     const lodging = SERVER_COST_RATES.lodging[input.lodgingTier];
-    const roomsOrGuests = lodging.perRoom ? Math.ceil(input.travelers / 2) : input.travelers;
+    const roomsOrGuests = lodging.perRoom
+      ? input.rooms ?? (input.familyRoom && bedTakers <= 3 ? 1 : Math.max(1, Math.ceil(bedTakers / 2)))
+      : bedTakers;
     const unitLabel = lodging.perRoom ? "phòng" : "người";
     serverLines.push({
       category: "lodging",
       label: lodging.label,
       amount: span.lodgingNights * roomsOrGuests * lodging.unitPrice,
-      basis: `${span.lodgingNights} đêm × ${roomsOrGuests} ${unitLabel} × ${formatVnd(lodging.unitPrice)}`,
+      basis: `${span.lodgingNights} đêm × ${roomsOrGuests} ${unitLabel} × ${formatVnd(lodging.unitPrice)}${youngChildren > 0 && !input.rooms ? " (bé ngủ chung)" : ""}`,
     });
   }
 
   const meal = SERVER_COST_RATES.meal[input.mealTier];
+  const portions = input.travelers - youngChildren / 2;
   serverLines.push({
     category: "food",
     label: meal.label,
-    amount: span.mealDays * input.travelers * meal.perPersonPerDay,
-    basis: `${span.mealDays} ngày${span.wholeTripDays > span.sightseeingDays ? " (cả ngày đi/về)" : ""} × ${input.travelers} người × ${formatVnd(meal.perPersonPerDay)}`,
+    amount: Math.round(span.mealDays * portions * meal.perPersonPerDay),
+    basis: youngChildren > 0
+      ? `${span.mealDays} ngày × ${portions.toLocaleString("vi-VN")} suất (bé tính nửa suất) × ${formatVnd(meal.perPersonPerDay)}`
+      : `${span.mealDays} ngày${span.wholeTripDays > span.sightseeingDays ? " (cả ngày đi/về)" : ""} × ${input.travelers} người × ${formatVnd(meal.perPersonPerDay)}`,
   });
 
   const rental = SERVER_COST_RATES.rental[rentalTier];
@@ -389,7 +405,7 @@ export function computeTieredTripCost(input: {
   const missingItems = (input.accessLeg?.missingPriceSegments ?? []).map(seg => `Chặng tiếp cận ${seg}`);
   const mergedLines = [...serverLines, ...(input.extras ?? [])];
 
-  return estimateTripCost({
+  const estimated = estimateTripCost({
     transport: input.transport,
     travelers: input.travelers,
     days: span.wholeTripDays,
@@ -411,6 +427,14 @@ export function computeTieredTripCost(input: {
       ...(input.fuelSource !== undefined ? { fuelSource: input.fuelSource } : {}),
     },
   });
+  // Q29: noted for the traveler, never added to the total.
+  const rents = rentalTier !== "OWN_VEHICLE" && SERVER_COST_RATES.rental[rentalTier].perVehiclePerDay > 0;
+  const notIncluded: NonNullable<CostPart["notIncluded"]> = [
+    ...(youngChildren > 0 && (rentalTier === "CAR_SELF_DRIVE" || rentalTier === "CAR_DRIVER") ? [{ label: "Ghế trẻ em", note: "Hỏi bên cho thuê xe; nhiều nơi tính thêm theo ngày." }] : []),
+    ...(rents ? [{ label: "Tiền cọc thuê xe", note: "Thường cọc tiền mặt hoặc giấy tờ, được hoàn khi trả xe." }] : []),
+    { label: "Dự phòng 5–10%", note: `Khoảng ${formatVnd(Math.round(estimated.total * 0.05 / 10_000) * 10_000)}–${formatVnd(Math.round(estimated.total * 0.1 / 10_000) * 10_000)} cho phát sinh.` },
+  ];
+  return { ...estimated, notIncluded };
 }
 
 /**

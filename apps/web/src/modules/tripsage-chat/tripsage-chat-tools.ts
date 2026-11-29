@@ -6,7 +6,7 @@ import { formatDistanceKm } from "../../lib/traveler-number-format";
 import { isUsablePlanningCandidate, scheduleSelection } from "../assistant-planning/planning-engine";
 import type { JourneyBalancePreferences } from "../trip-origin/journey-planner";
 import { detectRelaxAndFamilySignals, findMustVisitIds, foldSignalText } from "./tripsage-relax-signals";
-import { CHILD_AGE_CHIP, mergeProfileSignals, profileAssumptionNote, requirementProfileFields } from "./tripsage-party-profile";
+import { CHILD_AGE_CHIP, mergeProfileSignals, profileAssumptionNote, requirementProfileFields, youngChildCount } from "./tripsage-party-profile";
 import { applyGroupSizeDurationScale, selectPlannerDays } from "../trip-planner/planner-engine";
 import { arrangeTripRoute, orderRoundTrip, stopValue } from "../trip-planner/planner-route";
 import type { TravelTimeCacheBundle } from "../trip-planner/destination-travel-cache";
@@ -22,7 +22,7 @@ import { haversine } from "../trip-planner/planner-geography";
 import { resolveOvernightAnchorTown } from "../../lib/overnight-anchor";
 import { activityAnchors, nearbyActivitySuggestions, nearbyLodgingSuggestions, OVERNIGHT_TOWN_CENTERS, type EveningAnchorDiagnostic } from "./tripsage-activities";
 import { SUGGESTION_KINDS, suggestionSchema, timelineSlotIds, type TimelineSuggestion } from "./tripsage-timeline";
-import { computeBudgetSavingsChips, computeCostDateSpan, computeTieredTripCost, costSelectionsSchema, parseTicketPriceVnd, type CostPart, type CostSelectionsInput, type RentalTier } from "./tripsage-cost";
+import { computeBudgetSavingsChips, computeCostDateSpan, computeTieredTripCost, costSelectionsSchema, LODGING_TIERS, MEAL_TIERS, parseTicketPriceVnd, type CostPart, type CostSelectionsInput, type LodgingTier, type MealTier, type RentalTier } from "./tripsage-cost";
 import { buildGroundedPreferenceLabels, detectStatedPreferences, preferenceLabelsToSuggestions } from "./tripsage-preference-labels";
 import { addCalendarDaysIso, itineraryDistanceKm } from "./tripsage-chat-context";
 import { accessLegInputSchema, applyFlightOverrideToAccessLeg, buildAccessLeg, formatAccessLegCostBasis, isHaNoiOriginOrHome, isHubOrigin, resolveMissingPriceChips, sameAccessPlace, shouldSuggestHub, type AccessLegPart, type FlightPriceOverride } from "./tripsage-access-leg";
@@ -575,16 +575,19 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       tripEndDate: (info as { tripEndDate?: string }).tripEndDate,
       distanceKm: latestDistanceKm,
       usesLocalRental: resolveUsesLocalRental(info),
-      lodgingTier: selections.lodgingTier ?? "HOMESTAY",
-      mealTier: selections.mealTier ?? "STANDARD",
+      lodgingTier: selections.lodgingTier ?? styleTiers(info).lodgingTier,
+      mealTier: selections.mealTier ?? styleTiers(info).mealTier,
       rentalTier: effectiveRentalTier,
+      youngChildren: youngChildCount(info),
+      rooms: info.roomPlan?.rooms ?? null,
+      familyRoom: info.roomPlan?.familyRoom,
       extras: selections.extras,
       stopTickets: latestStopTickets,
       accessLeg: latestAccessLeg,
       accessLegBasis: latestAccessLeg ? formatAccessLegCostBasis(latestAccessLeg) : null,
       fuelVndPerLiter: lastCostFuelPrice,
       fuelSource: lastCostFuelSource,
-      budgetCap: lastCostBudgetCap,
+      budgetCap: lastCostBudgetCap ?? info.budget?.capVnd ?? null,
     });
     const savingsOptions = computeBudgetSavingsChips(cost, latestAccessLeg, info.transport);
     const emittedCost: CostPart = savingsOptions.length > 0 ? { ...cost, savingsOptions } : cost;
@@ -592,6 +595,13 @@ export function createTripsageChatTools(context: TripsageToolContext) {
     latestCostMissingItems = emittedCost.missingItems ? [...emittedCost.missingItems] : [];
     context.emitCost?.(emittedCost);
     return { cost, emittedCost, savingsOptions };
+  };
+  /** Ticket 03: tiers used when the model did not choose one, from the recorded spending style. */
+  const styleTiers = (info: TripsageTripInfo): { lodgingTier: LodgingTier; mealTier: MealTier } => {
+    const style = info.budget?.style;
+    if (style === "SAVING") return { lodgingTier: info.party?.children?.length || info.party?.seniors ? "HOMESTAY" : "DORM", mealTier: "BUDGET" };
+    if (style === "COMFORT") return { lodgingTier: "HOTEL", mealTier: "COMFORT" };
+    return { lodgingTier: "HOMESTAY", mealTier: "STANDARD" };
   };
   const syncCostIfTracked = async () => {
     if (!lastCostSelections) return null;
@@ -2265,6 +2275,8 @@ export function createTripsageChatTools(context: TripsageToolContext) {
   const estimateCosts = tool({
     description: "Lập bảng chi phí ước tính cho cả nhóm (VND). Bạn CHỈ chọn hạng lưu trú (lodgingTier), mức ăn uống (mealTier) và phương án xe (rentalTier), cộng extras nếu có khoản phát sinh đặc biệt. Hệ thống tự tính số đêm (trừ đêm ngủ xe, cộng đêm nếu tới nơi ban ngày), số phòng/người, số ngày ăn uống cả chuyến (kể cả ngày đi/về), số xe thuê theo quy tắc 2 người/xe máy, gửi xe qua đêm, vé tham quan trong lịch, tiền xăng theo km lộ trình và chặng tiếp cận; đồng thời tự tính lại khi lịch hoặc chặng tiếp cận đổi.",
     inputSchema: costSelectionsSchema.extend({
+      lodgingTier: z.enum(LODGING_TIERS).optional().describe(costSelectionsSchema.shape.lodgingTier.description ?? "Hạng lưu trú."),
+      mealTier: z.enum(MEAL_TIERS).optional().describe(costSelectionsSchema.shape.mealTier.description ?? "Mức ăn uống."),
       fuelVndPerLiter: z.number().int().min(10_000).max(60_000).optional().describe("CHỈ khi người dùng tự nêu giá xăng trong tin nhắn này, đ/L; nếu không, bỏ trống để hệ thống tra giá Petrolimex."),
       budgetCap: z.number().int().min(0).max(1_000_000_000).optional().describe("Ngân sách tối đa cả nhóm người dùng đã nêu, VND."),
     }).strict(),
@@ -2280,9 +2292,10 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       if (input.budgetCap !== undefined) {
         lastCostBudgetCap = input.budgetCap > 0 ? input.budgetCap : null;
       }
+      syncProfile();
       lastCostSelections = {
-        lodgingTier: input.lodgingTier ?? "HOMESTAY",
-        mealTier: input.mealTier ?? "STANDARD",
+        lodgingTier: input.lodgingTier ?? styleTiers(tripInfo).lodgingTier,
+        mealTier: input.mealTier ?? styleTiers(tripInfo).mealTier,
         ...(input.rentalTier ? { rentalTier: input.rentalTier } : {}),
         ...(input.extras?.length ? { extras: input.extras } : {}),
       };
