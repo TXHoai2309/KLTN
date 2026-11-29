@@ -31,6 +31,8 @@ export type TripSaveDependencies = {
   journeyRoutes?: RouteProvider;
   /** Server-side Google lookup for external places (Ticket 09). Absent means unavailable: a Save naming one is refused. */
   resolveExternalPlaces?: ExternalPlaceResolver;
+  /** Ticket 05 (ADR-59 §7): true when the owner's conversation shows the plan as stale; absent or unknown means no check. */
+  conversationItineraryStale?: (userId: string, conversationId: string) => Promise<boolean>;
 };
 
 const destinationSelect = {
@@ -206,6 +208,10 @@ export async function saveTrip(headers: Headers, request: TripSaveRequest, key: 
   const replay = await preflightIdempotentReplay<{ tripId: string; validation: TripValidation }>(identity);
   if (replay.status !== "ABSENT") return replay;
 
+  if (request.conversationId && dependencies.conversationItineraryStale
+    && await dependencies.conversationItineraryStale(actor.userId, request.conversationId)) {
+    throw new AppError("ITINERARY_STALE", "Thông tin chuyến đã đổi nên lịch cần được cập nhật trước khi lưu.", 409);
+  }
   const blockingAssumed = blockingAssumedFields(request.proposal.assumedFields);
   if (blockingAssumed.length > 0) {
     throw new AppError("ASSUMED_FIELDS_UNCONFIRMED", formatAssumedConfirmationMessage(blockingAssumed), 422, { assumedFields: blockingAssumed });

@@ -24,7 +24,7 @@ import { activityAnchors, nearbyActivitySuggestions, nearbyLodgingSuggestions, O
 import { SUGGESTION_KINDS, suggestionSchema, timelineSlotIds, type TimelineSuggestion } from "./tripsage-timeline";
 import { computeBudgetSavingsChips, computeCostDateSpan, computeTieredTripCost, costSelectionsSchema, LODGING_TIERS, MEAL_TIERS, parseTicketPriceVnd, type CostPart, type CostSelectionsInput, type LodgingTier, type MealTier, type RentalTier } from "./tripsage-cost";
 import { buildGroundedPreferenceLabels, detectStatedPreferences, preferenceLabelsToSuggestions } from "./tripsage-preference-labels";
-import { addCalendarDaysIso, itineraryDistanceKm } from "./tripsage-chat-context";
+import { accessLegClocksChanged, addCalendarDaysIso, changesItinerary, itineraryDistanceKm } from "./tripsage-chat-context";
 import { accessLegInputSchema, applyFlightOverrideToAccessLeg, buildAccessLeg, formatAccessLegCostBasis, isHaNoiOriginOrHome, isHubOrigin, resolveMissingPriceChips, sameAccessPlace, shouldSuggestHub, type AccessLegPart, type FlightPriceOverride } from "./tripsage-access-leg";
 import { domainOf, isSafePublicHttpsUrl, WEB_DATA_MARKER, type WebLookup } from "./tripsage-web";
 import { formatDocumentSourceTitle, isItineraryActionChipWithoutPlan, isOutOfScopeDestinationChip, quickRepliesPartSchema, resolveEffectiveJourney, tripInfoSchema, withTripInfoDefaults, type ChatSourceItem, type OriginCandidatesPart, type TripsageItinerarySummary, type TripsageTripInfo } from "./tripsage-chat-context";
@@ -418,6 +418,8 @@ const recordInputSchema = tripInfoSchema.omit({ assumedFields: true }).extend({
 }).strict();
 
 const UNAVAILABLE_TEXT = "Chưa lập được lịch trình lúc này. Hãy thử lại sau.";
+/** Ticket 05 (ADR-59 §7): a change that makes the shown itinerary stale must be followed by a new proposal in the same turn. */
+const REPLAN_REQUIRED_NOTE = "Lịch đang hiện đã cũ so với thông tin mới (giờ xe, số người, hồ sơ đoàn hoặc số phòng). BẮT BUỘC gọi proposeItinerary lại ngay trong lượt này với lựa chọn đã điều chỉnh; không dừng lại để hỏi.";
 
 function failure(error: unknown) {
   if (error instanceof AppError) {
@@ -818,6 +820,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       );
       if (remainingAssumed.length > 0) nextTripInfo.assumedFields = remainingAssumed;
       else delete nextTripInfo.assumedFields;
+      const replanNeeded = Boolean(latestDays?.length) && changesItinerary(tripInfo, nextTripInfo);
       tripInfo = nextTripInfo;
       context.emitTripInfo?.(tripInfo);
       const effectiveJourney = resolveEffectiveJourney(currentJourney, tripInfo);
@@ -846,6 +849,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         defaulted,
         missing: missingTripInfo(info, effectiveJourney).map(m => m.field),
         ...(rejectedOvernightAreas.length > 0 ? { overnightAreasIgnored: rejectedOvernightAreas, note: overnightIgnoredNote } : {}),
+        ...(replanNeeded ? { replanRequired: REPLAN_REQUIRED_NOTE } : {}),
       };
     },
   });
@@ -2370,7 +2374,9 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       if (!info.homeCity) return { ok: false as const, code: "MISSING_HOME_CITY", message: "Hỏi người dùng đang ở thành phố nào rồi ghi bằng recordTripInfo (homeCity)." };
       const flightOverride = findMatchingFlightOverride(info);
       const previousForReuse = canReusePreviousAccessLegPrices(info) ? latestAccessLeg : null;
+      const previousLeg = latestAccessLeg;
       latestAccessLeg = buildAccessLeg(input, info.homeCity, info.travelers, flightOverride, previousForReuse);
+      const accessReplan = Boolean(latestDays?.length) && accessLegClocksChanged(previousLeg, latestAccessLeg);
       if (info.startDate && info.durationDays) {
         const span = computeCostDateSpan({
           startDate: info.startDate,
@@ -2395,6 +2401,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       return { ok: true as const, outboundMinutes: latestAccessLeg.outboundMinutes, returnMinutes: latestAccessLeg.returnMinutes, totalVnd: latestAccessLeg.totalVnd,
         usedGoogleFlightsPrice: [...latestAccessLeg.outbound, ...latestAccessLeg.return].some(s => s.priceSource === "GOOGLE_FLIGHTS"),
         ...(missingSegs.length ? { missingPriceSegments: missingSegs } : {}),
+        ...(accessReplan ? { replanRequired: REPLAN_REQUIRED_NOTE } : {}),
         note: `Chặng tiếp cận đã hiện cho người dùng (Trước chuyến đi / Sau chuyến đi). ${isHubOrigin(currentJourney?.origin?.label) ? "" : "Điểm xuất phát hiện chưa phải điểm tập kết: mời người dùng xác nhận điểm tập kết (hub:HA_NOI hoặc hub:HA_GIANG_CITY) để lập lịch phần đi xe."}${missingSegs.length ? ` CẢNH BÁO: còn đoạn chưa có giá (${missingSegs.join(", ")}) nên tổng chặng tiếp cận chưa đầy đủ; KHÔNG kết luận nằm trong ngân sách và KHÔNG hỏi người dùng tự đặt giá.` : ""} estimateCosts sẽ tự cộng chặng này vào nhóm đi lại.` };
     },
   });

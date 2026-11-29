@@ -59,6 +59,7 @@ export async function submitTripSave(
   chosenLodgings?: readonly ChosenLodgingSaveItem[],
   nearbySuggestions?: readonly NearbySuggestionSaveItem[],
   pinnedItems?: readonly PinnedItem[],
+  conversationId?: string | null,
 ): Promise<TripSaveClientResult> {
   try {
     const response = await fetcher("/api/trips", {
@@ -70,6 +71,7 @@ export async function submitTripSave(
         ...(chosenLodgings?.length ? { chosenLodgings } : {}),
         ...(nearbySuggestions?.length ? { nearbySuggestions } : {}),
         ...(pinnedItems?.length ? { pinnedItems } : {}),
+        ...(conversationId ? { conversationId } : {}),
       }),
       signal,
     });

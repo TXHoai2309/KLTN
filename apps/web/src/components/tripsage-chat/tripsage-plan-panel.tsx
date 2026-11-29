@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { Calendar, Columns2, Map, Maximize2, PanelRightClose, PanelRightOpen, X } from "lucide-react";
+import { Calendar, Columns2, Map, Maximize2, PanelRightClose, PanelRightOpen, RefreshCw, X } from "lucide-react";
 
 import { travelerButtonClassName } from "@/components/traveler-ui/traveler-button";
 import { TravelerDayTabs, type TravelerDayTabItem } from "@/components/traveler-ui/traveler-day-tabs";
@@ -99,6 +99,8 @@ export interface TripsagePlanPanelProps {
   noticePresent?: boolean;
   /** Bug 7: true when trip requirements changed after this proposal was built. */
   isOutdated?: boolean;
+  /** Ticket 05: sent with Save so the server can refuse a plan the conversation marks stale. */
+  conversationId?: string | null;
   /** Point 6: server-verified Trip id when this exact proposal was already saved. */
   savedTripId?: string | null;
   drawerOpen: boolean;
@@ -175,6 +177,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
   busy = false,
   noticePresent = false,
   isOutdated = false,
+  conversationId = null,
   savedTripId = null,
   drawerOpen,
   panelMode = "split",
@@ -826,6 +829,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
                   onStateChange={onSaveStateChange}
                   onViewChange={setSaveView}
                   onRequestFix={onSelectSavingsOption}
+                  conversationId={conversationId}
                 />
               )}
             </div>
@@ -840,7 +844,29 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
           </div>
         </header>
 
-        {statusNotice && (
+        {planOutdated && (
+          <div
+            id={statusNoticeId}
+            role="status"
+            className="tripsage-panel-state-banner tripsage-panel-state-banner--stale"
+            data-testid="plan-panel-outdated"
+          >
+            <RefreshCw size={18} aria-hidden="true" className="tripsage-panel-state-icon" />
+            <div className="tripsage-panel-state-copy">
+              <p className="tripsage-panel-state-title">Lịch cần cập nhật</p>
+              <p className="tripsage-panel-state-text">Thông tin chuyến vừa đổi (giờ xe, số người hoặc số phòng). Kết quả kiểm tra và tổng chi phí đang ẩn cho tới khi lịch được lập lại.</p>
+            </div>
+            <button
+              type="button"
+              className={travelerButtonClassName({ variant: "primary", size: "sm", className: "tripsage-panel-state-action" })}
+              disabled={busy}
+              onClick={() => onSelectSavingsOption("Cập nhật lịch theo thông tin mới nhất giúp mình.")}
+            >
+              Cập nhật lịch
+            </button>
+          </div>
+        )}
+        {statusNotice && !planOutdated && (
           <div
             id={statusNoticeId}
             role={statusNotice.tone === "error" ? "alert" : "status"}
@@ -892,7 +918,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
             className={`tripsage-panel-subtab${subTab === "cost" ? " is-active" : ""}`}
             onClick={() => setSubTab("cost")}
           >
-            Chi phí
+            {planOutdated ? "Chi phí · chờ cập nhật" : "Chi phí"}
           </button>
           <button
             type="button"
@@ -901,7 +927,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
             className={`tripsage-panel-subtab${subTab === "checks" ? " is-active" : ""}`}
             onClick={() => setSubTab("checks")}
           >
-            Kiểm tra {passedChecks}/{proposal.checks.length}
+            {planOutdated ? "Kiểm tra · chờ" : `Kiểm tra ${passedChecks}/${proposal.checks.length}`}
           </button>
         </nav>
 
@@ -996,7 +1022,10 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
             </div>
           )}
 
-          {subTab === "cost" && (
+          {subTab === "cost" && planOutdated && (
+            <p className="assistant-muted" data-testid="cost-pending-update">Tổng chi phí chờ lịch được cập nhật.</p>
+          )}
+          {subTab === "cost" && !planOutdated && (
             cost ? (
               <TripsageCostCard
                 cost={cost}
@@ -1009,7 +1038,10 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
             )
           )}
 
-          {subTab === "checks" && (
+          {subTab === "checks" && planOutdated && (
+            <p className="assistant-muted" data-testid="checks-pending-update">Kết quả kiểm tra chờ lịch được cập nhật.</p>
+          )}
+          {subTab === "checks" && !planOutdated && (
             <div className="tripsage-panel-checks">
               <ItineraryValidationPanel checks={proposal.checks} />
               {accessLegWarnings.length > 0 && (
@@ -1053,6 +1085,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
               onStateChange={onSaveStateChange}
               onViewChange={setSaveView}
               onRequestFix={onSelectSavingsOption}
+              conversationId={conversationId}
             />
           )}
         </div>

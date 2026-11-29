@@ -138,8 +138,22 @@ export function changesItinerary(previous: TripsageTripInfo | null, next: Tripsa
   const overnightKey = (items?: readonly { afterDay: number; area: string }[]) =>
     (items ?? []).map(item => `${item.afterDay}:${item.area}`).join("|");
   if (overnightKey(previous.overnightAreas) !== overnightKey(next.overnightAreas)) return true;
+  // Ticket 05 (ADR-59 §7): the party, its mobility needs and the room plan drive pace, guards and cost.
+  if (previous.party !== undefined && JSON.stringify(previous.party) !== JSON.stringify(next.party)) return true;
+  if ((previous.mobilityConstraints ?? []).join(",") !== (next.mobilityConstraints ?? []).join(",")) return true;
+  if (previous.roomPlan !== undefined && JSON.stringify(previous.roomPlan) !== JSON.stringify(next.roomPlan)) return true;
   return (previous.departureMinute ?? DEFAULT_DEPARTURE_MINUTE) !== (next.departureMinute ?? DEFAULT_DEPARTURE_MINUTE)
     || (previous.returnDeadlineMinute ?? DEFAULT_RETURN_DEADLINE_MINUTE) !== (next.returnDeadlineMinute ?? DEFAULT_RETURN_DEADLINE_MINUTE);
+}
+
+/** Ticket 05: true when the bus/flight clocks or legs of the access leg differ (prices alone do not change the plan). */
+export function accessLegClocksChanged(
+  previous: Pick<AccessLegPart, "outbound" | "return"> | null,
+  next: Pick<AccessLegPart, "outbound" | "return">,
+): boolean {
+  const key = (leg: Pick<AccessLegPart, "outbound" | "return">) =>
+    [...leg.outbound.map(s => `o:${s.mode}:${s.departTime ?? ""}:${s.durationMinutes}`), ...leg.return.map(s => `r:${s.mode}:${s.departTime ?? ""}:${s.durationMinutes}`)].join("|");
+  return previous === null || key(previous) !== key(next);
 }
 
 const minute = z.number().int().min(0).max(1440).nullable();

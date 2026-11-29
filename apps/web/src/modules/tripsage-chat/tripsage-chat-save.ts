@@ -267,6 +267,7 @@ export function createChatSaveController(options: { fetcher?: typeof fetch; newK
     chosenLodgings: ChosenLodgingSaveItem[] | undefined;
     nearby: NearbySuggestionSaveItem[] | undefined;
     pinned: PinnedItem[] | undefined;
+    conversationId: string | null;
   } | null = null;
   let serverList: UncheckedItem[] | null = null;
   let inFlight = false;
@@ -275,7 +276,7 @@ export function createChatSaveController(options: { fetcher?: typeof fetch; newK
   async function save(
     result: PlannerResult,
     signal?: AbortSignal,
-    choice: { confirmUnchecked?: boolean; chosenLodgings?: readonly ChosenLodgingSaveItem[]; nearbySuggestions?: readonly NearbySuggestionSaveItem[]; pinnedItems?: readonly PinnedItem[] } = {},
+    choice: { confirmUnchecked?: boolean; chosenLodgings?: readonly ChosenLodgingSaveItem[]; nearbySuggestions?: readonly NearbySuggestionSaveItem[]; pinnedItems?: readonly PinnedItem[]; conversationId?: string | null } = {},
   ): Promise<ChatSaveView> {
     if (inFlight || view.state === "success") return view;
     const plan = chatSavePlan(result);
@@ -295,7 +296,7 @@ export function createChatSaveController(options: { fetcher?: typeof fetch; newK
     // Retry after UNKNOWN reuses the stored payload and key; identical proposal+payload across reloads derives the same key.
     if (!attempt || attempt.signature !== signature) {
       const key = customNewKey ? customNewKey() : deterministicSaveIdempotencyKey(result.proposalId, signature);
-      attempt = { signature, key, proposal: plan.proposal, acknowledged, chosenLodgings: effectiveLodgings, nearby, pinned };
+      attempt = { signature, key, proposal: plan.proposal, acknowledged, chosenLodgings: effectiveLodgings, nearby, pinned, conversationId: choice.conversationId ?? null };
     }
     inFlight = true;
     view = { state: "pending", message: "Đang lưu hành trình…", tripId: null, unchecked: shown };
@@ -310,6 +311,7 @@ export function createChatSaveController(options: { fetcher?: typeof fetch; newK
         attempt.chosenLodgings,
         attempt.nearby,
         attempt.pinned,
+        attempt.conversationId,
       );
     } finally {
       inFlight = false;

@@ -58,7 +58,7 @@ describe("tripsage chat client bundle", () => {
 
   it("only the allowed chat modules (types, save controller, error vocabulary, request context, trip hubs, conversation contract) are reachable from the client, and no origin picker form or mode tabs exist", () => {
     const reached = [...graph(clientFiles).keys()].filter(file => file.startsWith(CHAT_MODULE_DIR)).map(file => file.slice(CHAT_MODULE_DIR.length + 1));
-    expect(reached.sort()).toEqual(["assistant-conversation-contract.ts", "trip-hubs.ts", "tripsage-access-leg.ts", "tripsage-chat-context.ts", "tripsage-chat-errors.ts", "tripsage-chat-parts.ts", "tripsage-chat-save.ts", "tripsage-cost.ts", "tripsage-timeline.ts"]);
+    expect(reached.sort()).toEqual(["assistant-conversation-contract.ts", "trip-hubs.ts", "tripsage-access-leg.ts", "tripsage-chat-context.ts", "tripsage-chat-errors.ts", "tripsage-chat-parts.ts", "tripsage-chat-save.ts", "tripsage-conversation-state.ts", "tripsage-cost.ts", "tripsage-timeline.ts"]); // ticket 05: conversation state moved to the module layer (pure)
     const allSpecs = [...graph(clientFiles).values()].flat();
     expect(allSpecs.some(spec => /trip-journey-editor|tripsage-origin-card|assistant-mode-tabs/.test(spec))).toBe(false);
   });

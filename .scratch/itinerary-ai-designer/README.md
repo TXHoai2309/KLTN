@@ -10,7 +10,7 @@ Ticket 01 chạy trước để có số liệu hiện trạng. Các ticket khô
 | 02 | [Hồ sơ đoàn trong tripInfo](issues/02-party-profile.md) | 1 | 01 | Q1 | done |
 | 03 | [Chi phí đúng: số đêm, số phòng, suất ăn trẻ](issues/03-cost-nights-rooms.md) | 1 | 02 | Q4, Q18, Q29 | done |
 | 04 | [Không hỏi lại điều đã biết](issues/04-no-reask.md) | 1 | 02 | Q17 | done |
-| 05 | [Lịch cần cập nhật khi khách đổi ý](issues/05-stale-itinerary.md) | 1 | 02 | Q26 | todo |
+| 05 | [Lịch cần cập nhật khi khách đổi ý](issues/05-stale-itinerary.md) | 1 | 02 | Q26 | done |
 | 06 | [Lằn ranh: bữa trưa, trời tối, giờ lái, MOBILITY](issues/06-guards-meal-daylight-drive.md) | 2 | 02 | Q8, Q28 | todo |
 | 07 | [Lằn ranh: khớp xe khách, chỗ ngủ, đi ngược đường](issues/07-guards-access-overnight-backtrack.md) | 2 | 02 | Q8, Q27 | todo |
 | 08 | [Vòng AI tự sửa tối đa 2 lần](issues/08-repair-loop.md) | 2 | 06, 07 | Q8, Q9 | todo |

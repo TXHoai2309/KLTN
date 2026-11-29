@@ -75,6 +75,6 @@ describe("Ticket 11: Mobile sheet, 48px topbar, 2-col cost list & slim composer 
     expect(subtabMatch![1]).toMatch(/flex-shrink\s*:\s*0/);
     expect(subtabMatch![1]).toMatch(/height\s*:\s*36px/);
     expect(subtabMatch![1]).toMatch(/font-size\s*:\s*13\.5px/);
-    expect(PANEL_SRC).toContain("Kiểm tra {passedChecks}/{proposal.checks.length}");
+    expect(PANEL_SRC).toContain("`Kiểm tra ${passedChecks}/${proposal.checks.length}`"); // ticket 05: "Kiểm tra · chờ" while stale
   });
 });

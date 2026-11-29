@@ -3598,6 +3598,30 @@
   margin: 0;
 }
 
+/* Ticket 05 / 08: panel header states (canvas artboard 6). Text and icon carry the meaning, colour only supports it. */
+.tripsage-panel-state-banner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--tv-space-3);
+  margin: var(--tv-space-2) var(--tv-space-4) 0;
+  padding: var(--tv-space-3);
+  border: 1px solid var(--tv-line);
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+.tripsage-panel-state-banner--stale { background: var(--tv-warn-bg); color: var(--tv-warn-ink); }
+.tripsage-panel-state-banner--redline { background: var(--tv-danger-bg); color: var(--tv-danger); }
+.tripsage-panel-state-banner--ok { background: var(--tv-surface-2); color: var(--tv-ink-2); }
+.tripsage-panel-state-title { margin: 0; font-weight: 600; font-size: 14px; }
+.tripsage-panel-state-text { margin: 2px 0 0; font-size: 13px; line-height: 1.45; }
+.tripsage-panel-state-actions { display: flex; flex-wrap: wrap; gap: var(--tv-space-2); }
+.tripsage-panel-state-action { min-height: 44px; }
+@media (max-width: 639px) {
+  .tripsage-panel-state-banner { grid-template-columns: auto minmax(0, 1fr); }
+  .tripsage-panel-state-action, .tripsage-panel-state-actions { grid-column: 1 / -1; }
+}
+
 .tripsage-save-recovery {
   display: flex;
   flex-wrap: wrap;

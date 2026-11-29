@@ -103,6 +103,7 @@ export function TripsageSaveSection({
   onStateChange,
   onViewChange,
   onRequestFix,
+  conversationId,
 }: {
   result: PlannerResult;
   tripInfo?: TripsageTripInfo | null;
@@ -131,6 +132,8 @@ export function TripsageSaveSection({
   onViewChange?: (view: ChatSaveView) => void;
   /** Recovery callback when save fails validation so the traveler can ask the assistant to fix it in one tap. */
   onRequestFix?: (prompt: string) => void;
+  /** Ticket 05: lets the server refuse a plan its conversation marks stale. */
+  conversationId?: string | null;
 }) {
   const controllerRef = useRef<ReturnType<typeof createChatSaveController> | null>(null);
   controllerRef.current ??= createChatSaveController();
@@ -253,6 +256,7 @@ export function TripsageSaveSection({
       ...(chosenList.length ? { chosenLodgings: chosenList } : {}),
       ...(nearbyList.length ? { nearbySuggestions: nearbyList } : {}),
       ...(effectivePinnedItems.length ? { pinnedItems: effectivePinnedItems } : {}),
+      conversationId,
     });
     if (next.state === "failed" && next.unchecked.length) setConfirmed(false);
     const snapshot = { ...next };

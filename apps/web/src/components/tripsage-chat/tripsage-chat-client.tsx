@@ -1539,6 +1539,7 @@ export function TripsageChatClient({
           busy={busy}
           noticePresent={Boolean(notice)}
           isOutdated={planOutdated}
+          conversationId={activeConversationId}
           savedTripId={
             savedRecord
             && savedRecord.conversationId === activeConversationId

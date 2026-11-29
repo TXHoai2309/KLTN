@@ -37,6 +37,8 @@ export const tripSaveRequestSchema = z.object({
   nearbySuggestions: lenientNearbySchema.optional(),
   /** ADR-47: flights, stays, meals and the cost estimate pinned in the chat before saving. */
   pinnedItems: lenientPinnedItemsSchema.optional(),
+  /** Ticket 05: the chat conversation this plan came from; the server refuses to save a plan that conversation marks stale. */
+  conversationId: z.string().trim().min(1).max(64).optional(),
 }).strict().superRefine((request, context) => {
   if (request.proposal.startDate === null) context.addIssue({ code: "custom", path: ["proposal", "startDate"], message: "Cần ngày bắt đầu trước khi lưu." });
   if (!request.proposal.days.some(day => day.visits.length > 0)) context.addIssue({ code: "custom", path: ["proposal", "days"], message: "Hành trình cần ít nhất một điểm đến." });
