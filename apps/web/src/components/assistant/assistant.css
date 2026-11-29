@@ -4453,3 +4453,31 @@ ul.tripsage-panel-state-text { padding-left: 18px; }
 .tripsage-advice-checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .tripsage-advice-checklist li { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .tripsage-advice-checklist input { width: 18px; height: 18px; }
+
+/* Ticket 16: profile chips, day header, daylight bar, plan B, soft blocks, mobile bottom bar. */
+.tripsage-profile { margin: var(--tv-space-2) var(--tv-space-4) 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tripsage-profile-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.tripsage-profile-chips li { padding: 4px 10px; border: 1px solid var(--tv-line); border-radius: 999px; font-size: 12px; background: var(--tv-surface); }
+.tripsage-profile-fix { min-height: 44px; padding: 0 12px; border: 1px solid var(--tv-line); border-radius: 999px; background: transparent; color: var(--tv-accent); font: inherit; font-size: 12px; cursor: pointer; }
+.tripsage-profile-desires { flex-basis: 100%; margin: 2px 0 0; font-size: 12px; color: var(--tv-ink-2); }
+.tripsage-day-head { border: 1px solid var(--tv-line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; background: var(--tv-surface); }
+.tripsage-day-theme { margin: 0; font-family: var(--tv-font-display, inherit); font-size: 17px; }
+.tripsage-day-why { margin: 2px 0 6px; font-size: 13px; color: var(--tv-ink-2); }
+.tripsage-day-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.tripsage-day-metrics div { min-width: 0; }
+.tripsage-day-metrics dt { font-size: 11px; color: var(--tv-ink-2); }
+.tripsage-day-metrics dd { margin: 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.tripsage-daylight { position: relative; height: 10px; margin: 8px 0 4px; border-radius: 999px; background: var(--tv-sunken); overflow: hidden; }
+.tripsage-daylight-sun { position: absolute; top: 0; bottom: 0; background: var(--tv-warn-bg); }
+.tripsage-daylight-active { position: absolute; top: 3px; bottom: 3px; border-radius: 999px; background: var(--tv-accent); }
+.tripsage-day-planb { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; padding: 8px; border-radius: 8px; background: var(--tv-surface-2); font-size: 13px; }
+.tripsage-day-planb p { margin: 0; }
+.tripsage-day-soft { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.tripsage-day-soft-item { border: 1px dashed var(--tv-line); border-radius: 8px; padding: 4px 8px; font-size: 13px; }
+.tripsage-sheet-ask { display: none; }
+@media (max-width: 639px) {
+  .tripsage-sheet-footer { display: flex; gap: 8px; }
+  .tripsage-sheet-ask { display: inline-flex; min-height: 44px; }
+  .tripsage-day-metrics { grid-template-columns: 1fr; }
+  .tripsage-profile-chips { overflow-x: auto; flex-wrap: nowrap; max-width: 100%; }
+}

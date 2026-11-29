@@ -44,6 +44,11 @@ function blocksFor(plan: PlannerResult, desire: DesiredExperience): string[] {
   return [...soft.filter(s => s.block.kind === softKind).map(s => `${s.block.title} (ngày ${s.day})`), ...stops.filter(s => re.test(s.text)).map(s => `${s.name} (ngày ${s.day})`)];
 }
 
+/** Ticket 16: header line of wishes and whether the plan has a block for each (text, not colour, carries it). */
+export function desireCoverage(plan: PlannerResult, desires: readonly DesiredExperience[]) {
+  return desires.map(desire => ({ desire, label: DESIRE_TITLES[desire], met: blocksFor(plan, desire).length > 0 }));
+}
+
 const DESIRE_TITLES: Record<DesiredExperience, string> = { CLOUD_SUNRISE: "Săn mây", MARKET_DAY: "Chợ phiên", BOAT: "Đi thuyền", CRAFT_WORKSHOP: "Làng nghề", CULTURE: "Văn hóa bản địa", VIEWPOINT: "Ngắm cảnh" };
 const DESIRE_AVOID: Record<DesiredExperience, string> = {
   CLOUD_SUNRISE: "Đừng lái đèo khi sương còn dày và trời chưa sáng; chờ tầm nhìn rõ rồi mới đi.",

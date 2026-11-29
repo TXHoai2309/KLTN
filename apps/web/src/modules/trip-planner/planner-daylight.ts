@@ -14,3 +14,12 @@ export function seasonalSunsetMinute(dateIso: string | null | undefined): number
   const month = Number(match[1]);
   return month >= 1 && month <= 12 ? SUNSET_BY_MONTH[month - 1]! : null;
 }
+
+/** Seasonal sunrise for Hà Giang (same source and rounding as the sunset table), index 0 = January. */
+const SUNRISE_BY_MONTH = [410, 400, 380, 355, 335, 325, 330, 345, 355, 365, 380, 400] as const;
+export function seasonalSunriseMinute(dateIso: string | null | undefined): number | null {
+  const match = /^\d{4}-(\d{2})-\d{2}$/.exec(dateIso ?? "");
+  if (!match) return null;
+  const month = Number(match[1]);
+  return month >= 1 && month <= 12 ? SUNRISE_BY_MONTH[month - 1]! : null;
+}

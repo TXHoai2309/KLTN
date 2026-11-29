@@ -21,7 +21,7 @@ Ticket 01 chạy trước để có số liệu hiện trạng. Các ticket khô
 | 13 | [Mong muốn đặc biệt có khối đáp ứng](issues/13-desired-experiences.md) | 4 | 09, 12 | Q16 | done |
 | 14 | [Nhịp theo hồ sơ và khung trả lời mới](issues/14-pace-and-reply-frame.md) | 5 | 09 | Q12, Q14, Q15, Q31–Q33 | done |
 | 15 | [Tab Tư vấn](issues/15-advice-tab.md) | 5 | 13, 14 | Q30, Q35–Q40 | done (chờ người dùng duyệt tài liệu RAG) |
-| 16 | [Giao diện panel lịch trình mới](issues/16-panel-ui.md) | 6 | 05, 09, 11 | Q20, Q41 | todo |
+| 16 | [Giao diện panel lịch trình mới](issues/16-panel-ui.md) | 6 | 05, 09, 11 | Q20, Q41 | done (chưa kiểm trên trình duyệt) |
 | 17 | [Thẻ chi phí đổi hạng](issues/17-cost-card-tiers.md) | 6 | 03 | Q34 | done |
 | 18 | [Danh bạ dịch vụ do admin duyệt](issues/18-service-directory.md) | 7 | 01 | Q42, Q45, Q50 | done (chờ người dùng nhập danh bạ) |
 | 19 | [Thẻ chặng xe khách có nhà xe gợi ý](issues/19-access-leg-operators.md) | 7 | 10, 18 | Q43, Q44, Q46–Q51 | todo |

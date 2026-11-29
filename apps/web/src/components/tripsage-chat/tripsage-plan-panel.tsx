@@ -53,6 +53,7 @@ import {
 import { isProposalOutdated, STALE_ITINERARY_MESSAGE } from "./tripsage-conversation-state";
 import { TripsageAccessLegCard } from "./tripsage-access-leg-card";
 import { TripsageAdviceTab } from "./tripsage-advice-tab";
+import { TripsageDayHeader, TripsageProfileChips } from "./tripsage-day-header";
 import { TripsageCostCard } from "./tripsage-cost-card";
 import type { PinControl } from "./tripsage-pin-button";
 import type { ChatSaveView } from "@/modules/tripsage-chat/tripsage-chat-save";
@@ -948,6 +949,8 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
           </div>
         )}
 
+        <TripsageProfileChips proposal={proposal} tripInfo={tripInfo ?? null} onAsk={onSelectSavingsOption} />
+
         <nav className="tripsage-panel-subtabs" role="tablist" aria-label="Chế độ xem bản lịch">
           <button
             type="button"
@@ -1041,6 +1044,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
                         {accessLeg && !wholeDates.hasPreTravelDay && activePlannerDay?.day === proposal.days[0]?.day && (
                           <TripsageAccessLegCard leg={accessLeg} only="outbound" lastSightseeingEndMinute={lastSightseeingEndMinute} returnDepartsSameDay={returnDepartsSameDay} />
                         )}
+                        {activePlannerDay && <TripsageDayHeader proposal={proposal} day={activePlannerDay} />}
                         <DayTimeline
                           day={activeTimelineDay}
                           variant="full"
@@ -1153,6 +1157,9 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
 
         {/* Sticky mobile bottom save bar (design §3.9 & §4.1) */}
         <div className="tripsage-sheet-footer">
+          <button type="button" className={travelerButtonClassName({ variant: "secondary", size: "lg", className: "tripsage-sheet-ask" })} onClick={onCloseDrawer}>
+            Hỏi trợ lý
+          </button>
           {!busy && !noticePresent && (
             <TripsageSaveSection
               result={proposal}

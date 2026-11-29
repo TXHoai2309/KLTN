@@ -58,7 +58,7 @@ export const PERSONA_CASES: PersonaCase[] = [
     selection: [["nui-cam", "quan-ba"], ["nui-doi", "yen-minh", "tham-ma", "sung-la", "nha-vuong"], ["cho-dong-van", "lung-cu", "dong-van"], ["ma-pi-leng", "lung-tam"], ["bac-sum"]],
     // Ticket 09: what a designing model sends for this family (gentle pace, lunch and nap blocks, two nights in Đồng Văn).
     design: { days: [
-      { theme: "Tới nơi, đi nhẹ", why: "Xe tới 10:00: nhận xe, ăn trưa, nghỉ trưa rồi lên Quản Bạ.", overnightTown: "Quản Bạ", blocks: [
+      { theme: "Tới nơi, đi nhẹ", why: "Xe tới 10:00: nhận xe, ăn trưa, nghỉ trưa rồi lên Quản Bạ.", overnightTown: "Quản Bạ", planB: "Mưa hoặc bé mệt: ngủ lại TP Hà Giang, sáng mai lên Quản Bạ sớm.", blocks: [
         { kind: "VISIT", ref: "nui-cam" }, { kind: "MEAL", title: "Ăn trưa ở TP Hà Giang", minutes: 60 }, { kind: "REST", title: "Nghỉ trưa cho bé", minutes: 45 }, { kind: "VISIT", ref: "quan-ba" },
       ] },
       { theme: "Thung lũng và dinh thự", overnightTown: "Đồng Văn", blocks: [
