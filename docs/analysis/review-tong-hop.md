@@ -79,7 +79,45 @@ Các hình 4.4 (trừ quan hệ "Hỏi"), 4.6, 4.7 và 4.8 (trừ phần thiếu
 1. **Câu thông báo sai nghĩa.** Ảnh ghi "Du Già: dự kiến đến nơi lúc 13:13 …, **sớm hơn** giờ mở đầu 09:42", nhưng 13:13 muộn hơn 09:42. Code kiểm đúng (`visit.startMinute < estimatedArrival`, tức đến muộn hơn giờ đã xếp), nhưng câu chữ và mã lỗi `JOURNEY_ARRIVAL_TOO_EARLY` lại nói ngược. Vị trí: `apps/web/src/modules/trip-edit/edit-journey-server.ts:257-262`. Nên sửa câu thành "muộn hơn giờ bắt đầu lượt đầu tiên" trước khi chụp lại, vì hội đồng nhìn ảnh là thấy.
 2. **Số điểm cần xem lại không khớp:** khung chính ghi 6, thanh bên ghi 7. Nếu không giải thích được (ví dụ một bên tính thêm chặng đi/về) thì nên chụp lại.
 
-### E.4. Các hình còn lại
+### E.4. ERD kinh điển, ERD hạn chế và mô hình quan hệ (4.9–4.29, kiểm ngày 28/11)
+
+**Lỗi hệ thống: ERD hạn chế gộp các bảng 1–1, còn DB thật để tách riêng.** Mô hình quan hệ (4.26–4.30) và schema lại vẽ tách, nên hai nhóm hình mâu thuẫn nhau:
+
+| Hình ERD hạn chế | Gộp vào | Thực tế trong DB |
+|---|---|---|
+| 4.13–4.16, 4.17, 4.22 | `destination` có các cột `editorial_*`, kể cả `editorial_present` (không tồn tại) | Bảng riêng `destination_editorial`, khoá chính `destinationId` (1–1) |
+| 4.16–4.19 | `trip` có các cột `publication_*` | Bảng riêng `trip_companion_publication`, `tripId @unique` (1–1) |
+| 4.21 | `qa_conversation` có các cột `planning_*` | Bảng riêng `assistant_planning_workspace`, khoá chính `conversationId` (1–1) |
+| 4.22 | `rag_document` có các cột `origin_*` và `publication_*` | Hai bảng riêng `rag_domain_origin` và `rag_index_publication` |
+| 4.23 | `rag_chunk` có các cột `embedding_*` | Bảng riêng `rag_chunk_embedding`, `chunkId @unique` (1–1) |
+
+Hệ quả là khoá ngoại vẽ sai:
+- **4.19:** `trip_companion_membership`, `_message`, `_read_marker` vẽ khoá ngoại `tripId`, trong khi DB dùng `publicationId` (Hình 4.30 vẽ đúng). Bảng bên trái 4.19 còn **mất tên bảng**: tiêu đề trống.
+- **Hình 4.13** vẽ bảng `destination_alias`, nhưng DB không có bảng này: tên gọi khác lưu trong cột mảng `destination.aliases text[]`. Hình 4.9 vẽ "Tên gọi khác" thành thực thể có khoá riêng, đúng ra phải là thuộc tính đa trị.
+- Tên các bảng nối M–N `area_destination`, `area_culture`, `community_culture` không có trong DB. Prisma tạo bảng ẩn `_AreaToDestination`, `_AreaToCultureContent`, `_CommunityToCultureContent`.
+
+**Cách sửa (chọn một):**
+- Giữ cách gộp và thêm một câu giải thích: "ERD hạn chế gộp các quan hệ 1–1 vào thực thể chính; khi cài đặt, các quan hệ này được tách thành bảng riêng (xem mô hình quan hệ)". Đồng thời sửa khoá ngoại ở 4.19 thành `publicationId` và đặt lại tên bảng bị trống.
+- Hoặc vẽ lại các ERD hạn chế theo đúng bảng thật. Cách này khớp với "55 bảng" hơn.
+
+**Lỗi riêng từng hình:**
+
+| Hình | Lỗi | Bằng chứng |
+|---|---|---|
+| 4.12, 4.26 | `admin_audit_event` có **hai** khoá ngoại tới `user` (`actorId`, `targetUserId`) nhưng chỉ vẽ một đường. Hình 4.4 vẽ đúng hai quan hệ | `AdminAuditEvent` có hai `@relation` |
+| 4.21 | Vẽ `user` 1–N `qa_conversation`, nhưng không có khoá ngoại này (chủ thể có thể là khách). Hình 4.27 vẽ đúng | `QaConversation` không có `@relation` tới User |
+| 4.28 | `destination_editorial` vẽ là N–1 (chân chim phía editorial), thực tế là 1–1 | `destinationId` là khoá chính |
+| 4.26 | Thiếu `runtime_config_audit` (đã có ở 4.24) | |
+| 4.28, 4.29 | Thiếu `content_area`, `content_community`, các bảng nối M–N và `destination_travel_time` | |
+
+**Những hình khớp schema:** 4.10, 4.11, 4.14 (trừ tên bảng nối), 4.15, 4.18, 4.20, 4.23 (trừ phần gộp embedding), 4.24, 4.25, 4.27, 4.29.
+
+### E.5. Hai điểm kiểm thêm
+
+- **Số công cụ TripSage là 23**: 15 công cụ cơ bản, 3 công cụ mở theo cờ (`checkBudget`, `searchFlights`, `searchHotels`), 2 công cụ bộ nhớ (`rememberPreference`, `recallMemories`) và 3 công cụ thông tin (`getWeatherForecast`, `listMyTrips`, `getMyTrip`). Báo cáo ghi 17 là sai. Đáng chú ý: **`checkBudget` là công cụ chat ước tính ngân sách, không phải nhóm ràng buộc của Validator**. Có lẽ đây là nguồn gốc câu "Validator kiểm Ngân sách" ở mục 3.2.5 và 4.1.3.3. Nên viết: "Ngân sách được ước tính bằng công cụ chat (khi bật), không phải ràng buộc cứng của Validator".
+- **Mục 4.3.3 bị dán đè (đã xác nhận):** ngay dưới tiêu đề "4.3.3. Giao diện" là đoạn 4 PostgreSQL trigger, tiếp theo là chữ cụt "torial)", rồi nhảy tới 4.3.3.3. Thiếu 4.3.3.1 (có lẽ là trang chủ) và 4.3.3.2 (có lẽ là "Khám phá điểm đến & Editorial"). Nội dung về 4 trigger thì **đúng** với migration (`session_requires_active_user`, `erase_assistant_planning_on_tombstone`, `trip_companion_history_delete_guard`, `trip_companion_terminal_cancellation`); cần chuyển đoạn này về mục thiết kế CSDL 4.2 và sửa "54 bảng" thành 55.
+
+### E.6. Các hình còn lại
 
 - Swimlane 2.24–2.43, BFD/DFD 3.1–3.13 và kiến trúc 4.1–4.2: xem nhận xét từng hình và bản sửa Mermaid ở `review-bao-cao.md` mục 4. Hình sai nặng nhất là DFD1 (3.5), DFD 3.8 và DFD 3.9–3.11 (có kho D7 và "ngân sách" không tồn tại).
 - **Báo cáo không có** sơ đồ use case, sequence hay state. Hội đồng có thể hỏi; bản sequence và state viết sẵn nằm ở `review-bao-cao.md` mục 4.6–4.7.
@@ -97,8 +135,6 @@ Các hình 4.4 (trừ quan hệ "Hỏi"), 4.6, 4.7 và 4.8 (trừ phần thiếu
 ## G. Chưa kiểm
 
 - Số liệu trong file Excel QA.
-- Mục 4.3.3 trong .docx.
-- Em chưa tự xem: ERD 4.9–4.26, mô hình quan hệ 4.26, 4.28, 4.29, wireframe 4.32–4.36 và ảnh giao diện ngoài 4.44.
-- Số 23 công cụ TripSage.
+- Wireframe 4.32–4.36 và các ảnh giao diện ngoài 4.44.
 - Dữ liệu production (Stadia hay Google, số điểm đến, số tài liệu RAG).
 - Typecheck và test: chưa chạy ở bản nào.
