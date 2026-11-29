@@ -11,6 +11,7 @@ import type { TimelineSuggestion } from "./tripsage-timeline";
 import {
   INTEREST_VALUES,
   MAX_DURATION_DAYS,
+  MOBILITY_CONSTRAINT_VALUES,
   MIN_DURATION_DAYS,
   PACE_VALUES,
   TRANSPORT_VALUES,
@@ -31,6 +32,18 @@ export const overnightAreaConstraintSchema = z.object({
 export type OvernightAreaConstraint = z.infer<typeof overnightAreaConstraintSchema>;
 
 const clock = z.number().int().min(0).max(1439);
+
+/** Ticket 02 (ADR-60 §1): party profile, room plan and budget recorded in chat. `ageAssumed`: "bé" with no age, read as under 6. */
+export const BUDGET_STYLES = ["SAVING", "STANDARD", "COMFORT"] as const;
+export type BudgetStyle = (typeof BUDGET_STYLES)[number];
+export const partyChildSchema = z.object({ age: z.number().int().min(0).max(17).optional(), ageAssumed: z.literal(true).optional() }).strict();
+export const partySchema = z.object({
+  adults: z.number().int().min(0).max(20),
+  children: z.array(partyChildSchema).max(10).optional(),
+  seniors: z.number().int().min(0).max(20).optional(),
+}).strict();
+export const roomPlanSchema = z.object({ rooms: z.number().int().min(1).max(20).optional(), familyRoom: z.boolean().optional() }).strict();
+export const budgetSchema = z.object({ capVnd: z.number().int().min(0).max(1_000_000_000).optional(), style: z.enum(BUDGET_STYLES).optional() }).strict();
 
 /** Default departure (07:00) and final-day return deadline (18:00) applied when the traveler has not set clocks (ADR-43). */
 export const DEFAULT_DEPARTURE_MINUTE = 420;
@@ -75,6 +88,10 @@ export const tripInfoSchema = z.object({
   flightDeclined: z.boolean().optional(),
   /** Traveler-stated overnight area constraints (Point 1: e.g. "tối ngày 2 nghỉ ở Đồng Văn"), persisted across edit turns unless cleared. */
   overnightAreas: z.array(overnightAreaConstraintSchema).max(13).optional(),
+  party: partySchema.optional(),
+  mobilityConstraints: z.array(z.enum(MOBILITY_CONSTRAINT_VALUES)).max(MOBILITY_CONSTRAINT_VALUES.length).optional(),
+  roomPlan: roomPlanSchema.optional(),
+  budget: budgetSchema.optional(),
 }).strict();
 export type TripsageTripInfo = z.infer<typeof tripInfoSchema>;
 export type { AssumableField };
@@ -87,7 +104,7 @@ export const TRIP_INFO_DEFAULTS: {
   departureMinute: number;
   returnDeadlineMinute: number;
 } = {
-  interests: ["NATURE", "ADVENTURE"],
+  interests: ["NATURE"], // ADR-60 §3: no default ADVENTURE (it pulled hiking stops into family trips)
   pace: "PACKED", // owner decision 2026-11-22 (ADR-46): afternoons are used by default; the traveler can still ask for a calmer pace
   travelers: 2,
   departureMinute: DEFAULT_DEPARTURE_MINUTE,

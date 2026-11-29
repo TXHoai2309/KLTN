@@ -30,7 +30,7 @@ describe("tripInfoSchema", () => {
 describe("second-cluster and clock defaults", () => {
   it("fills interests, pace, travelers and 07:00/18:00 clocks and names what was defaulted", () => {
     expect(withTripInfoDefaults({ transport: "CAR" })).toEqual({
-      info: { transport: "CAR", interests: ["NATURE", "ADVENTURE"], pace: "PACKED", travelers: 2, departureMinute: 420, returnDeadlineMinute: 1080 },
+      info: { transport: "CAR", interests: ["NATURE"], pace: "PACKED", travelers: 2, departureMinute: 420, returnDeadlineMinute: 1080 },
       defaulted: ["interests", "pace", "travelers", "departureMinute", "returnDeadlineMinute"],
     });
     expect(withTripInfoDefaults({ ...INFO, pace: "PACKED", travelers: 1, departureMinute: 360, returnDeadlineMinute: 1020 }).defaulted).toEqual([]);

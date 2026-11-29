@@ -103,7 +103,85 @@ export function hasGentlePaceWording(texts: readonly string[]): boolean {
   return false;
 }
 
-const MUST_VISIT_CUE = /\b(?:nhat\s+dinh|phai\s+co|bat\s+buoc|khong\s+the\s+thieu|khong\s+duoc\s+bo)\b/u;
+const NUMBER_WORDS: Record<string, number> = { mot: 1, hai: 2, ba: 3, bon: 4, nam: 5, sau: 6, bay: 7, tam: 8, chin: 9, muoi: 10 };
+const toCount = (token: string | undefined): number | null => {
+  if (!token) return null;
+  if (/^\d+$/u.test(token)) return Number(token);
+  return NUMBER_WORDS[token] ?? null;
+};
+const COUNT = "(\\d{1,2}|mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi)";
+
+export type PartyProfileSignals = {
+  /** Children found in the text; `ageAssumed` means "bé" with no age, read as under 6 (ADR-60 §2). */
+  children: { age?: number; ageAssumed?: true }[];
+  /** True when the traveler said there are no children ("không có trẻ em"). */
+  noChildren: boolean;
+  seniors: number;
+  adults: number | null;
+  motionSickness: boolean;
+  rooms: number | null;
+  familyRoom: boolean;
+  budgetCapVnd: number | null;
+  budgetStyle: "SAVING" | "STANDARD" | "COMFORT" | null;
+};
+
+/**
+ * Ticket 02 (ADR-60 §1–2): deterministic safety net that reads the party profile from traveler messages. It never
+ * overrides what the model recorded; the caller only fills missing fields. Later messages win over earlier ones.
+ */
+export function extractPartyProfileSignals(texts: readonly string[]): PartyProfileSignals {
+  const out: PartyProfileSignals = { children: [], noChildren: false, seniors: 0, adults: null, motionSickness: false, rooms: null, familyRoom: false, budgetCapVnd: null, budgetStyle: null };
+  for (const raw of texts) {
+    if (!raw?.trim()) continue;
+    const folded = foldSignalText(raw);
+    const negated = NEGATED_CHILD_CLAUSES.test(folded);
+    NEGATED_CHILD_CLAUSES.lastIndex = 0;
+    const cleaned = folded.replace(NEGATED_CHILD_CLAUSES, " ").replace(NON_CHILD_BE_COMPOUNDS, " ").replace(/\s+/gu, " ").trim();
+    if (negated && !hasYoungChildSignal([raw])) { out.noChildren = true; out.children = []; }
+
+    const childAges: number[] = [];
+    let seniorAges = 0;
+    for (const match of cleaned.matchAll(/\b(\d{1,3})\s*(tuoi|thang)\b/gu)) {
+      const value = Number(match[1]);
+      const before = cleaned.slice(Math.max(0, (match.index ?? 0) - 12), match.index ?? 0);
+      if (/\b(?:tren|hon|tu)\s*$/u.test(before)) continue;
+      // "N tháng" is an infant only right after a child word ("bé 8 tháng"), never a date ("ngày 1 tháng sau").
+      if (match[2] === "thang") { if (value <= 24 && /\b(?:be|chau|con|em\s+be)\s*$/u.test(before)) childAges.push(0); }
+      else if (match[2] === "tuoi" && value <= 12) childAges.push(value);
+      else if (match[2] === "tuoi" && value >= 60) seniorAges += 1;
+    }
+    const counted = /\b(?:co\s+)?(\d{1,2}|hai|ba|bon)\s+(?:be|chau|con\s+nho|tre(?:\s+(?:em|nho))?)\b/u.exec(cleaned);
+    const childCount = Math.max(childAges.length, toCount(counted?.[1]) ?? 0, hasYoungChildSignal([raw]) ? 1 : 0);
+    if (childCount > 0) {
+      out.noChildren = false;
+      out.children = Array.from({ length: childCount }, (_, i) => (childAges[i] !== undefined ? { age: childAges[i]! } : { ageAssumed: true as const }));
+    }
+
+    const seniorWords = /\b(?:ong\s+ba|bo\s+me\s+(?:gia|lon\s+tuoi|cao\s+tuoi|(?:\S+\s+){0,3}\d{2}\s*tuoi))\b/u.test(cleaned) ? 2
+      : /\b(?:ong\s+noi|ong\s+ngoai|ba\s+noi|ba\s+ngoai|nguoi\s+gia|nguoi\s+lon\s+tuoi|nguoi\s+cao\s+tuoi|cu\s+gia)\b/u.test(cleaned) ? 1 : 0;
+    const seniors = Math.max(seniorWords, seniorAges);
+    if (seniors > 0) out.seniors = seniors;
+
+    const couple = /\b(?:2|hai)\s+vo\s+chong\b|\bvo\s+chong\s+(?:minh|toi|anh|em)\b/u.test(cleaned) ? 2 : null;
+    const adults = toCount(new RegExp(`\\b${COUNT}\\s+nguoi\\s+lon\\b`, "u").exec(cleaned)?.[1]) ?? couple;
+    if (adults !== null) out.adults = adults;
+
+    if (/\bsay\s+xe\b/u.test(cleaned) && !/\b(?:khong|ko|chua)\s+(?:bi\s+)?say\s+xe\b/u.test(cleaned)) out.motionSickness = true;
+
+    const rooms = toCount(new RegExp(`\\b${COUNT}\\s+phong\\b`, "u").exec(cleaned)?.[1]);
+    if (rooms !== null && rooms >= 1 && rooms <= 20) out.rooms = rooms;
+    if (/\bphong\s+gia\s+dinh\b/u.test(cleaned)) out.familyRoom = true;
+
+    const cap = /\b(?:toi\s+da|khong\s+qua|duoi|ngan\s+sach(?:\s+(?:khoang|tam|la|co))?|tong\s+(?:khoang|tam))\s+(\d{1,3}(?:[.,]\d)?)\s*(?:trieu|tr)\b/u.exec(cleaned)
+      ?? /\b(\d{1,3}(?:[.,]\d)?)\s*(?:trieu|tr)\s+(?:thoi|do\s+lai|tro\s+xuong)\b/u.exec(cleaned);
+    if (cap) out.budgetCapVnd = Math.round(Number(cap[1]!.replace(",", ".")) * 1_000_000);
+    if (/\b(?:tiet\s+kiem|binh\s+dan|gia\s+re|it\s+tien)\b/u.test(cleaned)) out.budgetStyle = "SAVING";
+    else if (/\b(?:thoai\s+mai|cao\s+cap|sang\s+trong|nghi\s+duong)\b/u.test(cleaned)) out.budgetStyle = "COMFORT";
+  }
+  return out;
+}
+
+const MUST_VISIT_CUE =/\b(?:nhat\s+dinh|phai\s+co|bat\s+buoc|khong\s+the\s+thieu|khong\s+duoc\s+bo)\b/u;
 
 /**
  * R1: catalog places the traveler names in a "must" sentence ("nhất định phải có cột cờ Lũng Cú, đèo Mã Pì Lèng và sông Nho Quế").

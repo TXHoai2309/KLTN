@@ -6,6 +6,7 @@ import { formatDistanceKm } from "../../lib/traveler-number-format";
 import { isUsablePlanningCandidate, scheduleSelection } from "../assistant-planning/planning-engine";
 import type { JourneyBalancePreferences } from "../trip-origin/journey-planner";
 import { detectRelaxAndFamilySignals, findMustVisitIds, foldSignalText } from "./tripsage-relax-signals";
+import { CHILD_AGE_CHIP, mergeProfileSignals, profileAssumptionNote, requirementProfileFields } from "./tripsage-party-profile";
 import { applyGroupSizeDurationScale, selectPlannerDays } from "../trip-planner/planner-engine";
 import { arrangeTripRoute, orderRoundTrip, stopValue } from "../trip-planner/planner-route";
 import type { TravelTimeCacheBundle } from "../trip-planner/destination-travel-cache";
@@ -409,6 +410,10 @@ const recordInputSchema = tripInfoSchema.omit({ assumedFields: true }).extend({
   mealSuggestionsDeclined: tripInfoSchema.shape.mealSuggestionsDeclined.describe("Ghi true khi người dùng từ chối gợi ý tìm quán ăn để không hỏi lại trong chuyến này."),
   lodgingKind: tripInfoSchema.shape.lodgingKind.describe("Loại chỗ ở người dùng thích (HOTEL khách sạn, HOMESTAY, GUESTHOUSE nhà nghỉ bình dân, ANY không quan trọng)."),
   flightDeclined: tripInfoSchema.shape.flightDeclined.describe("Ghi true khi người dùng từ chối đi máy bay ra Hà Nội để không tra vé máy bay cho chuyến này."),
+  party: tripInfoSchema.shape.party.describe("Thành phần đoàn khách đã nói: adults (người lớn), children (mỗi trẻ { age } nếu biết tuổi; KHÔNG biết tuổi thì bỏ trống age), seniors (số người cao tuổi). Ghi [] cho children khi khách nói không có trẻ em."),
+  mobilityConstraints: tripInfoSchema.shape.mobilityConstraints.describe("Ràng buộc vận động khách nêu: AVOID_LONG_WALKING, NO_STEEP_TERRAIN, WHEELCHAIR_OR_MOBILITY_AID, YOUNG_CHILDREN, SENIORS, MOTION_SICKNESS (say xe)."),
+  roomPlan: tripInfoSchema.shape.roomPlan.describe("Số phòng khách muốn (rooms) và có muốn phòng gia đình (familyRoom) không; chỉ ghi khi khách nói."),
+  budget: tripInfoSchema.shape.budget.describe("Ngân sách cả đoàn: capVnd (trần, VND, ví dụ 'tối đa 10 triệu' = 10000000) và style (SAVING tiết kiệm, STANDARD, COMFORT thoải mái)."),
   overnightAreas: tripInfoSchema.shape.overnightAreas.describe("CHỈ ghi khi người dùng trực tiếp nói rõ muốn nghỉ/ngủ đêm ngày N ở khu vực X hoặc bấm chip nghỉ đêm (ví dụ [{ afterDay: 2, area: 'Đồng Văn' }]); TUYỆT ĐỐI KHÔNG tự đặt để rút ngắn chặng về (hãy dùng departureMinute hoặc bớt/đổi điểm ngày cuối); gửi [] để bỏ."),
 }).strict();
 
@@ -467,6 +472,12 @@ export function createTripsageChatTools(context: TripsageToolContext) {
   let rerunPropose: ((input: z.infer<typeof proposeInputSchema>, options: unknown) => Promise<unknown>) | null = null;
   const maxProposals = context.maxProposals ?? TRIPSAGE_CHAT_TURN_LIMITS.maxProposals;
   let tripInfo: TripsageTripInfo = { ...context.tripInfo };
+  const profileTexts = () => [...(context.userHistoryTexts ?? []), context.latestUserText ?? ""].filter(Boolean);
+  /** Ticket 02: fills the party profile from traveler messages when the model has not recorded it (never overrides). */
+  const syncProfile = () => {
+    const merged = mergeProfileSignals(tripInfo, profileTexts());
+    if (merged !== tripInfo) { tripInfo = merged; context.emitTripInfo?.(tripInfo); }
+  };
   let currentJourney: TripJourney | null = context.journey ?? null;
   /** Stop ids per day of the itinerary suggestions attach to: this turn's newest proposal, else the one the browser shows. */
   let latestDays: string[][] | null = context.currentItinerary?.days.map(day => day.stops.map(stop => stop.id)) ?? null;
@@ -754,7 +765,8 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         }
       }
       const nextEntries = Object.entries(input).filter(([, value]) => value !== undefined);
-      const nextTripInfo: TripsageTripInfo = { ...tripInfo, ...Object.fromEntries(nextEntries) };
+      // Ticket 02: the model's fields win; deterministic profile signals only fill what is still missing.
+      const nextTripInfo: TripsageTripInfo = mergeProfileSignals({ ...tripInfo, ...Object.fromEntries(nextEntries) }, profileTexts());
       if (nextTripInfo.tripStartDate && nextTripInfo.tripEndDate && nextTripInfo.tripEndDate < nextTripInfo.tripStartDate) {
         return { ok: false as const, code: "INVALID_DATE_RANGE", message: "Ngày về cả chuyến không thể trước ngày khởi hành." };
       }
@@ -1460,6 +1472,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         const missing = missingTripInfo(withTripInfoDefaults(tripInfo).info, resolveEffectiveJourney(currentJourney, tripInfo));
         return { ok: false as const, code: "MISSING_REQUIRED_INFO", message: "Cần xác nhận điểm xuất phát trước khi lập lịch.", missing: missing.map(m => m.field), questions: missing.map(m => m.question) };
       }
+      syncProfile();
       // ADR-44: fill any missing first-cluster fields with server-owned Assumed draft values; user-stated fields always win.
       const assumedSet = new Set<AssumableField>(tripInfo.assumedFields ?? []);
       const candidateTripInfo: TripsageTripInfo = { ...tripInfo };
@@ -1526,7 +1539,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         if (!input.selection) throw new AppError("INVALID_AI_PLAN", "Thiếu danh sách điểm đến theo ngày. Hãy gọi listDestinations rồi chọn điểm.", 422);
         if (input.selection.days.length !== effective.durationDays) throw new AppError("INVALID_AI_PLAN", `Lịch phải có đúng ${effective.durationDays} ngày như đã ghi. Muốn đổi số ngày thì hỏi người dùng rồi ghi bằng recordTripInfo.`, 422);
         const dayRhythm = effective.lunchMinutes !== undefined || effective.dayEndMinute !== undefined ? { lunchMinutes: effective.lunchMinutes ?? 60, dayEndMinute: effective.dayEndMinute ?? 1080 } : undefined;
-        const requirement = tripRequirementInputSchema.parse({ startDate: effective.startDate ?? null, durationDays: effective.durationDays, transport: effective.transport, interests: effective.interests, pace: effective.pace, journey: effectiveJourney, ...(dayRhythm ? { dayRhythm } : {}) });
+        const requirement = tripRequirementInputSchema.parse({ startDate: effective.startDate ?? null, durationDays: effective.durationDays, transport: effective.transport, interests: effective.interests, pace: effective.pace, journey: effectiveJourney, ...requirementProfileFields(effective), ...(dayRhythm ? { dayRhythm } : {}) });
         context.emitPlanProgress?.({ step: "SELECT", state: "running" });
         const base = await candidates();
         const usableBase = base.filter(isUsablePlanningCandidate);
@@ -1863,6 +1876,8 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           context.emitQuickReplies?.(["Giữ lịch này", "Đi sớm hơn ngày cuối", "Bớt điểm ngày cuối"]);
         } else if (statedDate?.tentative) {
           context.emitQuickReplies?.(["Đổi ngày", "Xem bảng chi phí", "Đổi nhịp đi"]);
+        } else if (profileAssumptionNote(candidateTripInfo)) {
+          context.emitQuickReplies?.([CHILD_AGE_CHIP, "Xem bảng chi phí"]);
         }
         latestDays = result.days.map(day => day.stops.map(stop => stop.destination.id));
         latestOvernightStays = result.journeyPlan?.overnightStays ?? [];
@@ -1917,6 +1932,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         const unmetOvernightNote = overnightCheck.unmet.length > 0
           ? ` QUAN TRỌNG — CHƯA XẾP ĐƯỢC NGHỈ ĐÊM THEO YÊU CẦU: ${overnightCheck.unmet.map(u => u.explanation).join(" ")} Hãy giải thích lý do cụ thể này cho người dùng và đặt câu hỏi kết xoay quanh đúng vấn đề nghỉ đêm kèm các nút giải quyết ${JSON.stringify(overnightCheck.unmet[0]!.chips)} (TUYỆT ĐỐI KHÔNG chuyển sang hỏi vé xe hay quán ăn).`
           : "";
+        const profileNote = profileAssumptionNote(candidateTripInfo);
         const relaxSpreadNote = relaxSignals.relaxAddDayMode
           ? " CHẾ ĐỘ GIÃN LỊCH ĐÃ BẬT (S14): máy chủ đã giãn lịch, giữ số điểm hiện có (không lấp thêm điểm mới, chỉ bổ sung điểm bắt buộc nếu trước đó bị rơi), chia lại đều sang số ngày mới và kéo đêm cuối về gần TP Hà Giang để về sớm hơn. Trong câu trả lời PHẢI nói rõ đã giãn lịch, giữ số điểm, về sớm hơn và TUYỆT ĐỐI KHÔNG gợi ý thêm điểm tham quan mới."
           : "";
@@ -1943,7 +1959,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             problems: result.checks.filter(check => check.status === "VIOLATION").flatMap(check => check.issues.slice(0, 6).map(issue => ({ check: check.key, day: issue.day ?? null, code: issue.code, message: issue.message }))),
             repairHint: "Có vi phạm. Đọc problems rồi chỉnh đúng ngày bị nêu (máy chủ đã thử bớt điểm kém nổi bật nhất; nếu vẫn chưa đạt thì thay điểm xa nhất của ngày đó bằng điểm gần tuyến hơn) và gọi proposeItinerary lại một lần; đừng đổi các ngày không bị nêu. Nếu vẫn không đạt, nói thẳng với người dùng nguyên nhân và đề xuất điều chỉnh.",
           } : {}),
-          note: `Lịch đầy đủ đã hiển thị cho người dùng. Chỉ nhận xét ngắn; trạng thái khác PASS nghĩa là chưa được xác nhận. Máy chủ đã sắp thứ tự và chia ngày theo tuyến đường; giới thiệu đúng thứ tự trong lịch.${survivingAddedStops.length ? ` Máy chủ đã thêm ${survivingAddedStops.map(cleanStopName).join(", ")} để lấp thời gian trống.` : ""}${relaxSpreadNote}${missingRequiredNote}${unmetOvernightNote}${returnAdvisory ? ` QUAN TRỌNG — LƯU Ý GIỜ VỀ (KHÔNG CHẶN LƯU): ${returnAdvisory.message} Hãy nêu ngắn gọn 1 câu về giờ về dự kiến so với giờ mong muốn, khẳng định CHUYẾN VẪN LƯU ĐƯỢC (tuyệt đối KHÔNG gạ thêm ngày hay nhận là AI lên sai lịch), rồi mời chọn giữ lịch hoặc chỉnh nhẹ.` : ""}${blockingAssumed.length > 0 ? ` Đây là bản nháp giả định (${assumedFields.join(", ")}): viết đúng một dòng nêu các giả định đang dùng, hỏi ĐÚNG MỘT câu về giả định quan trọng nhất (nơi xuất phát hoặc ngày đi), đưa giả định còn lại vào suggestReplies; lịch chưa lưu được cho tới khi xác nhận nơi xuất phát và ngày đi.` : context.features?.has("hotels") && result.days.length > 1 ? " Ngày đi và nơi xuất phát đã xác nhận: hãy gọi song song trong cùng một bước searchHotels (stays gồm các khu nghỉ đêm, gộp đêm liên tiếp cùng điểm cuối ngày) cùng estimateCosts / planAccessLeg (nếu không phụ thuộc nhau) để panel cập nhật nhanh." : " Có thể gọi song song các công cụ độc lập như searchPlaces (chỗ nghỉ) và estimateCosts trong cùng một bước."}${external.length ? " Có địa điểm ngoài danh mục (Google Maps): chưa được kiểm tra, thời gian ở lại chỉ là ước tính, lịch này chưa thể lưu." : ""}` };
+          note: `Lịch đầy đủ đã hiển thị cho người dùng. Chỉ nhận xét ngắn; trạng thái khác PASS nghĩa là chưa được xác nhận. Máy chủ đã sắp thứ tự và chia ngày theo tuyến đường; giới thiệu đúng thứ tự trong lịch.${survivingAddedStops.length ? ` Máy chủ đã thêm ${survivingAddedStops.map(cleanStopName).join(", ")} để lấp thời gian trống.` : ""}${relaxSpreadNote}${profileNote ? ` ${profileNote}` : ""}${missingRequiredNote}${unmetOvernightNote}${returnAdvisory ? ` QUAN TRỌNG — LƯU Ý GIỜ VỀ (KHÔNG CHẶN LƯU): ${returnAdvisory.message} Hãy nêu ngắn gọn 1 câu về giờ về dự kiến so với giờ mong muốn, khẳng định CHUYẾN VẪN LƯU ĐƯỢC (tuyệt đối KHÔNG gạ thêm ngày hay nhận là AI lên sai lịch), rồi mời chọn giữ lịch hoặc chỉnh nhẹ.` : ""}${blockingAssumed.length > 0 ? ` Đây là bản nháp giả định (${assumedFields.join(", ")}): viết đúng một dòng nêu các giả định đang dùng, hỏi ĐÚNG MỘT câu về giả định quan trọng nhất (nơi xuất phát hoặc ngày đi), đưa giả định còn lại vào suggestReplies; lịch chưa lưu được cho tới khi xác nhận nơi xuất phát và ngày đi.` : context.features?.has("hotels") && result.days.length > 1 ? " Ngày đi và nơi xuất phát đã xác nhận: hãy gọi song song trong cùng một bước searchHotels (stays gồm các khu nghỉ đêm, gộp đêm liên tiếp cùng điểm cuối ngày) cùng estimateCosts / planAccessLeg (nếu không phụ thuộc nhau) để panel cập nhật nhanh." : " Có thể gọi song song các công cụ độc lập như searchPlaces (chỗ nghỉ) và estimateCosts trong cùng một bước."}${external.length ? " Có địa điểm ngoài danh mục (Google Maps): chưa được kiểm tra, thời gian ở lại chỉ là ước tính, lịch này chưa thể lưu." : ""}` };
       } catch (error) {
         // A plan the server rejected for its input (wrong day count, unknown id) is a correction, not one of the turn's tries.
         if (error instanceof AppError && error.code === "INVALID_AI_PLAN") {

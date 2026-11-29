@@ -204,9 +204,31 @@ export function mergeLatestCostForSave(input: {
  * gaps are unchecked data of external places (Ticket 09). A FAILED check or other missing data gives null.
  */
 export function chatSavePlan(result: PlannerResult): { proposal: TripProposal; unchecked: UncheckedItem[] } | null {
-  const pass = toSaveProposal(result);
+  const gated = withoutMobilityDataGap(result);
+  const pass = toSaveProposal(gated);
   if (pass) return { proposal: pass, unchecked: [] };
-  return toUncheckedSavePlan(result);
+  return toUncheckedSavePlan(gated);
+}
+
+/** MOBILITY issue codes that only mean "the destination has no effort data yet" (ADR-60 §5). */
+export const MOBILITY_DATA_GAP_CODES = ["ACCESSIBILITY_UNKNOWN", "EFFORT_UNKNOWN"] as const;
+
+/**
+ * Ticket 02 (ADR-59 §4, ADR-60 §5): the saved Trip stores no mobility result and the server re-check has no mobility group,
+ * so a MOBILITY check whose only issues are missing effort data does not take away Save. Only the Save gate sees this copy;
+ * the shown plan keeps MOBILITY as INSUFFICIENT_DATA, never PASS. A MOBILITY violation still blocks.
+ */
+export function withoutMobilityDataGap(result: PlannerResult): PlannerResult {
+  const mobility = result.checks.find(check => check.key === "MOBILITY");
+  if (!mobility || mobility.status !== "INSUFFICIENT_DATA" || !mobility.issues.every(issue => (MOBILITY_DATA_GAP_CODES as readonly string[]).includes(issue.code))) return result;
+  const checks = result.checks.map(check => (check.key === "MOBILITY" ? { ...check, status: "PASS" as const, issues: [] } : check));
+  const allPass = checks.every(check => check.status === "PASS");
+  return {
+    ...result,
+    checks,
+    status: allPass && result.status === "INSUFFICIENT_DATA" ? "PROPOSAL_READY" : result.status,
+    eligibleForFinalConfirmation: result.eligibleForFinalConfirmation || (allPass && Boolean(result.requirement.startDate) && Boolean(result.requirement.journey)),
+  };
 }
 
 /**
