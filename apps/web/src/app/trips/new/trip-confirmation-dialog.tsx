@@ -5,7 +5,6 @@ import { ArrowRight, AlertCircle, LoaderCircle, X } from "lucide-react";
 import {
   INTEREST_OPTIONS,
   type CompanionType,
-  type MobilityConstraint,
   type TripInterest,
   type TripPace,
   type TripTransport,
@@ -27,8 +26,6 @@ export type TripConfirmationDialogProps = {
   companionGroupSize: string;
   interests: TripInterest[];
   pace: TripPace | "";
-  mobilityFlags: MobilityConstraint[];
-  mobilityNote: string;
 };
 
 export default function TripConfirmationDialog({
@@ -44,8 +41,6 @@ export default function TripConfirmationDialog({
   companionGroupSize,
   interests,
   pace,
-  mobilityFlags,
-  mobilityNote,
 }: TripConfirmationDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
 
@@ -101,14 +96,6 @@ export default function TripConfirmationDialog({
   if (pace === "RELAXED") personalizationTags.push("Thư thả");
   else if (pace === "MODERATE") personalizationTags.push("Vừa phải");
   else if (pace === "PACKED") personalizationTags.push("Nhiều trải nghiệm");
-
-  if (mobilityFlags.length > 0) {
-    personalizationTags.push(`${mobilityFlags.length} lưu ý sức khỏe`);
-  }
-
-  if (mobilityNote.trim()) {
-    personalizationTags.push("Có ghi chú");
-  }
 
   const hasPersonalization = personalizationTags.length > 0;
   const personalizationSummary = personalizationTags.join(" · ");

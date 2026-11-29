@@ -163,14 +163,6 @@ export function applyExtractionToForm(
   if (pace.status === "EXTRACTED") {
     addCandidate(fields, suggestions, "pace", pace.value, pace.sourceText);
   }
-  const mobility = result.fields.mobilityConstraints;
-  if (mobility.status === "EXTRACTED") {
-    addCandidate(fields, suggestions, "mobilityFlags", [...mobility.value.flags], mobility.sourceText);
-    if (mobility.value.note) {
-      addCandidate(fields, suggestions, "mobilityNote", mobility.value.note, mobility.sourceText);
-    }
-  }
-
   return { fields, suggestions };
 }
 

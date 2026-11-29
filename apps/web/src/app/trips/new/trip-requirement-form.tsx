@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { buildTripAssistantRequest, retainTripAssistantRequest } from "@/modules/trip-requirement/trip-assistant-handoff";
 import { ArrowLeft } from "lucide-react";
 import { useUnsavedChanges } from "@/components/admin/use-unsaved-changes";
 
@@ -48,7 +50,6 @@ import {
 } from "@/modules/trip-requirement/trip-creation-draft";
 import type {
   CompanionType,
-  MobilityConstraint,
   TripInterest,
   TripPace,
   TripTransport,
@@ -103,12 +104,10 @@ function markAiFieldsInDraft(
   if (suggestions.pace?.status === "APPLIED") {
     draft.fields.pace = { ...draft.fields.pace, origin: "AI" };
   }
-  if (suggestions.mobilityFlags?.status === "APPLIED" || suggestions.mobilityNote?.status === "APPLIED") {
-    draft.fields.mobilityConstraints = { ...draft.fields.mobilityConstraints, origin: "AI" };
-  }
 }
 
-export default function TripRequirementForm({ userId }: { userId?: string } = {}) {
+export default function TripRequirementForm({ userId, assistantPlanning = false }: { userId?: string; assistantPlanning?: boolean } = {}) {
+  const router = useRouter();
   const [fields, setFields] = useState<TripRequirementFormFields>(INITIAL_FIELDS);
   const [journey, setJourney] = useState<TripJourney | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -134,7 +133,7 @@ export default function TripRequirementForm({ userId }: { userId?: string } = {}
     if (saved) {
       setFields(saved.fields);
       setJourney(saved.journey);
-      if (saved.planner) {
+      if (saved.planner && !assistantPlanning) {
         setPlanner(saved.planner);
         const urlStep = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("step") : null;
         setActiveTab(urlStep === "details" ? "details" : saved.activeTab);
@@ -144,7 +143,7 @@ export default function TripRequirementForm({ userId }: { userId?: string } = {}
       setRestoredFromDraft(true);
     }
     setDraftHydrated(true);
-  }, [userId]);
+  }, [userId, assistantPlanning]);
 
   // Persist temporary draft & keep ?step= synced in URL (ADR-41).
   useEffect(() => {
@@ -299,7 +298,10 @@ export default function TripRequirementForm({ userId }: { userId?: string } = {}
         setFields(applied.fields);
         setExtractionSuggestions(applied.suggestions);
         setAiModalOpen(false);
-        setFeedback("AI đã điền các thông tin tìm thấy từ mô tả của bạn.");
+        // ADR-59: say so rather than silently ignoring what was described.
+        setFeedback(outcome.result.fields.mobilityConstraints.status === "MISSING"
+          ? "AI đã điền các thông tin tìm thấy từ mô tả của bạn."
+          : "AI đã điền các thông tin tìm thấy từ mô tả của bạn. Hệ thống chưa kiểm tra được khả năng đi lại, nên thông tin này không được đưa vào lịch trình.");
         return;
       }
 
@@ -432,9 +434,7 @@ export default function TripRequirementForm({ userId }: { userId?: string } = {}
       const confirmed = confirmDraft(baseDraft, checkResult, new Date());
       if (confirmed.confirmation.snapshot) {
         setConfirmDialogOpen(false);
-        setPlanner(structuredClone(confirmed.confirmation.snapshot));
-        setReviewOpen(false);
-        setActiveTab("planner");
+        startPlanning(structuredClone(confirmed.confirmation.snapshot));
       } else {
         setConfirmDialogOpen(false);
         const draft = draftFromFormFields(fields);
@@ -460,8 +460,19 @@ export default function TripRequirementForm({ userId }: { userId?: string } = {}
   }
 
   function handleReviewConfirmed(confirmedSnapshot: ConfirmedTripRequirement) {
-    setPlanner(confirmedSnapshot);
+    startPlanning(confirmedSnapshot);
+  }
+
+  /** The assistant builds the itinerary when it is available; the form's own preview is the fallback. */
+  function startPlanning(snapshot: ConfirmedTripRequirement) {
     setReviewOpen(false);
+    if (assistantPlanning && userId) {
+      retainTripAssistantRequest(userId, buildTripAssistantRequest(snapshot.requirement));
+      allowLeave();
+      router.push("/assistant");
+      return;
+    }
+    setPlanner(snapshot);
     setActiveTab("planner");
   }
 
@@ -522,10 +533,6 @@ export default function TripRequirementForm({ userId }: { userId?: string } = {}
             onInterestsChange={(ints) => updateField("interests", ints)}
             pace={fields.pace as TripPace | ""}
             onPaceChange={(p) => updateField("pace", p)}
-            mobilityFlags={fields.mobilityFlags as MobilityConstraint[]}
-            onMobilityFlagsChange={(flags) => updateField("mobilityFlags", flags)}
-            mobilityNote={fields.mobilityNote}
-            onMobilityNoteChange={(note) => updateField("mobilityNote", note)}
             journey={journey}
             onJourneyChange={setJourney}
             onOpenAIModal={() => setAiModalOpen(true)}
@@ -550,8 +557,6 @@ export default function TripRequirementForm({ userId }: { userId?: string } = {}
             companionGroupSize={fields.companionGroupSize}
             interests={fields.interests as TripInterest[]}
             pace={fields.pace as TripPace | ""}
-            mobilityFlags={fields.mobilityFlags as MobilityConstraint[]}
-            mobilityNote={fields.mobilityNote}
           />
 
           {aiModalOpen && (

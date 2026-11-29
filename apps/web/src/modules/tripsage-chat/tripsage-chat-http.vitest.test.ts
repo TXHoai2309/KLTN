@@ -163,3 +163,59 @@ describe("Tripsage OpenAI provider", () => {
     expect(second).not.toHaveProperty("max_tokens");
   });
 });
+
+describe("first turn carrying trip data (form handoff)", () => {
+  const tripInfo = { transport: "CAR", durationDays: 3, startDate: "2027-01-09", travelers: 4 };
+  const clocks = { departureMinute: 390, returnDeadlineMinute: 1140, returnDepartureMinute: null };
+  const searched = { origin: { label: "Cầu Giấy, Hà Nội", latitude: 21.0362, longitude: 105.7906, source: "GOOGLE_PLACES", confirmed: true }, ...clocks };
+  const hub = { origin: { label: "Hà Nội (bến xe Mỹ Đình)", latitude: 21.0287, longitude: 105.7782, source: "MANUAL", confirmed: true }, ...clocks };
+
+  async function turn(messages: unknown[], journey: unknown, formHandoff = true) {
+    const saved: { type: string; data?: unknown }[] = [];
+    const conversations = () => ({
+      recordUserMessage: async () => ({ status: "SUCCESS", replayed: false, data: { conversationId: "c-form", title: "Lịch", messageId: "m-u" } }),
+      recordAssistantMessage: async (input: { parts: { type: string }[] }) => {
+        saved.push(...input.parts);
+        return { status: "SUCCESS", replayed: false, data: { conversationId: "c-form", messageId: "m-a" } };
+      },
+    });
+    const response = await tripsageChatResponse(req({ messages, tripInfo, journey, ...(formHandoff ? { formHandoff } : {}) }), deps({ conversations }));
+    expect(response.status).toBe(200);
+    return { stream: await response.text(), saved };
+  }
+
+  it("returns the trip data to the browser and saves it, so later turns and reloads keep it", async () => {
+    const { stream, saved } = await turn([userMessage("Lập giúp mình lịch trình Hà Giang 3 ngày bằng ô tô.")], hub);
+    expect(stream).toContain('"type":"data-trip-info"');
+    expect(stream).toContain('"type":"data-journey"');
+    expect(saved.find(part => part.type === "data-trip-info")?.data).toEqual({ tripInfo });
+    expect(saved.some(part => part.type === "data-journey")).toBe(true);
+  });
+
+  it("keeps a searched origin in the open chat but never stores its coordinates (ADR-43)", async () => {
+    const { stream, saved } = await turn([userMessage("Lập giúp mình lịch trình Hà Giang.")], searched);
+    expect(stream).toContain("Cầu Giấy, Hà Nội");
+    expect(saved.some(part => part.type === "data-journey")).toBe(false);
+    expect(JSON.stringify(saved)).not.toContain("105.7906");
+  });
+
+  // The browser opens one message per id it sees, so data written before `start` becomes a second bubble.
+  it("puts the trip data inside the reply message, not ahead of it", async () => {
+    const { stream } = await turn([userMessage("Lập giúp mình lịch trình Hà Giang.")], hub);
+    const types = stream.split(String.fromCharCode(10)).filter(line => line.startsWith("data: {")).map(line => (JSON.parse(line.slice(6)) as { type: string }).type);
+    expect(types.indexOf("start")).toBeGreaterThanOrEqual(0);
+    for (const type of ["data-trip-info", "data-journey"]) expect(types.indexOf(type)).toBeGreaterThan(types.indexOf("start"));
+  });
+
+  it("leaves an ordinary chat turn as it was", async () => {
+    const { stream, saved } = await turn([userMessage("Xin chào")], hub, false);
+    expect(stream).not.toContain('"type":"data-trip-info"');
+    expect(saved.some(part => part.type === "data-trip-info" || part.type === "data-journey")).toBe(false);
+  });
+
+  it("does not repeat the trip data once the conversation has an assistant reply", async () => {
+    const reply = { id: "a1", role: "assistant", parts: [{ type: "text", text: "Chào bạn" }] };
+    const { stream } = await turn([userMessage("Xin chào"), reply, { ...userMessage("Giãn ngày 2"), id: "m2" }], hub);
+    expect(stream).not.toContain('"type":"data-trip-info"');
+  });
+});

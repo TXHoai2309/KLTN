@@ -47,8 +47,8 @@ describe("apply-extraction", () => {
       companionGroupSize: "2",
       interests: ["FOOD", "PHOTOGRAPHY"],
       pace: "RELAXED",
-      mobilityFlags: ["AVOID_LONG_WALKING"],
-      mobilityNote: "nghỉ giữa chặng",
+      mobilityFlags: [], // ADR-59: no longer filled from a description
+      mobilityNote: "",
     });
     expect(result.suggestions.durationDays?.status).toBe("APPLIED");
     expect(result.suggestions.interests?.sourceText).toBe("chụp ảnh và ăn uống");

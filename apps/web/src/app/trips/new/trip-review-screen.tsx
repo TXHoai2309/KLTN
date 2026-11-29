@@ -93,6 +93,9 @@ export type TripReviewScreenProps = {
   onDraftChange?: (draft: TripRequirementReviewDraft) => void;
 };
 
+// ADR-59: mobility constraints stay in the data model for saved trips but are no longer asked for here.
+const SHOWN_FIELD_KEYS: readonly ReviewFieldKey[] = REVIEW_FIELD_KEYS.filter(key => key !== "mobilityConstraints");
+
 function fieldErrorId(field: string): string {
   return `trip-review-error-${field.replaceAll(".", "-")}`;
 }
@@ -734,7 +737,7 @@ export default function TripReviewScreen({
         <div className="trip-review-summary" id="trip-review-title" role="status" aria-live="polite">
           <div className="trip-heading-icon" aria-hidden="true"><Sparkles size={20} /></div>
           <div>
-            <strong>{valueCount}/7 thông tin đã có, {issueCount} mục cần xử lý</strong>
+            <strong>{valueCount}/{SHOWN_FIELD_KEYS.length} thông tin đã có, {issueCount} mục cần xử lý</strong>
             {uneditedAiCount > 0 && <p>{uneditedAiCount} thông tin đang là gợi ý AI chưa được bạn chỉnh sửa.</p>}
           </div>
         </div>
@@ -771,7 +774,7 @@ export default function TripReviewScreen({
         />
 
         <div className="trip-review-field-list">
-          {REVIEW_FIELD_KEYS.map((key) => {
+          {SHOWN_FIELD_KEYS.map((key) => {
             const field = editableDraft.fields[key];
             const visibleFieldIssues = field.issues.filter((issue) => !isLegacyClarificationIssue(issue));
             const value = formatValue(key, field.value);
@@ -902,7 +905,7 @@ export default function TripReviewScreen({
                 }
               </p>
               <dl className="trip-review-confirmed-summary">
-                {REVIEW_FIELD_KEYS.map((key) => (
+                {SHOWN_FIELD_KEYS.map((key) => (
                   <div key={key}>
                     <dt>{reviewFieldLabel(key)}</dt>
                     <dd>{formatValue(key, confirmation.snapshot?.requirement[key] as ReviewValueMap[typeof key] | null) ?? "Chưa có thông tin"}</dd>

@@ -5,10 +5,8 @@ import { Check, Minus, Plus, X } from "lucide-react";
 import {
   COMPANION_OPTIONS,
   INTEREST_OPTIONS,
-  MOBILITY_CONSTRAINT_OPTIONS,
   PACE_OPTIONS,
   type CompanionType,
-  type MobilityConstraint,
   type TripInterest,
   type TripPace,
 } from "@/modules/trip-requirement/trip-requirement-contract";
@@ -25,10 +23,6 @@ export type TripPersonalizationSheetProps = {
   onInterestsChange: (interests: TripInterest[]) => void;
   pace: TripPace | "";
   onPaceChange: (pace: TripPace | "") => void;
-  mobilityFlags: MobilityConstraint[];
-  onMobilityFlagsChange: (flags: MobilityConstraint[]) => void;
-  mobilityNote: string;
-  onMobilityNoteChange: (note: string) => void;
 };
 
 export default function TripPersonalizationSheet({
@@ -43,10 +37,6 @@ export default function TripPersonalizationSheet({
   onInterestsChange,
   pace,
   onPaceChange,
-  mobilityFlags,
-  onMobilityFlagsChange,
-  mobilityNote,
-  onMobilityNoteChange,
 }: TripPersonalizationSheetProps) {
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
@@ -121,16 +111,6 @@ export default function TripPersonalizationSheet({
     } else {
       if (interests.length < 8) {
         onInterestsChange([...interests, val]);
-      }
-    }
-  };
-
-  const toggleMobilityFlag = (val: MobilityConstraint) => {
-    if (mobilityFlags.includes(val)) {
-      onMobilityFlagsChange(mobilityFlags.filter((f) => f !== val));
-    } else {
-      if (mobilityFlags.length < 6) {
-        onMobilityFlagsChange([...mobilityFlags, val]);
       }
     }
   };
@@ -300,55 +280,6 @@ export default function TripPersonalizationSheet({
                 );
               })}
             </div>
-          </section>
-
-          <div className="trip-sheet-divider" />
-
-          {/* ── 4. Lưu ý sức khỏe & an toàn ── */}
-          <section className="trip-sheet-section">
-            <div className="trip-sheet-section-header">
-              <h3 className="trip-sheet-section-title">Lưu ý sức khỏe & an toàn</h3>
-              <span className="trip-sheet-section-hint">Hỗ trợ tối ưu cung đường đèo dốc</span>
-            </div>
-
-            <div className="trip-sheet-chips-grid" role="group" aria-label="Ràng buộc sức khỏe">
-              {MOBILITY_CONSTRAINT_OPTIONS.map((opt) => {
-                const isSelected = mobilityFlags.includes(opt.value);
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    className="trip-sheet-chip-btn"
-                    data-selected={isSelected}
-                    onClick={() => toggleMobilityFlag(opt.value)}
-                  >
-                    {isSelected && <Check size={14} className="trip-sheet-check" aria-hidden="true" />}
-                    <span>{opt.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          <div className="trip-sheet-divider" />
-
-          {/* ── 5. Ghi chú khác ── */}
-          <section className="trip-sheet-section">
-            <div className="trip-sheet-section-header">
-              <h3 className="trip-sheet-section-title">Ghi chú khác</h3>
-              <span className="trip-sheet-section-hint">Thể trạng, dị ứng hoặc yêu cầu đặc biệt</span>
-            </div>
-
-            <textarea
-              id="trip-sheet-note"
-              className="trip-sheet-textarea"
-              placeholder="Ví dụ: có người dễ say xe nặng trên đèo Mã Pì Lèng, muốn ưu tiên nghỉ ngơi yên tĩnh..."
-              rows={3}
-              maxLength={200}
-              value={mobilityNote}
-              onChange={(e) => onMobilityNoteChange(e.target.value)}
-            />
-            <span className="trip-sheet-char-count">{mobilityNote.length}/200</span>
           </section>
         </div>
 

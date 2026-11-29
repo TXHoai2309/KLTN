@@ -85,6 +85,7 @@ import {
   restoreQueueToDraft,
 } from "./tripsage-chat-queue";
 import { conversationToOpen, rememberActiveConversation } from "./tripsage-active-conversation";
+import { consumeTripAssistantRequest, type TripAssistantRequest } from "@/modules/trip-requirement/trip-assistant-handoff";
 
 /**
  * Lifts the answer's closing question out of the prose so it sits right above its quick-reply buttons.
@@ -150,6 +151,8 @@ export function TripsageChatClient({
       : "",
   );
   const draftEditedRef = useRef(false);
+  // Trip data handed over by `/trips/new`; it stands in until the stream returns the conversation's own copy.
+  const formSeedRef = useRef<TripAssistantRequest | null>(null);
   const transcriptRef = useRef<HTMLDivElement>(null);
   const lastStreamActivityRef = useRef(0);
   const internalRecoveryAbortRef = useRef(false);
@@ -476,14 +479,15 @@ export function TripsageChatClient({
   }, [activeConversationId, selectedStops, state.tripInfo]);
 
   bodyRef.current = {
-    journey: state.journey,
-    tripInfo: preselectedTripInfo,
+    journey: state.journey ?? formSeedRef.current?.journey ?? null,
+    tripInfo: state.tripInfo ?? formSeedRef.current?.tripInfo ?? preselectedTripInfo,
     itinerary: itineraryCurrent ? summarizeItinerary(latestItinerary) : null,
     suggestions: itineraryCurrent ? state.suggestions : undefined,
     accessLeg: state.accessLeg?.data ?? null,
     cost: state.cost?.data ?? null,
     originCandidatesToken: state.originCandidatesToken,
     conversationId: activeConversationId,
+    formHandoff: formSeedRef.current !== null,
   };
 
   useEffect(() => { if (!busy) setStatus(null); }, [busy]);
@@ -767,6 +771,7 @@ export function TripsageChatClient({
       if (preferredSource !== "LEGACY") {
         const detail = await fetchAssistantConversationDetail(id).catch(() => null);
         if (detail) {
+          formSeedRef.current = null;
           setLegacyReadOnly(null);
           setActiveConversationId(detail.conversation.id);
           setSavedRecord(
@@ -786,6 +791,7 @@ export function TripsageChatClient({
       }
       const legacy = await fetchConversationDetail(id).catch(() => null);
       if (legacy) {
+        formSeedRef.current = null;
         setActiveConversationId(legacy.conversation.id);
         bodyRef.current = { ...bodyRef.current, conversationId: null };
         setMessages([]);
@@ -801,6 +807,16 @@ export function TripsageChatClient({
   }
 
   useEffect(() => {
+    const request = consumeTripAssistantRequest(identity);
+    // A link with its own parameters wins: a request left over from an unfinished visit is dropped, not sent.
+    if (request && !initialConversationId && !window.location.search) {
+      // A form request always opens a new chat, never the one this tab remembers.
+      rememberActiveConversation(identity, null);
+      formSeedRef.current = request;
+      bodyRef.current = { ...bodyRef.current, tripInfo: request.tripInfo, journey: request.journey, formHandoff: true };
+      send(request.text);
+      return;
+    }
     const id = conversationToOpen(identity, initialConversationId, window.location.search);
     if (!id) return;
     void openConversationById(id);
@@ -809,6 +825,7 @@ export function TripsageChatClient({
 
   function startNewChat() {
     if (busy || saveLocked) return;
+    formSeedRef.current = null;
     clearQueueState();
     setLegacyReadOnly(null);
     setActiveConversationId(null);

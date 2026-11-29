@@ -6518,3 +6518,9 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
 - **Known issues:** Lỗi có sẵn ở `tripsage-cost-card.vitest.test.ts` (Bug 3 CSS); **S3b** và **B7** chưa được duyệt nên giữ nguyên.
 - **Decisions:** Tuân thủ ADR-53, ADR-55, ADR-57 và quyết định duyệt S14/S6 ngày 2026-11-26 trong `tong-hop-loi-2026-11-26.md`.
 - **Next step:** Chủ dự án rà commit trên `master`, push/deploy để smoke test lại đúng kịch bản hội thoại `6bcbc4b7` trên production.
+
+## 2026-11-30 — TRIP-FORM-TO-ASSISTANT
+
+- Biểu mẫu `/trips/new` giao việc lập lịch cho Trợ lý AI khi chat khả dụng; nếu không thì dùng trang xem trước cũ (ADR-59). Ngừng thu thập hạn chế đi lại trên biểu mẫu.
+- Kiểm: typecheck đạt; Vitest 4977 đạt, 237 bỏ qua, 1 lỗi CSS có sẵn (`tripsage-cost-card`, lỗi cả khi không có thay đổi). `npm run build` và `git diff --check` đạt. Không đổi schema, không migration. Nhánh `master`.
+- Chưa làm: thử trình duyệt với tài khoản thật; sửa swimlane P02-A, DFD1, DFD2 và báo cáo.

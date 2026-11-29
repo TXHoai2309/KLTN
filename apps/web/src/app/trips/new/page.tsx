@@ -7,7 +7,8 @@ import { buildAuthLoginHref } from "@/lib/auth-return-to";
 import { AppError } from "@/server/http/app-error";
 import { requireActor } from "@/server/authorization/guard";
 import { authorizationDependencies } from "@/server/authorization/server";
-import { applicationSettings } from "@/modules/runtime-config/runtime-config-service";
+import { applicationSettings, qaSettings } from "@/modules/runtime-config/runtime-config-service";
+import { isConfiguredQaRuntimeEnabled } from "@/modules/ai/qa-runtime-gate";
 import TripRequirementForm from "./trip-requirement-form";
 
 export const metadata: Metadata = {
@@ -26,7 +27,8 @@ export default async function NewTripPage() {
 
   if (!actor) return <AccessDenied />;
   const chatEnabled = await applicationSettings().then(settings => settings.chatEnabled, () => false);
-  // Flag-gated entry to the chat planner; the existing form stays unchanged.
+  // The form hands over to the chat only when `/assistant` can actually serve it (its QA gate and chat setting).
+  const assistantPlanning = chatEnabled && await qaSettings().then(isConfiguredQaRuntimeEnabled, () => false);
   return (
     <>
       {chatEnabled && (
@@ -34,7 +36,7 @@ export default async function NewTripPage() {
           <a href="/assistant">Thử lập hành trình bằng trò chuyện</a>
         </p>
       )}
-      <TripRequirementForm userId={actor.id} />
+      <TripRequirementForm userId={actor.id} assistantPlanning={assistantPlanning} />
     </>
   );
 }

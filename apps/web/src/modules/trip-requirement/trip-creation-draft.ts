@@ -43,9 +43,12 @@ export function readTripCreationDraft(
     const activeTab: TripCreationStep = parsed.activeTab === "planner" && parsed.planner ? "planner" : "details";
     return {
       version: 1,
-      fields: parsed.fields,
+      // ADR-59: a draft written before mobility intake was removed must not bring the values back.
+      fields: { ...parsed.fields, mobilityFlags: [], mobilityNote: "" },
       journey: parsed.journey ?? null,
-      planner: parsed.planner ?? null,
+      planner: parsed.planner
+        ? { ...parsed.planner, requirement: { ...parsed.planner.requirement, mobilityConstraints: null } }
+        : null,
       activeTab,
       updatedAt: parsed.updatedAt,
     };

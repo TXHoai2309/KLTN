@@ -853,6 +853,8 @@ export function streamTripsageChat(input: {
   onPersistAssistant?: (parts: StoredAssistantPart[], trace: ToolTrace | null) => Promise<MutationOutcome<unknown>>;
   signal?: AbortSignal;
   onSettled?: () => void;
+  /** The request was opened by the `/trips/new` form, so its trip data has to be echoed and recorded. */
+  formHandoff?: boolean;
 } & Pick<TripsageToolContext, "flights" | "hotels" | "memory" | "info">): Response {
   const limits = { ...TRIPSAGE_CHAT_TURN_LIMITS, ...input.limits };
   const settle = once(input.onSettled);
@@ -1025,6 +1027,16 @@ export function streamTripsageChat(input: {
       const baseInstructions = input.features?.size ? tripsageChatInstructions(input.features) : TRIPSAGE_CHAT_INSTRUCTIONS;
       const instructions = baseInstructions + infoToolInstructions(input.info);
       const turnNow = input.planning.now?.() ?? new Date();
+      // Trip data that arrived with the opening message (the /trips/new handoff) came from no tool call. Echo it once:
+      // the browser only keeps what the stream returns, and only recorded parts survive a reload.
+      // They are recorded here and streamed right after `start`: anything sent earlier opens a second message in the browser.
+      const openingParts = input.formHandoff && !input.messages.some(message => message.role === "assistant")
+        ? [
+          ...(input.tripInfo ? [{ type: "data-trip-info" as const, id: "trip-info", data: { tripInfo: input.tripInfo } }] : []),
+          ...(input.journey ? [{ type: "data-journey" as const, id: "journey", data: { journey: input.journey } }] : []),
+        ]
+        : [];
+      openingParts.forEach(recordDataPart); // sanitizeStoredParts keeps a journey only for a fixed-hub origin (ADR-43 §6)
       const result = streamText({ model: input.model, instructions: [instructions, buildTripsageContext({ now: turnNow, latestUserText: input.latestUserText, recentMessages: input.messages, catalogPlaceNames, ambiguityResolution, tripInfo: input.tripInfo, itinerary: input.currentItinerary, suggestions: input.suggestions, journey: input.journey, accessLeg: input.accessLeg, originCandidates: input.originCandidates })].filter(Boolean).join("\n\n"), messages: input.messages, abortSignal: signal,
         // One bounded upstream attempt per step: the SDK's silent backoff retries would multiply cost and eat the 60 s budget.
         maxRetries: 0,
@@ -1098,6 +1110,7 @@ export function streamTripsageChat(input: {
           if (chunk.type === "start") {
             controller.enqueue(chunk);
             enqueueInitialConversationMeta(controller);
+            for (const part of openingParts) controller.enqueue(part as UIMessageChunk);
             return;
           }
           if (!announced && chunk.type === "text-start") {

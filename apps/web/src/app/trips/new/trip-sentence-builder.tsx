@@ -13,7 +13,6 @@ import {
 import {
   INTEREST_OPTIONS,
   type CompanionType,
-  type MobilityConstraint,
   type TripInterest,
   type TripPace,
   type TripTransport,
@@ -41,10 +40,6 @@ export type TripSentenceBuilderProps = {
   onInterestsChange?: (interests: TripInterest[]) => void;
   pace: TripPace | "";
   onPaceChange?: (pace: TripPace | "") => void;
-  mobilityFlags: MobilityConstraint[];
-  onMobilityFlagsChange?: (flags: MobilityConstraint[]) => void;
-  mobilityNote: string;
-  onMobilityNoteChange?: (note: string) => void;
 
   journey?: TripJourney | null;
   onJourneyChange?: (journey: TripJourney) => void;
@@ -81,10 +76,6 @@ export default function TripSentenceBuilder({
   onInterestsChange,
   pace,
   onPaceChange,
-  mobilityFlags,
-  onMobilityFlagsChange,
-  mobilityNote,
-  onMobilityNoteChange,
   journey,
   onJourneyChange,
   onSubmit,
@@ -138,20 +129,10 @@ export default function TripSentenceBuilder({
   else if (pace === "MODERATE") summaryTags.push("Vừa phải");
   else if (pace === "PACKED") summaryTags.push("Nhiều trải nghiệm");
 
-  if (mobilityFlags.length > 0) {
-    summaryTags.push(`${mobilityFlags.length} lưu ý sức khỏe`);
-  }
-
-  if (mobilityNote.trim()) {
-    summaryTags.push("Có ghi chú");
-  }
-
   const totalConfigured =
     (companionType ? 1 : 0) +
     (interests.length > 0 ? 1 : 0) +
-    (pace ? 1 : 0) +
-    (mobilityFlags.length > 0 ? 1 : 0) +
-    (mobilityNote.trim() ? 1 : 0);
+    (pace ? 1 : 0);
 
   const hasPersonalization = totalConfigured > 0;
   const personalizationSummaryText =
@@ -576,10 +557,6 @@ export default function TripSentenceBuilder({
         onInterestsChange={onInterestsChange ?? (() => {})}
         pace={pace}
         onPaceChange={onPaceChange ?? (() => {})}
-        mobilityFlags={mobilityFlags}
-        onMobilityFlagsChange={onMobilityFlagsChange ?? (() => {})}
-        mobilityNote={mobilityNote}
-        onMobilityNoteChange={onMobilityNoteChange ?? (() => {})}
       />
     </div>
   );

@@ -1419,3 +1419,16 @@ Partially supersede `ADR-47` **for cost estimates (`kind: "COST"`) only** (fligh
 
 - No Prisma schema migration is required (`trip_pinned_item.payload` stores optional `visitFingerprint` backward-compatibly).
 - Every newly saved chat trip with a matching cost estimate displays `"Chi phí ước tính"` immediately on `/trips/[id]`, while keeping flights/hotels/meals opt-in and companion privacy intact.
+
+## ADR-59 — Biểu mẫu tạo chuyến giao việc lập lịch cho Trợ lý AI; ngừng thu thập hạn chế đi lại (2026-11-30)
+
+- **Status:** Accepted by the owner (2026-11-30). Story: [TRIP-FORM-TO-ASSISTANT](stories/TRIP-FORM-TO-ASSISTANT.md). Amends ADR-20 (proposal step of `/trips/new`) and ADR-41 (item 4, planner step).
+- **Context:** The form's preview could not be questioned or refined by the assistant, and returning to the form discarded the proposal. The form collected mobility constraints that no destination data can verify.
+- **Decision:**
+  1. When the assistant can serve `/assistant` (chat setting and QA runtime gate both on), a checked form requirement opens a new chat and sends a templated message once, with `tripInfo` and `journey`. The handoff stays in same-tab memory; it never goes into a URL or storage.
+  2. Origin and start date follow the chat rules (ADR-43, ADR-44). No new required field.
+  3. For a request marked `formHandoff` with no assistant reply yet, the server echoes and records the opening trip data. ADR-43 §6 still applies: only a fixed-hub journey is stored.
+  4. When the assistant is unavailable, the previous preview runs unchanged.
+  5. `/trips/new` stops collecting mobility constraints (form, AI fill, old drafts). The data model, Validator and saved-trip display are unchanged. This narrows the Product Spec intake list for this form only.
+- **Alternatives:** Hand an already generated proposal to the chat (rejected: two copies, and the chat re-plans without some form inputs). Teach the chat and Save checks to carry mobility constraints (rejected for now: more change for a check that can only report insufficient data).
+- **Consequences:** The assistant chooses stops for this entry point, so results can differ between runs and cost an AI call. A searched origin is not restored after a reload, as in the existing chat. No migration.

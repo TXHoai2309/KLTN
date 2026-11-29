@@ -365,6 +365,7 @@ export function buildTripsageChatBody(input: {
   cost?: CostPart | null;
   originCandidatesToken?: string | null;
   conversationId?: string | null;
+  formHandoff?: boolean;
 }) {
   return {
     messages: compactChatMessagesForRequest(input.messages),
@@ -376,6 +377,7 @@ export function buildTripsageChatBody(input: {
     ...(input.cost ? { cost: input.cost } : {}),
     originCandidatesToken: input.originCandidatesToken ?? null,
     ...(input.conversationId ? { conversationId: input.conversationId } : {}),
+    ...(input.formHandoff ? { formHandoff: true } : {}),
   };
 }
 

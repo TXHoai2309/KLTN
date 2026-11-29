@@ -1355,36 +1355,9 @@ body:has(.trip-shell) .global-assistant-launcher {
 }
 
 /* Textarea in Sheet */
-.trip-shell .trip-sheet-textarea {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1.5px solid #dce5e0;
-  border-radius: 12px;
-  font-family: inherit;
-  font-size: 13.5px;
-  color: #103325;
-  background: #ffffff;
-  resize: vertical;
-  outline: none;
-  transition: border-color 0.15s ease;
-}
 
-.dark .trip-shell .trip-sheet-textarea {
-  background: #192722;
-  border-color: #2a3e35;
-  color: #ffffff;
-}
 
-.trip-shell .trip-sheet-textarea:focus {
-  border-color: #257859;
-  box-shadow: 0 0 0 2px rgba(37, 120, 89, 0.12);
-}
 
-.trip-shell .trip-sheet-char-count {
-  font-size: 11px;
-  color: #637a6e;
-  align-self: flex-end;
-}
 
 /* Sheet Footer */
 .trip-shell .trip-sheet-footer {

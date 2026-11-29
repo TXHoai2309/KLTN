@@ -117,6 +117,7 @@ export async function tripsageChatResponse(request: Request, deps: TripsageChatH
             signOriginCandidates: secret ? candidates => signOriginCandidates({ userId: actor.userId, candidates, secret, nowMs: (deps.now?.() ?? new Date()).getTime() }) : undefined,
             latestUserText: latestUser.text,
             conversation,
+            formHandoff: (body as { formHandoff?: unknown } | null)?.formHandoff === true,
             onPersistAssistant: conversationStore && conversation
               ? (parts, trace) => conversationStore.recordAssistantMessage({
                   userId: actor.userId,

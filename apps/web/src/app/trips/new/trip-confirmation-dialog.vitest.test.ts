@@ -17,8 +17,6 @@ describe("TripConfirmationDialog", () => {
         companionGroupSize: "",
         interests: [],
         pace: "",
-        mobilityFlags: [],
-        mobilityNote: "",
       }),
     );
 
@@ -45,8 +43,6 @@ describe("TripConfirmationDialog", () => {
         companionGroupSize: "4",
         interests: ["NATURE", "PHOTOGRAPHY"],
         pace: "MODERATE",
-        mobilityFlags: [],
-        mobilityNote: "",
       }),
     );
 
@@ -73,8 +69,6 @@ describe("TripConfirmationDialog", () => {
         companionGroupSize: "",
         interests: [],
         pace: "",
-        mobilityFlags: [],
-        mobilityNote: "",
       }),
     );
 
@@ -95,8 +89,6 @@ describe("TripConfirmationDialog", () => {
         companionGroupSize: "",
         interests: [],
         pace: "",
-        mobilityFlags: [],
-        mobilityNote: "",
       }),
     );
 
@@ -119,8 +111,6 @@ describe("TripConfirmationDialog", () => {
         companionGroupSize: "",
         interests: [],
         pace: "",
-        mobilityFlags: [],
-        mobilityNote: "",
       }),
     );
 
