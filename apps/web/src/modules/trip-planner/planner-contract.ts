@@ -58,6 +58,16 @@ export type PlannerDay = z.infer<typeof plannerDaySchema>;
 const issueSchema = z.object({ code: z.string().max(80), message: z.string().max(500), day: z.number().int().min(1).max(14).nullable(), destinationId: id.nullable() }).strict();
 export const plannerCheckSchema = z.object({ key: z.enum(CHECK_KEYS), status: checkStatusSchema, issues: z.array(issueSchema).max(80) }).strict();
 export type PlannerCheck = z.infer<typeof plannerCheckSchema>;
+/**
+ * Ticket 06/07 (ADR-59 §4): red lines, same PASS / VIOLATION / INSUFFICIENT_DATA vocabulary as `checks` but kept apart so
+ * they never take away Save (ADR-57). Missing data is never a pass.
+ */
+export const RED_LINE_KEYS = ["MEAL_WINDOW", "DAYLIGHT", "DAILY_DRIVE", "ACCESS_LEG_FIT", "OVERNIGHT_FIT", "BACKTRACK"] as const;
+export type RedLineKey = (typeof RED_LINE_KEYS)[number];
+const redLineIssueSchema = issueSchema.extend({ hint: z.string().max(300).optional() }).strict();
+export const redLineCheckSchema = z.object({ key: z.enum(RED_LINE_KEYS), status: checkStatusSchema, issues: z.array(redLineIssueSchema).max(40) }).strict();
+export type RedLineCheck = z.infer<typeof redLineCheckSchema>;
+export type RedLineIssue = z.infer<typeof redLineIssueSchema>;
 export const plannerResultSchema = z.object({
   journeyPlan: journeyPlanSchema.optional(),
   proposalId: id, phase: z.literal("PRELIMINARY_PROPOSAL"),
@@ -68,6 +78,7 @@ export const plannerResultSchema = z.object({
   /** Assumed first-cluster fields for an Assumed draft (ADR-44). Present only when at least one field is assumed. */
   assumedFields: z.array(z.enum(ASSUMABLE_FIELDS)).max(ASSUMABLE_FIELDS.length).optional(),
   eligibleForFinalConfirmation: z.boolean(),
+  redLines: z.array(redLineCheckSchema).max(RED_LINE_KEYS.length).optional(),
 }).strict().superRefine((proposal, ctx) => {
   const fail = (message: string) => ctx.addIssue({ code: "custom", message });
   if (proposal.days.length !== proposal.requirement.durationDays || proposal.days.some((day, index) => day.day !== index + 1)) fail("Day sequence mismatch.");

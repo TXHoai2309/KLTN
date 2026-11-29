@@ -19,6 +19,8 @@ export type PlannerCandidate = z.infer<typeof plannerDestinationSchema> & {
   /** Editorial "best time to visit" and visit notes (L3); advisory text for the chat, never passed to the Validator. */
   bestVisitTime?: string;
   visitNotes?: string;
+  /** Ticket 06/12 (ADR-60 §5): physical effort of the visit; absent means unknown (never a pass for children or seniors). */
+  effortLevel?: "EASY" | "MODERATE" | "HARD" | null;
   openingDays: { dayOfWeek: string; status: string; intervals: { opensAtMinute: number; closesAtMinute: number }[] }[];
 };
 export const MAX_CANDIDATES = 64;

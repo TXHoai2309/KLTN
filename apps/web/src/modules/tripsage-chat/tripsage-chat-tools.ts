@@ -1,3 +1,7 @@
+import { derivePlanningPolicy, profileFromRequirement } from "../trip-planner/planning-policy";
+import { validateMealDaylightDrive } from "../trip-planner/planner-red-lines";
+import type { RedLineCheck } from "../trip-planner/planner-contract";
+import { computeSunTimes } from "../trip-weather/sun-times";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 import { AppError } from "../../server/http/app-error";
@@ -21,7 +25,7 @@ import type { ExternalPlaceSuggestion, PlacesSearch } from "./tripsage-places";
 import { haversine } from "../trip-planner/planner-geography";
 import { resolveOvernightAnchorTown } from "../../lib/overnight-anchor";
 import { activityAnchors, nearbyActivitySuggestions, nearbyLodgingSuggestions, OVERNIGHT_TOWN_CENTERS, type EveningAnchorDiagnostic } from "./tripsage-activities";
-import { SUGGESTION_KINDS, suggestionSchema, timelineSlotIds, type TimelineSuggestion } from "./tripsage-timeline";
+import { buildDayTimeline, SUGGESTION_KINDS, suggestionSchema, timelineSlotIds, type TimelineSuggestion } from "./tripsage-timeline";
 import { computeBudgetSavingsChips, computeCostDateSpan, computeTieredTripCost, costSelectionsSchema, LODGING_TIERS, MEAL_TIERS, parseTicketPriceVnd, type CostPart, type CostSelectionsInput, type LodgingTier, type MealTier, type RentalTier } from "./tripsage-cost";
 import { buildGroundedPreferenceLabels, detectStatedPreferences, preferenceLabelsToSuggestions } from "./tripsage-preference-labels";
 import { accessLegClocksChanged, addCalendarDaysIso, changesItinerary, itineraryDistanceKm } from "./tripsage-chat-context";
@@ -1827,6 +1831,8 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           ...all.filter(c => overrides[c.id] && c.minimumDurationMinutes && overrides[c.id]! < c.minimumDurationMinutes).map(c => ({ code: "USER_SHORT_VISIT", day: null, destinationId: c.id, message: `Bạn chọn ở ${cleanPlaceDisplayName(c.name) || c.name} ${overrides[c.id]} phút, ngắn hơn mức gợi ý tối thiểu ${c.minimumDurationMinutes} phút.` })),
         ];
         if (flexNotes.length) rawResult = { ...rawResult, warnings: [...flexNotes, ...rawResult.warnings].slice(0, 80) };
+        // Ticket 06 (ADR-59 §4): red lines are reported, never used to re-order or to take away Save.
+        rawResult = { ...rawResult, redLines: computeRedLines(rawResult) };
         if (latestAccessLeg && candidateTripInfo.startDate && candidateTripInfo.durationDays && !candidateTripInfo.tripStartDate && !candidateTripInfo.tripEndDate) {
           const span = computeCostDateSpan({
             startDate: candidateTripInfo.startDate,
@@ -1993,6 +1999,23 @@ export function createTripsageChatTools(context: TripsageToolContext) {
     },
   });
   rerunPropose = (input, options) => proposeItinerary.execute!(input, options as Parameters<NonNullable<typeof proposeItinerary.execute>>[1]) as Promise<unknown>;
+
+  /** Ticket 06: MEAL_WINDOW, DAYLIGHT and DAILY_DRIVE for the party's policy; sunset from coordinates (sun-times), else the seasonal table. */
+  const computeRedLines = (plan: PlannerResult): RedLineCheck[] => {
+    const policy = derivePlanningPolicy(profileFromRequirement(plan.requirement), plan.requirement.transport);
+    const timeline = buildDayTimeline(plan);
+    const lunchByDay = new Map(timeline.days.map(day => {
+      const lunch = day.items.find(item => item.kind === "LUNCH" && item.startMinute !== null);
+      return [day.day, lunch ? { startMinute: lunch.startMinute!, endMinute: lunch.endMinute ?? lunch.startMinute! + 60 } : null] as const;
+    }));
+    const sunset = (date: string, point: { latitude: number; longitude: number }) => {
+      try {
+        const minute = computeSunTimes(point.latitude, point.longitude, date).sunsetMinute;
+        return minute === null ? null : { minute, source: "tính theo tọa độ" };
+      } catch { return null; }
+    };
+    return validateMealDaylightDrive({ result: plan, policy, lunchByDay, sunset }).list(["MEAL_WINDOW", "DAYLIGHT", "DAILY_DRIVE"]);
+  };
 
   let placeCalls = 0;
   const maxPlaceCalls = context.maxPlacesCalls ?? TRIPSAGE_CHAT_TURN_LIMITS.maxPlacesCalls;

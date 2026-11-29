@@ -212,21 +212,17 @@ function lunchAfter(
       ...(formatLunchAdvisoryNote(fromMinute) ? { note: formatLunchAdvisoryNote(fromMinute) } : {}),
     };
   }
-  if (stops.length >= 2) {
-    const firstArr = stops[0]!.arrivalMinute;
-    const lastDep = stops.at(-1)!.departureMinute;
-    if (firstArr !== null && lastDep !== null && firstArr < 750 && lastDep > 780) {
-      return {
-        afterIndex: stops.length - 1,
-        fromMinute: lastDep,
-        toMinute: Math.min(1080, lastDep + lunchMinutes),
-        durationMinutes: Math.max(30, Math.min(lunchMinutes, 1080 - lastDep)),
-        note: "Nghỉ trưa muộn (lịch liên tục qua trưa)",
-      };
-    }
+  // ADR-59 / ticket 06: no invented "late lunch after the last stop" any more. Lunch follows the last stop only when that stop
+  // ends inside the lunch window; otherwise the day has no lunch and the MEAL_WINDOW red line says so.
+  const lastDep = stops.at(-1)?.departureMinute ?? null;
+  if (lastDep !== null && lastDep >= LUNCH_TRAILING_WINDOW.fromMinute && lastDep <= LUNCH_TRAILING_WINDOW.toMinute) {
+    return { afterIndex: stops.length - 1, fromMinute: lastDep, toMinute: lastDep + lunchMinutes, durationMinutes: lunchMinutes };
   }
   return null;
 }
+
+/** Ticket 06: a lunch right after the day's last stop is real only when that stop ends between 11:00 and 13:30. */
+export const LUNCH_TRAILING_WINDOW = { fromMinute: 660, toMinute: 810 } as const;
 
 export interface ResolvedDayLunch {
   afterStopIndex: number;
@@ -288,16 +284,10 @@ export function resolveDayLunchBreak(input: {
     const note = formatLunchAdvisoryNote(dep!);
     return { afterStopIndex: i, fromMinute: dep!, toMinute: dep! + lunchMinutes, durationMinutes: lunchMinutes, ...(note ? { note } : {}) };
   }
-  const firstArr = stops[0]!.arrivalMinute;
+  // ADR-59 / ticket 06: same rule as the timeline — no invented late lunch after the last stop.
   const lastDep = stops.at(-1)!.departureMinute;
-  if (firstArr !== null && lastDep !== null && firstArr < 750 && lastDep > 780) {
-    return {
-      afterStopIndex: stops.length - 1,
-      fromMinute: lastDep,
-      toMinute: Math.min(1080, lastDep + lunchMinutes),
-      durationMinutes: Math.max(30, Math.min(lunchMinutes, 1080 - lastDep)),
-      note: "Nghỉ trưa muộn (lịch liên tục qua trưa)",
-    };
+  if (lastDep !== null && lastDep >= LUNCH_TRAILING_WINDOW.fromMinute && lastDep <= LUNCH_TRAILING_WINDOW.toMinute) {
+    return { afterStopIndex: stops.length - 1, fromMinute: lastDep, toMinute: lastDep + lunchMinutes, durationMinutes: lunchMinutes };
   }
   return null;
 }
