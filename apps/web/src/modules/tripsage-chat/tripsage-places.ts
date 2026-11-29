@@ -122,3 +122,41 @@ export function createGooglePlacesSearch(deps: { apiKey: () => string | undefine
     } catch { return { status: "UNAVAILABLE" }; }
   };
 }
+
+/**
+ * Ticket 19 (ADR-61 §4): service lookup only (bus operators). Adds `websiteUri`, `nationalPhoneNumber`, `googleMapsUri` to
+ * the field mask, which bills a higher Places SKU; the owner must enable these fields and accept the cost. Searches a small
+ * box around the home city (not Hà Giang), re-checked against Vietnam coverage. Errors never leave this function.
+ */
+export const GOOGLE_SERVICE_FIELD_MASK = "places.id,places.displayName,places.location,places.websiteUri,places.nationalPhoneNumber,places.googleMapsUri";
+const serviceResponseSchema = z.object({ places: z.array(z.object({
+  id: z.string().min(1).max(300),
+  displayName: z.object({ text: z.string().max(1000) }).optional(),
+  location: z.object({ latitude: z.number(), longitude: z.number() }),
+  websiteUri: z.string().max(2000).optional(),
+  nationalPhoneNumber: z.string().max(40).optional(),
+})).max(20).optional() });
+export function createGoogleServiceSearch(deps: { apiKey: () => string | undefined | Promise<string | undefined>; fetcher?: typeof fetch; timeoutMs?: number }) {
+  return async (query: string, near: { latitude: number; longitude: number; radiusKm: number }) => {
+    try {
+      const key = (await deps.apiKey())?.trim();
+      if (!key) return [];
+      const dLat = near.radiusKm / 111; const dLng = near.radiusKm / (111 * Math.cos((near.latitude * Math.PI) / 180));
+      const response = await (deps.fetcher ?? fetch)(GOOGLE_PLACES_SEARCH_ENDPOINT, {
+        method: "POST", signal: AbortSignal.timeout(deps.timeoutMs ?? DEFAULT_TIMEOUT_MS), redirect: "error", cache: "no-store",
+        headers: { "content-type": "application/json", accept: "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": GOOGLE_SERVICE_FIELD_MASK },
+        body: JSON.stringify({ textQuery: query, languageCode: "vi", regionCode: "VN", pageSize: PAGE_SIZE, locationRestriction: { rectangle: { low: { latitude: near.latitude - dLat, longitude: near.longitude - dLng }, high: { latitude: near.latitude + dLat, longitude: near.longitude + dLng } } } }),
+      });
+      if (!response.ok) return [];
+      const text = await readBounded(response, MAX_PLACES_RESPONSE_BYTES);
+      const body = text === null ? null : serviceResponseSchema.safeParse(JSON.parse(text));
+      if (!body?.success) return [];
+      return (body.data.places ?? []).flatMap(place => {
+        const name = cleanPlaceName(place.displayName?.text ?? "");
+        const https = place.websiteUri && /^https:\/\//u.test(place.websiteUri) ? place.websiteUri : undefined;
+        if (!name || vietnamCoverageAt(place.location) !== "SUPPORTED") return [];
+        return [{ placeId: place.id, name, latitude: place.location.latitude, longitude: place.location.longitude, ...(https ? { websiteUri: https } : {}), ...(place.nationalPhoneNumber ? { phone: cleanPlaceName(place.nationalPhoneNumber) } : {}) }];
+      }).slice(0, PAGE_SIZE);
+    } catch { return []; }
+  };
+}

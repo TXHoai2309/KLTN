@@ -203,7 +203,7 @@ export const productionQuestionFilter = (userTexts: readonly string[], hasItiner
   return [...asked, ...chips];
 };
 
-export async function runPersona(persona: PersonaCase, options: { filterQuestions?: PersonaQuestionFilter } = {}): Promise<PersonaRun> {
+export async function runPersona(persona: PersonaCase, options: { filterQuestions?: PersonaQuestionFilter; operators?: TripsageToolContext["operators"] } = {}): Promise<PersonaRun> {
   const hub = HUBS[persona.origin];
   const journey: TripJourney = {
     origin: { label: hub.label, latitude: hub.latitude, longitude: hub.longitude, source: "MANUAL", confirmed: true },
@@ -225,6 +225,7 @@ export async function runPersona(persona: PersonaCase, options: { filterQuestion
     emitAccessLeg: l => legs.push(l),
     emitTripInfo: info => { tripInfo = info; },
     emitQuickReplies: replies => { quickReplies.splice(0, quickReplies.length, ...replies); },
+    ...(options.operators ? { operators: options.operators } : {}),
   };
   const tools = createTripsageChatTools(context);
   const opts = { toolCallId: `persona-${persona.id}`, messages: [] } as never;

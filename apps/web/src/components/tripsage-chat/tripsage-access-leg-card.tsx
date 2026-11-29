@@ -1,4 +1,5 @@
 import { Bus, Plane, TrainFront, Van } from "lucide-react";
+import { SAFE_BUS_TIPS } from "@/modules/tripsage-chat/tripsage-operators";
 import type { ReactNode } from "react";
 
 import {
@@ -100,6 +101,41 @@ function Segments({
 
 /** Estimated access leg to a trip hub (ADR-42 §4). Not validated, not booked, not saved. */
 /** `only` shows one direction inside the itinerary: the way to the hub before day 1, the way home after the last day. */
+/** Ticket 19 (ADR-61 §4–7): suggested operators, the pickup taxi and three safety lines. Links are built here from data. */
+function OperatorsBlock({ leg }: { leg: AccessLegPart }) {
+  if (!leg.operators?.length && !leg.pickupTaxi) return null;
+  return (
+    <div className="tripsage-operators" data-testid="access-operators">
+      {leg.pickupTaxi && (
+        <p className="text-sm">Taxi ra điểm đón {leg.pickupTaxi.pickupPoint}: khoảng {leg.pickupTaxi.minutes} phút, {formatVnd(leg.pickupTaxi.fareVnd)}/chiều <span className="assistant-muted">({leg.pickupTaxi.basis})</span></p>
+      )}
+      {leg.operators && leg.operators.length > 0 && (
+        <>
+          <h5 className="tripsage-operators-title">Nhà xe gợi ý</h5>
+          <ul className="tripsage-operators-list">
+            {leg.operators.map(op => (
+              <li key={`${op.source}-${op.name}`} className="tripsage-operator">
+                <p><strong>{op.name}</strong> <span className="tripsage-operator-source">{op.source === "DIRECTORY" ? `Danh bạ đã duyệt${op.verifiedOn ? `, cập nhật ${op.verifiedOn.split("-").reverse().join("/")}` : ""}` : "Từ Google Maps, chưa kiểm chứng"}</span></p>
+                {(op.schedule || op.vehicleType || op.pickupPoint) && <p className="assistant-muted">{[op.schedule && `Giờ chạy: ${op.schedule}`, op.vehicleType, op.pickupPoint && `Đón: ${op.pickupPoint}`].filter(Boolean).join(" · ")}</p>}
+                {op.priceNote && <p className="assistant-muted">Giá {op.priceNote} (tham khảo, chưa kiểm chứng{op.domain ? `, ${op.domain}` : ""})</p>}
+                <div className="tripsage-operator-actions">
+                  {op.source === "DIRECTORY" && op.url && <a href={op.url} target="_blank" rel="noopener noreferrer">Đặt vé</a>}
+                  {op.source === "GOOGLE" && op.domain && <span className="assistant-muted">Website: {op.domain}</span>}
+                  {op.phone && <a href={`tel:${op.phone.replace(/[^\d+]/gu, "")}`}>Gọi</a>}
+                  {op.placeId && <a href={`https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(op.placeId)}`} target="_blank" rel="noopener noreferrer">Maps</a>}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <h5 className="tripsage-operators-title">Chọn xe an toàn</h5>
+          <ol className="tripsage-operators-tips">{SAFE_BUS_TIPS.map(tip => <li key={tip}>{tip}</li>)}</ol>
+          <p className="assistant-muted text-xs">Ứng dụng không đặt vé; bạn tự đặt với nhà xe.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function TripsageAccessLegCard({
   leg,
   only,
@@ -127,6 +163,7 @@ export function TripsageAccessLegCard({
         {only === "outbound"
           ? <Segments title={`Trước ngày 1 · ${leg.homeCity} → ${leg.hubName}`} direction="outbound" segments={leg.outbound} minutes={leg.outboundMinutes} headingLevel={inlineHeadingLevel} />
           : <Segments title={`Sau ngày cuối · ${leg.hubName} → ${leg.homeCity}`} direction="return" segments={leg.return} minutes={leg.returnMinutes} headingLevel={inlineHeadingLevel} />}
+        {only === "outbound" && <OperatorsBlock leg={leg} />}
         {dirWarnings.length > 0 && (
           <ul className="tripsage-access-warn-list" data-testid="access-leg-warnings" role="note">
             {dirWarnings.map((warning, i) => (
@@ -154,6 +191,7 @@ export function TripsageAccessLegCard({
       </div>
       <Segments title="Trước chuyến đi" direction="outbound" segments={leg.outbound} minutes={leg.outboundMinutes} />
       <Segments title="Sau chuyến đi" direction="return" segments={leg.return} minutes={leg.returnMinutes} />
+      <OperatorsBlock leg={leg} />
       {connectionWarnings.length > 0 && (
         <ul className="tripsage-access-warn-list" data-testid="access-leg-warnings" role="note">
           {connectionWarnings.map((warning, i) => (

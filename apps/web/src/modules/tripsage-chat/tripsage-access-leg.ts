@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { operatorSchema, pickupTaxiSchema } from "./tripsage-operators";
 import type { PlannerResult } from "../trip-planner/planner-contract";
 import { TRIP_HUBS } from "./trip-hubs";
 
@@ -129,6 +130,9 @@ export const accessLegPartSchema = z.object({
   totalVnd: z.number().int().min(0).max(1_000_000_000),
   /** Corridors whose price is missing (priceVndPerPerson === 0 / priceSource === "MISSING"). */
   missingPriceSegments: z.array(z.string().max(120)).max(8).optional(),
+  /** Ticket 19 (ADR-61 §6): suggested bus operators (directory first) and the taxi to the nearest pickup. */
+  operators: z.array(operatorSchema).max(3).optional(),
+  pickupTaxi: pickupTaxiSchema.optional(),
 }).strict();
 export type AccessLegPart = z.infer<typeof accessLegPartSchema>;
 

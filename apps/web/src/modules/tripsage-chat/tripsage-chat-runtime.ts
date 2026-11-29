@@ -1,4 +1,6 @@
 import "server-only";
+import { listVisibleServices } from "../service-directory/service-directory-service";
+import type { OperatorDeps } from "./tripsage-operators";
 import { db } from "../../services";
 import { ENV } from "../../env.server";
 import { routingRegistry } from "../destination/destination-routing-registry";
@@ -6,7 +8,7 @@ import { retrievePlannerCandidates } from "../trip-planner/planner-candidates";
 import { loadDestinationTravelTimeLookup } from "../trip-planner/destination-travel-cache";
 import { createRuntimeRouting } from "../map/runtime-routing";
 import { createPetrolimexFuelPrice, type FuelPriceLookup } from "./tripsage-fuel-price";
-import { createGooglePlacesSearch, type PlacesSearch } from "./tripsage-places";
+import { createGooglePlacesSearch, createGoogleServiceSearch, type PlacesSearch } from "./tripsage-places";
 import { createFirecrawlWeb, type WebLookup } from "./tripsage-web";
 import { createSerpApiFlightLookup, type FlightLookup } from "./tripsage-serpapi-flights";
 import { createSerpApiHotelLookup, type HotelLookup } from "./tripsage-serpapi-hotels";
@@ -48,6 +50,14 @@ export function tripsagePlanningRuntime(): TripsagePlanningDeps {
 /** Places search with the server-only Google key; the key is read per call and never leaves this module. */
 export function tripsagePlacesRuntime(): PlacesSearch {
   return createGooglePlacesSearch({ apiKey: () => ENV.GOOGLE_MAPS_API_KEY });
+}
+
+/** Ticket 19: bus operators — visible directory entries first, Google Places (contact fields) as the labelled fallback. */
+export function tripsageOperatorsRuntime(): OperatorDeps {
+  return {
+    directory: filter => listVisibleServices(db, filter),
+    places: createGoogleServiceSearch({ apiKey: () => ENV.GOOGLE_MAPS_API_KEY }),
+  };
 }
 
 /** One shared lookup per server instance so its six-hour cache is shared by every request. */

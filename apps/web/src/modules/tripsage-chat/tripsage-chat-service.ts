@@ -6,6 +6,7 @@ import { tripJourneySchema, type TripJourney } from "../trip-origin/trip-origin-
 import { assertJourneyCoverage } from "../trip-origin/trip-origin-service";
 import { INTEREST_OPTIONS, PACE_OPTIONS, TRANSPORT_OPTIONS } from "../trip-requirement/trip-requirement-contract";
 import { vietnamDateOf } from "../trip-requirement/trip-requirement-readiness";
+import type { OperatorDeps } from "./tripsage-operators";
 import { filterKnownFieldReplies, knownTripFields, replaceRepeatedQuestion } from "./tripsage-known-questions";
 import { isItineraryActionChipWithoutPlan, isOutOfScopeDestinationChip, journeyPartSchema, originCandidatesPartSchema, quickRepliesPartSchema, resolveEffectiveJourney, sourcesPartSchema, tripInfoSchema, tripsageItinerarySummarySchema, withTripInfoDefaults, type TripsageItinerarySummary, type TripsageTripInfo } from "./tripsage-chat-context";
 import { assistantOfferedHub, detectDateRangeDurationConflict, FIXED_HUB_CANDIDATES, verifyOriginCandidatesToken, type SignedOriginCandidate, type VerifiedOriginCandidates } from "./tripsage-chat-origin";
@@ -844,6 +845,7 @@ export function streamTripsageChat(input: {
   planning: TripsagePlanningDeps;
   originSearch?: OriginLookup;
   places?: PlacesSearch;
+  operators?: OperatorDeps;
   fuelPrice?: FuelPriceLookup;
   web?: WebLookup;
   knowledge?: LocalKnowledge;
@@ -942,7 +944,7 @@ export function streamTripsageChat(input: {
         priorFlightLookups: input.priorFlightLookups,
         memory: input.memory,
         info: input.info,
-        planning: input.planning, originSearch: input.originSearch, originCandidates: input.originCandidates, signOriginCandidates: input.signOriginCandidates, latestUserText: input.latestUserText, userHistoryTexts: input.messages.filter(m => m.role === "user").map(m => String(m.content)), hubOffered: assistantOfferedHub(lastAssistantText(input.messages)), ambiguityResolution, places: input.places, fuelPrice: input.fuelPrice, knowledge: input.knowledge, accessLeg: input.accessLeg ?? null, priorCost: input.priorCost ?? null, currentItinerary: input.currentItinerary ?? null, journey: input.journey ?? null, tripInfo: input.tripInfo ?? null, maxProposals: limits.maxProposals, maxPlacesCalls: limits.maxPlacesCalls, web: input.web, maxWebSearchCalls: limits.maxWebSearchCalls, maxFetchPageCalls: limits.maxFetchPageCalls,
+        planning: input.planning, originSearch: input.originSearch, originCandidates: input.originCandidates, signOriginCandidates: input.signOriginCandidates, latestUserText: input.latestUserText, userHistoryTexts: input.messages.filter(m => m.role === "user").map(m => String(m.content)), hubOffered: assistantOfferedHub(lastAssistantText(input.messages)), ambiguityResolution, places: input.places, operators: input.operators, fuelPrice: input.fuelPrice, knowledge: input.knowledge, accessLeg: input.accessLeg ?? null, priorCost: input.priorCost ?? null, currentItinerary: input.currentItinerary ?? null, journey: input.journey ?? null, tripInfo: input.tripInfo ?? null, maxProposals: limits.maxProposals, maxPlacesCalls: limits.maxPlacesCalls, web: input.web, maxWebSearchCalls: limits.maxWebSearchCalls, maxFetchPageCalls: limits.maxFetchPageCalls,
         emitSuggestions: suggestions => {
           const id = `suggestions-${++suggestionsPart}`;
           const part = { type: "data-suggestions" as const, id, data: { suggestions } };

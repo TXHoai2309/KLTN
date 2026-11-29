@@ -4481,3 +4481,14 @@ ul.tripsage-panel-state-text { padding-left: 18px; }
   .tripsage-day-metrics { grid-template-columns: 1fr; }
   .tripsage-profile-chips { overflow-x: auto; flex-wrap: nowrap; max-width: 100%; }
 }
+
+/* Ticket 19: bus operators on the access-leg card. Source is a text label, links are at least 44px tall. */
+.tripsage-operators { margin-top: 8px; display: grid; gap: 6px; }
+.tripsage-operators-title { margin: 6px 0 2px; font-size: 13px; }
+.tripsage-operators-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.tripsage-operator { border: 1px solid var(--tv-line); border-radius: 8px; padding: 6px 8px; font-size: 13px; }
+.tripsage-operator p { margin: 0; }
+.tripsage-operator-source { font-size: 11px; padding: 1px 6px; border: 1px solid var(--tv-line); border-radius: 999px; color: var(--tv-ink-2); }
+.tripsage-operator-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.tripsage-operator-actions a { display: inline-flex; align-items: center; min-height: 44px; color: var(--tv-accent); }
+.tripsage-operators-tips { margin: 0; padding-left: 18px; font-size: 13px; }

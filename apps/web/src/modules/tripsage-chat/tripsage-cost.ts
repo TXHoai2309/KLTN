@@ -404,6 +404,10 @@ export function computeTieredTripCost(input: {
       basis: input.accessLegBasis ?? `${input.accessLeg.travelers} người khứ hồi`,
     });
   }
+  // Ticket 19: the taxi to the bus pickup and back (estimate) is part of the transport cost.
+  if (input.accessLeg?.pickupTaxi) {
+    extraLines.push({ category: "transport", label: "Taxi ra điểm đón (đi và về)", amount: input.accessLeg.pickupTaxi.fareVnd * 2, basis: `${input.accessLeg.pickupTaxi.basis}`.slice(0, 120) });
+  }
   const missingItems = (input.accessLeg?.missingPriceSegments ?? []).map(seg => `Chặng tiếp cận ${seg}`);
   const mergedLines = [...serverLines, ...(input.extras ?? [])];
 

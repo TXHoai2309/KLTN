@@ -15,6 +15,7 @@ import type { JourneyBalancePreferences } from "../trip-origin/journey-planner";
 import { detectRelaxAndFamilySignals, findMustVisitIds, foldSignalText } from "./tripsage-relax-signals";
 import { desireHints, evaluateDesires } from "./tripsage-desires";
 import { planMetrics } from "./tripsage-advice";
+import { suggestOperators, type OperatorDeps } from "./tripsage-operators";
 import { CHILD_AGE_CHIP, mergeProfileSignals, profileAssumptionNote, requirementProfileFields, youngChildCount } from "./tripsage-party-profile";
 import { applyGroupSizeDurationScale, selectPlannerDays } from "../trip-planner/planner-engine";
 import { orderRoundTrip, stopValue } from "../trip-planner/planner-route";
@@ -356,7 +357,9 @@ export type TripsageToolContext = { planning: TripsagePlanningDeps; emitItinerar
   memory?: MemoryToolContext;
   /** Read-only weather forecast and saved-trip tools; absent means those tools are not offered. */
   info?: Omit<TripsageInfoToolContext, "now">;
-  maxFlightCalls?: number; maxHotelCalls?: number } & TripsageResultEmitters;
+  maxFlightCalls?: number; maxHotelCalls?: number;
+  /** Ticket 19: service directory and Google Places for bus operators; absent means no suggestions. */
+  operators?: OperatorDeps } & TripsageResultEmitters;
 export type WebSourcePart = { domain: string };
 export type { ChatSourceItem };
 export type LocalKnowledge = (question: string, signal?: AbortSignal) => Promise<{ title: string; text: string; score?: number }[]>;
@@ -2499,6 +2502,12 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       const previousLeg = latestAccessLeg;
       latestAccessLeg = buildAccessLeg(input, info.homeCity, info.travelers, flightOverride, previousForReuse);
       const accessReplan = Boolean(latestDays?.length) && accessLegClocksChanged(previousLeg, latestAccessLeg);
+      // Ticket 19 (ADR-61 §6): operators and the pickup taxi for a bus leg from the home city (directory first).
+      if (context.operators && latestAccessLeg.outbound.some(seg => seg.mode === "SLEEPER_BUS" || seg.mode === "SHUTTLE")) {
+        const busFrom = latestAccessLeg.outbound.find(seg => seg.mode === "SLEEPER_BUS" || seg.mode === "SHUTTLE")!.from;
+        const found = await suggestOperators({ deps: context.operators, fromCity: busFrom, hasYoungChild: youngChildCount(info) > 0 });
+        latestAccessLeg = { ...latestAccessLeg, ...(found.operators.length ? { operators: found.operators } : {}), ...(found.pickupTaxi ? { pickupTaxi: found.pickupTaxi } : {}) };
+      }
       // Ticket 10 (ADR-59 §2): when the plan starts at the access hub, the arrival and departure days are days of the plan.
       const derived = currentJourney?.origin?.label === latestAccessLeg.hubName ? deriveAccessLegSchedule(latestAccessLeg, { ...info, tripStartDate: tripInfo.tripStartDate, tripEndDate: tripInfo.tripEndDate }) : null;
       if (derived) {
