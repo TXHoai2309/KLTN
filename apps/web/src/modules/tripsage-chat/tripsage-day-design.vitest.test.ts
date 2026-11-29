@@ -18,7 +18,7 @@ describe("day design contract (ticket 09)", () => {
   it("06a4bbcf: keeps the designed order, has Lũng Cú, no Pả Vi Thượng, lunch and rest blocks, and adds nothing", async () => {
     const run = await runPersona(persona);
     const order = run.plan!.days.map(d => d.stops.map(s => s.destination.id));
-    expect(order).toEqual([["quan-ba", "nui-doi", "yen-minh"], ["tham-ma", "sung-la", "nha-vuong", "dong-van"], ["lung-cu", "ma-pi-leng"]]);
+    expect(order).toEqual([["nui-cam", "quan-ba"], ["nui-doi", "yen-minh", "tham-ma", "sung-la", "nha-vuong"], ["cho-dong-van", "lung-cu", "dong-van"], ["ma-pi-leng", "lung-tam"], ["bac-sum"]]);
     expect(order.flat()).not.toContain("pa-vi-thuong");
     expect(run.plan!.warnings.some(w => w.code === "STOPS_ADDED")).toBe(false);
     const soft = buildDayTimeline(run.plan!).days.flatMap(d => d.items.filter(i => i.kind === "SOFT"));
@@ -27,8 +27,9 @@ describe("day design contract (ticket 09)", () => {
   });
 
   it("the legacy id list keeps the model's order too (no server re-ordering, no fill)", async () => {
-    const run = await runPersona({ ...persona, design: undefined, selection: [["nui-doi", "quan-ba"], ["dong-van", "nha-vuong"], ["ma-pi-leng"]] });
-    expect(run.plan!.days.map(d => d.stops.map(s => s.destination.id))).toEqual([["nui-doi", "quan-ba"], ["dong-van", "nha-vuong"], ["ma-pi-leng"]]);
+    const selection = [["nui-doi", "quan-ba"], ["yen-minh"], ["dong-van", "nha-vuong"], ["ma-pi-leng"], ["bac-sum"]];
+    const run = await runPersona({ ...persona, design: undefined, selection });
+    expect(run.plan!.days.map(d => d.stops.map(s => s.destination.id))).toEqual(selection);
   });
 
   it("lists featured stops left out of the design with a reason", async () => {

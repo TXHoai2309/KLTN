@@ -3,9 +3,7 @@ import { validateAccessLegFit, validateBacktrack, validateMealDaylightDrive, val
 import { SOFT_BLOCK_KINDS, type DayDesign, type RedLineCheck, type RedLineKey, type SoftBlock } from "../trip-planner/planner-contract";
 /** Ticket 07: towns with known lodging (fixed overnight anchors). */
 const LODGING_TOWNS: ReadonlySet<string> = new Set(Object.keys(OVERNIGHT_TOWN_CENTERS));
-/** Ticket 07/10: from bus arrival to driving away with the rented vehicle, and the margin before the return bus. */
-export const ACCESS_PICKUP_MINUTES = 45;
-export const ACCESS_RETURN_BUFFER_MINUTES = 60;
+
 import { computeSunTimes } from "../trip-weather/sun-times";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
@@ -34,7 +32,7 @@ import { buildDayTimeline, SUGGESTION_KINDS, suggestionSchema, timelineSlotIds, 
 import { computeBudgetSavingsChips, computeCostDateSpan, computeTieredTripCost, costSelectionsSchema, LODGING_TIERS, MEAL_TIERS, parseTicketPriceVnd, type CostPart, type CostSelectionsInput, type LodgingTier, type MealTier, type RentalTier } from "./tripsage-cost";
 import { buildGroundedPreferenceLabels, detectStatedPreferences, preferenceLabelsToSuggestions } from "./tripsage-preference-labels";
 import { accessLegClocksChanged, addCalendarDaysIso, changesItinerary, dayKeyOf, isKeepRedLinesReply, isRedLineAccepted, itineraryDistanceKm, KEEP_RED_LINES_CHIP } from "./tripsage-chat-context";
-import { accessLegClocks, accessLegInputSchema, applyFlightOverrideToAccessLeg, buildAccessLeg, formatAccessLegCostBasis, isHaNoiOriginOrHome, isHubOrigin, resolveMissingPriceChips, sameAccessPlace, shouldSuggestHub, type AccessLegPart, type FlightPriceOverride } from "./tripsage-access-leg";
+import { ACCESS_PICKUP_MINUTES, ACCESS_RETURN_BUFFER_MINUTES, accessLegClocks, accessLegInputSchema, deriveAccessLegSchedule, applyFlightOverrideToAccessLeg, buildAccessLeg, formatAccessLegCostBasis, isHaNoiOriginOrHome, isHubOrigin, resolveMissingPriceChips, sameAccessPlace, shouldSuggestHub, type AccessLegPart, type FlightPriceOverride } from "./tripsage-access-leg";
 import { domainOf, isSafePublicHttpsUrl, WEB_DATA_MARKER, type WebLookup } from "./tripsage-web";
 import { formatDocumentSourceTitle, isItineraryActionChipWithoutPlan, isOutOfScopeDestinationChip, quickRepliesPartSchema, resolveEffectiveJourney, tripInfoSchema, withTripInfoDefaults, type ChatSourceItem, type OriginCandidatesPart, type TripsageItinerarySummary, type TripsageTripInfo } from "./tripsage-chat-context";
 import {
@@ -2470,7 +2468,17 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       const previousLeg = latestAccessLeg;
       latestAccessLeg = buildAccessLeg(input, info.homeCity, info.travelers, flightOverride, previousForReuse);
       const accessReplan = Boolean(latestDays?.length) && accessLegClocksChanged(previousLeg, latestAccessLeg);
-      if (info.startDate && info.durationDays) {
+      // Ticket 10 (ADR-59 §2): when the plan starts at the access hub, the arrival and departure days are days of the plan.
+      const derived = currentJourney?.origin?.label === latestAccessLeg.hubName ? deriveAccessLegSchedule(latestAccessLeg, { ...info, tripStartDate: tripInfo.tripStartDate, tripEndDate: tripInfo.tripEndDate }) : null;
+      if (derived) {
+        const next = { ...tripInfo, ...derived };
+        if (JSON.stringify(next) !== JSON.stringify(tripInfo)) {
+          tripInfo = next;
+          context.emitTripInfo?.(tripInfo);
+          const effective = resolveEffectiveJourney(currentJourney, tripInfo);
+          if (effective) { currentJourney = effective; context.emitJourney?.(effective); }
+        }
+      } else if (info.startDate && info.durationDays) {
         const span = computeCostDateSpan({
           startDate: info.startDate,
           durationDays: info.durationDays,

@@ -312,7 +312,10 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
     ],
   );
 
-  const hasTravel = Boolean(accessLeg || travel || wholeDates.hasPreTravelDay || wholeDates.hasPostTravelDay);
+  // Ticket 10: a travel tab exists only for a travel day apart from the plan; when the bus arrives or leaves on a plan day,
+  // its card sits at the start of day 1 / end of the last day instead.
+  const showOutboundTab = wholeDates.hasPreTravelDay || (!accessLeg && Boolean(travel));
+  const showReturnTab = wholeDates.hasPostTravelDay || (!accessLeg && Boolean(travel));
   const outboundDate =
     wholeDates.tripStartDate && firstDate && wholeDates.tripStartDate < firstDate
       ? wholeDates.tripStartDate
@@ -324,7 +327,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
 
   const dayTabs: TravelerDayTabItem[] = useMemo(() => {
     const items: TravelerDayTabItem[] = [];
-    if (hasTravel) {
+    if (showOutboundTab) {
       items.push({
         id: "travel-outbound",
         label: outboundDate ? `Ngày đi ${shortDayMonth(outboundDate)}` : "Ngày đi",
@@ -341,7 +344,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
         kind: "trip",
       });
     }
-    if (hasTravel) {
+    if (showReturnTab) {
       items.push({
         id: "travel-return",
         label: returnDate ? `Ngày về ${shortDayMonth(returnDate)}` : "Ngày về",
@@ -349,7 +352,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
       });
     }
     return items;
-  }, [hasTravel, outboundDate, returnDate, proposal.days]);
+  }, [showOutboundTab, showReturnTab, outboundDate, returnDate, proposal.days]);
 
   const effectiveDayKey = dayTabs.some((tab) => tab.id === selectedDayKey)
     ? selectedDayKey
@@ -1012,13 +1015,21 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
                     ) : null
                   ) : (
                     activeTimelineDay && (
-                      <DayTimeline
-                        day={activeTimelineDay}
-                        variant="full"
-                        selectedDestinationId={selectedDestinationId}
-                        onSelectDestination={setSelectedDestinationId}
-                        onPreview={(target, trigger) => setPreview({ target, trigger })}
-                      />
+                      <>
+                        {accessLeg && !wholeDates.hasPreTravelDay && activePlannerDay?.day === proposal.days[0]?.day && (
+                          <TripsageAccessLegCard leg={accessLeg} only="outbound" lastSightseeingEndMinute={lastSightseeingEndMinute} returnDepartsSameDay={returnDepartsSameDay} />
+                        )}
+                        <DayTimeline
+                          day={activeTimelineDay}
+                          variant="full"
+                          selectedDestinationId={selectedDestinationId}
+                          onSelectDestination={setSelectedDestinationId}
+                          onPreview={(target, trigger) => setPreview({ target, trigger })}
+                        />
+                        {accessLeg && !wholeDates.hasPostTravelDay && activePlannerDay?.day === proposal.days.at(-1)?.day && (
+                          <TripsageAccessLegCard leg={accessLeg} only="return" lastSightseeingEndMinute={lastSightseeingEndMinute} returnDepartsSameDay={returnDepartsSameDay} />
+                        )}
+                      </>
                     )
                   )}
                 </div>

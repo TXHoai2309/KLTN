@@ -867,3 +867,42 @@ export function accessLegClocks(leg: AccessLegPart, tripStartDate: string, tripE
     departureMinute: clockOf(leg.return[0]?.departTime),
   };
 }
+
+/** Ticket 07/10: from bus arrival to driving away with the rented vehicle, and the margin before the return bus. */
+export const ACCESS_PICKUP_MINUTES = 45;
+export const ACCESS_RETURN_BUFFER_MINUTES = 90;
+const EARLIEST_DAY_START_MINUTE = 420;
+const LATEST_USEFUL_ARRIVAL_MINUTE = 15 * 60;
+const EARLIEST_USEFUL_DEPARTURE_MINUTE = 12 * 60;
+const diffDays = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+
+/**
+ * Ticket 10 (ADR-59 §2): the arrival and departure days become days of the plan. Day 1 starts when the bus has arrived and
+ * the vehicle is picked up; the last day ends before the return bus minus a buffer. An arrival too late or a departure too
+ * early leaves that day out (its night is still a bed). Returns null when the clocks or dates are unknown (never guessed).
+ */
+export function deriveAccessLegSchedule(leg: AccessLegPart, info: { startDate?: string; durationDays?: number; tripStartDate?: string; tripEndDate?: string }) {
+  if (!info.startDate || !info.durationDays) return null;
+  const sightEnd = addIsoDays(info.startDate, info.durationDays - 1);
+  const offsets = accessLegClocks(leg, "2000-01-01", "2000-01-10");
+  if (!offsets || offsets.arrivalMinute === null || offsets.departureMinute === null) return null;
+  const arrivalOffset = diffDays("2000-01-01", offsets.arrivalDate);
+  const returnOffset = diffDays(offsets.departureDate, "2000-01-10");
+  const arrivalDate = info.tripStartDate ? addIsoDays(info.tripStartDate, arrivalOffset) : info.startDate;
+  const departureDate = info.tripEndDate ? addIsoDays(info.tripEndDate, -returnOffset) : sightEnd;
+  const ready = offsets.arrivalMinute + ACCESS_PICKUP_MINUTES;
+  const startsOnArrival = ready <= LATEST_USEFUL_ARRIVAL_MINUTE;
+  const endsOnDeparture = offsets.departureMinute >= EARLIEST_USEFUL_DEPARTURE_MINUTE;
+  const startDate = startsOnArrival ? arrivalDate : addIsoDays(arrivalDate, 1);
+  const endDate = endsOnDeparture ? departureDate : addIsoDays(departureDate, -1);
+  const durationDays = diffDays(startDate, endDate) + 1;
+  if (durationDays < 1 || durationDays > 14) return null;
+  return {
+    startDate,
+    durationDays,
+    tripStartDate: addIsoDays(arrivalDate, -arrivalOffset),
+    tripEndDate: addIsoDays(departureDate, returnOffset),
+    ...(startsOnArrival ? { departureMinute: Math.max(EARLIEST_DAY_START_MINUTE, ready) } : {}),
+    ...(endsOnDeparture ? { returnDeadlineMinute: Math.min(1080, offsets.departureMinute - ACCESS_RETURN_BUFFER_MINUTES) } : {}),
+  };
+}

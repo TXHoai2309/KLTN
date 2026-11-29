@@ -41,11 +41,15 @@ describe("ACCESS_LEG_FIT (ticket 07)", () => {
     expect(check.status).toBe("VIOLATION");
     expect(check.issues.map(i => i.code)).toContain("STARTS_BEFORE_ARRIVAL");
   });
-  it("06a4bbcf: the arrival night 4/12 and the night before the 13:30 bus are not planned", async () => {
+  it("nights between the bus arrival and departure that the plan does not cover are flagged", () => {
+    const result = plan([["quan-ba"], ["dong-van"], ["ma-pi-leng"]], ["2026-12-05", "2026-12-06", "2026-12-07"]);
+    const fit = validateAccessLegFit({ result, arrival: { date: "2026-12-04", minute: 600 }, departure: { date: "2026-12-08", minute: 810 }, pickupMinutes: 45, bufferMinutes: 90 }).list(["ACCESS_LEG_FIT"])[0]!;
+    expect(fit.issues.filter(i => i.code === "NIGHT_NOT_PLANNED").map(i => i.message.slice(0, 9))).toEqual(["Đêm 4/12 ", "Đêm 7/12 "]);
+  });
+  it("06a4bbcf after ticket 10: arrival and departure days are in the plan, so every night has a bed", async () => {
     const run = await runPersona(PERSONA_CASES.find(p => p.id === "06a4bbcf")!);
     const fit = run.plan!.redLines!.find(r => r.key === "ACCESS_LEG_FIT")!;
-    expect(fit.status).toBe("VIOLATION");
-    expect(fit.issues.filter(i => i.code === "NIGHT_NOT_PLANNED").map(i => i.message.slice(0, 9))).toEqual(["Đêm 4/12 ", "Đêm 7/12 "]);
+    expect(fit.issues.filter(i => i.code === "NIGHT_NOT_PLANNED")).toEqual([]);
   });
   it("missing clocks are INSUFFICIENT_DATA", () => {
     expect(validateAccessLegFit({ result: plan([["quan-ba"]]), arrival: null, departure: null, pickupMinutes: 45, bufferMinutes: 60 }).list(["ACCESS_LEG_FIT"])[0]!.status).toBe("INSUFFICIENT_DATA");
