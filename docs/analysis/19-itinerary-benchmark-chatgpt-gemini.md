@@ -304,3 +304,23 @@ Nguyên tắc chung:
 - Giá thị trường (xe khách, thuê xe, phòng) và các tuyên bố của ChatGPT và Gemini (xe điện Lũng Cú, cabin đôi, ngày hiệu lực quy định ghế trẻ em) **chưa được kiểm chứng** trong phân tích này.
 - Giờ mặt trời lặn khoảng 17:15 là ước lượng cho đầu tháng 12 ở Hà Giang.
 - Chưa đọc hết `planner-route.ts` (`arrangeTripRoute`), nên lý do chính xác khiến Lũng Cú bị bỏ (chia ngày hay khung thời gian) cần debug thêm bằng trace của hội thoại.
+
+## 9. Số liệu trước khi sửa (ticket 01, 2026-11-29)
+
+Đo bằng bộ kiểm thử theo nhân vật `apps/web/src/modules/tripsage-chat/tripsage-persona-harness.vitest.test.ts` trên code tại `ed132c9` (chưa sửa gì). Bộ chạy offline: danh mục 20 điểm Hà Giang dựng sẵn (`__fixtures__/persona-catalog.ts`, tọa độ gần đúng, thời gian đường theo hệ số uốn lượn cố định), lựa chọn điểm theo ngày là thứ một mô hình sẽ gửi, câu hỏi cuối lượt lấy từ hội thoại thật (ca 06a4bbcf) hoặc câu điển hình. Chạy lại: `PERSONA_REPORT=1 npx vitest run --config vitest.config.mts src/modules/tripsage-chat/tripsage-persona-harness.vitest.test.ts`.
+
+Giờ trời tối dùng bảng theo mùa (`planner-daylight.ts`, đầu tháng 12 khoảng 17:16). Khung ăn trưa đo là 11:00–13:30. "Chặng xe khách" ghi ngày đến và ngày về có hoạt động hay không. Ca 06a4bbcf ở đây đã đổi sang xe 03:30 và chuyến về 13:30, cần 4 đêm × 1 phòng.
+
+| Nhân vật | Ngày ăn trưa sai khung | Ngày tới nơi sau khi tối | Giờ lái dài nhất/ngày | Chặng xe khách | Điểm ưu tiên cao bị bỏ không giải thích | Mong muốn chưa đáp ứng | Khung săn mây | Câu hỏi lặp | Đêm × phòng |
+|---|---|---|---|---|---|---|---|---|---|
+| 06a4bbcf | 1 | 2 | 2h56 | ✗ đến · ✗ về · khớp giờ | 0 | CLOUD_SUNRISE, MARKET_DAY | 0 | 1 | 3 đêm × 2 phòng ✗ |
+| family-under6 | 2 | 1 | 8h30 | — | 1 | CLOUD_SUNRISE | 0 | 1 | 3 đêm × 2 phòng ✗ |
+| senior-motion-sick | 1 | 1 | 3h03 | ✓ đến · ✓ về · khớp giờ | 2 | 0 | 0 | 1 | 2 đêm × 2 phòng ✓ |
+| moto-riders | 3 | 3 | 7h59 | — | 1 | 0 | 0 | 0 | 3 đêm × 2 phòng ✓ |
+| budget-couple | 0 | 0 | 3h14 | ✓ đến · ✓ về · khớp giờ | 0 | MARKET_DAY | 0 | 1 | 2 đêm × 1 phòng ✓ |
+| group-8 | 0 | 0 | 3h31 | ✓ đến · ✗ về · khớp giờ | 0 | MARKET_DAY | 0 | 1 | 2 đêm × 4 phòng ✓ |
+| hcm-flyer | 0 | 0 | 2h16 | ✓ đến · ✓ về · khớp giờ | 0 | CLOUD_SUNRISE | 0 | 1 | 3 đêm × 1 phòng ✓ |
+
+Đọc nhanh: 5/7 kiểu khách có ngày tới nơi sau khi tối hoặc ăn trưa ngoài khung; không kiểu khách nào có khung săn mây; 6/7 có câu hỏi lặp lại điều đã biết; gia đình có trẻ nhỏ bị tính 2 phòng; ca 06a4bbcf thiếu 1 đêm và để trống ngày đến, ngày về.
+
+Phần chấm bằng LLM theo 7 tiêu chí (mục 2) chạy riêng khi đặt `TRIPSAGE_PERSONA_LIVE=1` và `OPENAI_API_KEY`; chỉ để theo dõi xu hướng, không chặn release. Lần đo này chưa chạy phần đó (không gọi mô hình thật trong phiên làm việc).

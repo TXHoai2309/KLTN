@@ -6,7 +6,7 @@ Ticket 01 chạy trước để có số liệu hiện trạng. Các ticket khô
 
 | # | Ticket | Bước spec | Blocked by | Quyết định | Trạng thái |
 |---|---|---|---|---|---|
-| 01 | [Bộ kiểm thử theo nhân vật, đo hiện trạng](issues/01-persona-harness-baseline.md) | 0 | — | Q21, Q22 | todo |
+| 01 | [Bộ kiểm thử theo nhân vật, đo hiện trạng](issues/01-persona-harness-baseline.md) | 0 | — | Q21, Q22 | done |
 | 02 | [Hồ sơ đoàn trong tripInfo](issues/02-party-profile.md) | 1 | 01 | Q1 | todo |
 | 03 | [Chi phí đúng: số đêm, số phòng, suất ăn trẻ](issues/03-cost-nights-rooms.md) | 1 | 02 | Q4, Q18, Q29 | todo |
 | 04 | [Không hỏi lại điều đã biết](issues/04-no-reask.md) | 1 | 02 | Q17 | todo |
