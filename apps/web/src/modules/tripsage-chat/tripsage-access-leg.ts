@@ -830,3 +830,40 @@ export function collectAccessLegWarnings(
   }
   return warnings;
 }
+
+const addIsoDays = (iso: string, delta: number) => {
+  const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10);
+};
+
+const clockOf = (hhmm?: string) => {
+  const m = /^(\d{2}):(\d{2})$/.exec(hhmm ?? "");
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+
+/** Ticket 01/07: arrival date/minute of the outbound access leg and departure date/minute of the return leg, from segment clocks. */
+export function accessLegClocks(leg: AccessLegPart, tripStartDate: string, tripEndDate: string) {
+  const walk = (segments: AccessLegPart["outbound"]) => {
+    let cursor: number | null = null;
+    let dayOffset = 0;
+    for (const seg of segments) {
+      const dep: number | null = clockOf(seg.departTime) ?? cursor;
+      if (dep === null) return null;
+      if (cursor !== null && dep < cursor) dayOffset += 1;
+      const end: number = dep + seg.durationMinutes;
+      dayOffset += Math.floor(end / 1440);
+      cursor = end % 1440;
+    }
+    return { dayOffset, endMinute: cursor };
+  };
+  const outbound = walk(leg.outbound);
+  const back = walk(leg.return);
+  if (!outbound || !back) return null;
+  return {
+    arrivalDate: addIsoDays(tripStartDate, outbound.dayOffset),
+    arrivalMinute: outbound.endMinute,
+    // The return bus leaves on the date that, plus its overnight offset, lands on the trip end date.
+    departureDate: addIsoDays(tripEndDate, -back.dayOffset),
+    departureMinute: clockOf(leg.return[0]?.departTime),
+  };
+}

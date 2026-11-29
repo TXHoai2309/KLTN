@@ -1,6 +1,11 @@
 import { derivePlanningPolicy, profileFromRequirement } from "../trip-planner/planning-policy";
-import { validateMealDaylightDrive } from "../trip-planner/planner-red-lines";
-import type { RedLineCheck } from "../trip-planner/planner-contract";
+import { validateAccessLegFit, validateBacktrack, validateMealDaylightDrive, validateOvernightFit, type TravelMinutes } from "../trip-planner/planner-red-lines";
+import type { RedLineCheck, RedLineKey } from "../trip-planner/planner-contract";
+/** Ticket 07: towns with known lodging (fixed overnight anchors). */
+const LODGING_TOWNS: ReadonlySet<string> = new Set(Object.keys(OVERNIGHT_TOWN_CENTERS));
+/** Ticket 07/10: from bus arrival to driving away with the rented vehicle, and the margin before the return bus. */
+export const ACCESS_PICKUP_MINUTES = 45;
+export const ACCESS_RETURN_BUFFER_MINUTES = 60;
 import { computeSunTimes } from "../trip-weather/sun-times";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
@@ -29,7 +34,7 @@ import { buildDayTimeline, SUGGESTION_KINDS, suggestionSchema, timelineSlotIds, 
 import { computeBudgetSavingsChips, computeCostDateSpan, computeTieredTripCost, costSelectionsSchema, LODGING_TIERS, MEAL_TIERS, parseTicketPriceVnd, type CostPart, type CostSelectionsInput, type LodgingTier, type MealTier, type RentalTier } from "./tripsage-cost";
 import { buildGroundedPreferenceLabels, detectStatedPreferences, preferenceLabelsToSuggestions } from "./tripsage-preference-labels";
 import { accessLegClocksChanged, addCalendarDaysIso, changesItinerary, itineraryDistanceKm } from "./tripsage-chat-context";
-import { accessLegInputSchema, applyFlightOverrideToAccessLeg, buildAccessLeg, formatAccessLegCostBasis, isHaNoiOriginOrHome, isHubOrigin, resolveMissingPriceChips, sameAccessPlace, shouldSuggestHub, type AccessLegPart, type FlightPriceOverride } from "./tripsage-access-leg";
+import { accessLegClocks, accessLegInputSchema, applyFlightOverrideToAccessLeg, buildAccessLeg, formatAccessLegCostBasis, isHaNoiOriginOrHome, isHubOrigin, resolveMissingPriceChips, sameAccessPlace, shouldSuggestHub, type AccessLegPart, type FlightPriceOverride } from "./tripsage-access-leg";
 import { domainOf, isSafePublicHttpsUrl, WEB_DATA_MARKER, type WebLookup } from "./tripsage-web";
 import { formatDocumentSourceTitle, isItineraryActionChipWithoutPlan, isOutOfScopeDestinationChip, quickRepliesPartSchema, resolveEffectiveJourney, tripInfoSchema, withTripInfoDefaults, type ChatSourceItem, type OriginCandidatesPart, type TripsageItinerarySummary, type TripsageTripInfo } from "./tripsage-chat-context";
 import {
@@ -1831,8 +1836,6 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           ...all.filter(c => overrides[c.id] && c.minimumDurationMinutes && overrides[c.id]! < c.minimumDurationMinutes).map(c => ({ code: "USER_SHORT_VISIT", day: null, destinationId: c.id, message: `Bạn chọn ở ${cleanPlaceDisplayName(c.name) || c.name} ${overrides[c.id]} phút, ngắn hơn mức gợi ý tối thiểu ${c.minimumDurationMinutes} phút.` })),
         ];
         if (flexNotes.length) rawResult = { ...rawResult, warnings: [...flexNotes, ...rawResult.warnings].slice(0, 80) };
-        // Ticket 06 (ADR-59 §4): red lines are reported, never used to re-order or to take away Save.
-        rawResult = { ...rawResult, redLines: computeRedLines(rawResult) };
         if (latestAccessLeg && candidateTripInfo.startDate && candidateTripInfo.durationDays && !candidateTripInfo.tripStartDate && !candidateTripInfo.tripEndDate) {
           const span = computeCostDateSpan({
             startDate: candidateTripInfo.startDate,
@@ -1852,6 +1855,13 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           currentJourney = effectiveJourney;
           context.emitJourney?.(effectiveJourney);
         }
+        // Ticket 06/07 (ADR-59 §4): red lines are reported, never used to re-order or to take away Save.
+        rawResult = { ...rawResult, redLines: computeRedLines(rawResult, {
+          travel: travelCache ? (from, to) => { const hit = travelCache.lookup(from, to, requirement.transport); return hit ? hit.durationSeconds / 60 : null; } : null,
+          lockedEndDays: new Set(effectiveOvernightAreas.map(c => c.afterDay)),
+          tripStartDate: candidateTripInfo.tripStartDate ?? candidateTripInfo.startDate ?? null,
+          tripEndDate: candidateTripInfo.tripEndDate ?? null,
+        }) };
         const assumedFields = candidateTripInfo.assumedFields ?? [];
         const blockingAssumed = blockingAssumedFields(assumedFields);
         const result: PlannerResult = assumedFields.length > 0
@@ -2001,7 +2011,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
   rerunPropose = (input, options) => proposeItinerary.execute!(input, options as Parameters<NonNullable<typeof proposeItinerary.execute>>[1]) as Promise<unknown>;
 
   /** Ticket 06: MEAL_WINDOW, DAYLIGHT and DAILY_DRIVE for the party's policy; sunset from coordinates (sun-times), else the seasonal table. */
-  const computeRedLines = (plan: PlannerResult): RedLineCheck[] => {
+  const computeRedLines = (plan: PlannerResult, extra: { travel: TravelMinutes | null; lockedEndDays: ReadonlySet<number>; tripStartDate: string | null; tripEndDate: string | null }): RedLineCheck[] => {
     const policy = derivePlanningPolicy(profileFromRequirement(plan.requirement), plan.requirement.transport);
     const timeline = buildDayTimeline(plan);
     const lunchByDay = new Map(timeline.days.map(day => {
@@ -2014,7 +2024,22 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         return minute === null ? null : { minute, source: "tính theo tọa độ" };
       } catch { return null; }
     };
-    return validateMealDaylightDrive({ result: plan, policy, lunchByDay, sunset }).list(["MEAL_WINDOW", "DAYLIGHT", "DAILY_DRIVE"]);
+    const collector = validateMealDaylightDrive({ result: plan, policy, lunchByDay, sunset });
+    validateOvernightFit({ result: plan, lodgingTowns: LODGING_TOWNS }, collector);
+    validateBacktrack({ result: plan, travel: extra.travel, lockedEndDays: extra.lockedEndDays }, collector);
+    const keys: RedLineKey[] = ["MEAL_WINDOW", "DAYLIGHT", "DAILY_DRIVE", "OVERNIGHT_FIT", "BACKTRACK"];
+    if (latestAccessLeg) {
+      const clocks = extra.tripStartDate && extra.tripEndDate ? accessLegClocks(latestAccessLeg, extra.tripStartDate, extra.tripEndDate) : null;
+      validateAccessLegFit({
+        result: plan,
+        arrival: clocks && clocks.arrivalMinute !== null ? { date: clocks.arrivalDate, minute: clocks.arrivalMinute } : null,
+        departure: clocks && clocks.departureMinute !== null ? { date: clocks.departureDate, minute: clocks.departureMinute } : null,
+        pickupMinutes: ACCESS_PICKUP_MINUTES,
+        bufferMinutes: ACCESS_RETURN_BUFFER_MINUTES,
+      }, collector);
+      keys.splice(3, 0, "ACCESS_LEG_FIT");
+    }
+    return collector.list(keys);
   };
 
   let placeCalls = 0;

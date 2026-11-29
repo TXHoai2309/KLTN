@@ -1,8 +1,8 @@
 import { seasonalSunsetMinute } from "../trip-planner/planner-daylight";
 import type { PlannerResult } from "../trip-planner/planner-contract";
 import { weekdayOf } from "../trip-planner/planner-engine";
-import type { AccessLegPart } from "./tripsage-access-leg";
-import { addCalendarDaysIso } from "./tripsage-chat-context";
+import { accessLegClocks, type AccessLegPart } from "./tripsage-access-leg";
+export { accessLegClocks };
 import type { CostPart } from "./tripsage-cost";
 import type { TimelinePart } from "./tripsage-timeline";
 import { questionField, type KnownQuestionField } from "./tripsage-known-questions";
@@ -97,38 +97,6 @@ export function maxDailyDriveMinutes(plan: PlannerResult | null): number | null 
     return Math.round(seconds / 60);
   });
   return perDay.length ? Math.max(...perDay) : null;
-}
-
-const clockOf = (hhmm?: string) => {
-  const m = /^(\d{2}):(\d{2})$/.exec(hhmm ?? "");
-  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
-};
-
-/** Arrival date/minute of the outbound access leg and departure date/minute of the return leg, from segment clocks. */
-export function accessLegClocks(leg: AccessLegPart, tripStartDate: string, tripEndDate: string) {
-  const walk = (segments: AccessLegPart["outbound"]) => {
-    let cursor: number | null = null;
-    let dayOffset = 0;
-    for (const seg of segments) {
-      const dep: number | null = clockOf(seg.departTime) ?? cursor;
-      if (dep === null) return null;
-      if (cursor !== null && dep < cursor) dayOffset += 1;
-      const end: number = dep + seg.durationMinutes;
-      dayOffset += Math.floor(end / 1440);
-      cursor = end % 1440;
-    }
-    return { dayOffset, endMinute: cursor };
-  };
-  const outbound = walk(leg.outbound);
-  const back = walk(leg.return);
-  if (!outbound || !back) return null;
-  return {
-    arrivalDate: addCalendarDaysIso(tripStartDate, outbound.dayOffset),
-    arrivalMinute: outbound.endMinute,
-    // The return bus leaves on the date that, plus its overnight offset, lands on the trip end date.
-    departureDate: addCalendarDaysIso(tripEndDate, -back.dayOffset),
-    departureMinute: clockOf(leg.return[0]?.departTime),
-  };
 }
 
 /** Whether the itinerary uses the arrival and departure days and stays inside the bus clocks. */

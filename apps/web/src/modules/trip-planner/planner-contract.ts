@@ -64,7 +64,11 @@ export type PlannerCheck = z.infer<typeof plannerCheckSchema>;
  */
 export const RED_LINE_KEYS = ["MEAL_WINDOW", "DAYLIGHT", "DAILY_DRIVE", "ACCESS_LEG_FIT", "OVERNIGHT_FIT", "BACKTRACK"] as const;
 export type RedLineKey = (typeof RED_LINE_KEYS)[number];
-const redLineIssueSchema = issueSchema.extend({ hint: z.string().max(300).optional() }).strict();
+const redLineIssueSchema = issueSchema.extend({
+  hint: z.string().max(300).optional(),
+  /** BACKTRACK: the better order of the day's stop ids (ticket 07/08). */
+  order: z.array(id).max(9).optional(),
+}).strict();
 export const redLineCheckSchema = z.object({ key: z.enum(RED_LINE_KEYS), status: checkStatusSchema, issues: z.array(redLineIssueSchema).max(40) }).strict();
 export type RedLineCheck = z.infer<typeof redLineCheckSchema>;
 export type RedLineIssue = z.infer<typeof redLineIssueSchema>;

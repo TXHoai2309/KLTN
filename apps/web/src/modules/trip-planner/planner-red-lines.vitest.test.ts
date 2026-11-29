@@ -91,7 +91,7 @@ describe("MOBILITY needs effort data for children and seniors (ticket 06, ADR-60
 describe("chat proposals carry red lines without losing Save (ticket 06)", () => {
   it("06a4bbcf proposal has the three red lines and the same five checks", async () => {
     const run = await runPersona(PERSONA_CASES.find(p => p.id === "06a4bbcf")!);
-    expect(run.plan!.redLines?.map(r => r.key)).toEqual(["MEAL_WINDOW", "DAYLIGHT", "DAILY_DRIVE"]);
+    expect(run.plan!.redLines?.map(r => r.key)).toEqual(expect.arrayContaining(["MEAL_WINDOW", "DAYLIGHT", "DAILY_DRIVE"]));
     expect(run.plan!.checks).toHaveLength(5);
     expect(buildDayTimeline(run.plan!).days.flatMap(d => d.items).some(i => i.description === "Nghỉ trưa muộn (lịch liên tục qua trưa)")).toBe(false);
   });
