@@ -1905,9 +1905,13 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         const emittedIds = new Set(rawResult.days.flatMap(day => day.stops.map(stop => stop.destination.id)));
         // Ticket 09 (ADR-59 §6): a featured stop left out is named with its reason so the assistant can explain and offer it back.
         const droppedChosenSet = new Set(droppedChosenStops);
+        const avoidTags = new Set(derivePlanningPolicy(profileFromRequirement(requirement), requirement.transport).avoidTags);
         const droppedFeatured = usableBase.filter(c => isFeaturedDestination(c) && !emittedIds.has(c.id)).slice(0, 6).map(c => ({
           id: c.id, name: cleanStopName(c.id),
-          reason: droppedChosenSet.has(c.id) ? "bỏ để kịp giờ trong ngày" : shownIds.includes(c.id) ? "khách đã bỏ khỏi lịch" : "chưa có trong bản thiết kế",
+          reason: droppedChosenSet.has(c.id) ? "bỏ để kịp giờ trong ngày"
+            : shownIds.includes(c.id) ? "bạn đã bỏ khỏi lịch"
+            : c.experienceTags?.some(tag => avoidTags.has(tag)) ? "đường đi bộ dốc hoặc nhiều bậc, không hợp đoàn"
+            : "chưa xếp vừa vòng đi lần này",
         }));
         context.emitPlanProgress?.({ step: "VALIDATE", state: "done" });
         context.emitItinerary(droppedFeatured.length ? { ...result, excluded: droppedFeatured.map(({ name, reason }) => ({ name, reason })) } : result);

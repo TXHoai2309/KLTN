@@ -7,13 +7,15 @@ import type { CostPart } from "@/modules/tripsage-chat/tripsage-cost";
 import { buildAdviceSections, buildChecklist, planMetrics } from "@/modules/tripsage-chat/tripsage-advice";
 
 /** Ticket 15 (canvas artboard 4): advice tab — measured fit, what was left out on purpose, context sections, checklist. */
-export function TripsageAdviceTab({ proposal, tripInfo, cost, renting, checklist, onChecklistChange }: {
+export function TripsageAdviceTab({ proposal, tripInfo, cost, renting, checklist, onChecklistChange, onAsk }: {
   proposal: PlannerResult;
   tripInfo: TripsageTripInfo | null;
   cost: CostPart | null;
   renting: boolean;
   checklist: { label: string; done: boolean }[] | null;
   onChecklistChange?: (items: { label: string; done: boolean }[]) => void;
+  /** Sends a chat request, e.g. adding back a place that was left out. */
+  onAsk?: (prompt: string) => void;
 }) {
   const sections = buildAdviceSections({ plan: proposal, tripInfo, cost, renting });
   const desireSections = sections.filter(s => s.id.startsWith("desire-"));
@@ -25,7 +27,7 @@ export function TripsageAdviceTab({ proposal, tripInfo, cost, renting, checklist
     ["Ngày tới chỗ ngủ trước khi tối", metrics.daysBeforeDark === null ? "chưa đủ dữ liệu" : `${metrics.daysBeforeDark}/${metrics.totalDays}`],
     ["Số lần đổi chỗ ngủ", metrics.lodgingChanges === null ? "chưa đủ dữ liệu" : String(metrics.lodgingChanges)],
     ["Mong muốn đã có khối đáp ứng", metrics.desiresTotal ? `${metrics.desiresMet}/${metrics.desiresTotal}` : "khách chưa nêu"],
-    ["Phần ngân sách đã dùng", budgetPercent === null ? "chưa có trần ngân sách" : `${budgetPercent}%`],
+    ["Phần ngân sách đã dùng", budgetPercent === null ? "chưa có trần ngân sách" : `${budgetPercent}%${budgetPercent > 100 ? " · vượt trần" : ""}`],
   ];
   return (
     <div className="tripsage-advice" data-testid="advice-tab">
@@ -37,7 +39,14 @@ export function TripsageAdviceTab({ proposal, tripInfo, cost, renting, checklist
       {proposal.excluded && proposal.excluded.length > 0 && (
         <section className="tripsage-advice-card" aria-label="Mình chủ động không đưa vào">
           <h3>Mình chủ động không đưa vào</h3>
-          <ul>{proposal.excluded.map(item => <li key={item.name}><strong>{item.name}</strong>: {item.reason}</li>)}</ul>
+          <ul className="tripsage-advice-excluded">
+            {proposal.excluded.map(item => (
+              <li key={item.name}>
+                <p><strong>{item.name}</strong>: {item.reason}</p>
+                {onAsk && <button type="button" className="tripsage-advice-readd" onClick={() => onAsk(`Thêm ${item.name} vào lịch giúp mình.`)}>Thêm lại</button>}
+              </li>
+            ))}
+          </ul>
         </section>
       )}
       {sections.map(section => (

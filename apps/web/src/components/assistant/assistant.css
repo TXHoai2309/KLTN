@@ -3590,7 +3590,7 @@
 }
 
 .tripsage-panel-status-strip--info {
-  background: var(--tv-surface-2);
+  background: var(--tv-sunken);
   color: var(--tv-ink-2);
 }
 
@@ -3612,7 +3612,7 @@
 }
 .tripsage-panel-state-banner--stale { background: var(--tv-warn-bg); color: var(--tv-warn-ink); }
 .tripsage-panel-state-banner--redline { background: var(--tv-danger-bg); color: var(--tv-danger); }
-.tripsage-panel-state-banner--ok { background: var(--tv-surface-2); color: var(--tv-ink-2); }
+.tripsage-panel-state-banner--ok { background: var(--tv-sunken); color: var(--tv-ink-2); }
 .tripsage-panel-state-title { margin: 0; font-weight: 600; font-size: 14px; }
 .tripsage-panel-state-text { margin: 2px 0 0; font-size: 13px; line-height: 1.45; }
 ul.tripsage-panel-state-text { padding-left: 18px; }
@@ -4442,11 +4442,18 @@ ul.tripsage-panel-state-text { padding-left: 18px; }
 /* Ticket 15: advice tab (canvas artboard 4). */
 .tripsage-advice { display: grid; gap: 12px; }
 .tripsage-advice-card { border: 1px solid var(--tv-line); border-radius: 12px; padding: 12px; background: var(--tv-surface); }
-.tripsage-advice-card h3 { margin: 0 0 6px; font-family: var(--tv-font-display, inherit); font-size: 16px; }
-.tripsage-advice-facts { display: grid; gap: 4px; margin: 0; }
-.tripsage-advice-facts div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
-.tripsage-advice-facts dd { margin: 0; font-weight: 600; }
-.tripsage-advice-items { margin: 0; padding-left: 18px; display: grid; gap: 8px; font-size: 13px; }
+.tripsage-advice-card h3 { margin: 0 0 6px; font-family: var(--tv-font-title); font-size: 16px; }
+.tripsage-advice-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin: 8px 0 0; }
+.tripsage-advice-facts div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 8px; background: var(--tv-sunken); font-size: 12px; }
+.tripsage-advice-facts dt { color: var(--tv-ink-2); }
+.tripsage-advice-facts dd { margin: 0; font-size: 16px; font-weight: 600; color: var(--tv-ink); }
+.tripsage-advice-excluded { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.tripsage-advice-excluded li { display: flex; align-items: center; gap: 10px; }
+.tripsage-advice-excluded p { margin: 0; flex: 1; min-width: 0; }
+.tripsage-advice-readd { min-height: 44px; padding: 0 12px; border: 1px solid var(--tv-line); border-radius: 8px; background: var(--tv-surface); color: var(--tv-ink); font: inherit; font-size: 13px; cursor: pointer; flex: none; }
+.tripsage-advice-items { margin: 0; padding: 0; list-style: none; counter-reset: advice; display: grid; gap: 8px; font-size: 13px; }
+.tripsage-advice-items > li { counter-increment: advice; position: relative; padding: 10px 12px 10px 46px; border: 1px solid var(--tv-line); border-radius: 8px; }
+.tripsage-advice-items > li::before { content: counter(advice); position: absolute; left: 12px; top: 10px; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--tv-accent-tint); color: var(--tv-accent); font-size: 12px; font-weight: 700; }
 .tripsage-advice-items p { margin: 0; }
 .tripsage-advice-title { font-weight: 600; }
 .tripsage-advice-avoid, .tripsage-advice-meta { color: var(--tv-ink-2); font-size: 12px; display: flex; align-items: center; gap: 4px; }
@@ -4461,7 +4468,7 @@ ul.tripsage-panel-state-text { padding-left: 18px; }
 .tripsage-profile-fix { min-height: 44px; padding: 0 12px; border: 1px solid var(--tv-line); border-radius: 999px; background: transparent; color: var(--tv-accent); font: inherit; font-size: 12px; cursor: pointer; }
 .tripsage-profile-desires { flex-basis: 100%; margin: 2px 0 0; font-size: 12px; color: var(--tv-ink-2); }
 .tripsage-day-head { border: 1px solid var(--tv-line); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; background: var(--tv-surface); }
-.tripsage-day-theme { margin: 0; font-family: var(--tv-font-display, inherit); font-size: 17px; }
+.tripsage-day-theme { margin: 0; font-family: var(--tv-font-title); font-size: 17px; }
 .tripsage-day-why { margin: 2px 0 6px; font-size: 13px; color: var(--tv-ink-2); }
 .tripsage-day-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
 .tripsage-day-metrics div { min-width: 0; }
@@ -4470,15 +4477,35 @@ ul.tripsage-panel-state-text { padding-left: 18px; }
 .tripsage-daylight { position: relative; height: 10px; margin: 8px 0 4px; border-radius: 999px; background: var(--tv-sunken); overflow: hidden; }
 .tripsage-daylight-sun { position: absolute; top: 0; bottom: 0; background: var(--tv-warn-bg); }
 .tripsage-daylight-active { position: absolute; top: 3px; bottom: 3px; border-radius: 999px; background: var(--tv-accent); }
-.tripsage-day-planb { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; padding: 8px; border-radius: 8px; background: var(--tv-surface-2); font-size: 13px; }
+.tripsage-day-planb { display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; padding: 8px; border-radius: 8px; background: var(--tv-sunken); font-size: 13px; }
 .tripsage-day-planb p { margin: 0; }
 .tripsage-day-soft { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
-.tripsage-day-soft-item { border: 1px dashed var(--tv-line); border-radius: 8px; padding: 4px 8px; font-size: 13px; }
+.tripsage-day-soft-item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; border: 1.5px dashed var(--tv-line); border-radius: 8px; padding: 6px 10px; background: var(--tv-ground, var(--tv-sunken)); font-size: 13px; }
+.tripsage-day-soft-item .tripsage-timeline-soft-badge { margin-left: 0; }
+.tripsage-day-soft-title { font-weight: 600; }
+/* Canvas artboard 2: day label, serif theme, metric tiles, daylight scale, plan B box, desire tags. */
+.tripsage-day-label { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--tv-accent); }
+.tripsage-day-head .tripsage-day-theme { margin-top: 2px; font-size: 20px; line-height: 1.3; font-weight: 600; }
+.tripsage-day-metrics div { background: var(--tv-sunken); border-radius: 8px; padding: 8px 10px; }
+.tripsage-day-metrics div.is-ok { background: var(--tv-accent-tint); }
+.tripsage-day-metrics div.is-warn { background: var(--tv-warn-bg); }
+.tripsage-day-metrics dd { font-size: 15px; }
+.tripsage-daylight-scale { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11px; color: var(--tv-ink-2); font-variant-numeric: tabular-nums; }
+.tripsage-daylight-key { display: inline-flex; align-items: center; gap: 4px; }
+.tripsage-daylight-key i { display: inline-block; width: 12px; height: 8px; border-radius: 2px; }
+.tripsage-daylight-key i.is-sun { background: var(--tv-warn-bg); border: 1px solid var(--tv-line); }
+.tripsage-daylight-key i.is-active { background: var(--tv-accent); margin-left: 6px; }
+.tripsage-day-head .tripsage-day-planb { background: var(--tv-warn-bg); padding: 10px 12px; }
+.tripsage-day-planb svg { color: var(--tv-warn-ink); margin-top: 3px; flex: none; }
+.tripsage-profile-desire { display: inline-flex; align-items: center; gap: 4px; margin: 2px 4px 0 0; padding: 2px 8px; border-radius: 999px; background: var(--tv-sunken); color: var(--tv-ink-2); }
+.tripsage-profile-desire.is-met { background: var(--tv-accent-tint); color: var(--tv-accent); }
 .tripsage-sheet-ask { display: none; }
 @media (max-width: 639px) {
   .tripsage-sheet-footer { display: flex; gap: 8px; }
   .tripsage-sheet-ask { display: inline-flex; min-height: 44px; }
-  .tripsage-day-metrics { grid-template-columns: 1fr; }
+  .tripsage-day-metrics div { padding: 6px 8px; }
+  .tripsage-day-metrics dd { font-size: 13px; }
+  .tripsage-daylight-key { order: 3; flex-basis: 100%; }
   .tripsage-profile-chips { overflow-x: auto; flex-wrap: nowrap; max-width: 100%; }
 }
 
@@ -4492,3 +4519,5 @@ ul.tripsage-panel-state-text { padding-left: 18px; }
 .tripsage-operator-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .tripsage-operator-actions a { display: inline-flex; align-items: center; min-height: 44px; color: var(--tv-accent); }
 .tripsage-operators-tips { margin: 0; padding-left: 18px; font-size: 13px; }
+.tripsage-operators-safe { padding: 10px 12px; border-radius: 8px; background: var(--tv-info-bg); }
+.tripsage-operators-safe .tripsage-operators-title { margin-top: 0; }

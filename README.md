@@ -59,6 +59,9 @@ Clear the bootstrap values after the command completes. See [environment and dep
 | `npm run db:migrate` | Run Prisma development migrations. |
 | `npm run db:studio --workspace @KLTN/db` | Open Prisma Studio (database browser UI). |
 | `npm run auth:bootstrap-admin --workspace web` | Create the initial Admin using server environment variables. |
+| `npx vitest run <path>` (in `apps/web`) | Run web unit tests. |
+
+On Windows, open the terminal at `D:\...` with an uppercase drive letter. Started from `d:\...`, Vitest loads its config twice and every suite fails with `Cannot read properties of undefined (reading 'config')`; this is an environment issue, not a code failure.
 
 ## Documentation
 

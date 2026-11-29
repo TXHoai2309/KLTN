@@ -1,6 +1,6 @@
 "use client";
 
-import { CloudRain, Sparkles } from "lucide-react";
+import { Check, Circle, CloudRain, Sparkles } from "lucide-react";
 import { seasonalSunriseMinute, seasonalSunsetMinute } from "@/modules/trip-planner/planner-daylight";
 import { dayDriveMinutes } from "@/modules/trip-planner/planner-red-lines";
 import type { PlannerResult } from "@/modules/trip-planner/planner-contract";
@@ -11,6 +11,12 @@ import type { TripsageTripInfo } from "@/modules/tripsage-chat/tripsage-chat-con
 const clock = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(Math.round(m) % 60).padStart(2, "0")}`;
 const hours = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} giờ${m % 60 ? ` ${m % 60} phút` : ""}` : `${m} phút`);
 export const mapsLinkForPlace = (placeId: string) => `https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(placeId)}`;
+const WEEKDAYS = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+const dayLabel = (day: number, date: string | null) => {
+  if (!date) return `Ngày ${day}`;
+  const [, m, d] = date.split("-");
+  return `Ngày ${day} · ${WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]} ${Number(d)}/${Number(m)}`;
+};
 const SOFT_LABEL: Record<string, string> = { MEAL: "Ăn uống", REST: "Nghỉ", VIEWPOINT: "Dừng ngắm", CLOUD: "Săn mây", EXPERIENCE: "Trải nghiệm", FREE: "Tự do", MARKET: "Chợ" };
 
 export function TripsageProfileChips({ proposal, tripInfo, onAsk }: { proposal: PlannerResult; tripInfo: TripsageTripInfo | null; onAsk?: (prompt: string) => void }) {
@@ -32,7 +38,11 @@ export function TripsageProfileChips({ proposal, tripInfo, onAsk }: { proposal: 
       {assumedChild && onAsk && <button type="button" className="tripsage-profile-fix" onClick={() => onAsk("Bé mấy tuổi?")}>Sửa tuổi bé</button>}
       {desires.length > 0 && (
         <p className="tripsage-profile-desires">
-          Mong muốn: {desires.map((d, i) => <span key={d.desire}>{i ? " · " : ""}{d.label} {d.met ? "(đã có trong lịch)" : "(chưa có)"}</span>)}
+          Mong muốn: {desires.map(d => (
+            <span key={d.desire} className={`tripsage-profile-desire${d.met ? " is-met" : ""}`}>
+              {d.met ? <Check size={12} aria-hidden="true" /> : <Circle size={12} aria-hidden="true" />}{d.label} {d.met ? "(đã có trong lịch)" : "(chưa có)"}
+            </span>
+          ))}
         </p>
       )}
     </div>
@@ -52,18 +62,26 @@ export function TripsageDayHeader({ proposal, day }: { proposal: PlannerResult; 
   const pct = (m: number) => (span ? `${Math.max(0, Math.min(100, ((m - span.from) / (span.to - span.from)) * 100))}%` : "0%");
   return (
     <section className="tripsage-day-head" aria-label={`Tóm tắt ngày ${day.day}`} data-testid={`day-head-${day.day}`}>
+      <p className="tripsage-day-label">{dayLabel(day.day, day.date)}</p>
       {design?.theme && <h3 className="tripsage-day-theme">{design.theme}</h3>}
       {design?.why && <p className="tripsage-day-why">{design.why}</p>}
       <dl className="tripsage-day-metrics">
         <div><dt>Giờ lái</dt><dd>{drive ? hours(drive.total) : "chưa đủ dữ liệu"}</dd></div>
         <div><dt>Chặng dài nhất</dt><dd>{drive ? hours(drive.longest) : "chưa đủ dữ liệu"}</dd></div>
-        <div><dt>Tới nơi / trời tối</dt><dd>{end !== null && sunset !== null ? `${clock(end)} / ${clock(sunset)}${afterDark ? " · sau khi tối" : ""}` : "chưa đủ dữ liệu"}</dd></div>
+        <div className={afterDark ? "is-warn" : "is-ok"}><dt>Tới nơi / trời tối</dt><dd>{end !== null && sunset !== null ? `${clock(end)} / ${clock(sunset)}${afterDark ? " · sau khi tối" : ""}` : "chưa đủ dữ liệu"}</dd></div>
       </dl>
       {span && sunrise !== null && sunset !== null && start !== null && end !== null && (
-        <div className="tripsage-daylight" role="img" aria-label={`Trời sáng ${clock(sunrise)}–${clock(sunset)}; hoạt động ${clock(start)}–${clock(end)}${end > sunset ? ", kết thúc sau khi trời tối" : ""}`}>
-          <span className="tripsage-daylight-sun" style={{ left: pct(sunrise), right: `calc(100% - ${pct(sunset)})` }} />
-          <span className="tripsage-daylight-active" style={{ left: pct(start), right: `calc(100% - ${pct(end)})` }} />
-        </div>
+        <>
+          <div className="tripsage-daylight" role="img" aria-label={`Trời sáng ${clock(sunrise)}–${clock(sunset)}; hoạt động ${clock(start)}–${clock(end)}${end > sunset ? ", kết thúc sau khi trời tối" : ""}`}>
+            <span className="tripsage-daylight-sun" style={{ left: pct(sunrise), right: `calc(100% - ${pct(sunset)})` }} />
+            <span className="tripsage-daylight-active" style={{ left: pct(start), right: `calc(100% - ${pct(end)})` }} />
+          </div>
+          <div className="tripsage-daylight-scale" aria-hidden="true">
+            <span>Trời sáng {clock(sunrise)}</span>
+            <span className="tripsage-daylight-key"><i className="is-sun" />Ban ngày <i className="is-active" />Hoạt động</span>
+            <span>Trời tối {clock(sunset)}</span>
+          </div>
+        </>
       )}
       {design?.planB && (
         <div className="tripsage-day-planb">
@@ -75,7 +93,7 @@ export function TripsageDayHeader({ proposal, day }: { proposal: PlannerResult; 
         <ul className="tripsage-day-soft" aria-label="Gợi ý trong ngày">
           {design.softBlocks.map((block, i) => (
             <li key={`${block.kind}-${i}`} className="tripsage-day-soft-item">
-              <Sparkles size={12} aria-hidden="true" /> <span className="tripsage-timeline-soft-badge">Gợi ý · {SOFT_LABEL[block.kind]}</span> {block.title} <span className="assistant-muted">· khoảng {block.minutes} phút</span>
+              <Sparkles size={12} aria-hidden="true" /><span className="tripsage-timeline-soft-badge">Gợi ý · {SOFT_LABEL[block.kind]}</span><span className="tripsage-day-soft-title">{block.title}</span><span className="assistant-muted">khoảng {block.minutes} phút</span>
               {block.placeId && <a className="tripsage-maps-link" href={mapsLinkForPlace(block.placeId)} target="_blank" rel="noopener noreferrer">Mở Google Maps</a>}
             </li>
           ))}

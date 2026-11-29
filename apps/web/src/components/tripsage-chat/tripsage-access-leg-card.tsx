@@ -103,7 +103,8 @@ function Segments({
 /** `only` shows one direction inside the itinerary: the way to the hub before day 1, the way home after the last day. */
 /** Ticket 19 (ADR-61 §4–7): suggested operators, the pickup taxi and three safety lines. Links are built here from data. */
 function OperatorsBlock({ leg }: { leg: AccessLegPart }) {
-  if (!leg.operators?.length && !leg.pickupTaxi) return null;
+  const hasBus = [...leg.outbound, ...leg.return].some(seg => seg.mode === "SLEEPER_BUS");
+  if (!leg.operators?.length && !leg.pickupTaxi && !hasBus) return null;
   return (
     <div className="tripsage-operators" data-testid="access-operators">
       {leg.pickupTaxi && (
@@ -127,10 +128,14 @@ function OperatorsBlock({ leg }: { leg: AccessLegPart }) {
               </li>
             ))}
           </ul>
+        </>
+      )}
+      {hasBus && (
+        <div className="tripsage-operators-safe">
           <h5 className="tripsage-operators-title">Chọn xe an toàn</h5>
           <ol className="tripsage-operators-tips">{SAFE_BUS_TIPS.map(tip => <li key={tip}>{tip}</li>)}</ol>
           <p className="assistant-muted text-xs">Ứng dụng không đặt vé; bạn tự đặt với nhà xe.</p>
-        </>
+        </div>
       )}
     </div>
   );

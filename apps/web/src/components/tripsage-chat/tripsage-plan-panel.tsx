@@ -964,6 +964,15 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
           <button
             type="button"
             role="tab"
+            aria-selected={subTab === "advice"}
+            className={`tripsage-panel-subtab${subTab === "advice" ? " is-active" : ""}`}
+            onClick={() => setSubTab("advice")}
+          >
+            Tư vấn
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={subTab === "map"}
             className={`tripsage-panel-subtab tripsage-panel-subtab--map${subTab === "map" ? " is-active" : ""}`}
             onClick={() => setSubTab("map")}
@@ -978,7 +987,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
             className={`tripsage-panel-subtab${subTab === "cost" ? " is-active" : ""}`}
             onClick={() => setSubTab("cost")}
           >
-            {planOutdated ? "Chi phí · chờ cập nhật" : "Chi phí"}
+            {planOutdated ? "Chi phí · chờ cập nhật" : cost ? `Chi phí · ${(cost.total / 1_000_000).toFixed(1).replace(".", ",")} tr` : "Chi phí"}
           </button>
           <button
             type="button"
@@ -988,15 +997,6 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
             onClick={() => setSubTab("checks")}
           >
             {planOutdated ? "Kiểm tra · chờ" : `Kiểm tra ${passedChecks}/${proposal.checks.length}`}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === "advice"}
-            className={`tripsage-panel-subtab${subTab === "advice" ? " is-active" : ""}`}
-            onClick={() => setSubTab("advice")}
-          >
-            Tư vấn
           </button>
         </nav>
 
@@ -1127,6 +1127,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
               renting={Boolean(accessLeg) || Boolean(cost?.selections && cost.selections.rentalTier !== "OWN_VEHICLE")}
               checklist={checklist}
               onChecklistChange={onChecklistChange}
+              onAsk={busy ? undefined : onSelectSavingsOption}
             />
           )}
           {subTab === "checks" && planOutdated && (
