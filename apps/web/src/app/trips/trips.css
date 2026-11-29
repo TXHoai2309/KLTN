@@ -2291,3 +2291,9 @@
     max-height: 320px;
   }
 }
+
+/* Ticket 11: soft blocks saved with the trip (dashed outline + text badge). */
+.trip-soft-blocks { list-style: none; margin: 8px 0 16px; padding: 0; display: grid; gap: 6px; }
+.trip-soft-block { border: 1px dashed var(--tv-line); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+.trip-soft-block .tripsage-timeline-soft-badge { font-size: 11px; padding: 1px 6px; border: 1px solid var(--tv-line); border-radius: 999px; color: var(--tv-ink-2); }
+.trip-soft-block .tripsage-maps-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--tv-accent); }

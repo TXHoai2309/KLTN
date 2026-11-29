@@ -1790,16 +1790,31 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                   freeTimeSuggestions: freeTimeSuggestions.length > 0 ? freeTimeSuggestions : undefined,
                 };
 
+                const softForDay = (trip.softBlocks ?? []).filter(block => block.dayIndex === day.dayIndex);
                 return (
-                  <DayTimeline
-                    key={day.id}
-                    day={timelineDay}
-                    variant="full"
-                    dimmed={isDimmed}
-                    selectedDestinationId={selectedDestinationId}
-                    onSelectDestination={handleSelectDestination}
-                    onPreview={(target, trigger) => setPreview({ target, trigger })}
-                  />
+                  <Fragment key={day.id}>
+                    <DayTimeline
+                      day={timelineDay}
+                      variant="full"
+                      dimmed={isDimmed}
+                      selectedDestinationId={selectedDestinationId}
+                      onSelectDestination={handleSelectDestination}
+                      onPreview={(target, trigger) => setPreview({ target, trigger })}
+                    />
+                    {softForDay.length > 0 && (
+                      // Ticket 11 (ADR-59 §5): soft blocks of the day design, labelled as suggestions; never checked.
+                      <ul className="trip-soft-blocks" aria-label={`Gợi ý trong ngày ${day.dayIndex}`} data-testid={`trip-soft-blocks-${day.dayIndex}`}>
+                        {softForDay.map((block, index) => (
+                          <li key={`${block.kind}-${index}`} className="trip-soft-block">
+                            <span className="tripsage-timeline-soft-badge">Gợi ý</span> <strong>{block.title}</strong>
+                            <span className="assistant-muted"> · khoảng {block.minutes} phút · nguồn: {block.placeId ? "Google Maps, chưa kiểm tra" : "trợ lý gợi ý"}</span>
+                            {block.note && <p className="assistant-muted">{block.note}</p>}
+                            {block.placeId && <a className="tripsage-maps-link" href={`https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(block.placeId)}`} target="_blank" rel="noopener noreferrer">Mở Google Maps</a>}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </Fragment>
                 );
               })}
               {accessLeg && (

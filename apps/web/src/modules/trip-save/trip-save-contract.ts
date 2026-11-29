@@ -1,3 +1,4 @@
+import { softBlockSchema } from "../trip-planner/planner-contract";
 import { z } from "zod";
 
 import { tripProposalSchema } from "../trip-validation/trip-proposal-contract";
@@ -26,6 +27,14 @@ const lenientNearbySchema = z.array(z.unknown()).max(120).transform(items => ite
   return parsed.success ? [parsed.data] : [];
 }));
 
+/** Ticket 11 (ADR-59 §5): soft blocks of the day design, saved with the trip; malformed ones are dropped, never block a save. */
+export const softBlockSaveItemSchema = softBlockSchema.extend({ dayIndex: z.number().int().min(1).max(14) }).strict();
+export type SoftBlockSaveItem = z.infer<typeof softBlockSaveItemSchema>;
+const lenientSoftBlocksSchema = z.array(z.unknown()).max(112).transform(items => items.flatMap(item => {
+  const parsed = softBlockSaveItemSchema.safeParse(item);
+  return parsed.success ? [parsed.data] : [];
+}));
+
 export const tripSaveRequestSchema = z.object({
   confirm: z.literal(true),
   proposal: tripProposalSchema,
@@ -37,6 +46,7 @@ export const tripSaveRequestSchema = z.object({
   nearbySuggestions: lenientNearbySchema.optional(),
   /** ADR-47: flights, stays, meals and the cost estimate pinned in the chat before saving. */
   pinnedItems: lenientPinnedItemsSchema.optional(),
+  softBlocks: lenientSoftBlocksSchema.optional(),
   /** Ticket 05: the chat conversation this plan came from; the server refuses to save a plan that conversation marks stale. */
   conversationId: z.string().trim().min(1).max(64).optional(),
 }).strict().superRefine((request, context) => {

@@ -44,6 +44,7 @@ export type TripChosenLodgingDetail = {
 };
 
 /** ADR-45: unchecked Google Maps places shown near a stop (`visit-K`) or a night (`overnight`); never a visit. */
+export type TripSoftBlockDetail = { dayIndex: number; afterVisit: number; kind: string; title: string; minutes: number; placeId?: string; note?: string };
 export type TripNearbySuggestionDetail = { dayIndex: number; slot: string; kind: "ACTIVITY" | "EVENING"; placeId: string; name: string; distanceKm: number };
 
 export type TripDetail = TripSummary & {
@@ -54,6 +55,8 @@ export type TripDetail = TripSummary & {
   /** Ticket 11: chosen lodgings saved per night (separate from ItineraryVisit; never a booking). */
   chosenLodgings?: TripChosenLodgingDetail[];
   nearbySuggestions?: TripNearbySuggestionDetail[];
+  /** Ticket 11: soft blocks of the day design (suggestions, never checked). */
+  softBlocks?: TripSoftBlockDetail[];
   /** ADR-47: items pinned from the planning chat (owner read). */
   pinnedItems?: PinnedItem[];
   baseRevision?: string;
@@ -91,6 +94,10 @@ const summarySelect = (userId: string) => ({
   journeySnapshot: true,
   user: { select: { name: true } },
   favorites: { where: { userId }, select: { id: true } },
+  softBlocks: {
+    orderBy: [{ dayIndex: "asc" as const }, { sortOrder: "asc" as const }],
+    select: { dayIndex: true, afterVisit: true, kind: true, title: true, minutes: true, placeId: true, note: true },
+  },
   pinnedItems: { orderBy: { sortOrder: "asc" as const }, select: { payload: true } },
   days: { select: { _count: { select: { visits: true } } } },
   companionPublication: {
@@ -362,6 +369,8 @@ export async function getMyTrip(headers: Headers, id: string, deps: TripReadDepe
         ...(view.latitude !== undefined && view.longitude !== undefined ? { latitude: view.latitude, longitude: view.longitude } : {}),
       };
     });
+  const softBlocks = ((row as { softBlocks?: (Omit<TripSoftBlockDetail, "placeId" | "note"> & { placeId: string | null; note: string | null })[] }).softBlocks ?? [])
+    .map(({ placeId, note, ...rest }) => ({ ...rest, ...(placeId ? { placeId } : {}), ...(note ? { note } : {}) }));
   const pinnedItems = readPinnedItems((row as { pinnedItems?: { payload: unknown }[] }).pinnedItems ?? []);
   const nearbySuggestions = ((row as { nearbySuggestions?: TripNearbySuggestionDetail[] }).nearbySuggestions ?? []).filter(item => item.kind === "ACTIVITY" || item.kind === "EVENING");
   return {
@@ -370,6 +379,7 @@ export async function getMyTrip(headers: Headers, id: string, deps: TripReadDepe
     ...(isOwner && storedUnchecked ? { unchecked: { items: storedUnchecked.items, confirmedAt: row.uncheckedConfirmedAt?.toISOString() ?? null } } : {}),
     ...(chosenLodgings.length ? { chosenLodgings } : {}),
     ...(nearbySuggestions.length ? { nearbySuggestions } : {}),
+    ...(softBlocks.length ? { softBlocks } : {}),
     ...(isOwner && pinnedItems.length ? { pinnedItems } : {}),
     days: [...row.days].sort((a, b) => a.dayIndex - b.dayIndex || a.id.localeCompare(b.id)).map(day => ({
       id: day.id, dayIndex: day.dayIndex, localDate: day.localDate.toISOString().slice(0, 10),

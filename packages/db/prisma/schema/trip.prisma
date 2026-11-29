@@ -22,6 +22,7 @@ model Trip {
   days         ItineraryDay[]
   chosenLodgings TripChosenLodging[]
   nearbySuggestions TripNearbySuggestion[]
+  softBlocks   TripSoftBlock[]
   pinnedItems  TripPinnedItem[]
   favorites    Favorite[]
   companionPublication TripCompanionPublication?
@@ -241,4 +242,24 @@ model TripPinnedItem {
 
   @@index([tripId, sortOrder])
   @@map("trip_pinned_item")
+}
+
+// Ticket 11 (ADR-59 §5): soft blocks of the day design (meal, rest, viewpoint, cloud watching, free time…). Suggestions kept
+// with the trip; never ItineraryVisit and never Validator input.
+model TripSoftBlock {
+  id         String   @id @default(cuid())
+  tripId     String
+  trip       Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  dayIndex   Int
+  afterVisit Int
+  kind       String   @db.VarChar(12)
+  title      String   @db.VarChar(80)
+  minutes    Int
+  placeId    String?  @db.VarChar(300)
+  note       String?  @db.VarChar(160)
+  sortOrder  Int
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([tripId, dayIndex, sortOrder])
+  @@map("trip_soft_block")
 }

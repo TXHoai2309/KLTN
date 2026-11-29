@@ -2,7 +2,7 @@ import { cleanPlaceDisplayName } from "../../lib/traveler-display-clean";
 import type { PlannerResult } from "../trip-planner/planner-contract";
 import { toSaveProposal, toUncheckedSavePlan } from "../trip-save/trip-save-adapter";
 import { submitTripSave, type TripSaveClientResult } from "../trip-save/trip-save-client";
-import type { ChosenLodgingSaveItem, NearbySuggestionSaveItem } from "../trip-save/trip-save-contract";
+import type { ChosenLodgingSaveItem, NearbySuggestionSaveItem, SoftBlockSaveItem } from "../trip-save/trip-save-contract";
 import { MAX_PINNED_ITEMS, type PinnedItem } from "../trip-save/trip-pin-contract";
 import { costPin } from "../trip-save/trip-pin-builders";
 import type { AccessLegPart } from "./tripsage-access-leg";
@@ -268,6 +268,7 @@ export function createChatSaveController(options: { fetcher?: typeof fetch; newK
     nearby: NearbySuggestionSaveItem[] | undefined;
     pinned: PinnedItem[] | undefined;
     conversationId: string | null;
+    softBlocks: SoftBlockSaveItem[];
   } | null = null;
   let serverList: UncheckedItem[] | null = null;
   let inFlight = false;
@@ -292,11 +293,13 @@ export function createChatSaveController(options: { fetcher?: typeof fetch; newK
     const effectiveLodgings = chosenLodgings?.length ? chosenLodgings : undefined;
     const nearby = choice.nearbySuggestions?.length ? [...choice.nearbySuggestions] : undefined;
     const pinned = choice.pinnedItems?.length ? [...choice.pinnedItems] : undefined;
-    const signature = JSON.stringify({ proposal: plan.proposal, acknowledged, chosenLodgings: effectiveLodgings, nearby, pinned });
+    // Ticket 11: soft blocks come from the plan itself, in its order, so the signature stays deterministic.
+    const softBlocks = (result.dayDesigns ?? []).flatMap(day => day.softBlocks.map(block => ({ dayIndex: day.day, ...block })));
+    const signature = JSON.stringify({ proposal: plan.proposal, acknowledged, chosenLodgings: effectiveLodgings, nearby, pinned, ...(softBlocks.length ? { softBlocks } : {}) });
     // Retry after UNKNOWN reuses the stored payload and key; identical proposal+payload across reloads derives the same key.
     if (!attempt || attempt.signature !== signature) {
       const key = customNewKey ? customNewKey() : deterministicSaveIdempotencyKey(result.proposalId, signature);
-      attempt = { signature, key, proposal: plan.proposal, acknowledged, chosenLodgings: effectiveLodgings, nearby, pinned, conversationId: choice.conversationId ?? null };
+      attempt = { signature, key, proposal: plan.proposal, acknowledged, chosenLodgings: effectiveLodgings, nearby, pinned, conversationId: choice.conversationId ?? null, softBlocks };
     }
     inFlight = true;
     view = { state: "pending", message: "Đang lưu hành trình…", tripId: null, unchecked: shown };
@@ -312,6 +315,7 @@ export function createChatSaveController(options: { fetcher?: typeof fetch; newK
         attempt.nearby,
         attempt.pinned,
         attempt.conversationId,
+        attempt.softBlocks,
       );
     } finally {
       inFlight = false;

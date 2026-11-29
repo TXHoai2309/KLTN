@@ -1,7 +1,7 @@
 import type { MutationApiResponse } from "../../lib/mutation-contract";
 import type { TripProposal } from "../trip-validation/trip-proposal-contract";
 import type { TripValidation } from "../trip-validation/trip-validation";
-import type { ChosenLodgingSaveItem, NearbySuggestionSaveItem } from "./trip-save-contract";
+import type { ChosenLodgingSaveItem, NearbySuggestionSaveItem, SoftBlockSaveItem } from "./trip-save-contract";
 import type { PinnedItem } from "./trip-pin-contract";
 import { uncheckedItemSchema, type UncheckedItem } from "./unchecked-checks";
 
@@ -60,6 +60,7 @@ export async function submitTripSave(
   nearbySuggestions?: readonly NearbySuggestionSaveItem[],
   pinnedItems?: readonly PinnedItem[],
   conversationId?: string | null,
+  softBlocks?: readonly SoftBlockSaveItem[],
 ): Promise<TripSaveClientResult> {
   try {
     const response = await fetcher("/api/trips", {
@@ -72,6 +73,7 @@ export async function submitTripSave(
         ...(nearbySuggestions?.length ? { nearbySuggestions } : {}),
         ...(pinnedItems?.length ? { pinnedItems } : {}),
         ...(conversationId ? { conversationId } : {}),
+        ...(softBlocks?.length ? { softBlocks } : {}),
       }),
       signal,
     });

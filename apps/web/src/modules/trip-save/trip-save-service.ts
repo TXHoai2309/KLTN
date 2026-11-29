@@ -257,6 +257,9 @@ export async function saveTrip(headers: Headers, request: TripSaveRequest, key: 
           externalPlaceId: externalRowsByPlaceId.get(placeId)!,
         }));
       const seenNearby = new Set<string>();
+      // Ticket 11: soft blocks keep the client's order (deterministic, part of the idempotent request).
+      const softBlockCreates = (request.softBlocks ?? []).filter(item => item.dayIndex <= request.proposal.durationDays)
+        .map((item, index) => ({ dayIndex: item.dayIndex, afterVisit: item.afterVisit, kind: item.kind, title: item.title, minutes: item.minutes, placeId: item.placeId ?? null, note: item.note ?? null, sortOrder: index + 1 }));
       const nearbyCreates = (request.nearbySuggestions ?? []).flatMap(item => {
         const dayIndex = Number(item.slotId.match(/^d(\d+)-/)![1]);
         const key = `${item.slotId}|${item.placeId}`;
@@ -288,6 +291,7 @@ export async function saveTrip(headers: Headers, request: TripSaveRequest, key: 
         journeySnapshot: JSON.parse(JSON.stringify({ revision: "journey-save-v1", journey: request.proposal.journey, plan: checked.plan, visitFingerprint: savedVisitFingerprint })),
         ...(chosenLodgingCreates.length ? { chosenLodgings: { create: chosenLodgingCreates } } : {}),
         ...(nearbyCreates.length ? { nearbySuggestions: { create: nearbyCreates } } : {}),
+        ...(softBlockCreates.length ? { softBlocks: { create: softBlockCreates } } : {}),
         ...(normalizedPinnedItems.length ? { pinnedItems: { create: normalizedPinnedItems.map((item, index) => ({ kind: item.kind, payload: JSON.parse(JSON.stringify(item)), sortOrder: index + 1 })) } } : {}),
         days: { create: request.proposal.days.map(day => ({
           dayIndex: day.dayIndex,

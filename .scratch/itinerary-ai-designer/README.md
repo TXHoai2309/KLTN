@@ -16,7 +16,7 @@ Ticket 01 chạy trước để có số liệu hiện trạng. Các ticket khô
 | 08 | [Vòng AI tự sửa tối đa 2 lần](issues/08-repair-loop.md) | 2 | 06, 07 | Q8, Q9 | done |
 | 09 | [Bản thiết kế ngày: AI thiết kế, server thôi tự sắp](issues/09-day-design-contract.md) | 3 | 08 | Q5, Q7, Q11, Q25 | done |
 | 10 | [Ngày đi và ngày về có lịch](issues/10-travel-days.md) | 3 | 09 | Q6 | done |
-| 11 | [Gợi ý mềm lưu được cùng chuyến](issues/11-soft-blocks-save.md) | 3 | 09 | Q10 | todo |
+| 11 | [Gợi ý mềm lưu được cùng chuyến](issues/11-soft-blocks-save.md) | 3 | 09 | Q10 | done |
 | 12 | [Dữ liệu điểm: ưu tiên, nhãn, khung giờ đẹp](issues/12-destination-tags-migration.md) | 4 | 01 | Q13 | done (chờ người dùng duyệt dữ liệu) |
 | 13 | [Mong muốn đặc biệt có khối đáp ứng](issues/13-desired-experiences.md) | 4 | 09, 12 | Q16 | todo |
 | 14 | [Nhịp theo hồ sơ và khung trả lời mới](issues/14-pace-and-reply-frame.md) | 5 | 09 | Q12, Q14, Q15, Q31–Q33 | todo |
