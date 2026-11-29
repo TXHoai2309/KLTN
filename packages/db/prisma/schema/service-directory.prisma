@@ -1,0 +1,38 @@
+/// Ticket 18 (ADR-61 §3): admin-reviewed service directory (bus operators, rentals, boats, limousines).
+enum ServiceKind {
+  BUS_OPERATOR
+  CAR_SELF_DRIVE
+  CAR_WITH_DRIVER
+  MOTORBIKE_RENTAL
+  BOAT
+  LIMOUSINE
+}
+
+enum ServiceVisibility {
+  VISIBLE
+  HIDDEN
+}
+
+model ServiceDirectoryEntry {
+  id              String            @id @default(cuid())
+  kind            ServiceKind
+  name            String            @db.VarChar(200)
+  area            String            @db.VarChar(100)
+  url             String?           @db.VarChar(2000)
+  phone           String?           @db.VarChar(40)
+  schedule        String?           @db.VarChar(500)
+  vehicleType     String?           @db.VarChar(200)
+  priceNote       String?           @db.VarChar(300)
+  pickupPoint     String?           @db.VarChar(300)
+  pickupLatitude  Float?
+  pickupLongitude Float?
+  /// Date the admin last checked the information (shown as "cập nhật").
+  verifiedOn      DateTime          @db.Date
+  visibility      ServiceVisibility @default(HIDDEN)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@index([kind, visibility])
+  @@index([area])
+  @@map("service_directory_entry")
+}

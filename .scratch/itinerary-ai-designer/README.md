@@ -23,7 +23,7 @@ Ticket 01 chạy trước để có số liệu hiện trạng. Các ticket khô
 | 15 | [Tab Tư vấn](issues/15-advice-tab.md) | 5 | 13, 14 | Q30, Q35–Q40 | todo |
 | 16 | [Giao diện panel lịch trình mới](issues/16-panel-ui.md) | 6 | 05, 09, 11 | Q20, Q41 | todo |
 | 17 | [Thẻ chi phí đổi hạng](issues/17-cost-card-tiers.md) | 6 | 03 | Q34 | todo |
-| 18 | [Danh bạ dịch vụ do admin duyệt](issues/18-service-directory.md) | 7 | 01 | Q42, Q45, Q50 | todo |
+| 18 | [Danh bạ dịch vụ do admin duyệt](issues/18-service-directory.md) | 7 | 01 | Q42, Q45, Q50 | done (chờ người dùng nhập danh bạ) |
 | 19 | [Thẻ chặng xe khách có nhà xe gợi ý](issues/19-access-leg-operators.md) | 7 | 10, 18 | Q43, Q44, Q46–Q51 | todo |
 | 20 | [Kiểm thử hồi quy và so sánh trước/sau](issues/20-regression-acceptance.md) | — | 01–19 | Q21 | todo |
 

@@ -151,6 +151,10 @@ export default function UserMenu() {
                 <MapPin className="size-3.5 text-muted-foreground mr-2" />
                 <span>Quản lý điểm đến</span>
               </DropdownMenuItem>
+              <DropdownMenuItem className="cursor-pointer rounded-lg px-2.5 py-2 text-xs font-medium" render={<Link href={"/admin/service-directory" as import("next").Route} />}>
+                <MapPin className="size-3.5 text-muted-foreground mr-2" />
+                <span>Danh bạ dịch vụ</span>
+              </DropdownMenuItem>
               {mvpFeatures.culture && (
               <DropdownMenuItem className="cursor-pointer rounded-lg px-2.5 py-2 text-xs font-medium" render={<Link href="/admin/culture" />}>
                 <BookOpen className="size-3.5 text-muted-foreground mr-2" />
