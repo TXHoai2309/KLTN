@@ -1,0 +1,333 @@
+{
+  "generatedFrom": "ep-purple-pond-b3xujb8o-pooler.c-4.ap-southeast-1.aws.neon.tech",
+  "generatedAt": "2026-11-29",
+  "note": "Đề xuất tự động, chờ admin duyệt. Sửa giá trị nếu cần rồi đặt approved: true cho từng điểm.",
+  "items": [
+    {
+      "id": "cmv97lcrq0016z09ws0o74lqp",
+      "name": "Cao nguyên đá Đồng Văn",
+      "priority": 2,
+      "experienceTags": [],
+      "effortLevel": null,
+      "visitWindows": [],
+      "evidence": [
+        "priority 2: mặc định, cần admin xem"
+      ],
+      "openingDays": "MONDAY:UNKNOWN,TUESDAY:UNKNOWN,WEDNESDAY:UNKNOWN,THURSDAY:UNKNOWN,FRIDAY:UNKNOWN,SATURDAY:UNKNOWN,SUNDAY:UNKNOWN",
+      "approved": false
+    },
+    {
+      "id": "hg-seed-cho-phien-meo-vac",
+      "name": "Chợ phiên Mèo Vạc",
+      "priority": 2,
+      "experienceTags": [
+        "MARKET_DAY"
+      ],
+      "effortLevel": "EASY",
+      "visitWindows": [
+        "MORNING"
+      ],
+      "evidence": [
+        "MARKET_DAY: \"cho phien\"",
+        "MORNING: \"sang\"",
+        "effortLevel EASY: suy từ nhãn/tên",
+        "priority 2: mặc định, cần admin xem"
+      ],
+      "openingDays": "MONDAY:CLOSED,TUESDAY:CLOSED,WEDNESDAY:CLOSED,THURSDAY:CLOSED,FRIDAY:CLOSED,SATURDAY:CLOSED,SUNDAY:OPEN",
+      "approved": false
+    },
+    {
+      "id": "hg-seed-cho-phien-dong-van",
+      "name": "Chợ phiên Đồng Văn",
+      "priority": 2,
+      "experienceTags": [
+        "MARKET_DAY"
+      ],
+      "effortLevel": "EASY",
+      "visitWindows": [
+        "MORNING"
+      ],
+      "evidence": [
+        "MARKET_DAY: \"cho phien\"",
+        "MORNING: \"sang\"",
+        "effortLevel EASY: suy từ nhãn/tên",
+        "priority 2: mặc định, cần admin xem"
+      ],
+      "openingDays": "MONDAY:CLOSED,TUESDAY:CLOSED,WEDNESDAY:CLOSED,THURSDAY:CLOSED,FRIDAY:CLOSED,SATURDAY:CLOSED,SUNDAY:OPEN",
+      "approved": false
+    },
+    {
+      "id": "cmvanjc6p000f7w9wyuydna52",
+      "name": "Chợ tình Khâu Vai",
+      "priority": 2,
+      "experienceTags": [],
+      "effortLevel": "EASY",
+      "visitWindows": [],
+      "evidence": [
+        "effortLevel EASY: suy từ nhãn/tên",
+        "priority 2: mặc định, cần admin xem"
+      ],
+      "openingDays": "MONDAY:UNKNOWN,TUESDAY:UNKNOWN,WEDNESDAY:UNKNOWN,THURSDAY:UNKNOWN,FRIDAY:UNKNOWN,SATURDAY:UNKNOWN,SUNDAY:UNKNOWN",
+      "approved": false
+    },
+    {
+      "id": "cmv9fcwo1000be89w3yxz3mqu",
+      "name": "Di tích lịch sử Căng Bắc Mê",
+      "priority": 2,
+      "experienceTags": [],
+      "effortLevel": null,
+      "visitWindows": [],
+      "evidence": [
+        "priority 2: mặc định, cần admin xem"
+      ],
+      "openingDays": "MONDAY:UNKNOWN,TUESDAY:UNKNOWN,WEDNESDAY:UNKNOWN,THURSDAY:UNKNOWN,FRIDAY:UNKNOWN,SATURDAY:UNKNOWN,SUNDAY:UNKNOWN",
+      "approved": false
+    },
+    {
+      "id": "hg-seed-doc-bac-sum",
+      "name": "Dốc Bắc Sum",
+      "priority": 2,
+      "experienceTags": [
+        "VIEWPOINT_ROADSIDE",
+        "ROADSIDE_PARKING"
+      ],
+      "effortLevel": "EASY",
+      "visitWindows": [
+        "SUNRISE",
+        "MORNING",
+        "AFTERNOON",
+        "SUNSET"
+      ],
+      "evidence": [
+        "VIEWPOINT_ROADSIDE: điểm ngắm/dốc/đèo theo danh mục hoặc tên",
+        "SUNRISE: \"sang som\"",
+        "MORNING: \"sang\"",
+        "AFTERNOON: \"chieu\"",
+        "SUNSET: \"chieu muon\"",
+        "effortLevel EASY: suy từ nhãn/tên",
+        "priority 2: mặc định, cần admin xem"
+      ],
+      "openingDays": "MONDAY:OPEN,TUESDAY:OPEN,WEDNESDAY:OPEN,THURSDAY:OPEN,FRIDAY:OPEN,SATURDAY:OPEN,SUNDAY:OPEN",
+      "approved": false
+    },
+    {
+      "id": "hg-seed-doc-chin-khoanh",
+      "name": "Dốc Chín Khoanh",
+      "priority": 2,
+      "experienceTags": [
+        "VIEWPOINT_ROADSIDE",
+        "ROADSIDE_PARKING"
+      ],
+      "effortLevel": "EASY",
+      "visitWindows": [],
+      "evidence": [
+        "VIEWPOINT_ROADSIDE: điểm ngắm/dốc/đèo theo danh mục hoặc tên",
+        "effortLevel EASY: suy từ nhãn/tên",
+        "priority 2: mặc định, cần admin xem"
+      ],
+      "openingDays": "MONDAY:OPEN,TUESDAY:OPEN,WEDNESDAY:OPEN,THURSDAY:OPEN,FRIDAY:OPEN,SATURDAY:OPEN,SUNDAY:OPEN",
+      "approved": false
+    },
+    {
+      "id": "hg-seed-doc-tham-ma",
+      "name": "Dốc Thẩm Mã",
+      "priority": 1,
+      "experienceTags": [
+        "VIEWPOINT_ROADSIDE",
+        "ROADSIDE_PARKING"
+      ],
+      "effortLevel": "EASY",
+      "visitWindows": [
+        "MORNING",
+        "AFTERNOON"
+      ],
+      "evidence": [
+        "VIEWPOINT_ROADSIDE: điểm ngắm/dốc/đèo theo danh mục hoặc tên",
+        "MORNING: \"sang\"",
+        "AFTERNOON: \"chieu\"",
+        "effortLevel EASY: suy từ nhãn/tên",
+        "priority 1: nằm trong danh sách nổi bật cũ"
+      ],
+      "openingDays": "MONDAY:OPEN,TUESDAY:OPEN,WEDNESDAY:OPEN,THURSDAY:OPEN,FRIDAY:OPEN,SATURDAY:OPEN,SUNDAY:OPEN",
+      "approved": false
+    },
+    {
+      "id": "hg-seed-hang-lung-khuy",
+      "name": "Hang Lùng Khúy",
+      "priority": 2,
+      "experienceTags": [],
+      "effortLevel": null,
+      "visitWindows": [
+        "AFTERNOON"
+      ],
+      "evidence": [
+        "AFTERNOON: \"chieu\"",
+        "priority 2: mặc định, cần admin xem"
+      ],
+      "openingDays": "MONDAY:OPEN,TUESDAY:OPEN,WEDNESDAY:OPEN,THURSDAY:OPEN,FRIDAY:OPEN,SATURDAY:OPEN,SUNDAY:OPEN",
+      "approved": false
+    },
+    {
+      "id": "hg-seed-lang-pho-cao",
+      "name": "Làng Phố Cáo",
+      "priority": 2,
+      "experienceTags": [],
+      "effortLevel": "EASY",
+      "visitWindows": [],
+      "evidence": [
+        "effortLevel EASY: suy từ nhãn/tên",
+        "priority 2: mặc định, cần admin xem"
+      ],
+      "openingDays": "MONDAY:OPEN,TUESDAY:OPEN,WEDNESDAY:OPEN,THURSDAY:OPEN,FRIDAY:OPEN,SATURDAY:OPEN,SUNDAY:OPEN",
+      "approved": false
+    },
+    {
+      "id": "hg-seed-nui-cam",
+      "name": "Núi Cấm",
+      "priority": 2,
+      "experienceTags": [
+        "VIEWPOINT_ROADSIDE",
+        "ROADSIDE_PARKING"
+      ],
+      "effortLevel": "EASY",
+      "visitWindows": [
+        "AFTERNOON",
+        "SUNSET"
+      ],
+      "evidence": [
+        "VIEWPOINT_ROADSIDE: điểm ngắm/dốc/đèo theo danh mục hoặc tên",
+        "AFTERNOON: \"chieu\"",
+        "SUNSET: \"chieu muon\"",
+        "effortLevel EASY: suy từ nhãn/tên",
+        "priority 2: mặc định, cần admin xem"
+      ],
+      "openingDays": "MONDAY:OPEN,TUESDAY:OPEN,WEDNESDAY:OPEN,THURSDAY:OPEN,FRIDAY:OPEN,SATURDAY:OPEN,SUNDAY:OPEN",
+      "approved": false
+    },
+    {
+      "id": "hg-seed-pho-bang",
+      "name": "Phố cổ Phố Bảng",
+      "priority": 2,
+      "experienceTags": [],
+      "effortLevel": "EASY",
+      "visitWindows": [],
+      "evidence": [
+        "effortLevel EASY: suy từ nhãn/tên",
+        "priority 2: mặc định, cần admin xem"
+      ],
+      "openingDays": "MONDAY:OPEN,TUESDAY:OPEN,WEDNESDAY:OPEN,THURSDAY:OPEN,FRIDAY:OPEN,SATURDAY:OPEN,SUNDAY:OPEN",
+      "approved": false
+    },
+    {
+      "id": "hg-seed-thac-du-gia",
+      "name": "Thác Du Già",
+      "priority": 1,
+      "experienceTags": [],
+      "effortLevel": null,
+      "visitWindows": [],
+      "evidence": [
+        "priority 1: nằm trong danh sách nổi bật cũ"
+      ],
+      "openingDays": "MONDAY:OPEN,TUESDAY:OPEN,WEDNESDAY:OPEN,THURSDAY:OPEN,FRIDAY:OPEN,SATURDAY:OPEN,SUNDAY:OPEN",
+      "approved": false
+    },
+    {
+      "id": "test_planner_quan_ba",
+      "name": "[TEST] Cổng trời Quản Bạ & Núi Đôi",
+      "priority": 1,
+      "experienceTags": [
+        "VIEWPOINT_ROADSIDE",
+        "ROADSIDE_PARKING"
+      ],
+      "effortLevel": "EASY",
+      "visitWindows": [],
+      "evidence": [
+        "VIEWPOINT_ROADSIDE: điểm ngắm/dốc/đèo theo danh mục hoặc tên",
+        "effortLevel EASY: suy từ nhãn/tên",
+        "priority 1: nằm trong danh sách nổi bật cũ"
+      ],
+      "openingDays": "MONDAY:OPEN,TUESDAY:OPEN,WEDNESDAY:OPEN,THURSDAY:OPEN,FRIDAY:OPEN,SATURDAY:OPEN,SUNDAY:OPEN",
+      "approved": false
+    },
+    {
+      "id": "test_planner_lung_cu",
+      "name": "[TEST] Cột cờ Lũng Cú",
+      "priority": 1,
+      "experienceTags": [
+        "VIEWPOINT_ROADSIDE",
+        "ROADSIDE_PARKING"
+      ],
+      "effortLevel": "EASY",
+      "visitWindows": [],
+      "evidence": [
+        "VIEWPOINT_ROADSIDE: điểm ngắm/dốc/đèo theo danh mục hoặc tên",
+        "effortLevel EASY: suy từ nhãn/tên",
+        "priority 1: nằm trong danh sách nổi bật cũ"
+      ],
+      "openingDays": "MONDAY:OPEN,TUESDAY:OPEN,WEDNESDAY:OPEN,THURSDAY:OPEN,FRIDAY:OPEN,SATURDAY:OPEN,SUNDAY:OPEN",
+      "approved": false
+    },
+    {
+      "id": "test_planner_nha_vuong",
+      "name": "[TEST] Dinh họ Vương (Nhà Vương)",
+      "priority": 2,
+      "experienceTags": [],
+      "effortLevel": "EASY",
+      "visitWindows": [],
+      "evidence": [
+        "effortLevel EASY: suy từ nhãn/tên",
+        "priority 2: mặc định, cần admin xem"
+      ],
+      "openingDays": "MONDAY:OPEN,TUESDAY:OPEN,WEDNESDAY:OPEN,THURSDAY:OPEN,FRIDAY:OPEN,SATURDAY:OPEN,SUNDAY:OPEN",
+      "approved": false
+    },
+    {
+      "id": "test_planner_nho_que",
+      "name": "[TEST] Hẻm Tu Sản & Sông Nho Quế",
+      "priority": 1,
+      "experienceTags": [
+        "BOAT"
+      ],
+      "effortLevel": null,
+      "visitWindows": [],
+      "evidence": [
+        "BOAT: \"thuyen\"",
+        "priority 1: nằm trong danh sách nổi bật cũ"
+      ],
+      "openingDays": "MONDAY:OPEN,TUESDAY:OPEN,WEDNESDAY:OPEN,THURSDAY:OPEN,FRIDAY:OPEN,SATURDAY:OPEN,SUNDAY:OPEN",
+      "approved": false
+    },
+    {
+      "id": "test_planner_dong_van",
+      "name": "[TEST] Phố cổ Đồng Văn",
+      "priority": 1,
+      "experienceTags": [],
+      "effortLevel": "EASY",
+      "visitWindows": [],
+      "evidence": [
+        "effortLevel EASY: suy từ nhãn/tên",
+        "priority 1: nằm trong danh sách nổi bật cũ"
+      ],
+      "openingDays": "MONDAY:OPEN,TUESDAY:OPEN,WEDNESDAY:OPEN,THURSDAY:OPEN,FRIDAY:OPEN,SATURDAY:OPEN,SUNDAY:OPEN",
+      "approved": false
+    },
+    {
+      "id": "test_planner_ma_pi_leng",
+      "name": "[TEST] Đèo Mã Pí Lèng",
+      "priority": 1,
+      "experienceTags": [
+        "VIEWPOINT_ROADSIDE",
+        "ROADSIDE_PARKING"
+      ],
+      "effortLevel": "EASY",
+      "visitWindows": [],
+      "evidence": [
+        "VIEWPOINT_ROADSIDE: điểm ngắm/dốc/đèo theo danh mục hoặc tên",
+        "effortLevel EASY: suy từ nhãn/tên",
+        "priority 1: nằm trong danh sách nổi bật cũ"
+      ],
+      "openingDays": "MONDAY:OPEN,TUESDAY:OPEN,WEDNESDAY:OPEN,THURSDAY:OPEN,FRIDAY:OPEN,SATURDAY:OPEN,SUNDAY:OPEN",
+      "approved": false
+    }
+  ]
+}

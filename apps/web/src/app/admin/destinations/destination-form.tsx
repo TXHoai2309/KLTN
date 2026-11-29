@@ -1,4 +1,5 @@
 "use client";
+import { EFFORT_LEVEL_LABELS, EFFORT_LEVELS, EXPERIENCE_TAG_LABELS, EXPERIENCE_TAGS, VISIT_WINDOW_LABELS, VISIT_WINDOWS } from "@/modules/destination/destination-planning-contract";
 import "./destinations.css";
 import "@/components/admin/admin-form-shell.css";
 import "./destination-v3.css";
@@ -556,6 +557,39 @@ export default function DestinationForm({ id }: { id: string | null }) {
                 disabled={disabled}
                 onChange={(e) => change("visitNotes", e.target.value)}
               />
+              <fieldset className="dv3-planning" disabled={disabled}>
+                <legend className="af-label">Dữ liệu lập lịch <span className="af-label-optional">(admin duyệt; để trống là chưa biết)</span></legend>
+                <label htmlFor="dv3-priority" className="af-label">Mức ưu tiên</label>
+                <select id="dv3-priority" className="af-input" value={draft.priority} onChange={(e) => change("priority", e.target.value)}>
+                  <option value="">Chưa xếp</option>
+                  <option value="1">1 · Nổi bật, nên giữ trong lịch</option>
+                  <option value="2">2 · Nên đi</option>
+                  <option value="3">3 · Tùy chọn</option>
+                </select>
+                <label htmlFor="dv3-effort" className="af-label">Mức vận động</label>
+                <select id="dv3-effort" className="af-input" value={draft.effortLevel} onChange={(e) => change("effortLevel", e.target.value as typeof draft.effortLevel)}>
+                  <option value="">Chưa biết</option>
+                  {EFFORT_LEVELS.map((level) => <option key={level} value={level}>{EFFORT_LEVEL_LABELS[level]}</option>)}
+                </select>
+                <p className="af-label">Nhãn trải nghiệm</p>
+                <div className="dv3-chip-group">
+                  {EXPERIENCE_TAGS.map((tag) => (
+                    <label key={tag} className="dv3-check">
+                      <input type="checkbox" checked={draft.experienceTags.includes(tag)} onChange={(e) => change("experienceTags", e.target.checked ? [...draft.experienceTags, tag] : draft.experienceTags.filter((t) => t !== tag))} />
+                      <span>{EXPERIENCE_TAG_LABELS[tag]}</span>
+                    </label>
+                  ))}
+                </div>
+                <p className="af-label">Khung giờ đẹp</p>
+                <div className="dv3-chip-group">
+                  {VISIT_WINDOWS.map((window) => (
+                    <label key={window} className="dv3-check">
+                      <input type="checkbox" checked={draft.visitWindows.includes(window)} onChange={(e) => change("visitWindows", e.target.checked ? [...draft.visitWindows, window] : draft.visitWindows.filter((w) => w !== window))} />
+                      <span>{VISIT_WINDOW_LABELS[window]}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
               <details
                 className="dv3-disclosure"
                 open={

@@ -1,6 +1,7 @@
 import type { DestinationDto } from "@/modules/destination/destination-contract";
 import { unknownSchedule } from "@/modules/destination/destination-contract";
 import type { DestinationV3Input } from "@/modules/destination/destination-v3-contract";
+import type { EffortLevel, ExperienceTag, VisitWindow } from "@/modules/destination/destination-planning-contract";
 export function destinationDraft(dto?: DestinationDto) {
   return {
     name: dto?.name ?? "",
@@ -19,6 +20,10 @@ export function destinationDraft(dto?: DestinationDto) {
     isOutdoor: dto?.isOutdoor ?? false,
     bestVisitTime: dto?.profile?.bestVisitTime ?? "",
     visitNotes: dto?.profile?.visitNotes ?? "",
+    priority: dto?.profile?.priority == null ? "" : String(dto.profile.priority),
+    experienceTags: [...(dto?.profile?.experienceTags ?? [])] as ExperienceTag[],
+    effortLevel: (dto?.profile?.effortLevel ?? "") as EffortLevel | "",
+    visitWindows: [...(dto?.profile?.visitWindows ?? [])] as VisitWindow[],
     openingDays: dto?.openingDays ?? unknownSchedule(),
     sources: (dto?.profile?.sources ?? []).map((s) => ({
       id: s.id,
@@ -56,6 +61,11 @@ export function destinationDraftPayload(
     payload.isOutdoor = draft.isOutdoor;
   for (const key of ["bestVisitTime", "visitNotes"] as const)
     if (draft[key] !== baseline[key]) payload[key] = draft[key].trim() || null;
+  // Ticket 12: planning data reviewed by the admin; empty means unknown.
+  if (draft.priority !== baseline.priority) payload.priority = draft.priority ? Number(draft.priority) : null;
+  if (draft.effortLevel !== baseline.effortLevel) payload.effortLevel = draft.effortLevel || null;
+  for (const key of ["experienceTags", "visitWindows"] as const)
+    if (draft[key].join(",") !== baseline[key].join(",")) (payload as Record<string, unknown>)[key] = draft[key];
   if (
     JSON.stringify(draft.openingDays) !== JSON.stringify(baseline.openingDays)
   )

@@ -235,3 +235,9 @@
 .dv3-outdoor span { display: grid; gap: 2px; }
 .dv3-outdoor strong { font-size: 13px; font-weight: 640; color: var(--af-ink); }
 .dv3-outdoor small { font-size: 12px; color: var(--af-muted); }
+
+/* Ticket 12: planning data fields. */
+.dv3-planning { border: 1px solid var(--tv-line); border-radius: 10px; padding: var(--tv-space-3, 12px); margin: 12px 0; display: grid; gap: 6px; }
+.dv3-chip-group { display: flex; flex-wrap: wrap; gap: 8px; }
+.dv3-check { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid var(--tv-line); border-radius: 999px; cursor: pointer; }
+.dv3-check input { margin: 0; }

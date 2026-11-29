@@ -165,6 +165,10 @@ export async function writeDestinationV3(
         "isOutdoor",
         "bestVisitTime",
         "visitNotes",
+        "priority",
+        "experienceTags",
+        "effortLevel",
+        "visitWindows",
       ] as const)
         if (input[key] !== undefined && !equal(input[key], previous?.[key]))
           data[key] = input[key];

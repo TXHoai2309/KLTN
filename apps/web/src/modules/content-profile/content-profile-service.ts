@@ -3,7 +3,7 @@ import { AppError } from "@/server/http/app-error";
 import type { DestinationProfile, CultureProfile } from "./content-profile-contract";
 import { withoutWebsiteUse } from "../destination/destination-media-eligibility";
 export const commonProfileSelect = { contentRevision: true, areas: { select: { id: true } }, sources: { orderBy: { position: "asc" as const } }, media: { orderBy: { position: "asc" as const } } };
-export const destinationProfileSelect = { ...commonProfileSelect, aliases: true, shortDescription: true, address: true, googleMapsUrl: true, locationVerified: true, locationEvidence: true, ticketPrice: true, ticketVerification: true, ticketEvidence: true, bestVisitTime: true, visitNotes: true, cultureLinks: { select: { cultureId: true } } } satisfies Prisma.DestinationSelect;
+export const destinationProfileSelect = { ...commonProfileSelect, aliases: true, shortDescription: true, address: true, googleMapsUrl: true, locationVerified: true, locationEvidence: true, ticketPrice: true, ticketVerification: true, ticketEvidence: true, bestVisitTime: true, visitNotes: true, priority: true, experienceTags: true, effortLevel: true, visitWindows: true, cultureLinks: { select: { cultureId: true } } } satisfies Prisma.DestinationSelect;
 export const cultureProfileSelect = { ...commonProfileSelect, category: true, shortDescription: true, geographicScope: true, communities: { select: { id: true } } } satisfies Prisma.CultureContentSelect;
 const sourceKeys = ["title", "url", "author", "publisher", "publishedOn", "claim", "websiteRights", "indexingRights", "openAiRights", "rightsEvidence"];
 const mediaKeys = ["url", "storageReference", "alt", "caption", "author", "sourceUrl", "websiteRights", "rightsEvidence", "isCover"];
@@ -12,7 +12,7 @@ export function profileDto(row: unknown, kind: "destination" | "culture") {
     const r = row as Record<string, unknown>;
     if (typeof r.contentRevision !== "number")
         return {};
-    const keys = kind === "destination" ? ["aliases", "shortDescription", "address", "googleMapsUrl", "locationVerified", "locationEvidence", "ticketPrice", "ticketVerification", "ticketEvidence", "bestVisitTime", "visitNotes"] : ["category", "shortDescription", "geographicScope"];
+    const keys = kind === "destination" ? ["aliases", "shortDescription", "address", "googleMapsUrl", "locationVerified", "locationEvidence", "ticketPrice", "ticketVerification", "ticketEvidence", "bestVisitTime", "visitNotes", "priority", "experienceTags", "effortLevel", "visitWindows"] : ["category", "shortDescription", "geographicScope"];
     const ids = (name: string, key = "id") => (r[name] as Record<string, string>[]).map(x => x[key]);
     return { profile: { ...pick(r, keys), areaIds: ids("areas"), sources: (r.sources as Record<string, unknown>[]).map(s => pick(s, kind === "destination" ? ["id", ...sourceKeys] : sourceKeys)), media: (r.media as Record<string, unknown>[]).map(m => pick(m, kind === "destination" ? ["id", ...mediaKeys] : mediaKeys)), ...(kind === "destination" ? { cultureIds: ids("cultureLinks", "cultureId") } : { communityIds: ids("communities") }) } };
 }

@@ -1,3 +1,4 @@
+import { destinationPlanningFields } from "./destination-planning-contract";
 import { z } from "zod";
 import { destinationInputSchema } from "./destination-contract";
 import { mediaFields } from "./destination-media-contract";
@@ -30,6 +31,8 @@ const fields = {
   // L4: editorial visit guidance shown to the chat assistant; null clears it.
   bestVisitTime: z.string().trim().max(2000).nullable(),
   visitNotes: z.string().trim().max(4000).nullable(),
+  // Ticket 12: itinerary planning data reviewed by an admin.
+  ...destinationPlanningFields,
   openingDays: destinationInputSchema.shape.openingDays,
   sources: z
     .array(source)
