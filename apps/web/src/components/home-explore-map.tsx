@@ -230,6 +230,12 @@ export default function HomeExploreMap({
             );
           })}
         </ul>
+        {destinations.length > 5 && (
+          <Link className="home-destination-see-all" href={"/explore" as Route}>
+            <span>Xem tất cả {destinations.length} điểm đến</span>
+            <ArrowRight size={15} aria-hidden="true" />
+          </Link>
+        )}
         <a className="home-destination-directions" href={directionsUrl} target="_blank" rel="noopener noreferrer">
           <MapPin size={16} aria-hidden="true" />
           <span>Xem chỉ đường đến Hà Giang</span>

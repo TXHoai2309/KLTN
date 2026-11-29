@@ -438,7 +438,7 @@ export function AssistantSidebar({
                           </div>
                         ) : isDeleting ? (
                           <div className="assistant-sidebar-delete-confirm">
-                            <span className="assistant-sidebar-delete-prompt">Xóa đoạn chat này?</span>
+                            <span className="assistant-sidebar-delete-prompt">Xóa đoạn chat?</span>
                             <button
                               type="button"
                               className="assistant-sidebar-delete-btn confirm"

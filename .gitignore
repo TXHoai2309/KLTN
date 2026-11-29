@@ -64,3 +64,7 @@ research/
 .env*
 # Generated official npm MapLibre worker assets (dev/build preparation).
 apps/web/public/maplibre/
+
+# Design-skill local state and Office lock files
+.taste-skill/
+~$*

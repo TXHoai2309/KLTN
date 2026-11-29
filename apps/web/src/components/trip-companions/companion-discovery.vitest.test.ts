@@ -29,7 +29,7 @@ describe("CompanionDiscoveryView Component", () => {
     nextCursor: "cursor-page-2",
   };
 
-  it("renders hero title, eyebrow, and Đăng chuyến đi CTA button pointing to /trips", () => {
+  it("renders the title row and the Đăng chuyến đi CTA button pointing to /trips", () => {
     const html = renderToStaticMarkup(
       createElement(CompanionDiscoveryView, {
         initialData: sampleList,
@@ -38,7 +38,7 @@ describe("CompanionDiscoveryView Component", () => {
     );
 
     expect(html).toContain("Tìm bạn đồng hành Hà Giang");
-    expect(html).toContain("Cộng đồng đồng hành");
+    expect(html).not.toContain("Cộng đồng đồng hành");
     expect(html).toContain("Đăng chuyến đi");
     expect(html).toContain('href="/trips"');
     expect(html).toContain("Chọn từ Chuyến đi đã lưu để công khai tìm bạn");

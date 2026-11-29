@@ -356,19 +356,22 @@
 
 .public-detail-summary-facts {
   display: grid;
-  gap: 10px;
   margin: 0;
   padding: 0;
 }
 
+/* Compact fact list (2026-11-29): one line per fact, hairline dividers, no boxed panels. */
 .public-detail-summary-row {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
-  border-radius: var(--tv-radius-sm, 8px);
-  border: 1px solid var(--tv-line, var(--detail-line));
-  background: var(--tv-paper, var(--detail-surface));
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--tv-line, var(--detail-line));
+}
+
+.public-detail-summary-row:last-child {
+  border-bottom: 0;
 }
 
 .public-detail-summary-row dt {
@@ -422,6 +425,7 @@
 }
 
 .public-detail-summary-map .destination-map {
+  max-height: 300px;
   border-radius: var(--tv-radius-sm, 8px);
   overflow: hidden;
   border: 1px solid var(--tv-line, var(--detail-line));
@@ -433,6 +437,10 @@
   }
   .public-detail-summary-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .public-detail-summary-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
   }
 }
 

@@ -5,12 +5,13 @@ import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import type { Route } from "next";
 import Link from "next/link";
 import {
-  Compass,
   CalendarDays,
+<<<<<<< HEAD
   Clock3,
+=======
+>>>>>>> 9632b610ac584f5aacde0d69aa63ffa3c1134950
   MapPin,
   Search,
-  Users,
   RotateCcw,
   Plus,
   X,
@@ -30,6 +31,7 @@ import {
   CompanionClientError,
 } from "@/modules/trip-companions/companion-client";
 import { buildAuthLoginHref } from "@/lib/auth-return-to";
+import { travelerButtonClassName } from "@/components/traveler-ui/traveler-button";
 
 function formatRangeVi(startStr: string, endStr: string): string {
   const [sY, sM, sD] = startStr.split("-");
@@ -330,52 +332,40 @@ export function CompanionDiscoveryView({
 
   return (
     <div className="companion-discovery-root" data-testid="companion-discovery-view">
-      {/* ─── Hero Section ─── */}
-      <section className="companion-discovery-hero">
-        <div className="companion-discovery-hero-copy">
-          <p className="companion-eyebrow">
-            <Users size={14} aria-hidden="true" />
-            <span>Cộng đồng đồng hành</span>
-          </p>
-          <h1 className="companion-title">Tìm bạn đồng hành Hà Giang</h1>
-          <p className="companion-sub-hero">
-            Khám phá các chuyến đi sắp khởi hành, tìm bạn cùng chung cung đường hoặc đăng tin tìm bạn cho chuyến đi đã lưu của bạn.
+      {/* ─── Title row: same frame as "Chuyến đi của tôi" ─── */}
+      <div className="my-trips-heading companion-discovery-heading">
+        <div className="my-trips-heading-copy">
+          <h1>Tìm bạn đồng hành Hà Giang</h1>
+          <p>
+            Xem các chuyến đi công khai sắp khởi hành và xin tham gia. Muốn tìm người đi cùng? Chọn từ Chuyến đi đã lưu để công khai tìm bạn.
           </p>
         </div>
-
-        {/* Action: Link to saved Trips to publish */}
-        <div className="companion-discovery-hero-action">
-          <Link
-            href={"/trips" as Route}
-            className="companion-cta-button companion-create-trip-link"
-            data-testid="companion-publish-trip-cta"
-          >
-            <Plus size={16} aria-hidden="true" />
-            <span>Đăng chuyến đi</span>
-          </Link>
-          <span className="companion-hero-tip">
-            Chọn từ Chuyến đi đã lưu để công khai tìm bạn
-          </span>
-        </div>
-      </section>
+        <Link
+          href={"/trips" as Route}
+          className={travelerButtonClassName({ variant: "primary", size: "md" })}
+          data-testid="companion-publish-trip-cta"
+        >
+          <Plus size={16} aria-hidden="true" />
+          <span>Đăng chuyến đi</span>
+        </Link>
+      </div>
 
       {/* ─── Scope Tabs: Khám phá vs Tôi đăng vs Tôi tham gia ─── */}
-      <div className="companion-discovery-tabs-bar" role="tablist" aria-label="Phạm vi chuyến đi">
+      <div className="my-trips-filter-bar companion-discovery-tabs-bar" role="tablist" aria-label="Phạm vi chuyến đi">
         <button
           type="button"
           role="tab"
           aria-selected={tab === "explore"}
-          className={`companion-scope-tab ${tab === "explore" ? "is-active" : ""}`}
+          className={`my-trips-filter-pill ${tab === "explore" ? "is-active" : ""}`}
           onClick={() => {
             setTab("explore");
             updateUrl({ tab: "explore" });
           }}
           data-testid="tab-explore"
         >
-          <Compass size={16} aria-hidden="true" />
           <span>Khám phá chuyến</span>
           {tab === "explore" && !isLoading && total > 0 && (
-            <span className="companion-tab-badge">{total}</span>
+            <span className="my-trips-filter-count">{total}</span>
           )}
         </button>
 
@@ -383,17 +373,16 @@ export function CompanionDiscoveryView({
           type="button"
           role="tab"
           aria-selected={tab === "mine"}
-          className={`companion-scope-tab ${tab === "mine" ? "is-active" : ""}`}
+          className={`my-trips-filter-pill ${tab === "mine" ? "is-active" : ""}`}
           onClick={() => {
             setTab("mine");
             updateUrl({ tab: "mine" });
           }}
           data-testid="tab-mine"
         >
-          <CalendarDays size={16} aria-hidden="true" />
           <span>Chuyến tôi đăng</span>
           {tab === "mine" && !isLoading && !isUnauthenticatedTab && total > 0 && (
-            <span className="companion-tab-badge">{total}</span>
+            <span className="my-trips-filter-count">{total}</span>
           )}
         </button>
 
@@ -401,17 +390,16 @@ export function CompanionDiscoveryView({
           type="button"
           role="tab"
           aria-selected={tab === "joined"}
-          className={`companion-scope-tab ${tab === "joined" ? "is-active" : ""}`}
+          className={`my-trips-filter-pill ${tab === "joined" ? "is-active" : ""}`}
           onClick={() => {
             setTab("joined");
             updateUrl({ tab: "joined" });
           }}
           data-testid="tab-joined"
         >
-          <Users size={16} aria-hidden="true" />
           <span>Tôi tham gia</span>
           {tab === "joined" && !isLoading && !isUnauthenticatedTab && total > 0 && (
-            <span className="companion-tab-badge">{total}</span>
+            <span className="my-trips-filter-count">{total}</span>
           )}
         </button>
       </div>
@@ -636,9 +624,6 @@ export function CompanionDiscoveryView({
           {/* ─── Empty State ─── */}
           {!isLoading && !error && items.length === 0 && (
             <div className="companion-card companion-empty-state" data-testid="companion-empty-state">
-              <div className="companion-empty-icon" aria-hidden="true">
-                <Users size={36} />
-              </div>
               <h2 className="text-lg font-semibold m-0 text-foreground">
                 {tab === "mine"
                   ? "Bạn chưa có bài đăng tìm bạn đồng hành nào"
@@ -655,6 +640,15 @@ export function CompanionDiscoveryView({
                       ? "Thử nới lỏng điều kiện lọc hoặc xóa bộ lọc để xem các chuyến đi khác."
                       : "Hiện tại chưa có chuyến đi công khai nào sắp khởi hành."}
               </p>
+              {activeFilterCount === 0 && tab !== "joined" && (
+                <Link
+                  href={"/trips" as Route}
+                  className={travelerButtonClassName({ variant: "secondary", size: "md", className: "mt-2" })}
+                >
+                  <Plus size={14} aria-hidden="true" />
+                  <span>Đăng chuyến của bạn</span>
+                </Link>
+              )}
               {activeFilterCount > 0 && tab === "explore" && (
                 <button
                   type="button"
@@ -728,6 +722,7 @@ export function CompanionDiscoveryView({
 
                     {/* Content Body */}
                     <div className="companion-item-body">
+<<<<<<< HEAD
                       {/* Meta Pill Row */}
                       <div className="companion-item-pills">
                         <span className="companion-pill">
@@ -743,6 +738,17 @@ export function CompanionDiscoveryView({
                           <span>{transportLabel}</span>
                         </span>
                       </div>
+=======
+                      {/* Meta line: dates · length · transport */}
+                      <p className="companion-item-meta">
+                        <CalendarDays size={14} aria-hidden="true" />
+                        <span>{dateRangeLabel}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{intro.durationDays} ngày</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{transportLabel}</span>
+                      </p>
+>>>>>>> 9632b610ac584f5aacde0d69aa63ffa3c1134950
 
                       {/* Title */}
                       <h2 className="companion-item-title">

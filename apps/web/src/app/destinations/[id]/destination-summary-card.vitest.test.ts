@@ -87,8 +87,8 @@ describe("Lỗi 4: formatPlannerDurationSummary & DestinationSummaryCard", () =>
         suggestedDurationMinutes: null,
       }),
     );
-    expect(emptyHtml).toContain("<span>Thời lượng gợi ý</span></dt><dd>Chưa có</dd>");
-    expect(emptyHtml).not.toContain("Chưa có thời lượng gợi ý");
+    // Empty facts are hidden instead of showing "Chưa có".
+    expect(emptyHtml).not.toContain("Thời lượng gợi ý");
   });
 
   it("reads minimum and suggested durations safely via readPublicDestinationPlannerDuration", async () => {
