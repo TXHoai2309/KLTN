@@ -4157,3 +4157,189 @@ body:has([data-testid="companion-management-view"]) .global-assistant-launcher {
 }
 
 .trip-pinned-meeting { margin: 12px 0; padding: 10px 14px; border-radius: 10px; background: var(--companion-soft, var(--tv-line)); font-size: 0.9rem; }
+
+/* ==========================================================================
+   Companion discovery redesign (2026-11-29): an app screen, not a landing hero.
+   Title row and scope tabs reuse "Chuyến đi của tôi" (.my-trips-heading, .my-trips-filter-bar);
+   filters are one 36px toolbar row; cards are flat peer objects; the empty state keeps its frame.
+   ========================================================================== */
+.companion-discovery-root .companion-filter-card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+/* search 1.6fr · dates 1.4fr · transport 0.9fr · availability auto = one row at ≥1025px */
+.companion-discovery-root .companion-filter-grid {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.4fr) minmax(0, 0.9fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.companion-discovery-root .companion-filter-label {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--tv-ink-2);
+}
+
+.companion-discovery-root .companion-filter-input,
+.companion-discovery-root .companion-filter-select {
+  height: 36px;
+  border: 1px solid color-mix(in srgb, var(--tv-ink) 18%, transparent);
+  border-radius: 8px;
+  background: var(--tv-surface);
+  font-size: 14px;
+}
+
+.companion-discovery-root .companion-checkbox-label {
+  height: 36px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.companion-discovery-root .companion-results-count {
+  font-size: 14px;
+  color: var(--tv-ink-2);
+}
+
+.companion-discovery-root .companion-discovery-grid {
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+
+.companion-discovery-root .companion-item-card {
+  border-radius: var(--tv-radius-card, 12px);
+}
+
+.companion-discovery-root .companion-item-card:hover {
+  transform: none;
+  border-color: color-mix(in srgb, var(--tv-ink) 28%, transparent);
+}
+
+.companion-discovery-root .companion-item-card:hover .companion-item-thumb {
+  transform: none;
+}
+
+.companion-discovery-root .companion-item-thumb-wrap {
+  height: 176px;
+}
+
+.companion-discovery-root .companion-item-thumb-overlay {
+  display: none;
+}
+
+/* Tags on the photo: pale opaque chips, no blur. */
+.companion-discovery-root :is(.companion-item-capacity-tag, .companion-item-status-tag, .companion-item-joined-tag) {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  backdrop-filter: none;
+  background: var(--tv-surface);
+  color: var(--tv-ink);
+}
+
+.companion-discovery-root .companion-item-capacity-tag {
+  color: var(--tv-accent);
+}
+
+.companion-discovery-root .companion-item-body {
+  padding: 16px;
+  gap: 8px;
+}
+
+.companion-discovery-root .companion-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--tv-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.companion-discovery-root .companion-item-meta svg {
+  flex: none;
+}
+
+.companion-discovery-root .companion-empty-state {
+  align-items: flex-start;
+  text-align: left;
+  padding: 20px 24px;
+  gap: 6px;
+  border: 1px dashed var(--tv-line);
+  border-radius: 8px;
+  background: none;
+}
+
+.companion-discovery-root .companion-empty-state h2 {
+  font-size: 16px;
+}
+
+@media (max-width: 1024px) {
+  .companion-discovery-root .companion-filter-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .companion-discovery-root .companion-filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .companion-discovery-root .companion-discovery-tabs-bar {
+    overflow-x: auto;
+  }
+}
+
+/* Rhythm: the root's gap is the one 20px step between title, tabs, filters and the list. */
+.companion-discovery-root {
+  gap: 20px;
+}
+
+.companion-discovery-root :is(.companion-discovery-heading, .companion-discovery-tabs-bar, .companion-filter-card, .companion-results-header) {
+  margin: 0;
+}
+
+/* Phone: filters fold to three short rows so the first trip shows on the first screen. */
+@media (max-width: 640px) {
+  .companion-discovery-root .companion-filter-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .companion-discovery-root .companion-filter-col-search,
+  .companion-discovery-root .companion-filter-col-dates {
+    grid-column: 1 / -1;
+  }
+  .companion-discovery-root .companion-filter-col-dates > .companion-filter-label,
+  .companion-discovery-root .companion-filter-col-transport > .companion-filter-label,
+  .companion-discovery-root .companion-filter-col-search > .companion-filter-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .companion-discovery-root .companion-date-inputs {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .companion-discovery-root .companion-date-label {
+    margin-bottom: 4px;
+    font-size: 12px;
+  }
+  .companion-discovery-root .companion-filter-input,
+  .companion-discovery-root .companion-filter-select {
+    height: 44px;
+  }
+  .companion-discovery-root .companion-checkbox-label {
+    min-height: 44px;
+    height: auto;
+    white-space: normal;
+    line-height: 1.3;
+  }
+}

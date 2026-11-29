@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push() {}, refresh() {} }),
+  usePathname: () => "/trip-companions",
+  useSearchParams: () => new URLSearchParams(),
 }));
 
 import {

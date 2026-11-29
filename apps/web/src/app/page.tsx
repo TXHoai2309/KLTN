@@ -8,7 +8,6 @@ import Image from "next/image";
 import {
   ArrowRight,
   BookOpen,
-  CalendarDays,
   CheckCircle2,
   Compass,
   FileText,
@@ -23,7 +22,6 @@ import { BrandLogo } from "@/components/brand-logo";
 import { db } from "@/services";
 import { listPublicHomeDestinations } from "@/modules/destination/public-home-destinations";
 import HomeExploreMap, { HomeExploreMapLoading } from "@/components/home-explore-map";
-import HomeHeroMetrics from "@/components/home-hero-metrics";
 import HomeGallery from "@/components/home-gallery";
 import HomeSeasonBanner from "@/components/home-season-banner";
 import { HomeAssistantSection, HomeItinerarySection } from "@/components/home-sections";
@@ -54,97 +52,49 @@ export default async function Home() {
 
   return (
     <main className="home-page" lang="vi">
-      {/* SECTION 1: HERO EXPERIENCE (highland photo & editorial storytelling) */}
-      <section className="home-hero" aria-labelledby="home-title">
-        <div className="home-hero-visual">
-          <Image
-            className="home-hero-image"
-            src="/images/ha-giang-highland-poster.webp"
-            alt="Ruộng bậc thang và mây trên cao nguyên Hà Giang"
-            fill
-            priority
-            sizes="100vw"
-          />
-        </div>
+      {/* SECTION 1: HERO — one photograph, the title, one action, three geopark facts */}
+      <section className="home-hero2" aria-labelledby="home-title">
+        <Image
+          className="home-hero2-image"
+          src="/images/ha-giang-hero.webp"
+          alt="Cánh đồng hoa tam giác mạch trước bản làng và núi đá Hà Giang"
+          fill
+          priority
+          sizes="100vw"
+        />
 
-        <div className="home-hero-copy">
-          <h1 id="home-title" className="home-hero-title home-hero-enter home-delay-1">
-            Nơi đá nở hoa,
-            <span>nơi mây ôm trọn núi.</span>
+        <div className="home-hero2-copy">
+          <h1 id="home-title" className="home-hero2-title home-hero-enter home-delay-1">
+            <span>Nơi đá nở hoa,</span> <span>nơi mây ôm trọn núi.</span>
           </h1>
-          <p className="home-hero-description home-hero-enter home-delay-2">
-            Từ những tầng ruộng bậc thang kỳ vĩ uốn lượn giữa biển mây Hoàng Su Phì đến hẻm Tu Sản xanh ngọc dòng Nho Quế, trợ lý AI đồng hành giúp bạn tìm hiểu văn hóa bản địa và thiết kế hành trình khám phá trọn vẹn theo cách của riêng bạn.
+          <p className="home-hero2-lead home-hero-enter home-delay-2">
+            Trợ lý du lịch Hà Giang: tìm điểm đến, hỏi về văn hóa bản địa có dẫn nguồn và lập hành trình theo cách của riêng bạn.
           </p>
-
-          <div className="home-hero-actions home-hero-enter home-delay-3">
-            <Link className="home-cta home-cta-primary home-cta-hero-primary" href="/explore">
-              <Compass size={19} aria-hidden="true" />
+          <div className="home-hero2-actions home-hero-enter home-delay-3">
+            <Link className="home-hero2-primary" href="/explore">
               <span>Khám phá điểm đến</span>
-              <ArrowRight className="home-cta-arrow" size={18} aria-hidden="true" />
+              <ArrowRight size={18} aria-hidden="true" />
             </Link>
-            <ProtectedLink className="home-cta home-cta-secondary home-cta-hero-secondary" href="/trips/new" intent="planner">
-              <CalendarDays size={18} aria-hidden="true" />
-              <span>Lập hành trình</span>
+            <ProtectedLink className="home-hero2-secondary" href="/trips/new" intent="planner">
+              Lập hành trình với trợ lý
             </ProtectedLink>
-            <Link className="home-cta home-cta-frosted home-cta-hero-map" href="#home-explore-title">
-              <Map size={18} aria-hidden="true" />
-              <span>Mở bản đồ</span>
-            </Link>
           </div>
-
-          {/* UNESCO Geopark & Culture Heritage Metrics Ribbon */}
-          <HomeHeroMetrics />
-
-          {/* AI Feature Trust Pills */}
-          <ul className="home-quick-info home-hero-enter home-delay-4" aria-label="Đặc quyền trải nghiệm nền tảng">
-            <li className="home-quick-coral">
-              <span className="home-quick-icon-wrap" aria-hidden="true">
-                <MapPin size={13} />
-              </span>
-              <span>
-                <small>Điểm đến</small>
-                <strong>Đã kiểm chứng</strong>
-              </span>
-            </li>
-            <li className="home-quick-lavender">
-              <span className="home-quick-icon-wrap" aria-hidden="true">
-                <Sparkles size={13} />
-              </span>
-              <span>
-                <small>Trợ lý AI</small>
-                <strong>Có dẫn nguồn</strong>
-              </span>
-            </li>
-            <li className="home-quick-teal">
-              <span className="home-quick-icon-wrap" aria-hidden="true">
-                <RouteIcon size={13} />
-              </span>
-              <span>
-                <small>Hành trình</small>
-                <strong>Cá nhân hóa</strong>
-              </span>
-            </li>
-          </ul>
         </div>
 
-        <aside className="home-hero-floats" aria-label="Gợi ý nổi bật">
-          <Link href="/explore" className="home-float-card home-float-card-place">
-            <span className="home-float-kicker"><MapPin size={12} aria-hidden="true" /> Đang nổi bật</span>
-            <strong>Ruộng bậc thang Hoàng Su Phì</strong>
-            <span className="home-float-meta">Mùa lúa chín · biển mây buổi sáng</span>
-            <span className="home-float-go" aria-hidden="true"><ArrowRight size={14} /></span>
-          </Link>
-          <Link href={"/assistant" as Route} className="home-float-card home-float-card-ai">
-            <span className="home-float-kicker"><Sparkles size={12} aria-hidden="true" /> Trợ lý AI</span>
-            <strong>“Hà Giang đẹp nhất mùa nào?”</strong>
-            <span className="home-float-meta">Hỏi ngay · có dẫn nguồn</span>
-            <span className="home-float-go" aria-hidden="true"><ArrowRight size={14} /></span>
-          </Link>
-        </aside>
-
-        <a href="#home-places-marquee" className="home-scroll-cue" aria-label="Cuộn xuống khám phá">
-          <span className="home-scroll-cue-dot" aria-hidden="true" />
-        </a>
+        <dl className="home-hero2-facts home-hero-enter home-delay-4" aria-label="Cao nguyên đá Đồng Văn">
+          <div>
+            <dt>Công viên địa chất toàn cầu UNESCO</dt>
+            <dd>4 huyện</dd>
+          </div>
+          <div>
+            <dt>Lịch sử địa chất</dt>
+            <dd>550 triệu năm</dd>
+          </div>
+          <div>
+            <dt>Cùng sinh sống trên cao nguyên đá</dt>
+            <dd>17 dân tộc</dd>
+          </div>
+        </dl>
       </section>
 
       <div id="home-places-marquee" className="home-marquee" aria-label="Những địa danh nổi bật của Hà Giang">

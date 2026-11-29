@@ -21,7 +21,6 @@ vi.mock("next/link", () => ({ default: ({ children, href, ...props }: any) => Re
 vi.mock("next/image", () => ({ default: ({ fill, priority, ...props }: any) => React.createElement("img", props) }));
 vi.mock("@/components/home-explore-map", () => ({ HomeExploreMapLoading: () => React.createElement("div", { "aria-label": "Đang tải bản đồ Hà Giang" }), default: ({ destinations }: any) => React.createElement("ul", { "aria-label": "Current destinations" }, destinations.map((d: any) => React.createElement("li", { key: d.id }, d.name))) }));
 vi.mock("@/components/home-hero-video", () => ({ default: () => null }));
-vi.mock("@/components/home-hero-metrics", () => ({ default: () => null }));
 vi.mock("@/components/home-gallery", () => ({ default: () => null }));
 vi.mock("@/components/home-season-banner", () => ({ default: () => null }));
 vi.mock("@/components/home-planner-story", () => ({ default: () => null }));
