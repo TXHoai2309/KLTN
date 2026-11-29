@@ -382,7 +382,7 @@ export function missingTripInfo(input: { transport?: string | null; durationDays
 }
 
 const designBlockSchema = z.union([
-  z.object({ kind: z.literal("VISIT"), ref: z.string().trim().min(1).max(160).describe("Mã ngắn (D1, D2…) từ listDestinations hoặc id trong lịch hiện tại."), minutes: z.number().int().min(15).max(600).optional().describe("Thời lượng mong muốn; không ngắn hơn mức tối thiểu trừ khi khách tự nói.") }).strict(),
+  z.object({ kind: z.literal("VISIT"), ref: z.string().trim().min(1).max(160).describe("Mã ngắn (D1, D2…) từ listDestinations hoặc id trong lịch hiện tại."), minutes: z.number().int().min(15).max(600).optional().describe("Thời lượng mong muốn; không ngắn hơn mức tối thiểu trừ khi khách tự nói."), why: z.string().trim().max(160).optional().describe("Một câu vì sao điểm này hợp với đoàn.") }).strict(),
   z.object({ kind: z.enum(SOFT_BLOCK_KINDS), title: z.string().trim().min(1).max(80), minutes: z.number().int().min(5).max(240), placeId: z.string().regex(/^[A-Za-z0-9_-]{1,300}$/u).optional().describe("placeId lấy từ searchPlaces của cùng lượt, nếu có."), note: z.string().trim().max(160).optional() }).strict(),
 ]);
 /** Ticket 09 (ADR-59): the model designs each day; the server routes, times and checks it without re-ordering or filling. */
@@ -391,8 +391,10 @@ const designInputSchema = z.object({
     theme: z.string().trim().max(80).optional().describe("Chủ đề ngày, ví dụ 'Cao nguyên đá, nhịp chậm'."),
     why: z.string().trim().max(220).optional().describe("Một câu vì sao ngày này hợp với đoàn."),
     overnightTown: z.string().trim().max(60).optional().describe("Thị trấn/bản ngủ đêm đó (ví dụ Đồng Văn). Có trẻ nhỏ hoặc người già thì nên ngủ nhiều đêm một chỗ."),
+    planB: z.string().trim().max(220).optional().describe("Phương án nếu mưa, sương dày hoặc bé mệt."),
     blocks: z.array(designBlockSchema).max(14).describe("Các khối theo đúng thứ tự trong ngày: VISIT (điểm trong danh mục), MEAL, REST, VIEWPOINT, CLOUD (săn mây), EXPERIENCE, FREE, MARKET (gợi ý mềm)."),
   }).strict()).min(1).max(14),
+  alternative: z.string().trim().max(40).optional().describe("Một phương án khác, viết như nút bấm (ví dụ 'Ngủ 2 đêm ở Mèo Vạc')."),
 }).strict();
 type DesignInput = z.infer<typeof designInputSchema>;
 
@@ -408,11 +410,12 @@ export function designToSelection(design: DesignInput) {
   const dayDesigns: DayDesign[] = design.days.map((day, index) => {
     let visits = 0;
     const softBlocks: SoftBlock[] = [];
+    const visitWhy: Record<string, string> = {};
     for (const block of day.blocks) {
-      if (block.kind === "VISIT") { visits += 1; if (block.minutes) minutes[block.ref] = block.minutes; continue; }
+      if (block.kind === "VISIT") { visits += 1; if (block.minutes) minutes[block.ref] = block.minutes; if (block.why) visitWhy[block.ref] = block.why; continue; }
       softBlocks.push({ kind: block.kind, title: block.title, minutes: block.minutes, afterVisit: Math.min(8, visits), ...(block.placeId ? { placeId: block.placeId } : {}), ...(block.note ? { note: block.note } : {}) });
     }
-    return { day: index + 1, ...(day.theme ? { theme: day.theme } : {}), ...(day.why ? { why: day.why } : {}), ...(day.overnightTown ? { overnightTown: day.overnightTown } : {}), softBlocks: softBlocks.slice(0, 8) };
+    return { day: index + 1, ...(day.theme ? { theme: day.theme } : {}), ...(day.why ? { why: day.why } : {}), ...(day.overnightTown ? { overnightTown: day.overnightTown } : {}), softBlocks: softBlocks.slice(0, 8), ...(day.planB ? { planB: day.planB } : {}), ...(Object.keys(visitWhy).length ? { visitWhy } : {}) };
   });
   return {
     selection: { days: design.days.map(day => day.blocks.flatMap(block => (block.kind === "VISIT" ? [block.ref] : []))) },
@@ -476,6 +479,26 @@ function failure(error: unknown) {
 }
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+/** Ticket 14/15 (Q36–Q40): measured, not self-scored, figures for the plan; unknown stays null. */
+export function planMetrics(plan: PlannerResult, desires: readonly { met: boolean }[]) {
+  const legsByDay = plan.days.map(day => {
+    const legs = plan.journeyPlan?.legs.filter(leg => leg.day === day.day) ?? [];
+    const seconds = legs.length ? legs.map(leg => leg.route.durationSeconds) : day.stops.filter(s => s.inbound).map(s => s.inbound!.durationSeconds);
+    return seconds.some(v => v === null) ? null : Math.round((seconds as number[]).reduce((a, b) => a + b, 0) / 60);
+  });
+  const daylight = plan.redLines?.find(r => r.key === "DAYLIGHT");
+  const darkDays = new Set(daylight?.issues.filter(i => i.code === "ARRIVE_AFTER_DARK").map(i => i.day) ?? []);
+  const towns = plan.days.slice(0, -1).map(day => plan.dayDesigns?.find(d => d.day === day.day)?.overnightTown ?? plan.journeyPlan?.overnightStays?.find(s => s.day === day.day)?.area ?? null);
+  return {
+    longestDriveMinutes: legsByDay.some(v => v === null) ? null : Math.max(0, ...(legsByDay as number[])),
+    daysBeforeDark: daylight && daylight.status !== "INSUFFICIENT_DATA" ? plan.days.length - darkDays.size : null,
+    totalDays: plan.days.length,
+    lodgingChanges: towns.every(Boolean) ? towns.filter((town, i) => i > 0 && town !== towns[i - 1]).length : null,
+    desiresMet: desires.filter(d => d.met).length,
+    desiresTotal: desires.length,
+  };
+}
 
 export function createTripsageChatTools(context: TripsageToolContext) {
   let pending: Promise<PlannerCandidate[]> | null = null;
@@ -1689,6 +1712,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         if (Object.keys(designedMinutes).length) chosen = chosen.map(c => (designedMinutes[c.id] && overrides[c.id] === undefined && designedMinutes[c.id]! > (c.suggestedDurationMinutes ?? 0) ? { ...c, suggestedDurationMinutes: designedMinutes[c.id]! } : c));
         // ADR-59: the model owns order and day split; increasing durationDays still restores missing required stops.
         const shownIds = latestDays?.flat() ?? [];
+        const previousDaysSnapshot = latestDays ? latestDays.map(day => day.join(",")) : null;
         const previousDayCount = latestDays?.length ?? 0;
         const durationIncreased = previousDayCount > 0 && effective.durationDays > previousDayCount;
         const chosenById = new Map(chosen.map(c => [c.id, c]));
@@ -1859,7 +1883,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         }
         // Ticket 06/07 (ADR-59 §4): red lines are reported, never used to re-order or to take away Save.
         // Ticket 09: soft blocks keep only place ids this turn's searchPlaces returned (never a model-written id).
-        const dayDesigns = designed?.dayDesigns.map(day => ({ ...day, softBlocks: day.softBlocks.map(block => (block.placeId && !foundPlaces.has(block.placeId) ? (({ placeId: _drop, ...rest }) => rest)(block) : block)) }));
+        const dayDesigns = designed?.dayDesigns.map(day => ({ ...day, ...(day.visitWhy ? { visitWhy: Object.fromEntries(Object.entries(day.visitWhy).map(([ref, why]) => [resolveCatalogRef(ref), why])) } : {}), softBlocks: day.softBlocks.map(block => (block.placeId && !foundPlaces.has(block.placeId) ? (({ placeId: _drop, ...rest }) => rest)(block) : block)) }));
         if (dayDesigns) rawResult = { ...rawResult, dayDesigns };
         rawResult = { ...rawResult, redLines: computeRedLines(rawResult, {
           wantedTowns: new Map((dayDesigns ?? []).flatMap(d => (d.overnightTown ? [[d.day, d.overnightTown] as const] : []))),
@@ -1991,12 +2015,18 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         const desireStatuses = evaluateDesires(result, candidateTripInfo.desiredExperiences ?? [], usableBase);
         const unmetDesires = desireStatuses.filter(d => !d.met);
         const desireTips = unmetDesires.length ? desireHints(unmetDesires.map(d => d.desire), usableBase, result.days.map(d => d.date)) : [];
+        const priorityChips = overnightCheck.unmet.length > 0 || suggestHub || result.checks.some(check => check.status === "VIOLATION") || openViolations.length > 0 || Boolean(returnAdvisory);
         // Ticket 09 (ADR-59 §6): a featured stop left out is named with its reason so the assistant can explain and offer it back.
         const droppedChosenSet = new Set(droppedChosenStops);
         const droppedFeatured = usableBase.filter(c => isFeaturedDestination(c) && !scheduledIds.has(c.id)).slice(0, 6).map(c => ({
           id: c.id, name: cleanStopName(c.id),
           reason: droppedChosenSet.has(c.id) ? "bỏ để kịp giờ trong ngày" : shownIds.includes(c.id) ? "khách đã bỏ khỏi lịch" : "chưa có trong bản thiết kế",
         }));
+        // Ticket 14: a featured stop left out gets a one-tap way back, plus the designer's alternative.
+        const comebackChip = droppedFeatured.find(d => d.reason !== "khách đã bỏ khỏi lịch");
+        if (!priorityChips && (comebackChip || input.design?.alternative)) {
+          context.emitQuickReplies?.([...(comebackChip ? [`Thêm lại ${comebackChip.name}`.slice(0, 40)] : []), ...(input.design?.alternative ? [input.design.alternative] : []), "Xem bảng chi phí"]);
+        }
         const missingRequiredNote = missingRequiredIds.length > 0
           ? ` CHƯA XẾP ĐƯỢC ĐIỂM BẮT BUỘC (${missingRequiredIds.map(cleanStopName).join(", ")}) do giới hạn thời gian/chặng di chuyển — hãy giải thích rõ lý do cho người dùng và gợi ý phương án (thêm ngày hoặc bớt điểm).`
           : "";
@@ -2018,7 +2048,19 @@ export function createTripsageChatTools(context: TripsageToolContext) {
               : "Chặng ngày 1 từ điểm xuất phát quá dài hoặc không khả thi. Không mặc định đi máy bay: nếu người dùng chưa nói phương tiện ra Hà Nội, hãy hỏi đúng một lần 'Bạn muốn ra Hà Nội bằng máy bay, tàu hỏa hay xe khách? (hoặc để mình so sánh giúp)'. Gợi ý điểm tập kết gần hơn (TP Hà Giang: hub:HA_GIANG_CITY hoặc Hà Nội: hub:HA_NOI) rồi thuê xe: ghi homeCity nếu cần, xác nhận hub bằng confirmOrigin khi họ đồng ý, và gọi planAccessLeg (mọi mức giá chặng tiếp cận là ước tính).",
           } : {}),
           days: result.days.map(day => ({ day: day.day, stops: day.stops.map(stop => names.get(stop.destination.id) ?? stop.destination.name) })),
-          ...(droppedFeatured.length || desireStatuses.length ? { planningBrief: { ...(droppedFeatured.length ? { dropped: droppedFeatured } : {}), ...(desireStatuses.length ? { desires: desireStatuses } : {}) } } : {}),
+          planningBrief: {
+            highlights: result.days.map(day => {
+              const design = result.dayDesigns?.find(d => d.day === day.day);
+              const stay = result.journeyPlan?.overnightStays?.find(s => s.day === day.day);
+              return { day: day.day, ...(design?.theme ? { theme: design.theme } : {}), ...(design?.why ? { why: design.why } : {}), stops: day.stops.map(s => cleanStopName(s.destination.id)), ...(design?.overnightTown ?? stay?.area ? { sleep: design?.overnightTown ?? stay?.area } : {}), ...(design?.planB ? { planB: design.planB } : {}) };
+            }),
+            ...(droppedFeatured.length ? { dropped: droppedFeatured } : {}),
+            ...(desireStatuses.length ? { desires: desireStatuses } : {}),
+            metrics: planMetrics(result, desireStatuses),
+            ...(input.design?.alternative ? { alternative: input.design.alternative } : {}),
+          },
+          // Ticket 14: a new plan gets the full advice frame; a change of at most one day gets a short reply.
+          replyMode: !previousDaysSnapshot || previousDaysSnapshot.length !== result.days.length || result.days.filter((day, i) => day.stops.map(s => s.destination.id).join(",") !== previousDaysSnapshot[i]).length > 1 ? "FULL" : "SHORT",
           ...(desireTips.length ? { desireHints: desireTips } : {}),
           checks: result.checks.map(check => ({ key: check.key, status: check.status })),
           ...(nearbySummary && nearbySummary.eveningAnchors > 0 ? { nearbySummary } : {}),

@@ -278,6 +278,12 @@ export function TripsageTimelineView({
                     )}
                   </div>
                   {cleanItemDesc && <p className="tripsage-timeline-desc">{cleanItemDesc}</p>}
+                  {item.details && (
+                    <details className="tripsage-timeline-more">
+                      <summary>Xem thêm</summary>
+                      <p className="tripsage-timeline-desc">{item.details}</p>
+                    </details>
+                  )}
                   {item.kind === "SOFT" && item.placeId && (
                     // ADR-61 §1: the link is built here from the place id, never written by the model.
                     <a className="tripsage-maps-link" href={`https://www.google.com/maps/place/?q=place_id:${encodeURIComponent(item.placeId)}`} target="_blank" rel="noopener noreferrer">Mở Google Maps</a>

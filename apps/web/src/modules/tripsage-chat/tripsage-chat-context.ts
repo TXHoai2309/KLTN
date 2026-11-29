@@ -3,6 +3,7 @@ import { cleanDocumentSourceTitle } from "@/lib/traveler-display-clean";
 import { formatTripDateRangeShort } from "../../lib/traveler-trip-title";
 import { tripJourneySchema, type TripJourney } from "../trip-origin/trip-origin-contract";
 import { RED_LINE_KEYS, type PlannerResult, type RedLineKey } from "../trip-planner/planner-contract";
+import { derivePlanningPolicy } from "../trip-planner/planning-policy";
 import { ASSUMABLE_FIELDS, type AssumableField } from "../trip-validation/trip-proposal-contract";
 import type { AccessLegPart } from "./tripsage-access-leg";
 import type { CostPart } from "./tripsage-cost";
@@ -129,7 +130,8 @@ export const TRIP_INFO_DEFAULTS: {
   returnDeadlineMinute: number;
 } = {
   interests: ["NATURE"], // ADR-60 §3: no default ADVENTURE (it pulled hiking stops into family trips)
-  pace: "PACKED", // owner decision 2026-11-22 (ADR-46): afternoons are used by default; the traveler can still ask for a calmer pace
+  // ADR-60 §3 (replaces the fixed PACKED of ADR-46): this is only the adults-only value; withTripInfoDefaults derives the pace from the party.
+  pace: "PACKED",
   travelers: 2,
   departureMinute: DEFAULT_DEPARTURE_MINUTE,
   returnDeadlineMinute: DEFAULT_RETURN_DEADLINE_MINUTE,
@@ -138,7 +140,14 @@ export type DefaultedField = keyof typeof TRIP_INFO_DEFAULTS;
 
 export function withTripInfoDefaults(info: TripsageTripInfo) {
   const defaulted = (Object.keys(TRIP_INFO_DEFAULTS) as DefaultedField[]).filter(key => info[key] === undefined);
-  return { info: { ...TRIP_INFO_DEFAULTS, ...info }, defaulted };
+  return { info: { ...TRIP_INFO_DEFAULTS, pace: profilePace(info), ...info }, defaulted };
+}
+
+/** Ticket 14 (ADR-60 §3): the default pace follows the party (derivePlanningPolicy); only an adults-only party is dense. */
+export function profilePace(info: Pick<TripsageTripInfo, "party" | "mobilityConstraints">): TripPace {
+  const flags = new Set(info.mobilityConstraints ?? []);
+  const youngChild = Boolean(info.party?.children?.some(child => child.ageAssumed || (child.age !== undefined && child.age <= 5)));
+  return derivePlanningPolicy({ youngChildren: youngChild || flags.has("YOUNG_CHILDREN"), seniors: (info.party?.seniors ?? 0) > 0 || flags.has("SENIORS"), motionSickness: flags.has("MOTION_SICKNESS") }, "CAR").pace;
 }
 
 /** Merges chat-recorded clocks (or visible 07:00 / 18:00 defaults) into a journey without touching origin coordinates. */

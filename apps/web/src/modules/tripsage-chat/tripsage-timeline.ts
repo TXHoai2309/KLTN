@@ -37,6 +37,8 @@ export const timelinePartSchema = z.object({
       placeId: z.string().min(1).max(300).optional(),
       /** Ticket 09: a soft block of the day design (never checked by the Validator). */
       softKind: z.enum(SOFT_BLOCK_KINDS).optional(),
+      /** Ticket 14: the long catalog description, folded under "Xem thêm" when `description` is the one-line why. */
+      details: z.string().trim().min(1).max(1000).optional(),
     }).strict()).max(40),
   }).strict()).min(1).max(14),
 }).strict();
@@ -418,7 +420,11 @@ export function buildDayTimeline(result: PlannerResult): TimelinePart {
             items.push({ slotId: `d${day.day}-drive-${index}`, kind: "DRIVE", startMinute: null, endMinute: stop.arrivalMinute, label: "Chưa có dữ liệu tuyến" });
           }
         }
-        const description = formatVisitDescription(stop.destination.description);
+        // Ticket 14 (Q31): one sentence on why this stop suits the party; the catalog text moves under "Xem thêm".
+        const why = design?.visitWhy?.[stop.destination.id];
+        const catalog = formatVisitDescription(stop.destination.description);
+        const description = why ?? catalog;
+        const details = why && stop.destination.description.trim() ? cleanTravelerDisplay(stop.destination.description)?.slice(0, 1000) : undefined;
         const externalPrefix = "ext:gplace:";
         const placeId = stop.destination.external && stop.destination.id.startsWith(externalPrefix)
           ? stop.destination.id.slice(externalPrefix.length)
@@ -438,6 +444,7 @@ export function buildDayTimeline(result: PlannerResult): TimelinePart {
           endMinute: stop.departureMinute,
           label: cleanPlaceDisplayName(stop.destination.name) || stop.destination.name,
           ...(description ? { description } : {}),
+          ...(details ? { details } : {}),
           ...(placeId ? { placeId } : {}),
           ...(hasCoords ? { latitude: stop.destination.latitude, longitude: stop.destination.longitude } : {}),
           ...(address ? { address } : {}),

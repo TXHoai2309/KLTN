@@ -97,6 +97,10 @@ export const dayDesignSchema = z.object({
   why: z.string().trim().max(220).optional(),
   overnightTown: z.string().trim().max(60).optional(),
   softBlocks: z.array(softBlockSchema).max(8),
+  /** Ticket 14: the day's fallback if it rains, fog is thick or a child is tired. */
+  planB: z.string().trim().max(220).optional(),
+  /** Ticket 14: one sentence per visit on why it suits this party (destination id → sentence). */
+  visitWhy: z.record(z.string().min(1).max(128), z.string().trim().min(1).max(160)).optional(),
 }).strict();
 export type DayDesign = z.infer<typeof dayDesignSchema>;
 export const plannerResultSchema = z.object({
