@@ -84,6 +84,7 @@ import {
   removeQueuedMessage,
   restoreQueueToDraft,
 } from "./tripsage-chat-queue";
+import { conversationToOpen, rememberActiveConversation } from "./tripsage-active-conversation";
 
 /**
  * Lifts the answer's closing question out of the prose so it sits right above its quick-reply buttons.
@@ -187,11 +188,13 @@ export function TripsageChatClient({
 
   function syncUrl(id: string | null) {
     if (typeof window === "undefined") return;
+    rememberActiveConversation(identity, id);
     const url = new URL(window.location.href);
     if (id) url.searchParams.set("conversationId", id);
     else url.searchParams.delete("conversationId");
     if (url.href !== window.location.href) {
-      window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+      // null, not history.state: Next.js skips its router sync for state it created, which would drop the id on Back.
+      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
     }
   }
 
@@ -798,8 +801,9 @@ export function TripsageChatClient({
   }
 
   useEffect(() => {
-    if (!initialConversationId) return;
-    void openConversationById(initialConversationId);
+    const id = conversationToOpen(identity, initialConversationId, window.location.search);
+    if (!id) return;
+    void openConversationById(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialConversationId]);
 
