@@ -115,6 +115,8 @@ export const plannerResultSchema = z.object({
   eligibleForFinalConfirmation: z.boolean(),
   redLines: z.array(redLineCheckSchema).max(RED_LINE_KEYS.length).optional(),
   dayDesigns: z.array(dayDesignSchema).max(14).optional(),
+  /** Ticket 15: featured stops left out of the plan and why (shown under "Mình chủ động không đưa vào"). */
+  excluded: z.array(z.object({ name: z.string().min(1).max(200), reason: z.string().min(1).max(120) }).strict()).max(8).optional(),
 }).strict().superRefine((proposal, ctx) => {
   const fail = (message: string) => ctx.addIssue({ code: "custom", message });
   if (proposal.days.length !== proposal.requirement.durationDays || proposal.days.some((day, index) => day.day !== index + 1)) fail("Day sequence mismatch.");

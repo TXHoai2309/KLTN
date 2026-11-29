@@ -56,7 +56,10 @@ export const costPinSchema = z.strictObject({
 /** The estimated way from home to the meeting hub and back, kept with the saved trip. Owner-only: it names the home city. */
 export const accessPinSchema = z.strictObject({ kind: z.literal("ACCESS"), leg: accessLegPartSchema });
 
-export const pinnedItemSchema = z.discriminatedUnion("kind", [flightPinSchema, hotelPinSchema, mealPinSchema, costPinSchema, accessPinSchema]);
+/** Ticket 15 (Q30): the traveler's preparation checklist, ticked in the "Tư vấn" tab and kept with the trip (owner only). */
+export const prepPinSchema = z.strictObject({ kind: z.literal("PREP"), items: z.array(z.strictObject({ label: z.string().trim().min(1).max(120), done: z.boolean() })).min(1).max(20) });
+
+export const pinnedItemSchema = z.discriminatedUnion("kind", [flightPinSchema, hotelPinSchema, mealPinSchema, costPinSchema, accessPinSchema, prepPinSchema]);
 export type PinnedItem = z.infer<typeof pinnedItemSchema>;
 export const MAX_PINNED_ITEMS = 24;
 
@@ -94,7 +97,7 @@ export const sharedPinSchema = z.union([
 export function shareablePins(items: readonly PinnedItem[]): SharedPin[] {
   return items.flatMap((item): SharedPin[] => {
     if (item.kind === "HOTEL" || item.kind === "MEAL") return [item];
-    if (item.kind === "FLIGHT" || item.kind === "ACCESS") return [];
+    if (item.kind === "FLIGHT" || item.kind === "ACCESS" || item.kind === "PREP") return [];
     const lines = item.cost.lines.flatMap(line => line.category === "lodging" || line.category === "food"
       ? [{ category: line.category, label: line.label, amount: line.amount, ...(line.basis ? { basis: line.basis } : {}) }] : []);
     return lines.length ? [{ kind: "COST", travelers: item.cost.travelers, days: item.cost.days, subtotal: lines.reduce((sum, line) => sum + line.amount, 0), lines }] : [];

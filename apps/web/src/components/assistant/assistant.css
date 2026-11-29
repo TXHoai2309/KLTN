@@ -4438,3 +4438,18 @@ ul.tripsage-panel-state-text { padding-left: 18px; }
 .tripsage-cost-tier small { color: var(--tv-ink-2); font-size: 11px; }
 .tripsage-cost-not-included h5 { margin: 8px 0 4px; font-size: 13px; }
 .tripsage-cost-not-included ul { margin: 0; padding-left: 18px; font-size: 13px; }
+
+/* Ticket 15: advice tab (canvas artboard 4). */
+.tripsage-advice { display: grid; gap: 12px; }
+.tripsage-advice-card { border: 1px solid var(--tv-line); border-radius: 12px; padding: 12px; background: var(--tv-surface); }
+.tripsage-advice-card h3 { margin: 0 0 6px; font-family: var(--tv-font-display, inherit); font-size: 16px; }
+.tripsage-advice-facts { display: grid; gap: 4px; margin: 0; }
+.tripsage-advice-facts div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.tripsage-advice-facts dd { margin: 0; font-weight: 600; }
+.tripsage-advice-items { margin: 0; padding-left: 18px; display: grid; gap: 8px; font-size: 13px; }
+.tripsage-advice-items p { margin: 0; }
+.tripsage-advice-title { font-weight: 600; }
+.tripsage-advice-avoid, .tripsage-advice-meta { color: var(--tv-ink-2); font-size: 12px; display: flex; align-items: center; gap: 4px; }
+.tripsage-advice-checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.tripsage-advice-checklist li { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.tripsage-advice-checklist input { width: 18px; height: 18px; }

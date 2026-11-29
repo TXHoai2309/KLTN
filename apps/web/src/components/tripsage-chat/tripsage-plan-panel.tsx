@@ -52,12 +52,13 @@ import {
 } from "@/modules/tripsage-chat/tripsage-timeline";
 import { isProposalOutdated, STALE_ITINERARY_MESSAGE } from "./tripsage-conversation-state";
 import { TripsageAccessLegCard } from "./tripsage-access-leg-card";
+import { TripsageAdviceTab } from "./tripsage-advice-tab";
 import { TripsageCostCard } from "./tripsage-cost-card";
 import type { PinControl } from "./tripsage-pin-button";
 import type { ChatSaveView } from "@/modules/tripsage-chat/tripsage-chat-save";
 import { resolveSaveStatusNotice, TripsageSaveSection } from "./tripsage-save-section";
 
-export type PlanPanelSubTab = "itinerary" | "map" | "cost" | "checks";
+export type PlanPanelSubTab = "itinerary" | "map" | "cost" | "checks" | "advice";
 export type PlanPanelMode = "collapsed" | "split" | "expanded";
 export const PLAN_PANEL_MODE_STORAGE_KEY = "kltn:assistant:plan-panel-mode";
 
@@ -108,6 +109,9 @@ export interface TripsagePlanPanelProps {
   onRetierCost?: ComponentProps<typeof TripsageCostCard>["onRetier"];
   costTierDeltas?: ComponentProps<typeof TripsageCostCard>["tierDeltas"];
   retierBusy?: boolean;
+  /** Ticket 15: the advice tab's checklist, kept with the trip on Save. */
+  checklist?: { label: string; done: boolean }[] | null;
+  onChecklistChange?: (items: { label: string; done: boolean }[]) => void;
   /** Point 6: server-verified Trip id when this exact proposal was already saved. */
   savedTripId?: string | null;
   drawerOpen: boolean;
@@ -188,6 +192,8 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
   onRetierCost,
   costTierDeltas = null,
   retierBusy = false,
+  checklist = null,
+  onChecklistChange,
   savedTripId = null,
   drawerOpen,
   panelMode = "split",
@@ -980,6 +986,15 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
           >
             {planOutdated ? "Kiểm tra · chờ" : `Kiểm tra ${passedChecks}/${proposal.checks.length}`}
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={subTab === "advice"}
+            className={`tripsage-panel-subtab${subTab === "advice" ? " is-active" : ""}`}
+            onClick={() => setSubTab("advice")}
+          >
+            Tư vấn
+          </button>
         </nav>
 
         <div className="tripsage-panel-body">
@@ -1100,6 +1115,16 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
             )
           )}
 
+          {subTab === "advice" && (
+            <TripsageAdviceTab
+              proposal={proposal}
+              tripInfo={tripInfo ?? null}
+              cost={planOutdated ? null : cost ?? null}
+              renting={Boolean(accessLeg) || Boolean(cost?.selections && cost.selections.rentalTier !== "OWN_VEHICLE")}
+              checklist={checklist}
+              onChecklistChange={onChecklistChange}
+            />
+          )}
           {subTab === "checks" && planOutdated && (
             <p className="assistant-muted" data-testid="checks-pending-update">Kết quả kiểm tra chờ lịch được cập nhật.</p>
           )}

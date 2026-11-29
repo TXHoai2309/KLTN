@@ -14,6 +14,7 @@ import { isUsablePlanningCandidate, scheduleSelection } from "../assistant-plann
 import type { JourneyBalancePreferences } from "../trip-origin/journey-planner";
 import { detectRelaxAndFamilySignals, findMustVisitIds, foldSignalText } from "./tripsage-relax-signals";
 import { desireHints, evaluateDesires } from "./tripsage-desires";
+import { planMetrics } from "./tripsage-advice";
 import { CHILD_AGE_CHIP, mergeProfileSignals, profileAssumptionNote, requirementProfileFields, youngChildCount } from "./tripsage-party-profile";
 import { applyGroupSizeDurationScale, selectPlannerDays } from "../trip-planner/planner-engine";
 import { orderRoundTrip, stopValue } from "../trip-planner/planner-route";
@@ -479,26 +480,6 @@ function failure(error: unknown) {
 }
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
-
-/** Ticket 14/15 (Q36–Q40): measured, not self-scored, figures for the plan; unknown stays null. */
-export function planMetrics(plan: PlannerResult, desires: readonly { met: boolean }[]) {
-  const legsByDay = plan.days.map(day => {
-    const legs = plan.journeyPlan?.legs.filter(leg => leg.day === day.day) ?? [];
-    const seconds = legs.length ? legs.map(leg => leg.route.durationSeconds) : day.stops.filter(s => s.inbound).map(s => s.inbound!.durationSeconds);
-    return seconds.some(v => v === null) ? null : Math.round((seconds as number[]).reduce((a, b) => a + b, 0) / 60);
-  });
-  const daylight = plan.redLines?.find(r => r.key === "DAYLIGHT");
-  const darkDays = new Set(daylight?.issues.filter(i => i.code === "ARRIVE_AFTER_DARK").map(i => i.day) ?? []);
-  const towns = plan.days.slice(0, -1).map(day => plan.dayDesigns?.find(d => d.day === day.day)?.overnightTown ?? plan.journeyPlan?.overnightStays?.find(s => s.day === day.day)?.area ?? null);
-  return {
-    longestDriveMinutes: legsByDay.some(v => v === null) ? null : Math.max(0, ...(legsByDay as number[])),
-    daysBeforeDark: daylight && daylight.status !== "INSUFFICIENT_DATA" ? plan.days.length - darkDays.size : null,
-    totalDays: plan.days.length,
-    lodgingChanges: towns.every(Boolean) ? towns.filter((town, i) => i > 0 && town !== towns[i - 1]).length : null,
-    desiresMet: desires.filter(d => d.met).length,
-    desiresTotal: desires.length,
-  };
-}
 
 export function createTripsageChatTools(context: TripsageToolContext) {
   let pending: Promise<PlannerCandidate[]> | null = null;
@@ -1918,8 +1899,15 @@ export function createTripsageChatTools(context: TripsageToolContext) {
               eligibleForFinalConfirmation: blockingAssumed.length > 0 ? false : rawResult.eligibleForFinalConfirmation,
             }
           : rawResult;
+        const emittedIds = new Set(rawResult.days.flatMap(day => day.stops.map(stop => stop.destination.id)));
+        // Ticket 09 (ADR-59 §6): a featured stop left out is named with its reason so the assistant can explain and offer it back.
+        const droppedChosenSet = new Set(droppedChosenStops);
+        const droppedFeatured = usableBase.filter(c => isFeaturedDestination(c) && !emittedIds.has(c.id)).slice(0, 6).map(c => ({
+          id: c.id, name: cleanStopName(c.id),
+          reason: droppedChosenSet.has(c.id) ? "bỏ để kịp giờ trong ngày" : shownIds.includes(c.id) ? "khách đã bỏ khỏi lịch" : "chưa có trong bản thiết kế",
+        }));
         context.emitPlanProgress?.({ step: "VALIDATE", state: "done" });
-        context.emitItinerary(result);
+        context.emitItinerary(droppedFeatured.length ? { ...result, excluded: droppedFeatured.map(({ name, reason }) => ({ name, reason })) } : result);
         const overnightCheck = effectiveOvernightAreas.length > 0
           ? evaluateOvernightConstraints(effectiveOvernightAreas, result, usableBase)
           : { met: [], unmet: [] };
@@ -2016,12 +2004,6 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         const unmetDesires = desireStatuses.filter(d => !d.met);
         const desireTips = unmetDesires.length ? desireHints(unmetDesires.map(d => d.desire), usableBase, result.days.map(d => d.date)) : [];
         const priorityChips = overnightCheck.unmet.length > 0 || suggestHub || result.checks.some(check => check.status === "VIOLATION") || openViolations.length > 0 || Boolean(returnAdvisory);
-        // Ticket 09 (ADR-59 §6): a featured stop left out is named with its reason so the assistant can explain and offer it back.
-        const droppedChosenSet = new Set(droppedChosenStops);
-        const droppedFeatured = usableBase.filter(c => isFeaturedDestination(c) && !scheduledIds.has(c.id)).slice(0, 6).map(c => ({
-          id: c.id, name: cleanStopName(c.id),
-          reason: droppedChosenSet.has(c.id) ? "bỏ để kịp giờ trong ngày" : shownIds.includes(c.id) ? "khách đã bỏ khỏi lịch" : "chưa có trong bản thiết kế",
-        }));
         // Ticket 14: a featured stop left out gets a one-tap way back, plus the designer's alternative.
         const comebackChip = droppedFeatured.find(d => d.reason !== "khách đã bỏ khỏi lịch");
         if (!priorityChips && (comebackChip || input.design?.alternative)) {

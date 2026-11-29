@@ -477,6 +477,7 @@ export function TripsageChatClient({
   // Ticket 17: a tier switch re-prices on the server; the result replaces the shown cost (and is sent back next turn as priorCost).
   const [costOverride, setCostOverride] = useState<{ messageId: string; data: CostPart; deltas: CostTierDeltas | null } | null>(null);
   const [retierBusy, setRetierBusy] = useState(false);
+  const [prepChecklist, setPrepChecklist] = useState<{ label: string; done: boolean }[] | null>(null);
   const overrideCurrent = Boolean(costOverride && state.cost && costOverride.messageId === state.cost.messageId);
   const shownCost = overrideCurrent ? costOverride!.data : state.cost?.data ?? null;
   const costTierDeltas = overrideCurrent ? costOverride!.deltas : null;
@@ -1566,7 +1567,9 @@ export function TripsageChatClient({
           travel={travelDays}
           tripInfo={state.tripInfo}
           chosenLodgings={chosenLodgings}
-          pinnedItems={reconciledPinned}
+          pinnedItems={prepChecklist ? [...reconciledPinned.filter(item => item.kind !== "PREP"), { kind: "PREP" as const, items: prepChecklist }] : reconciledPinned}
+          checklist={prepChecklist}
+          onChecklistChange={setPrepChecklist}
           pins={pinControl}
           busy={busy}
           noticePresent={Boolean(notice)}
