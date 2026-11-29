@@ -6518,3 +6518,11 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
 - **Known issues:** Lỗi có sẵn ở `tripsage-cost-card.vitest.test.ts` (Bug 3 CSS); **S3b** và **B7** chưa được duyệt nên giữ nguyên.
 - **Decisions:** Tuân thủ ADR-53, ADR-55, ADR-57 và quyết định duyệt S14/S6 ngày 2026-11-26 trong `tong-hop-loi-2026-11-26.md`.
 - **Next step:** Chủ dự án rà commit trên `master`, push/deploy để smoke test lại đúng kịch bản hội thoại `6bcbc4b7` trên production.
+
+## 2026-11-29 — Đối chiếu ChatGPT/Gemini và spec "AI thiết kế, server kiểm tra"
+
+- **Branch:** `feat/itinerary-ai-designer` (tạo từ `master`).
+- **Task:** Phân tích chất lượng lập hành trình qua hội thoại `06a4bbcf-15df-4ed9-9708-f16cd8409a64`, đối chiếu với ChatGPT và Gemini, chốt hướng sửa qua 51 câu hỏi–đáp với owner.
+- **Completed:** Báo cáo [19-itinerary-benchmark-chatgpt-gemini.md](analysis/19-itinerary-benchmark-chatgpt-gemini.md); spec [itinerary-ai-designer-spec.md](specs/itinerary-ai-designer-spec.md) (đã duyệt); ADR-59, ADR-60, ADR-61 trong `decisions.md`. Thiết kế giao diện 7 màn trên canvas riêng tư (link trong spec). Xóa 3 dòng đánh dấu xung đột merge còn sót trong `decisions.md` (từ commit `7849d75`), giữ đủ nội dung cả hai phía. Chia spec thành 20 ticket trong `.scratch/itinerary-ai-designer/`.
+- **Code/DB/migrations:** Chưa có thay đổi code hay schema.
+- **Next:** Bước 0 của spec: bộ kiểm thử theo nhân vật, đo hiện trạng trước khi sửa.

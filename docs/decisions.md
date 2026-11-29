@@ -1058,12 +1058,11 @@ ADR-42/43 made the assistant collect origin, dates/duration and transport before
 - More first-turn tool work (routing, planning) per new conversation; admission limits are unchanged.
 ## ADR-44 — Thiết lập ứng dụng qua trang quản trị (2026-11-22)
 
-<<<<<<< HEAD
 - **Quyết định đã duyệt:** Owner yêu cầu để thông tin xác thực trong env và đưa các thiết lập tính năng vào `/admin/settings`. Nhà cung cấp Google/Stadia, Map ID, công tắc QA/cleanup, bộ lọc nguồn, model, thời gian chờ và công tắc TripSage chỉnh được theo Local, Preview hoặc Production.
 - **Khởi động và bảo mật:** Env cung cấp kết nối database, thông tin xác thực, URL xác thực và khóa mã hóa. Admin có quyền sửa thiết lập thông qua kho cấu hình hiện có. Phạm vi môi trường do server xác định. QA và cleanup tiếp tục kiểm tra đúng database, điều kiện chống lạm dụng hoặc xác thực job tùy luồng.
 - **Bản đồ:** Browser chỉ đọc provider và Map ID từ endpoint công khai. Server chọn cùng provider cho tìm nơi xuất phát và định tuyến. Mỗi lượt định tuyến giữ một lựa chọn. Khi lưu chặng, ghi provider trả dữ liệu thực tế.
 - **Chuyển tiếp:** Đọc thiết lập env cũ khi trường chưa có giá trị đã lưu. Admin có thể lưu giá trị hiệu lực trước khi dọn env. Khóa ghi đè cũ chỉ được bỏ khi Admin chọn chuyển sang khóa trong env. Xoay khóa mã hóa giữ nguyên nội dung cấu hình.
-=======
+
 ## Owner decision 2026-11-22 — Longer provider timeouts and step cap for the assistant
 
 Live Vercel runs hit the tight limits (routing legs reported `TIMEOUT` so the travel-time check stayed `INSUFFICIENT_DATA`, Google Places and web lookups timed out, turns ended at the step cap). The owner asked to raise them modestly:
@@ -1421,4 +1420,131 @@ Partially supersede `ADR-47` **for cost estimates (`kind: "COST"`) only** (fligh
 
 - No Prisma schema migration is required (`trip_pinned_item.payload` stores optional `visitFingerprint` backward-compatibly).
 - Every newly saved chat trip with a matching cost estimate displays `"Chi phí ước tính"` immediately on `/trips/[id]`, while keeping flights/hotels/meals opt-in and companion privacy intact.
->>>>>>> 66d159d92ce0744f751048c4344bbcf52c19b475
+
+## ADR-59 — AI thiết kế chuyến đi, server kiểm tra (2026-11-29)
+
+- **Status:** Accepted by the owner (2026-11-29, "Duyệt, viết ADR"). Spec: [itinerary-ai-designer-spec.md](specs/itinerary-ai-designer-spec.md) (bước 2, 3). **Thay một phần ADR-55**: mục 1 (server sở hữu thứ tự và chia ngày) và mục 5 (server tự lấp điểm). Giữ nguyên các mục 2–4 và 6 của ADR-55. Sửa ADR-57 §4: bữa trưa trở thành khối bắt buộc trong khung giờ.
+- **Date:** 2026-11-29
+
+### Context
+
+Đối chiếu hội thoại `06a4bbcf-15df-4ed9-9708-f16cd8409a64` với ChatGPT và Gemini ([19-itinerary-benchmark-chatgpt-gemini.md](analysis/19-itinerary-benchmark-chatgpt-gemini.md)) cho thấy:
+
+- AI chỉ chọn danh sách ID; thuật toán cố định quyết thứ tự, chia ngày và lấp điểm, nên kết quả gần như giống nhau mọi lần.
+- Ngày được đo bằng "điểm trong danh mục × số phút", nên ăn, nghỉ, dừng ngắm, săn mây và chợ không được tính là hoạt động; ngày đi và ngày về bị bỏ trống.
+- Thuật toán thêm khu hiking để lấp giờ trống trong khi đã bỏ Lũng Cú.
+- Validator không kiểm bữa trưa, giờ trời tối, tổng giờ lái hay độ khớp với giờ xe khách, nên báo 5/5 cho một lịch ăn trưa lúc 16:05 và lái đèo sau khi tối.
+
+### Decision
+
+1. **AI là người thiết kế.** AI quyết cung đường, nơi ngủ từng đêm (thị trấn hoặc bản, được ngủ nhiều đêm một chỗ), nhịp từng ngày và chuỗi khối trong ngày.
+2. **Ngày là chuỗi khối thời gian**: tham quan, dừng ngắm, ăn, nghỉ, trải nghiệm, tự do. Ngày đi và ngày về là ngày có lịch, giới hạn bởi giờ xe tới và giờ xe về mà server suy ra từ chặng tiếp cận.
+3. **Server là người kiểm tra.** Server tính giờ bằng đường thật, chạy Validator và trả danh sách lỗi cho AI. Server không tự sắp lại thứ tự và không tự lấp điểm. 2-opt chỉ còn là gợi ý gửi cho AI khi phát hiện đi ngược đường.
+4. **Lằn ranh đỏ**, thêm vào Validator, vẫn theo `PASS` / `VIOLATION` / `INSUFFICIENT_DATA`:
+   - `MEAL_WINDOW`
+   - `DAYLIGHT`
+   - `DAILY_DRIVE`
+   - `ACCESS_LEG_FIT`
+   - `OVERNIGHT_FIT`
+   - `BACKTRACK` (tính bằng thời gian đường thật)
+
+   Các lằn ranh này **không chặn lưu**. AI được sửa tối đa 2 vòng mỗi lượt. Còn vi phạm thì AI phải nói rõ với khách; khách có thể chọn giữ.
+5. **Gợi ý mềm.** Khối ngoài danh mục (quán ăn, cà phê, điểm ngắm, nghỉ trưa trên xe) được lưu cùng chuyến nhưng không tính vào kiểm tra. Bỏ luật "lịch có địa điểm ngoài danh mục thì không lưu được".
+6. **Không đổi điểm ưu tiên cao lấy điểm ưu tiên thấp.** Điểm ưu tiên cao bị bỏ thì phải nêu lý do và có nút thêm lại.
+7. **Trạng thái lịch cũ.** Khi giờ đi/về, chặng tiếp cận, hồ sơ đoàn hoặc số phòng đổi mà lịch chưa được lập lại, lịch được đánh dấu cũ: không hiện kết quả kiểm tra và tổng chi phí, khóa nút Lưu.
+
+### Alternatives
+
+- Giữ server sở hữu thứ tự (ADR-55) và chỉ thêm luật: bị loại. Đây là nguyên nhân kết quả cứng nhắc và ngày trống; thêm luật chỉ chữa triệu chứng.
+- Lằn ranh đỏ chặn lưu: bị loại, theo đúng tinh thần ADR-57 (khách được quyết, hệ thống chỉ cảnh báo rõ).
+- Để AI tự tính giờ: bị loại. Giờ và quãng đường vẫn phải từ định tuyến thật và Validator.
+
+### Consequences
+
+- Kết quả phụ thuộc chất lượng mô hình nhiều hơn. Bộ kiểm thử theo nhân vật (spec bước 0) là điều kiện bắt buộc trước khi đổi.
+- Hợp đồng `proposeItinerary` đổi từ "danh sách điểm theo ngày" sang "bản thiết kế ngày". Các test đang ghim thứ tự do server sắp hoặc hành vi `fill` phải cập nhật.
+- `planAccessLeg` phải suy ra mốc đầu ngày 1 và hạn cuối ngày cuối. `changesItinerary` mở rộng thêm các trường gây lịch cũ.
+- Nhánh "trưa muộn sau điểm cuối" trong timeline bị bỏ.
+
+## ADR-60 — Hồ sơ đoàn quyết định nhịp và chính sách lập lịch (2026-11-29)
+
+- **Status:** Accepted by the owner (2026-11-29). Spec: [itinerary-ai-designer-spec.md](specs/itinerary-ai-designer-spec.md) (bước 1, 5). **Thay mặc định `pace: "PACKED"` của ADR-46** và mặc định sở thích có `ADVENTURE`. Sửa ADR-56 §2 về số phòng và suất ăn.
+- **Date:** 2026-11-29
+
+### Context
+
+`tripInfo` không có chỗ lưu trẻ em, người già, số phòng hay phong cách chi tiêu. Vì vậy gia đình có bé 4 tuổi bị lập lịch "đi dày", tính 2 phòng cho 3 người, tính bé như người lớn. Câu "1 phòng thôi" không được lưu lại. Contract requirement đã có `companions` và `mobilityConstraints` (`YOUNG_CHILDREN`, `SENIORS`, `MOTION_SICKNESS`…) nhưng luồng chat không bao giờ truyền vào, nên kiểm tra `MOBILITY` đạt chỉ vì thiếu dữ liệu.
+
+### Decision
+
+1. **Hồ sơ đoàn trong `tripInfo`:**
+   - `party { adults, children[{ age? }], seniors }`
+   - `mobilityConstraints`
+   - `roomPlan { rooms?, familyRoom? }`
+   - `budget { capVnd?, style }`
+   - `desiredExperiences`
+
+   AI ghi bằng `recordTripInfo`, có thêm lớp trích tất định làm lưới an toàn. Requirement nhận `companions` và `mobilityConstraints`.
+2. **Giả định an toàn.** "bé" không rõ tuổi thì hiểu là trẻ dưới 6 tuổi; "người lớn tuổi" thì đánh dấu đoàn có người cao tuổi. Giả định được nói rõ và có nút sửa.
+3. **Chính sách suy ra từ hồ sơ**:
+   - nhịp
+   - ngưỡng giờ lái mỗi ngày và mỗi chặng
+   - khung ăn trưa
+   - giờ phải tới chỗ ngủ (theo giờ mặt trời lặn)
+   - nhãn hoạt động cần tránh
+   - ưu tiên ngủ nhiều đêm một chỗ
+
+   Chỉ đoàn toàn người lớn, không ràng buộc, mới mặc định đi dày. Không còn sở thích mặc định `ADVENTURE`.
+4. **Chi phí theo hồ sơ:**
+   - Số phòng lấy theo `roomPlan`; không nói thì trẻ dưới 6 tuổi ngủ chung.
+   - Trẻ ăn nửa suất, có ghi rõ trong cách tính.
+   - Số đêm đếm từ lịch thật. Chuyến xe đi chỉ được trừ đêm khi giờ tới nơi rơi vào sáng hôm sau của một chuyến khởi hành buổi tối.
+   - Ghế trẻ em, cọc thuê xe, dự phòng chỉ ghi lưu ý, không cộng vào tổng.
+5. **`MOBILITY`.** Hồ sơ có trẻ em hoặc người già mà điểm chưa có nhãn mức vận động thì kết quả là `INSUFFICIENT_DATA`, không phải `PASS`.
+6. **Không hỏi lại** trường đã ghi. Thứ tự hỏi theo mức ảnh hưởng: ngày đi, rồi hồ sơ đoàn, rồi phương tiện.
+
+### Alternatives
+
+- Hỏi tuổi trước khi lập lịch: bị loại vì chậm. Giả định an toàn cộng nút sửa nhanh hơn mà vẫn đúng hướng.
+- Chỉ dựa vào regex nhận diện trẻ em (`hasYoungChildSignal`, đã có): bị loại vì không lưu được tuổi, số phòng hay ngân sách.
+
+### Consequences
+
+- `tripInfoSchema` thay đổi, nhưng không cần migration vì đây là JSON client gửi lên. Khi lưu chuyến, dữ liệu ánh xạ sang các trường requirement đã có; cần kiểm adapter lưu.
+- Các test đang ghim `PACKED` mặc định, `ceil(người/2)` phòng và việc trừ đêm với xe 03:30 phải cập nhật.
+
+## ADR-61 — Link và danh bạ dịch vụ (2026-11-29)
+
+- **Status:** Accepted by the owner (2026-11-29). Spec: [itinerary-ai-designer-spec.md](specs/itinerary-ai-designer-spec.md) (bước 6, 7).
+- **Date:** 2026-11-29
+
+### Context
+
+ChatGPT gợi ý nhà xe, đơn vị thuê xe, bến thuyền kèm link. Khách thấy hữu ích. KLTN chỉ có giá ước tính và cấm AI chèn link. Gợi ý doanh nghiệp lại có rủi ro lừa đảo, và link do mô hình tự viết có thể bị bịa.
+
+### Decision
+
+1. **Link do giao diện dựng từ dữ liệu.** AI không viết URL trong lời văn; quy tắc "không chèn link" vẫn giữ.
+2. **Nút "Mở Google Maps"** cho mọi địa điểm có `placeId`.
+3. **Danh bạ dịch vụ do admin duyệt** (bảng mới, có migration):
+   - Loại dịch vụ: nhà xe, thuê tự lái, thuê có tài xế, thuê xe máy, thuyền, limousine.
+   - Thông tin: khu vực, link, giờ chạy, loại xe, giá tham khảo, điểm đón, ngày cập nhật.
+
+   Đây là nguồn chính cho thẻ chặng xe khách và mục "Đặt xe và chỗ ở".
+4. **Google Places làm nguồn dự phòng** cho website, SĐT, link Maps, chỉ dùng cho mục dịch vụ và gắn nhãn "Từ Google Maps, chưa kiểm chứng". Chấp nhận chi phí API cao hơn cho các trường này.
+5. **Thông tin từ web** (giá, giờ chạy) chỉ hiện dạng chữ, ghi "tham khảo, chưa kiểm chứng" kèm tên miền. Không biến thành nút đặt dịch vụ.
+6. **Thẻ chặng xe khách** có:
+   - taxi ra điểm đón gần nhất, cộng vào thời gian và chi phí
+   - 2–3 nhà xe hợp đoàn
+   - 3 dòng "Chọn xe an toàn"
+7. **Không đặt vé, đặt phòng hay thanh toán trong app.**
+
+### Alternatives
+
+- Bỏ hẳn gợi ý nhà xe vì sợ lừa đảo: đã cân nhắc, owner chọn giữ, kèm nhãn nguồn và mục chọn xe an toàn.
+- Để AI dẫn link từ kết quả tìm kiếm web như ChatGPT: bị loại vì dễ dẫn tới trang lạ và không kiểm soát được.
+
+### Consequences
+
+- Cần migration và trang admin cho danh bạ. Hiệu quả phụ thuộc vào việc admin nhập và cập nhật dữ liệu.
+- Field mask Google Places mở rộng (website, SĐT, link Maps) ở luồng tìm dịch vụ, làm tăng chi phí cho mỗi lần gọi.
