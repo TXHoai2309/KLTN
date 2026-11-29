@@ -276,7 +276,6 @@
   .home-page .hx-step:nth-child(even) .hx-step-text {
     grid-column: 2;
     grid-row: 2;
-    padding-inline: 0;
   }
 
   .home-page .hx-map-stage .home-explore-map-card {
@@ -290,6 +289,30 @@
   .home-page .hx-map-stage .home-destination-list-panel {
     height: auto;
   }
+
+  /* Mobile shows the first 5 featured places; the rest live on /explore. */
+  .home-page .hx-map-stage .home-destination-list-item:nth-child(n + 6) {
+    display: none;
+  }
+
+  .home-page .hx-map-stage .home-destination-see-all {
+    display: flex;
+  }
+}
+
+.home-destination-see-all {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  margin-top: 10px;
+  border: 1px solid var(--tv-line);
+  border-radius: 10px;
+  color: var(--tv-ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
 }
 
 /* ---------- Timeline refinements ---------- */

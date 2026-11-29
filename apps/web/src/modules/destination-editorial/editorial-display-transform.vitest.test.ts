@@ -92,7 +92,7 @@ describe("P3: destination detail summary, dedup, sentence-H2 & TOC", () => {
     expect(html).toContain('class="emg-category-sub"');
     expect(html).toContain("Lập lịch với điểm này");
     expect(html).toContain("/assistant?destinationId=dest-dv&amp;mustInclude=dest-dv&amp;intent=plan");
-    expect(html).toContain("Chưa có giá vé");
+    expect(html).not.toContain("Chưa có giá vé");
     expect(html).toContain("3 giờ");
     expect(html.match(/<h2[^>]*>Dấu ấn địa chất hơn 550 triệu năm<\/h2>/g)).toHaveLength(1);
     expect(html).not.toMatch(/<h2[^>]*>Sủng Là nổi bật với cảnh quan thung lũng<\/h2>/);

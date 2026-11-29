@@ -199,31 +199,22 @@ export default function ExploreResults({ data: initialData, error, initialQuery 
             </div>
           )}
 
-          {realAreas.length > 0 && (
-            <div className="explore-chip-group" role="group" aria-label="Lọc theo khu vực">
-              <button
-                type="button"
-                className="explore-chip"
-                aria-pressed={!selectedArea}
-                onClick={() => setSelectedArea("")}
-              >
-                Tất cả khu vực
-              </button>
-              {realAreas.map(area => (
-                <button
-                  key={area}
-                  type="button"
-                  className="explore-chip"
-                  aria-pressed={selectedArea === area}
-                  onClick={() => setSelectedArea(current => (current === area ? "" : area))}
-                >
-                  {area}
-                </button>
-              ))}
-            </div>
-          )}
-
           <div className="explore-chip-controls">
+            {realAreas.length > 0 && (
+              <label className="explore-sort-label">
+                <span>Khu vực</span>
+                <select
+                  className="explore-sort-select"
+                  value={selectedArea}
+                  onChange={event => setSelectedArea(event.target.value)}
+                  aria-label="Lọc theo khu vực"
+                >
+                  <option value="">Tất cả khu vực</option>
+                  {realAreas.map(area => <option key={area} value={area}>{area}</option>)}
+                </select>
+              </label>
+            )}
+
             {hasHoursData && (
               <button
                 type="button"

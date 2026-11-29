@@ -1174,11 +1174,24 @@
   margin: 0 0 18px;
 }
 
+/* One swipeable row of category chips on every width (2026-11-29). */
 .explore-chip-group {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
   align-items: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.explore-chip-group::-webkit-scrollbar {
+  display: none;
+}
+
+.explore-chip-group .explore-chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .explore-chip {
@@ -1213,8 +1226,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 10px 16px;
 }
 
 .explore-sort-label {
@@ -1327,4 +1339,15 @@
   background: var(--tv-surface);
   color: var(--tv-ink);
   font-weight: 500;
+}
+
+/* Plain page title, no boxed intro card (2026-11-29). */
+.explore-page .explore-intro,
+.dark .explore-page .explore-intro {
+  margin-bottom: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
 }

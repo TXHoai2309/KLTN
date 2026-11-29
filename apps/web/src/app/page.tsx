@@ -23,7 +23,6 @@ import { BrandLogo } from "@/components/brand-logo";
 import { db } from "@/services";
 import { listPublicHomeDestinations } from "@/modules/destination/public-home-destinations";
 import HomeExploreMap, { HomeExploreMapLoading } from "@/components/home-explore-map";
-import HomeHeroVideo from "@/components/home-hero-video";
 import HomeHeroMetrics from "@/components/home-hero-metrics";
 import HomeGallery from "@/components/home-gallery";
 import HomeSeasonBanner from "@/components/home-season-banner";
@@ -55,12 +54,18 @@ export default async function Home() {
 
   return (
     <main className="home-page" lang="vi">
-      {/* SECTION 1: HERO EXPERIENCE (Cinematic Highland Drone Video & Editorial Storytelling) */}
+      {/* SECTION 1: HERO EXPERIENCE (highland photo & editorial storytelling) */}
       <section className="home-hero" aria-labelledby="home-title">
-        <HomeHeroVideo
-          src="/videos/ha-giang-highland-clouds.mp4"
-          poster="/images/ha-giang-highland-poster.webp"
-        />
+        <div className="home-hero-visual">
+          <Image
+            className="home-hero-image"
+            src="/images/ha-giang-highland-poster.webp"
+            alt="Ruộng bậc thang và mây trên cao nguyên Hà Giang"
+            fill
+            priority
+            sizes="100vw"
+          />
+        </div>
 
         <div className="home-hero-copy">
           <h1 id="home-title" className="home-hero-title home-hero-enter home-delay-1">

@@ -2154,6 +2154,8 @@
 }
 
 .my-trips-featured {
+  /* Contains the card link's ::after overlay; without it the overlay covered the tabs above. */
+  position: relative;
   display: grid;
   gap: var(--tv-space-3);
   padding: var(--tv-space-3);

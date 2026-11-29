@@ -82,7 +82,7 @@ test("Home is product UI; Explore streams independently and exposes no dead Cult
   const home=await readFile(new URL("../../app/page.tsx",import.meta.url),"utf8");
   for (const copy of [/Khám phá Hà Giang/, /theo cách của bạn/, /Bắt đầu chuyến đi của bạn/, /Khám phá điểm đến/, /Tìm hiểu văn hóa/, /Xem vị trí trên bản đồ/]) assert.match(home,copy);
   for (const href of [/href="\/explore"/, /href="\/explore\?view=map"/]) assert.match(home,href);
-  assert.match(home,/<HomeHeroVideo\b/); assert.match(home,/home-quick-info/); assert.match(home,/HomeScrollReveal/);
+  assert.match(home,/className="home-hero-image"/); assert.match(home,/home-quick-info/); assert.match(home,/HomeScrollReveal/);
   assert.doesNotMatch(home,/TITLE_TEXT|API Status|BETTER/);
   assert.match(home,/href="https:\/\/maps\.google\.com\/maps\?q=[^"]+" target="_blank" rel="noopener noreferrer"/);
   const header=await readFile(new URL("../../components/header.tsx",import.meta.url),"utf8");

@@ -106,8 +106,8 @@ export function DestinationSummaryCard({
     formatPlannerDurationSummary({
       suggestedDurationMinutes,
       minimumDurationMinutes,
-    }) ?? "Chưa có";
-  const ticketCopy = ticketPrice?.trim() || "Chưa có giá vé";
+    });
+  const ticketCopy = ticketPrice?.trim();
 
   return (
     <section
@@ -177,21 +177,25 @@ export function DestinationSummaryCard({
             </dd>
           </div>
 
-          <div className="public-detail-summary-row">
-            <dt>
-              <Clock size={15} aria-hidden="true" />
-              <span>Thời lượng gợi ý</span>
-            </dt>
-            <dd>{durationCopy}</dd>
-          </div>
+          {durationCopy && (
+            <div className="public-detail-summary-row">
+              <dt>
+                <Clock size={15} aria-hidden="true" />
+                <span>Thời lượng gợi ý</span>
+              </dt>
+              <dd>{durationCopy}</dd>
+            </div>
+          )}
 
-          <div className="public-detail-summary-row">
-            <dt>
-              <Ticket size={15} aria-hidden="true" />
-              <span>Giá vé</span>
-            </dt>
-            <dd>{ticketCopy}</dd>
-          </div>
+          {ticketCopy && (
+            <div className="public-detail-summary-row">
+              <dt>
+                <Ticket size={15} aria-hidden="true" />
+                <span>Giá vé</span>
+              </dt>
+              <dd>{ticketCopy}</dd>
+            </div>
+          )}
 
           <div className="public-detail-summary-row">
             <dt>
