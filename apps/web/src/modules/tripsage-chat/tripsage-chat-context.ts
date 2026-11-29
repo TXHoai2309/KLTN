@@ -54,6 +54,9 @@ export const acceptedRedLineSchema = z.object({
   dayKey: z.string().max(1200),
 }).strict();
 export type AcceptedRedLine = z.infer<typeof acceptedRedLineSchema>;
+/** Ticket 13 (Q16): wishes that map to destination experience tags (see tripsage-desires.ts). */
+export const DESIRED_EXPERIENCES = ["CLOUD_SUNRISE", "MARKET_DAY", "BOAT", "CRAFT_WORKSHOP", "CULTURE", "VIEWPOINT"] as const;
+export type DesiredExperience = (typeof DESIRED_EXPERIENCES)[number];
 export const KEEP_RED_LINES_CHIP = "Giữ, mình đã biết";
 export const isKeepRedLinesReply = (text: string | null | undefined) => /^\s*gi[ữu],?\s*m[iì]nh\s*đ[aã]\s*bi[eế]t/iu.test(text ?? "");
 export const dayKeyOf = (days: readonly { day: number; stops: readonly { id: string }[] }[], day: number | null) =>
@@ -111,6 +114,8 @@ export const tripInfoSchema = z.object({
   roomPlan: roomPlanSchema.optional(),
   budget: budgetSchema.optional(),
   acceptedRedLines: z.array(acceptedRedLineSchema).max(20).optional(),
+  /** Ticket 13: wishes the traveler stated (săn mây, chợ phiên…); each needs a block in the plan or a reason. */
+  desiredExperiences: z.array(z.enum(DESIRED_EXPERIENCES)).max(DESIRED_EXPERIENCES.length).optional(),
 }).strict();
 export type TripsageTripInfo = z.infer<typeof tripInfoSchema>;
 export type { AssumableField };

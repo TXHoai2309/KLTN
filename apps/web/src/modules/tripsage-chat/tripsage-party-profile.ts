@@ -1,6 +1,7 @@
 import type { CompanionType, MobilityConstraint } from "../trip-requirement/trip-requirement-contract";
 import type { TripsageTripInfo } from "./tripsage-chat-context";
 import { extractPartyProfileSignals } from "./tripsage-relax-signals";
+import { extractDesiredExperiences } from "./tripsage-desires";
 
 /** Ticket 02 (ADR-60 §1–2): client-safe helpers around the party profile recorded in `tripInfo`. */
 
@@ -42,6 +43,10 @@ export function mergeProfileSignals(info: TripsageTripInfo, texts: readonly stri
   if ((s.budgetCapVnd !== null && info.budget?.capVnd === undefined) || (s.budgetStyle && !info.budget?.style)) {
     next.budget = { ...info.budget, ...(info.budget?.capVnd === undefined && s.budgetCapVnd !== null ? { capVnd: s.budgetCapVnd } : {}), ...(!info.budget?.style && s.budgetStyle ? { style: s.budgetStyle } : {}) };
     changed = true;
+  }
+  if (!info.desiredExperiences) {
+    const desires = extractDesiredExperiences(texts);
+    if (desires.length) { next.desiredExperiences = desires; changed = true; }
   }
   return changed ? next : info;
 }

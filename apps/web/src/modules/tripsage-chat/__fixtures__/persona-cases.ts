@@ -62,7 +62,7 @@ export const PERSONA_CASES: PersonaCase[] = [
         { kind: "VISIT", ref: "nui-cam" }, { kind: "MEAL", title: "Ăn trưa ở TP Hà Giang", minutes: 60 }, { kind: "REST", title: "Nghỉ trưa cho bé", minutes: 45 }, { kind: "VISIT", ref: "quan-ba" },
       ] },
       { theme: "Thung lũng và dinh thự", overnightTown: "Đồng Văn", blocks: [
-        { kind: "VISIT", ref: "nui-doi" }, { kind: "VISIT", ref: "yen-minh" }, { kind: "MEAL", title: "Ăn trưa ở Yên Minh", minutes: 60 }, { kind: "VISIT", ref: "tham-ma" }, { kind: "VISIT", ref: "sung-la" }, { kind: "VISIT", ref: "nha-vuong" },
+        { kind: "CLOUD", title: "Săn mây ở Cổng trời Quản Bạ", minutes: 45 }, { kind: "VISIT", ref: "nui-doi" }, { kind: "VISIT", ref: "yen-minh" }, { kind: "MEAL", title: "Ăn trưa ở Yên Minh", minutes: 60 }, { kind: "VISIT", ref: "tham-ma" }, { kind: "VISIT", ref: "sung-la" }, { kind: "VISIT", ref: "nha-vuong" },
       ] },
       { theme: "Chợ phiên Chủ nhật và cực Bắc", overnightTown: "Đồng Văn", blocks: [
         { kind: "VISIT", ref: "cho-dong-van" }, { kind: "VISIT", ref: "lung-cu" }, { kind: "MEAL", title: "Ăn trưa ở Đồng Văn", minutes: 60 }, { kind: "REST", title: "Nghỉ trưa cho bé", minutes: 45 }, { kind: "VISIT", ref: "dong-van" }, { kind: "FREE", title: "Dạo phố cổ buổi tối", minutes: 60 },

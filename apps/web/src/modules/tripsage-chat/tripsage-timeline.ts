@@ -225,6 +225,7 @@ function lunchAfter(
 
 /** Ticket 06: a lunch right after the day's last stop is real only when that stop ends between 11:00 and 13:30. */
 export const LUNCH_TRAILING_WINDOW = { fromMinute: 660, toMinute: 810 } as const;
+export const DAWN_BLOCK_START_MINUTE = 360;
 
 export interface ResolvedDayLunch {
   afterStopIndex: number;
@@ -363,7 +364,9 @@ export function buildDayTimeline(result: PlannerResult): TimelinePart {
       const pushSoft = (afterVisit: number) => {
         for (const block of design?.softBlocks.filter(item => item.afterVisit === afterVisit) ?? []) {
           const previousEnd = [...items].reverse().find(item => item.endMinute !== null || item.startMinute !== null);
-          const start = previousEnd ? previousEnd.endMinute ?? previousEnd.startMinute : null;
+          // Ticket 13: cloud watching before the first visit is a dawn block near where the party slept (from 06:00).
+          const dawn = block.kind === "CLOUD" && afterVisit === 0 && day.day > 1 ? DAWN_BLOCK_START_MINUTE : null;
+          const start = dawn ?? (previousEnd ? previousEnd.endMinute ?? previousEnd.startMinute : null);
           const next = day.stops[afterVisit];
           const latest = next?.arrivalMinute != null ? next.arrivalMinute - Math.ceil((next.inbound?.durationSeconds ?? 0) / 60) : null;
           const fits = start !== null && (latest === null || start + block.minutes <= latest);

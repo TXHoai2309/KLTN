@@ -18,7 +18,7 @@ Ticket 01 chạy trước để có số liệu hiện trạng. Các ticket khô
 | 10 | [Ngày đi và ngày về có lịch](issues/10-travel-days.md) | 3 | 09 | Q6 | done |
 | 11 | [Gợi ý mềm lưu được cùng chuyến](issues/11-soft-blocks-save.md) | 3 | 09 | Q10 | done |
 | 12 | [Dữ liệu điểm: ưu tiên, nhãn, khung giờ đẹp](issues/12-destination-tags-migration.md) | 4 | 01 | Q13 | done (chờ người dùng duyệt dữ liệu) |
-| 13 | [Mong muốn đặc biệt có khối đáp ứng](issues/13-desired-experiences.md) | 4 | 09, 12 | Q16 | todo |
+| 13 | [Mong muốn đặc biệt có khối đáp ứng](issues/13-desired-experiences.md) | 4 | 09, 12 | Q16 | done |
 | 14 | [Nhịp theo hồ sơ và khung trả lời mới](issues/14-pace-and-reply-frame.md) | 5 | 09 | Q12, Q14, Q15, Q31–Q33 | todo |
 | 15 | [Tab Tư vấn](issues/15-advice-tab.md) | 5 | 13, 14 | Q30, Q35–Q40 | todo |
 | 16 | [Giao diện panel lịch trình mới](issues/16-panel-ui.md) | 6 | 05, 09, 11 | Q20, Q41 | todo |
