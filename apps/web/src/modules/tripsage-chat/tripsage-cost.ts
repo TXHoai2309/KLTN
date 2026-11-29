@@ -112,6 +112,8 @@ export const costPartSchema = z.object({
   notIncluded: z.array(z.object({ label: z.string().max(60), note: z.string().max(160) }).strict()).max(6).optional(),
 }).strict();
 export type CostPart = z.infer<typeof costPartSchema>;
+/** Ticket 17: total difference of each tier option versus the current table (VND). */
+export type CostTierDeltas = { lodgingTier: Partial<Record<LodgingTier, number>>; mealTier: Partial<Record<MealTier, number>>; rentalTier: Partial<Record<RentalTier, number>> };
 
 export type CostInput = {
   transport: TripTransport; travelers: number; days: number; distanceKm: number | null;

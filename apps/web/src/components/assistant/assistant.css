@@ -4423,3 +4423,18 @@ ul.tripsage-panel-state-text { padding-left: 18px; }
 .tripsage-timeline-soft .tripsage-timeline-body { border: 1px dashed var(--tv-line); border-radius: 8px; padding: 6px 8px; }
 .tripsage-timeline-soft-badge { margin-left: 6px; font-size: 11px; padding: 1px 6px; border: 1px solid var(--tv-line); border-radius: 999px; color: var(--tv-ink-2); }
 .tripsage-maps-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; color: var(--tv-accent); }
+
+/* Ticket 17: tier switch, budget bar and "not added to the total" (text + symbol, not colour alone). */
+.tripsage-cost-budget { margin: 8px 0; }
+.tripsage-cost-budget-label { margin: 0 0 4px; font-size: 13px; }
+.tripsage-cost-budget-track { height: 8px; border-radius: 999px; background: var(--tv-sunken); overflow: hidden; }
+.tripsage-cost-budget-fill { display: block; height: 100%; background: var(--tv-accent); }
+.tripsage-cost-budget-fill.is-over { background: var(--tv-danger); }
+.tripsage-cost-tiers { display: grid; gap: 8px; margin: 8px 0; }
+.tripsage-cost-tier-group { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.tripsage-cost-tier-group legend { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.tripsage-cost-tier { min-height: 44px; display: inline-flex; flex-direction: column; justify-content: center; padding: 4px 12px; border: 1px solid var(--tv-line); border-radius: 10px; background: var(--tv-surface); color: var(--tv-ink); font: inherit; font-size: 13px; cursor: pointer; }
+.tripsage-cost-tier.is-active { border-color: var(--tv-accent); background: var(--tv-accent-tint); font-weight: 600; }
+.tripsage-cost-tier small { color: var(--tv-ink-2); font-size: 11px; }
+.tripsage-cost-not-included h5 { margin: 8px 0 4px; font-size: 13px; }
+.tripsage-cost-not-included ul { margin: 0; padding-left: 18px; font-size: 13px; }

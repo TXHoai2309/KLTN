@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { AlertTriangle, Calendar, Columns2, Map, Maximize2, PanelRightClose, PanelRightOpen, RefreshCw, ShieldCheck, X } from "lucide-react";
 
 import { travelerButtonClassName } from "@/components/traveler-ui/traveler-button";
@@ -104,6 +104,10 @@ export interface TripsagePlanPanelProps {
   isOutdated?: boolean;
   /** Ticket 05: sent with Save so the server can refuse a plan the conversation marks stale. */
   conversationId?: string | null;
+  /** Ticket 17: tier switch on the cost card (server re-price, no model call). */
+  onRetierCost?: ComponentProps<typeof TripsageCostCard>["onRetier"];
+  costTierDeltas?: ComponentProps<typeof TripsageCostCard>["tierDeltas"];
+  retierBusy?: boolean;
   /** Point 6: server-verified Trip id when this exact proposal was already saved. */
   savedTripId?: string | null;
   drawerOpen: boolean;
@@ -181,6 +185,9 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
   noticePresent = false,
   isOutdated = false,
   conversationId = null,
+  onRetierCost,
+  costTierDeltas = null,
+  retierBusy = false,
   savedTripId = null,
   drawerOpen,
   panelMode = "split",
@@ -1084,6 +1091,9 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
                 pins={pins}
                 accessLeg={accessLeg}
                 onSelectSavingsOption={onSelectSavingsOption}
+                onRetier={onRetierCost}
+                tierDeltas={costTierDeltas}
+                retierBusy={retierBusy}
               />
             ) : (
               <p className="assistant-muted">Chưa có bảng chi phí ước tính cho bản lịch này.</p>

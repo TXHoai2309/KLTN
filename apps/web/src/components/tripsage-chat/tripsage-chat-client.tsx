@@ -4,6 +4,8 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { FileText, Menu, MessageSquare, PanelLeft, PanelLeftOpen, Plus, Send, ShieldCheck, Sparkles, Square, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { costPartSchema, type CostPart, type CostTierDeltas, type LodgingTier, type MealTier, type RentalTier } from "@/modules/tripsage-chat/tripsage-cost";
+type RetierSelections = { lodgingTier: LodgingTier; mealTier: MealTier; rentalTier?: RentalTier };
 
 import { createIdempotencyKey } from "@/lib/mutation-client";
 import { cleanPlaceDisplayName } from "@/lib/traveler-display-clean";
@@ -472,13 +474,40 @@ export function TripsageChatClient({
     };
   }, [activeConversationId, selectedStops, state.tripInfo]);
 
+  // Ticket 17: a tier switch re-prices on the server; the result replaces the shown cost (and is sent back next turn as priorCost).
+  const [costOverride, setCostOverride] = useState<{ messageId: string; data: CostPart; deltas: CostTierDeltas | null } | null>(null);
+  const [retierBusy, setRetierBusy] = useState(false);
+  const overrideCurrent = Boolean(costOverride && state.cost && costOverride.messageId === state.cost.messageId);
+  const shownCost = overrideCurrent ? costOverride!.data : state.cost?.data ?? null;
+  const costTierDeltas = overrideCurrent ? costOverride!.deltas : null;
+  const retierRef = useRef<(selections: RetierSelections) => Promise<void>>(async () => {});
+  retierRef.current = async (selections: RetierSelections) => {
+    const base = state.cost;
+    if (!base) return;
+    setRetierBusy(true);
+    try {
+      const response = await fetch("/api/ai/chat/cost", {
+        method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ journey: state.journey, tripInfo: state.tripInfo, currentItinerary: bodyRef.current.itinerary, accessLeg: state.accessLeg?.data ?? null, cost: base.data, selections }),
+      });
+      const body = await response.json().catch(() => null) as { success?: boolean; data?: { cost?: unknown; deltas?: CostTierDeltas } } | null;
+      const parsed = costPartSchema.safeParse(body?.data?.cost);
+      if (response.ok && body?.success === true && parsed.success) setCostOverride({ messageId: base.messageId, data: parsed.data, deltas: body.data?.deltas ?? null });
+    } catch { /* keep the shown cost; the traveler can try again */ } finally { setRetierBusy(false); }
+  };
+  // Load the per-option differences once for each new cost table (same tiers, so the total does not change).
+  useEffect(() => {
+    const base = state.cost;
+    if (!base?.data.selections || costOverride?.messageId === base.messageId) return;
+    void retierRef.current({ lodgingTier: base.data.selections.lodgingTier, mealTier: base.data.selections.mealTier, rentalTier: base.data.selections.rentalTier });
+  }, [state.cost, costOverride?.messageId]);
   bodyRef.current = {
     journey: state.journey,
     tripInfo: preselectedTripInfo,
     itinerary: itineraryCurrent ? summarizeItinerary(latestItinerary) : null,
     suggestions: itineraryCurrent ? state.suggestions : undefined,
     accessLeg: state.accessLeg?.data ?? null,
-    cost: state.cost?.data ?? null,
+    cost: shownCost,
     originCandidatesToken: state.originCandidatesToken,
     conversationId: activeConversationId,
   };
@@ -1309,7 +1338,7 @@ export function TripsageChatClient({
                               chosenLodgings={chosenLodgings}
                               suggestions={state.suggestions}
                               pinnedItems={reconciledPinned}
-                              latestCost={state.cost?.data ?? null}
+                              latestCost={shownCost}
                               accessLeg={state.accessLeg?.data ?? null}
                               primaryLabel="Lưu chuyến"
                               buttonSize="md"
@@ -1529,7 +1558,10 @@ export function TripsageChatClient({
           proposal={latestItinerary}
           timeline={state.timeline}
           suggestions={state.suggestions}
-          cost={state.cost?.data ?? null}
+          cost={shownCost}
+          onRetierCost={selections => void retierRef.current(selections)}
+          costTierDeltas={costTierDeltas}
+          retierBusy={retierBusy}
           accessLeg={state.accessLeg?.data ?? null}
           travel={travelDays}
           tripInfo={state.tripInfo}

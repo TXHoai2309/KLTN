@@ -6,7 +6,17 @@ import {
   formatVnd,
   resolveBudgetSavingsChips,
   type CostPart,
+  type LodgingTier,
+  type MealTier,
+  type RentalTier,
 } from "@/modules/tripsage-chat/tripsage-cost";
+
+/** Ticket 17 (Q34): tier groups the traveler can switch; labels mirror the server price table. */
+const TIER_GROUPS = [
+  { key: "lodgingTier", label: "Chỗ ở", options: [{ value: "DORM", label: "Phòng tập thể" }, { value: "HOMESTAY", label: "Homestay phòng riêng" }, { value: "HOTEL", label: "Khách sạn 2–3 sao" }] },
+  { key: "mealTier", label: "Ăn uống", options: [{ value: "BUDGET", label: "Tiết kiệm" }, { value: "STANDARD", label: "Phổ thông" }, { value: "COMFORT", label: "Thoải mái" }] },
+  { key: "rentalTier", label: "Xe ở Hà Giang", options: [{ value: "OWN_VEHICLE", label: "Xe nhà" }, { value: "SEMI_AUTO", label: "Xe máy số" }, { value: "MANUAL", label: "Xe côn tay" }, { value: "EASY_RIDER", label: "Xe máy có tài xế" }, { value: "CAR_SELF_DRIVE", label: "Ô tô tự lái" }, { value: "CAR_DRIVER", label: "Ô tô có tài xế" }] },
+] as const;
 import { costPin } from "@/modules/trip-save/trip-pin-builders";
 import { PinButton, type PinControl } from "./tripsage-pin-button";
 
@@ -16,11 +26,18 @@ export function TripsageCostCard({
   pins,
   accessLeg,
   onSelectSavingsOption,
+  onRetier,
+  tierDeltas,
+  retierBusy = false,
 }: {
   cost: CostPart;
   pins?: PinControl;
   accessLeg?: AccessLegPart | null;
   onSelectSavingsOption?: (prompt: string) => void;
+  /** Ticket 17: re-price with another tier on the server (no model call). */
+  onRetier?: (selections: { lodgingTier: LodgingTier; mealTier: MealTier; rentalTier?: RentalTier }) => void;
+  tierDeltas?: { lodgingTier: Partial<Record<LodgingTier, number>>; mealTier: Partial<Record<MealTier, number>>; rentalTier: Partial<Record<RentalTier, number>> } | null;
+  retierBusy?: boolean;
 }) {
   const groups = COST_CATEGORIES.map(category => ({
     category,
@@ -149,6 +166,52 @@ export function TripsageCostCard({
           </tfoot>
         </table>
       </div>
+
+      {hasBudgetCap && (
+        <div className="tripsage-cost-budget" data-testid="cost-budget-bar">
+          <p className="tripsage-cost-budget-label">
+            <span aria-hidden="true">{isOverBudget ? "⚠" : cost.withinCap === true ? "✓" : "…"}</span>{" "}
+            {isOverBudget ? `Vượt trần ${formatSavingsShortVnd(cost.overBy!)}` : cost.withinCap === true ? `Trong ngân sách (${Math.round((cost.total / cost.budgetCap!) * 100)}%)` : "Chưa đủ giá để kết luận"}
+          </p>
+          <div className="tripsage-cost-budget-track" role="img" aria-label={`Đã dùng ${Math.round((cost.total / cost.budgetCap!) * 100)}% ngân sách ${formatVnd(cost.budgetCap!)}`}>
+            <span className={`tripsage-cost-budget-fill${isOverBudget ? " is-over" : ""}`} style={{ width: `${Math.min(100, Math.round((cost.total / cost.budgetCap!) * 100))}%` }} />
+          </div>
+        </div>
+      )}
+
+      {onRetier && cost.selections && (
+        <div className="tripsage-cost-tiers" data-testid="cost-tier-switch">
+          {TIER_GROUPS.map(group => {
+            const current = cost.selections![group.key];
+            const options = group.options.filter(option => group.key !== "rentalTier" || tierDeltas?.rentalTier[option.value as RentalTier] !== undefined || option.value === current);
+            if (options.length < 2) return null;
+            return (
+              <fieldset key={group.key} className="tripsage-cost-tier-group">
+                <legend>{group.label}</legend>
+                {options.map(option => {
+                  const delta = (tierDeltas?.[group.key] as Record<string, number> | undefined)?.[option.value];
+                  const pressed = option.value === current;
+                  const over = hasBudgetCap && delta !== undefined && cost.total + delta > cost.budgetCap!;
+                  return (
+                    <button key={option.value} type="button" className={`tripsage-cost-tier${pressed ? " is-active" : ""}`} aria-pressed={pressed} disabled={retierBusy || pressed}
+                      onClick={() => onRetier({ lodgingTier: cost.selections!.lodgingTier, mealTier: cost.selections!.mealTier, rentalTier: cost.selections!.rentalTier, [group.key]: option.value })}>
+                      <span>{option.label}</span>
+                      {!pressed && delta !== undefined && <small>{delta === 0 ? "không đổi" : `${delta > 0 ? "+" : "−"}${formatSavingsShortVnd(Math.abs(delta))}`}{over ? " · vượt trần" : ""}</small>}
+                    </button>
+                  );
+                })}
+              </fieldset>
+            );
+          })}
+        </div>
+      )}
+
+      {cost.notIncluded && cost.notIncluded.length > 0 && (
+        <div className="tripsage-cost-not-included" data-testid="cost-not-included">
+          <h5>Chưa cộng vào tổng</h5>
+          <ul>{cost.notIncluded.map(item => <li key={item.label}><strong>{item.label}</strong>: {item.note}</li>)}</ul>
+        </div>
+      )}
 
       <details className="tripsage-cost-notes-details">
         <summary className="tripsage-cost-notes-summary">Ghi chú cách tính</summary>
