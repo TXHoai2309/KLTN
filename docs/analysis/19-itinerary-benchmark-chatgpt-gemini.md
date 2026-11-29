@@ -324,3 +324,37 @@ Giờ trời tối dùng bảng theo mùa (`planner-daylight.ts`, đầu tháng 
 Đọc nhanh: 5/7 kiểu khách có ngày tới nơi sau khi tối hoặc ăn trưa ngoài khung; không kiểu khách nào có khung săn mây; 6/7 có câu hỏi lặp lại điều đã biết; gia đình có trẻ nhỏ bị tính 2 phòng; ca 06a4bbcf thiếu 1 đêm và để trống ngày đến, ngày về.
 
 Phần chấm bằng LLM theo 7 tiêu chí (mục 2) chạy riêng khi đặt `TRIPSAGE_PERSONA_LIVE=1` và `OPENAI_API_KEY`; chỉ để theo dõi xu hướng, không chặn release. Lần đo này chưa chạy phần đó (không gọi mô hình thật trong phiên làm việc).
+
+## 10. Số liệu sau khi sửa và so sánh (ticket 20, 2026-11-29)
+
+Cùng bộ đo ở mục 9, chạy trên nhánh `feat/itinerary-ai-designer` sau ticket 01–19. Ca 06a4bbcf giờ gửi **bản thiết kế ngày** (ADR-59) như một mô hình thiết kế sẽ gửi; sáu kiểu khách còn lại vẫn gửi danh sách id cố định như trước, nên phần cải thiện của chúng đến từ hồ sơ đoàn, chi phí, lọc câu hỏi và lằn ranh, không phải từ thiết kế lại lịch.
+
+| Nhân vật | Ngày ăn trưa sai khung | Ngày tới nơi sau khi tối | Giờ lái dài nhất/ngày | Chặng xe khách | Điểm ưu tiên cao bị bỏ không giải thích | Mong muốn chưa đáp ứng | Khung săn mây | Câu hỏi lặp | Đêm × phòng |
+|---|---|---|---|---|---|---|---|---|---|
+| 06a4bbcf | 0 | 0 | 2h59 | ✓ đến · ✓ về · khớp giờ | 0 | 0 | 2 | 0 | 4 đêm × 1 phòng ✓ |
+| family-under6 | 1 | 1 | 8h07 | — | 0 | CLOUD_SUNRISE | 0 | 0 | 3 đêm × 1 phòng ✓ |
+| senior-motion-sick | 0 | 0 | 2h50 | ✓ đến · ✓ về · khớp giờ | 0 | 0 | 0 | 0 | 2 đêm × 2 phòng ✓ |
+| moto-riders | 2 | 0 | 6h34 | — | 0 | 0 | 0 | 0 | 3 đêm × 2 phòng ✓ |
+| budget-couple | 1 | 0 | 2h33 | ✓ đến · ✓ về · khớp giờ | 0 | MARKET_DAY | 0 | 0 | 2 đêm × 1 phòng ✓ |
+| group-8 | 1 | 0 | 2h47 | ✓ đến · ✓ về · khớp giờ | 0 | MARKET_DAY | 0 | 0 | 2 đêm × 4 phòng ✓ |
+| hcm-flyer | 0 | 0 | 3h14 | ✓ đến · ✓ về · khớp giờ | 0 | CLOUD_SUNRISE | 0 | 0 | 3 đêm × 1 phòng ✓ |
+
+Trước → sau, cộng cả 7 kiểu khách:
+
+| Chỉ số | Trước | Sau |
+|---|---|---|
+| Ngày ăn trưa sai khung | 7 | 5 |
+| Ngày tới nơi sau khi tối | 7 | 1 |
+| Chặng xe khách: ngày đến/về bị bỏ trống | 3 (06a4bbcf ×2, group-8) | 0 |
+| Điểm ưu tiên cao bị bỏ không giải thích | 4 | 0 |
+| Kiểu khách có mong muốn chưa đáp ứng | 5/7 | 4/7 |
+| Khung săn mây (cả bộ) | 0 | 2 |
+| Câu hỏi lặp điều đã biết | 6 | 0 |
+| Đêm × phòng đúng | 5/7 | 7/7 |
+
+Ca 06a4bbcf đạt đủ các điểm nghiệm thu của spec (test `tripsage-06a4bbcf-regression.vitest.test.ts`): không ăn trưa sau 14:00, không tới nơi sau khi tối, có Lũng Cú, 2 khung săn mây, chợ phiên Đồng Văn đúng CN 6/12, ngày đến và ngày về có hoạt động, 4 đêm × 1 phòng, không hỏi lại "tự lái hay tài xế", nhịp `RELAXED`, requirement có `YOUNG_CHILDREN`.
+
+Giới hạn của lần đo:
+- Đo offline bằng danh mục và định tuyến giả lập; lựa chọn của "mô hình" là cố định. Mô hình thật có sửa theo `violations` và theo khung trả lời hay không chưa được đo.
+- Phần chấm LLM 7 tiêu chí (so với ChatGPT, Gemini) chưa chạy: cần `TRIPSAGE_PERSONA_LIVE=1` và khóa OpenAI ở máy chạy.
+- Các kiểu khách còn ăn trưa muộn hoặc tới nơi muộn là do lựa chọn cố định của bộ đo; với lịch thật, các ngày này sẽ có `violations` và nút "Rút gọn ngày N" / "Giữ, mình đã biết" (ticket 08).

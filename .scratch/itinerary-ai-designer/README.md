@@ -25,7 +25,7 @@ Ticket 01 chạy trước để có số liệu hiện trạng. Các ticket khô
 | 17 | [Thẻ chi phí đổi hạng](issues/17-cost-card-tiers.md) | 6 | 03 | Q34 | done |
 | 18 | [Danh bạ dịch vụ do admin duyệt](issues/18-service-directory.md) | 7 | 01 | Q42, Q45, Q50 | done (chờ người dùng nhập danh bạ) |
 | 19 | [Thẻ chặng xe khách có nhà xe gợi ý](issues/19-access-leg-operators.md) | 7 | 10, 18 | Q43, Q44, Q46–Q51 | done (chờ người dùng bật trường Places) |
-| 20 | [Kiểm thử hồi quy và so sánh trước/sau](issues/20-regression-acceptance.md) | — | 01–19 | Q21 | todo |
+| 20 | [Kiểm thử hồi quy và so sánh trước/sau](issues/20-regression-acceptance.md) | — | 01–19 | Q21 | done (chờ người dùng kiểm trình duyệt có đăng nhập, chấm LLM) |
 
 Thứ tự gợi ý: 01 → 02 → (03, 04, 05, 06, 07, 12, 18 song song) → 08 → 09 → (10, 11, 13, 14, 17) → (15, 16, 19) → 20.
 

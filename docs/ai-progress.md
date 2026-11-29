@@ -6526,3 +6526,13 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
 - **Completed:** Báo cáo [19-itinerary-benchmark-chatgpt-gemini.md](analysis/19-itinerary-benchmark-chatgpt-gemini.md); spec [itinerary-ai-designer-spec.md](specs/itinerary-ai-designer-spec.md) (đã duyệt); ADR-59, ADR-60, ADR-61 trong `decisions.md`. Thiết kế giao diện 7 màn trên canvas riêng tư (link trong spec). Xóa 3 dòng đánh dấu xung đột merge còn sót trong `decisions.md` (từ commit `7849d75`), giữ đủ nội dung cả hai phía. Chia spec thành 20 ticket trong `.scratch/itinerary-ai-designer/`.
 - **Code/DB/migrations:** Chưa có thay đổi code hay schema.
 - **Next:** Bước 0 của spec: bộ kiểm thử theo nhân vật, đo hiện trạng trước khi sửa.
+
+## 2026-11-29 — AI thiết kế chuyến đi, server kiểm tra (ticket 01–20)
+
+- **Branch:** `feat/itinerary-ai-designer`, 20 commit từ `f185292` tới ticket 20. Không push, không merge.
+- **Task:** Làm lần lượt 20 ticket trong `.scratch/itinerary-ai-designer/` theo spec [itinerary-ai-designer-spec.md](specs/itinerary-ai-designer-spec.md), ADR-59/60/61.
+- **Completed:** Bộ đo theo nhân vật; hồ sơ đoàn trong `tripInfo`; chi phí đúng đêm/phòng/suất trẻ; lớp chặn hỏi lại; cờ "Lịch cần cập nhật" (server từ chối lưu lịch cũ); 6 lằn ranh đỏ không chặn lưu; vòng AI tự sửa tối đa 2 lần và "Giữ, mình đã biết"; bản thiết kế ngày (server thôi tự sắp, thôi lấp điểm); ngày đến/ngày về có lịch; gợi ý mềm lưu cùng chuyến; dữ liệu điểm (ưu tiên, nhãn, mức vận động, khung giờ); mong muốn có khối đáp ứng; nhịp theo hồ sơ và khung trả lời; thẻ chi phí đổi hạng; tab Tư vấn; panel mới; danh bạ dịch vụ; nhà xe trong thẻ chặng.
+- **DB/migration:** `destination_planning_data`, `service_directory`, `trip_soft_block` đã áp trên DEV (`prisma migrate status`: up to date). Chưa chạy gì trên PROD.
+- **Validation:** tsc sạch; `next build` thành công; vitest toàn bộ 5062 đạt (1 lỗi CSS có sẵn, 4 lỗi `trips-view` chỉ khi chạy chung); legacy 353/353; `git diff --check` sạch. Số liệu trước/sau: báo cáo 19 mục 9–10.
+- **Waiting on owner:** duyệt nhãn điểm và chạy script nhập (ticket 12), nhập 10–15 dịch vụ (18), duyệt 2 tài liệu RAG nháp trong `docs/rag-drafts/` (15), bật trường website/SĐT/Maps cho khóa Google Places (19), kiểm luồng có đăng nhập trên trình duyệt và chấm LLM (20). Canvas thiết kế không đọc được trong phiên làm việc (artifact không tồn tại hoặc chưa chia sẻ).
+- **Next:** Chủ dự án rà các commit trên nhánh, làm các việc chờ ở trên, rồi quyết định merge.
