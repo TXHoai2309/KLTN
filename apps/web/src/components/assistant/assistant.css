@@ -4453,7 +4453,7 @@ ul.tripsage-panel-state-text { padding-left: 18px; }
 .tripsage-advice-readd { min-height: 44px; padding: 0 12px; border: 1px solid var(--tv-line); border-radius: 8px; background: var(--tv-surface); color: var(--tv-ink); font: inherit; font-size: 13px; cursor: pointer; flex: none; }
 .tripsage-advice-items { margin: 0; padding: 0; list-style: none; counter-reset: advice; display: grid; gap: 8px; font-size: 13px; }
 .tripsage-advice-items > li { counter-increment: advice; position: relative; padding: 10px 12px 10px 46px; border: 1px solid var(--tv-line); border-radius: 8px; }
-.tripsage-advice-items > li::before { content: counter(advice); position: absolute; left: 12px; top: 10px; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--tv-accent-tint); color: var(--tv-accent); font-size: 12px; font-weight: 700; }
+.tripsage-advice-items > li::before { content: counter(advice); position: absolute; left: 12px; top: 10px; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--tv-accent-tint); color: var(--tv-accent); font-size: 12px; font-weight: 600; }
 .tripsage-advice-items p { margin: 0; }
 .tripsage-advice-title { font-weight: 600; }
 .tripsage-advice-avoid, .tripsage-advice-meta { color: var(--tv-ink-2); font-size: 12px; display: flex; align-items: center; gap: 4px; }
