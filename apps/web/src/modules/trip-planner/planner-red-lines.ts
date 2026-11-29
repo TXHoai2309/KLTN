@@ -141,7 +141,7 @@ export function validateAccessLegFit(input: {
 }
 
 /** Ticket 07 OVERNIGHT_FIT: each night is anchored to a lodging town near the day's last stop, with a routed check-in leg. */
-export function validateOvernightFit(input: { result: PlannerResult; maxDistanceKm?: number; lodgingTowns: ReadonlySet<string> }, collector = redLineCollector()) {
+export function validateOvernightFit(input: { result: PlannerResult; maxDistanceKm?: number; lodgingTowns: ReadonlySet<string>; wantedTowns?: ReadonlyMap<number, string> }, collector = redLineCollector()) {
   const { result } = input;
   const maxKm = input.maxDistanceKm ?? 15;
   for (const day of result.days.slice(0, -1)) {
@@ -150,6 +150,9 @@ export function validateOvernightFit(input: { result: PlannerResult; maxDistance
     const lastStop = day.stops.at(-1)!;
     if (!stay) { collector.add("OVERNIGHT_FIT", "INSUFFICIENT_DATA", { code: "LODGING_UNKNOWN", message: `Đêm ngày ${day.day} chưa được neo vào thị trấn có chỗ ở.`, day: day.day, destinationId: lastStop.destination.id }); continue; }
     if (!input.lodgingTowns.has(stay.area)) collector.add("OVERNIGHT_FIT", "VIOLATION", { code: "NO_LODGING_TOWN", message: `Đêm ngày ${day.day} ở ${stay.area}, chưa phải thị trấn có chỗ ở quen thuộc.`, day: day.day, destinationId: lastStop.destination.id, hint: `Kết thúc ngày ${day.day} gần một thị trấn có chỗ ở.` });
+    const wanted = input.wantedTowns?.get(day.day);
+    // Ticket 09: the town the design chose for the night must be where the day actually ends.
+    if (wanted && wanted.normalize("NFC").toLocaleLowerCase("vi") !== stay.area.normalize("NFC").toLocaleLowerCase("vi")) collector.add("OVERNIGHT_FIT", "VIOLATION", { code: "OVERNIGHT_TOWN_MISMATCH", message: `Ngày ${day.day} định ngủ ở ${wanted} nhưng điểm cuối ngày gần ${stay.area} hơn.`, day: day.day, destinationId: lastStop.destination.id, hint: `Kết thúc ngày ${day.day} bằng một điểm gần ${wanted}, hoặc đổi nơi ngủ sang ${stay.area}.` });
     if (stay.distanceFromLastStopKm > maxKm) collector.add("OVERNIGHT_FIT", "VIOLATION", { code: "LODGING_FAR", message: `Ngày ${day.day} kết thúc ở ${lastStop.destination.name} nhưng chỗ ngủ ở ${stay.area}, cách khoảng ${Math.round(stay.distanceFromLastStopKm)} km.`, day: day.day, destinationId: lastStop.destination.id, hint: `Đổi điểm cuối ngày ${day.day} cho gần ${stay.area}, hoặc chọn nơi ngủ gần ${lastStop.destination.name}.` });
     if (stay.distanceFromLastStopKm > 1 && stay.checkinRoute?.status !== "VERIFIED") collector.add("OVERNIGHT_FIT", "INSUFFICIENT_DATA", { code: "CHECKIN_ROUTE_UNKNOWN", message: `Quãng từ ${lastStop.destination.name} về chỗ ngủ ngày ${day.day} chưa được định tuyến.`, day: day.day, destinationId: lastStop.destination.id });
     collector.add("OVERNIGHT_FIT", "PASS");

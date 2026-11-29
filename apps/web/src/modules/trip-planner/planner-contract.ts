@@ -74,6 +74,31 @@ const redLineIssueSchema = issueSchema.extend({
 export const redLineCheckSchema = z.object({ key: z.enum(RED_LINE_KEYS), status: checkStatusSchema, issues: z.array(redLineIssueSchema).max(40) }).strict();
 export type RedLineCheck = z.infer<typeof redLineCheckSchema>;
 export type RedLineIssue = z.infer<typeof redLineIssueSchema>;
+/**
+ * Ticket 09 (ADR-59 §1–2, §5): the model's day design. Visits are scheduled and checked; soft blocks (meal, rest, viewpoint,
+ * cloud watching, experience, free time, market) are suggestions kept with the plan and never counted by the Validator.
+ */
+export const SOFT_BLOCK_KINDS = ["MEAL", "REST", "VIEWPOINT", "CLOUD", "EXPERIENCE", "FREE", "MARKET"] as const;
+export type SoftBlockKind = (typeof SOFT_BLOCK_KINDS)[number];
+export const softBlockSchema = z.object({
+  kind: z.enum(SOFT_BLOCK_KINDS),
+  title: z.string().trim().min(1).max(80),
+  minutes: z.number().int().min(5).max(240),
+  /** Number of the day's visits before this block (0 = before the first visit). */
+  afterVisit: z.number().int().min(0).max(8),
+  /** Google place id from this turn's searchPlaces; the UI builds the Maps link from it (ADR-61 §1). */
+  placeId: z.string().regex(/^[A-Za-z0-9_-]{1,300}$/u).optional(),
+  note: z.string().trim().max(160).optional(),
+}).strict();
+export type SoftBlock = z.infer<typeof softBlockSchema>;
+export const dayDesignSchema = z.object({
+  day: z.number().int().min(1).max(14),
+  theme: z.string().trim().max(80).optional(),
+  why: z.string().trim().max(220).optional(),
+  overnightTown: z.string().trim().max(60).optional(),
+  softBlocks: z.array(softBlockSchema).max(8),
+}).strict();
+export type DayDesign = z.infer<typeof dayDesignSchema>;
 export const plannerResultSchema = z.object({
   journeyPlan: journeyPlanSchema.optional(),
   proposalId: id, phase: z.literal("PRELIMINARY_PROPOSAL"),
@@ -85,6 +110,7 @@ export const plannerResultSchema = z.object({
   assumedFields: z.array(z.enum(ASSUMABLE_FIELDS)).max(ASSUMABLE_FIELDS.length).optional(),
   eligibleForFinalConfirmation: z.boolean(),
   redLines: z.array(redLineCheckSchema).max(RED_LINE_KEYS.length).optional(),
+  dayDesigns: z.array(dayDesignSchema).max(14).optional(),
 }).strict().superRefine((proposal, ctx) => {
   const fail = (message: string) => ctx.addIssue({ code: "custom", message });
   if (proposal.days.length !== proposal.requirement.durationDays || proposal.days.some((day, index) => day.day !== index + 1)) fail("Day sequence mismatch.");

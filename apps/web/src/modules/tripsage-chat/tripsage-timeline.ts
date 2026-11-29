@@ -6,7 +6,7 @@ import {
   resolveOvernightAreaLabel,
   type OvernightAreaContext,
 } from "../../lib/traveler-display-clean";
-import type { PlannerResult } from "../trip-planner/planner-contract";
+import { SOFT_BLOCK_KINDS, type PlannerResult } from "../trip-planner/planner-contract";
 import { LUNCH, scenicBufferMinutes, takesLunchAfter } from "../trip-planner/planner-engine";
 
 /**
@@ -18,7 +18,7 @@ export const DEFAULT_LUNCH_MINUTES = 60;
 /** Days finishing before 16:00 show afternoon free time instead of placing "Nghỉ đêm" in the morning/midday. */
 export const EARLY_DAY_END_MINUTE = 960;
 const minute = z.number().int().min(0).max(2880).nullable();
-export const TIMELINE_KINDS = ["DEPART", "DRIVE", "VISIT", "LUNCH", "FREE_TIME", "OVERNIGHT", "ARRIVE_HOME"] as const;
+export const TIMELINE_KINDS = ["DEPART", "DRIVE", "VISIT", "LUNCH", "FREE_TIME", "OVERNIGHT", "ARRIVE_HOME", "SOFT"] as const;
 export const timelinePartSchema = z.object({
   days: z.array(z.object({
     day: z.number().int().min(1).max(14),
@@ -35,6 +35,8 @@ export const timelinePartSchema = z.object({
       address: z.string().trim().min(1).max(300).optional(),
       googleMapsUrl: z.string().url().max(2000).optional(),
       placeId: z.string().min(1).max(300).optional(),
+      /** Ticket 09: a soft block of the day design (never checked by the Validator). */
+      softKind: z.enum(SOFT_BLOCK_KINDS).optional(),
     }).strict()).max(40),
   }).strict()).min(1).max(14),
 }).strict();
@@ -355,6 +357,29 @@ export function buildDayTimeline(result: PlannerResult): TimelinePart {
       } else if (travelOnlyLabel && !legs.some(leg => leg.kind === "RETURN" && leg.day === day.day)) {
         items.push({ slotId: `d${day.day}-drive-0`, kind: "DRIVE", startMinute: null, endMinute: null, label: travelOnlyLabel });
       }
+      // Ticket 09: soft blocks sit in the free time after their visit; they never move a checked clock.
+      const design = result.dayDesigns?.find(item => item.day === day.day);
+      let softIndex = 0;
+      const pushSoft = (afterVisit: number) => {
+        for (const block of design?.softBlocks.filter(item => item.afterVisit === afterVisit) ?? []) {
+          const previousEnd = [...items].reverse().find(item => item.endMinute !== null || item.startMinute !== null);
+          const start = previousEnd ? previousEnd.endMinute ?? previousEnd.startMinute : null;
+          const next = day.stops[afterVisit];
+          const latest = next?.arrivalMinute != null ? next.arrivalMinute - Math.ceil((next.inbound?.durationSeconds ?? 0) / 60) : null;
+          const fits = start !== null && (latest === null || start + block.minutes <= latest);
+          items.push({
+            slotId: `d${day.day}-soft-${++softIndex}`,
+            kind: "SOFT",
+            softKind: block.kind,
+            startMinute: fits ? start : null,
+            endMinute: fits ? start! + block.minutes : null,
+            label: block.title,
+            description: block.note ?? (fits ? `Gợi ý, khoảng ${block.minutes} phút` : `Gợi ý, nếu kịp giờ (khoảng ${block.minutes} phút)`),
+            ...(block.placeId ? { placeId: block.placeId } : {}),
+          });
+        }
+      };
+      pushSoft(0);
       const lunch = lunchAfter(day.stops, lunchMinutes, {
         transport: result.requirement.transport,
         pace: result.requirement.pace,
@@ -425,6 +450,7 @@ export function buildDayTimeline(result: PlannerResult): TimelinePart {
             ...(lunch.note ? { description: lunch.note } : {}),
           });
         }
+        pushSoft(index + 1);
       });
       const returning = legs.find(leg => leg.kind === "RETURN" && leg.day === day.day);
       if (returning) {

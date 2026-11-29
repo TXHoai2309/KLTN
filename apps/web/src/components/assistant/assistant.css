@@ -4418,3 +4418,8 @@ ul.tripsage-panel-state-text { padding-left: 18px; }
   color: var(--tv-danger);
   font-weight: 600;
 }
+
+/* Ticket 09: soft blocks of the day design use a dashed outline plus a text badge (not colour alone). */
+.tripsage-timeline-soft .tripsage-timeline-body { border: 1px dashed var(--tv-line); border-radius: 8px; padding: 6px 8px; }
+.tripsage-timeline-soft-badge { margin-left: 6px; font-size: 11px; padding: 1px 6px; border: 1px solid var(--tv-line); border-radius: 999px; color: var(--tv-ink-2); }
+.tripsage-maps-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; color: var(--tv-accent); }

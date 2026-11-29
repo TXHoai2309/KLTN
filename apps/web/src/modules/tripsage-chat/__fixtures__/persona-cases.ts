@@ -55,6 +55,18 @@ export const PERSONA_CASES: PersonaCase[] = [
     origin: "HA_GIANG_CITY",
     accessLeg: { hubId: "HA_GIANG_CITY", outbound: [bus("03:30", "Hà Nội", "TP Hà Giang")], return: [bus("13:30", "TP Hà Giang", "Hà Nội")] },
     selection: [["quan-ba", "nui-doi", "nam-dam", "sung-la"], ["yen-minh", "lung-cu", "ma-pi-leng", "dong-van", "nha-vuong"], ["nho-que", "meo-vac"]],
+    // Ticket 09: what a designing model sends for this family (gentle pace, lunch and nap blocks, two nights in Đồng Văn).
+    design: { days: [
+      { theme: "Lên cao nguyên, nhịp chậm", why: "Bé 4 tuổi: chặng ngắn, ăn trưa đúng giờ, nghỉ trưa.", overnightTown: "Yên Minh", blocks: [
+        { kind: "VISIT", ref: "quan-ba" }, { kind: "VISIT", ref: "nui-doi" }, { kind: "MEAL", title: "Ăn trưa ở Quản Bạ", minutes: 60 }, { kind: "REST", title: "Nghỉ trưa cho bé", minutes: 45 }, { kind: "VISIT", ref: "yen-minh" },
+      ] },
+      { theme: "Thung lũng và dinh thự", overnightTown: "Đồng Văn", blocks: [
+        { kind: "VISIT", ref: "tham-ma" }, { kind: "VISIT", ref: "sung-la" }, { kind: "MEAL", title: "Ăn trưa gần Sà Phìn", minutes: 60 }, { kind: "VISIT", ref: "nha-vuong" }, { kind: "VISIT", ref: "dong-van" }, { kind: "FREE", title: "Dạo phố cổ buổi tối", minutes: 60 },
+      ] },
+      { theme: "Cực Bắc và đèo", overnightTown: "Đồng Văn", blocks: [
+        { kind: "CLOUD", title: "Săn mây ở Lũng Cú", minutes: 45 }, { kind: "VISIT", ref: "lung-cu" }, { kind: "MEAL", title: "Ăn trưa ở Đồng Văn", minutes: 60 }, { kind: "VISIT", ref: "ma-pi-leng" },
+      ] },
+    ] },
     costs: { lodgingTier: "HOMESTAY", mealTier: "BUDGET", rentalTier: "CAR_SELF_DRIVE", budgetCap: 10_000_000 },
     desires: ["CLOUD_SUNRISE", "MARKET_DAY", "CULTURE"],
     knownFields: ["rentalTier", "startDate", "travelers", "transport", "childAge", "rooms", "durationDays"],
