@@ -6,10 +6,6 @@ import type { Route } from "next";
 import Link from "next/link";
 import {
   CalendarDays,
-<<<<<<< HEAD
-  Clock3,
-=======
->>>>>>> 9632b610ac584f5aacde0d69aa63ffa3c1134950
   MapPin,
   Search,
   RotateCcw,
@@ -21,7 +17,6 @@ import {
   ArrowRight,
   ShieldCheck,
 } from "lucide-react";
-import { TransportIcon } from "@/components/transport-icon";
 import type { PublicCompanion, CompanionList } from "@/modules/trip-companions/companion-contract";
 import {
   fetchPublicCompanions,
@@ -722,23 +717,6 @@ export function CompanionDiscoveryView({
 
                     {/* Content Body */}
                     <div className="companion-item-body">
-<<<<<<< HEAD
-                      {/* Meta Pill Row */}
-                      <div className="companion-item-pills">
-                        <span className="companion-pill">
-                          <CalendarDays size={13} aria-hidden="true" />
-                          <span>{dateRangeLabel}</span>
-                        </span>
-                        <span className="companion-pill">
-                          <Clock3 size={13} aria-hidden="true" />
-                          <span>{intro.durationDays} ngày</span>
-                        </span>
-                        <span className="companion-pill">
-                          <TransportIcon transport={intro.transport} size={13} />
-                          <span>{transportLabel}</span>
-                        </span>
-                      </div>
-=======
                       {/* Meta line: dates · length · transport */}
                       <p className="companion-item-meta">
                         <CalendarDays size={14} aria-hidden="true" />
@@ -748,7 +726,6 @@ export function CompanionDiscoveryView({
                         <span aria-hidden="true">·</span>
                         <span>{transportLabel}</span>
                       </p>
->>>>>>> 9632b610ac584f5aacde0d69aa63ffa3c1134950
 
                       {/* Title */}
                       <h2 className="companion-item-title">
