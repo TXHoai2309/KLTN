@@ -5,7 +5,6 @@ import Link from "next/link";
 import type { Route } from "next";
 import {
   BedDouble,
-  CarFront,
   ChevronRight,
   Clock3,
   Coffee,
@@ -16,6 +15,7 @@ import {
   Moon,
   UtensilsCrossed,
 } from "lucide-react";
+import { TransportIcon } from "@/components/transport-icon";
 import { buildDaySuggestionMarkers, type TimelineSuggestionMarker } from "./suggestion-markers";
 
 import { travelerDayColorVar } from "@/components/traveler-ui/traveler-day-tabs";
@@ -359,7 +359,7 @@ export interface DayTimelineDay {
   dayIndex: number;
   localDate?: string | null;
   routeLabel?: string | null;
-  transportLabel?: string;
+  transport?: "MOTORCYCLE" | "CAR";
   totalDistanceMeters?: number | null;
   totalTravelSeconds?: number | null;
   sunSlot?: ReactNode;
@@ -784,7 +784,7 @@ export function DayTimeline({
           </div>
         </div>
 
-        {(day.routeLabel || day.transportLabel || day.stops.length > 0) && (
+        {(day.routeLabel || day.transport || day.stops.length > 0) && (
           <div className="dt-day-meta">
             {day.routeLabel && (
               <span className="dt-day-route">
@@ -792,10 +792,10 @@ export function DayTimeline({
                 {day.routeLabel}
               </span>
             )}
-            {day.transportLabel && (
+            {day.transport && (
               <span>
-                <CarFront size={15} aria-hidden="true" />
-                Di chuyển bằng {day.transportLabel.toLocaleLowerCase("vi")}
+                <TransportIcon transport={day.transport} size={15} />
+                Di chuyển bằng {day.transport === "MOTORCYCLE" ? "xe máy" : "ô tô"}
               </span>
             )}
             <span>

@@ -669,7 +669,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
       dayIndex: activePlannerDay.day,
       localDate: activePlannerDay.date,
       routeLabel,
-      transportLabel: transportText,
+      transport: proposal.requirement.transport,
       totalDistanceMeters:
         allStopLegsVerified && allDayPlanLegsVerified ? activePlannerDay.distanceMeters : null,
       totalTravelSeconds:
@@ -696,7 +696,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
     timeline,
     bySlot,
     chosenLodgings,
-    transportText,
+    proposal.requirement.transport,
     onToggleChosenLodging,
     onRequestMeals,
   ]);

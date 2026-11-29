@@ -6,7 +6,6 @@ import type { Route } from "next";
 import Link from "next/link";
 import {
   CalendarDays,
-  CarFront,
   Clock3,
   Lock,
   MapPin,
@@ -21,6 +20,7 @@ import {
   Mountain,
   ChevronRight,
 } from "lucide-react";
+import { TransportIcon } from "@/components/transport-icon";
 import { ItineraryMap } from "@/components/trip-planner/itinerary-map";
 import type { PlannerDay, PlannerStop, TravelLeg } from "@/modules/trip-planner/planner-contract";
 import {
@@ -384,7 +384,7 @@ export function CompanionIntroductionView({
 
             <div className="companion-hero-stat-item">
               <div className="companion-stat-icon">
-                <CarFront size={18} aria-hidden="true" />
+                <TransportIcon transport={introduction.transport} size={18} />
               </div>
               <div className="companion-stat-info">
                 <span className="companion-stat-label">Phương tiện</span>
@@ -501,7 +501,7 @@ export function CompanionIntroductionView({
 
                           <div className="companion-day-meta">
                             <span>
-                              <CarFront size={15} aria-hidden="true" />
+                              <TransportIcon transport={introduction.transport} size={15} />
                               Di chuyển bằng {transportLabel.toLowerCase()}
                             </span>
                             <span>
@@ -684,7 +684,7 @@ export function CompanionIntroductionView({
 
                 <div className="companion-meta-row">
                   <span className="companion-meta-label">
-                    <CarFront size={16} aria-hidden="true" />
+                    <TransportIcon transport={introduction.transport} size={16} />
                     <span>Phương tiện</span>
                   </span>
                   <span className="companion-meta-val">{transportLabel}</span>

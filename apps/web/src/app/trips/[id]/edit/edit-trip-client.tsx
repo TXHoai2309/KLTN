@@ -8,7 +8,6 @@ import {
   ArrowLeft,
   ArrowUp,
   CalendarDays,
-  CarFront,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -37,6 +36,7 @@ import {
   Wand2,
   X,
 } from "lucide-react";
+import { TransportIcon } from "@/components/transport-icon";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import { useUnsavedChanges } from "@/components/admin/use-unsaved-changes";
@@ -1667,7 +1667,7 @@ export default function EditTripClient({
                   {dateLabel(workspace.baseline.startDate)} – {dateLabel(savedEndDate)}
                 </span>
                 <span className={styles.metaChip}>
-                  <CarFront size={12} aria-hidden="true" />
+                  <TransportIcon transport={workspace.baseline.transport} size={12} />
                   {workspace.baseline.transport === "MOTORCYCLE" ? "Xe máy" : "Ô tô"}
                 </span>
                 <span className={styles.metaChip}>
