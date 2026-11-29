@@ -8,7 +8,6 @@ import {
   AlertCircle,
   ArrowLeft,
   CalendarDays,
-  CarFront,
   CheckCircle2,
   Clock3,
   Eye,
@@ -20,6 +19,7 @@ import {
   Send,
   Users,
 } from "lucide-react";
+import { TransportIcon } from "@/components/transport-icon";
 import { toast } from "sonner";
 import { CompanionIntroductionView } from "@/components/trip-companions/companion-introduction-view";
 import {
@@ -368,7 +368,7 @@ function PublicationDraftForm({ tripId, context }: PublicationFormClientProps) {
                 <span>{context.trip.durationDays} ngày</span>
               </div>
               <div className="flex items-center gap-2">
-                <CarFront size={16} className="text-muted-foreground shrink-0" aria-hidden="true" />
+                <TransportIcon transport={context.trip.transport} size={16} className="text-muted-foreground shrink-0" />
                 <span>Phương tiện: {transportLabel}</span>
               </div>
             </div>

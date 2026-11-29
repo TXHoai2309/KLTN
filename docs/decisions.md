@@ -1058,12 +1058,10 @@ ADR-42/43 made the assistant collect origin, dates/duration and transport before
 - More first-turn tool work (routing, planning) per new conversation; admission limits are unchanged.
 ## ADR-44 — Thiết lập ứng dụng qua trang quản trị (2026-11-22)
 
-<<<<<<< HEAD
 - **Quyết định đã duyệt:** Owner yêu cầu để thông tin xác thực trong env và đưa các thiết lập tính năng vào `/admin/settings`. Nhà cung cấp Google/Stadia, Map ID, công tắc QA/cleanup, bộ lọc nguồn, model, thời gian chờ và công tắc TripSage chỉnh được theo Local, Preview hoặc Production.
 - **Khởi động và bảo mật:** Env cung cấp kết nối database, thông tin xác thực, URL xác thực và khóa mã hóa. Admin có quyền sửa thiết lập thông qua kho cấu hình hiện có. Phạm vi môi trường do server xác định. QA và cleanup tiếp tục kiểm tra đúng database, điều kiện chống lạm dụng hoặc xác thực job tùy luồng.
 - **Bản đồ:** Browser chỉ đọc provider và Map ID từ endpoint công khai. Server chọn cùng provider cho tìm nơi xuất phát và định tuyến. Mỗi lượt định tuyến giữ một lựa chọn. Khi lưu chặng, ghi provider trả dữ liệu thực tế.
 - **Chuyển tiếp:** Đọc thiết lập env cũ khi trường chưa có giá trị đã lưu. Admin có thể lưu giá trị hiệu lực trước khi dọn env. Khóa ghi đè cũ chỉ được bỏ khi Admin chọn chuyển sang khóa trong env. Xoay khóa mã hóa giữ nguyên nội dung cấu hình.
-=======
 ## Owner decision 2026-11-22 — Longer provider timeouts and step cap for the assistant
 
 Live Vercel runs hit the tight limits (routing legs reported `TIMEOUT` so the travel-time check stayed `INSUFFICIENT_DATA`, Google Places and web lookups timed out, turns ended at the step cap). The owner asked to raise them modestly:
@@ -1421,4 +1419,3 @@ Partially supersede `ADR-47` **for cost estimates (`kind: "COST"`) only** (fligh
 
 - No Prisma schema migration is required (`trip_pinned_item.payload` stores optional `visitFingerprint` backward-compatibly).
 - Every newly saved chat trip with a matching cost estimate displays `"Chi phí ước tính"` immediately on `/trips/[id]`, while keeping flights/hotels/meals opt-in and companion privacy intact.
->>>>>>> 66d159d92ce0744f751048c4344bbcf52c19b475

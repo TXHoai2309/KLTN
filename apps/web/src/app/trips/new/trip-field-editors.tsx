@@ -4,11 +4,9 @@ import { Input } from "@KLTN/ui/components/input";
 import { Label } from "@KLTN/ui/components/label";
 import {
   AlertTriangle,
-  Bike,
   Baby,
   Camera,
   Calendar,
-  Car,
   Clock,
   Compass,
   FileEdit,
@@ -29,6 +27,7 @@ import {
   Waves,
   type LucideIcon,
 } from "lucide-react";
+import { TransportIcon } from "@/components/transport-icon";
 import { useState, type Ref } from "react";
 import { VietnameseDateInput } from "@/components/vietnamese-date-input";
 import { formatVietnameseDate } from "@/lib/date-only";
@@ -314,7 +313,7 @@ export function TransportEditor({
               />
               <span className="trip-choice-content">
                 <span className="trip-choice-visual-icon" aria-hidden="true">
-                  {option.value === "MOTORCYCLE" ? <Bike size={24} strokeWidth={2.2} /> : <Car size={24} strokeWidth={2.2} />}
+                  <TransportIcon transport={option.value} size={24} strokeWidth={2.2} />
                 </span>
                 <span className="trip-choice-info">
                   <strong className="trip-choice-name">{option.label}</strong>

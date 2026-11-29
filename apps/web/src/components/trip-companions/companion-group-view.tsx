@@ -8,7 +8,6 @@ import { authClient } from "@/lib/auth-client";
 import {
   Calendar,
   CalendarDays,
-  CarFront,
   Clock3,
   MapPin,
   Users,
@@ -32,6 +31,7 @@ import {
   Mountain,
   ChevronRight,
 } from "lucide-react";
+import { TransportIcon } from "@/components/transport-icon";
 import { ItineraryMap } from "@/components/trip-planner/itinerary-map";
 import { TripPinnedSection } from "@/components/trip-pinned/trip-pinned-section";
 import {
@@ -926,7 +926,7 @@ function CompanionGroupContent({
 
             <div className="companion-hero-stat-item">
               <div className="companion-stat-icon">
-                <CarFront size={18} aria-hidden="true" />
+                <TransportIcon transport={currentGroup.introduction.transport} size={18} />
               </div>
               <div className="companion-stat-info">
                 <span className="companion-stat-label">Phương tiện</span>
@@ -955,7 +955,7 @@ function CompanionGroupContent({
             </span>
             <span className="companion-meta-sep">•</span>
             <span className="companion-meta-item">
-              <CarFront size={15} aria-hidden="true" />
+              <TransportIcon transport={currentGroup.introduction.transport} size={15} />
               <span>{transportLabel}</span>
             </span>
             <span className="companion-meta-sep">•</span>
@@ -1329,7 +1329,7 @@ function CompanionGroupContent({
                     dayIndex: day.dayIndex,
                     localDate: day.localDate,
                     routeLabel,
-                    transportLabel,
+                    transport: currentGroup.introduction.transport === "CAR" ? "CAR" : "MOTORCYCLE",
                     totalDistanceMeters: groupTotalDistance && groupTotalDistance > 0 ? groupTotalDistance : null,
                     totalTravelSeconds: groupTotalSeconds && groupTotalSeconds > 0 ? groupTotalSeconds : null,
                     emptyMessage: "Chưa có điểm dừng nào được lên lịch cho ngày này.",

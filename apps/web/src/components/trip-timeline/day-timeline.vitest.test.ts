@@ -17,7 +17,7 @@ import { estimateTripCost } from "@/modules/tripsage-chat/tripsage-cost";
 const SAMPLE_DAY: DayTimelineDay = {
   dayIndex: 1,
   localDate: "2026-12-13",
-  transportLabel: "Xe máy",
+  transport: "MOTORCYCLE",
   stops: [
     {
       id: "v1",

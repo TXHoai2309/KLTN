@@ -7,7 +7,6 @@ import Link from "next/link";
 import {
   Compass,
   CalendarDays,
-  CarFront,
   Clock3,
   MapPin,
   Search,
@@ -21,6 +20,7 @@ import {
   ArrowRight,
   ShieldCheck,
 } from "lucide-react";
+import { TransportIcon } from "@/components/transport-icon";
 import type { PublicCompanion, CompanionList } from "@/modules/trip-companions/companion-contract";
 import {
   fetchPublicCompanions,
@@ -739,7 +739,7 @@ export function CompanionDiscoveryView({
                           <span>{intro.durationDays} ngày</span>
                         </span>
                         <span className="companion-pill">
-                          <CarFront size={13} aria-hidden="true" />
+                          <TransportIcon transport={intro.transport} size={13} />
                           <span>{transportLabel}</span>
                         </span>
                       </div>
