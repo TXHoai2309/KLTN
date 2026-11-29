@@ -13,7 +13,7 @@ Ticket 01 chạy trước để có số liệu hiện trạng. Các ticket khô
 | 05 | [Lịch cần cập nhật khi khách đổi ý](issues/05-stale-itinerary.md) | 1 | 02 | Q26 | done |
 | 06 | [Lằn ranh: bữa trưa, trời tối, giờ lái, MOBILITY](issues/06-guards-meal-daylight-drive.md) | 2 | 02 | Q8, Q28 | done |
 | 07 | [Lằn ranh: khớp xe khách, chỗ ngủ, đi ngược đường](issues/07-guards-access-overnight-backtrack.md) | 2 | 02 | Q8, Q27 | done |
-| 08 | [Vòng AI tự sửa tối đa 2 lần](issues/08-repair-loop.md) | 2 | 06, 07 | Q8, Q9 | todo |
+| 08 | [Vòng AI tự sửa tối đa 2 lần](issues/08-repair-loop.md) | 2 | 06, 07 | Q8, Q9 | done |
 | 09 | [Bản thiết kế ngày: AI thiết kế, server thôi tự sắp](issues/09-day-design-contract.md) | 3 | 08 | Q5, Q7, Q11, Q25 | todo |
 | 10 | [Ngày đi và ngày về có lịch](issues/10-travel-days.md) | 3 | 09 | Q6 | todo |
 | 11 | [Gợi ý mềm lưu được cùng chuyến](issues/11-soft-blocks-save.md) | 3 | 09 | Q10 | todo |

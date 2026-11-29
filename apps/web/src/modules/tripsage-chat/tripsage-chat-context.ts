@@ -2,7 +2,7 @@ import { z } from "zod";
 import { cleanDocumentSourceTitle } from "@/lib/traveler-display-clean";
 import { formatTripDateRangeShort } from "../../lib/traveler-trip-title";
 import { tripJourneySchema, type TripJourney } from "../trip-origin/trip-origin-contract";
-import type { PlannerResult } from "../trip-planner/planner-contract";
+import { RED_LINE_KEYS, type PlannerResult, type RedLineKey } from "../trip-planner/planner-contract";
 import { ASSUMABLE_FIELDS, type AssumableField } from "../trip-validation/trip-proposal-contract";
 import type { AccessLegPart } from "./tripsage-access-leg";
 import type { CostPart } from "./tripsage-cost";
@@ -43,6 +43,24 @@ export const partySchema = z.object({
   seniors: z.number().int().min(0).max(20).optional(),
 }).strict();
 export const roomPlanSchema = z.object({ rooms: z.number().int().min(1).max(20).optional(), familyRoom: z.boolean().optional() }).strict();
+/**
+ * Ticket 08 (ADR-59 §4): red-line issues the traveler chose to keep ("Giữ, mình đã biết"). `dayKey` is the day's stop ids at
+ * that moment; once the plan changes that day the acceptance no longer applies.
+ */
+export const acceptedRedLineSchema = z.object({
+  key: z.enum(RED_LINE_KEYS),
+  code: z.string().min(1).max(80),
+  day: z.number().int().min(1).max(14).nullable(),
+  dayKey: z.string().max(1200),
+}).strict();
+export type AcceptedRedLine = z.infer<typeof acceptedRedLineSchema>;
+export const KEEP_RED_LINES_CHIP = "Giữ, mình đã biết";
+export const isKeepRedLinesReply = (text: string | null | undefined) => /^\s*gi[ữu],?\s*m[iì]nh\s*đ[aã]\s*bi[eế]t/iu.test(text ?? "");
+export const dayKeyOf = (days: readonly { day: number; stops: readonly { id: string }[] }[], day: number | null) =>
+  day === null ? days.map(d => d.stops.map(s => s.id).join(",")).join("|") : (days.find(d => d.day === day)?.stops.map(s => s.id).join(",") ?? "");
+export const isRedLineAccepted = (accepted: readonly AcceptedRedLine[] | undefined, item: { key: RedLineKey; code: string; day: number | null }, dayKey: string) =>
+  Boolean(accepted?.some(a => a.key === item.key && a.code === item.code && a.day === item.day && a.dayKey === dayKey));
+
 export const budgetSchema = z.object({ capVnd: z.number().int().min(0).max(1_000_000_000).optional(), style: z.enum(BUDGET_STYLES).optional() }).strict();
 
 /** Default departure (07:00) and final-day return deadline (18:00) applied when the traveler has not set clocks (ADR-43). */
@@ -92,6 +110,7 @@ export const tripInfoSchema = z.object({
   mobilityConstraints: z.array(z.enum(MOBILITY_CONSTRAINT_VALUES)).max(MOBILITY_CONSTRAINT_VALUES.length).optional(),
   roomPlan: roomPlanSchema.optional(),
   budget: budgetSchema.optional(),
+  acceptedRedLines: z.array(acceptedRedLineSchema).max(20).optional(),
 }).strict();
 export type TripsageTripInfo = z.infer<typeof tripInfoSchema>;
 export type { AssumableField };
@@ -165,6 +184,8 @@ export const tripsageItinerarySummarySchema = z.object({
   }).strict()).max(MAX_DURATION_DAYS),
   /** Routed distance of the whole trip, for the fuel estimate only (never a validation input). */
   distanceKm: z.number().min(0).max(10_000).nullable().optional(),
+  /** Ticket 08: red-line violations of the shown plan, so "Giữ, mình đã biết" can be recorded without a new plan. */
+  violations: z.array(z.object({ key: z.enum(RED_LINE_KEYS), code: z.string().min(1).max(80), day: z.number().int().min(1).max(14).nullable() }).strict()).max(20).optional(),
 }).strict();
 export type TripsageItinerarySummary = z.infer<typeof tripsageItinerarySummarySchema>;
 
@@ -174,7 +195,9 @@ export function itineraryDistanceKm(result: PlannerResult): number | null {
 }
 
 export function summarizeItinerary(result: PlannerResult): TripsageItinerarySummary {
+  const violations = (result.redLines ?? []).flatMap(check => check.status === "VIOLATION" ? check.issues.map(issue => ({ key: check.key, code: issue.code, day: issue.day })) : []).slice(0, 20);
   return {
+    ...(violations.length ? { violations } : {}),
     distanceKm: itineraryDistanceKm(result),
     days: result.days.map(day => ({
       day: day.day,

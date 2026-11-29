@@ -3615,6 +3615,7 @@
 .tripsage-panel-state-banner--ok { background: var(--tv-surface-2); color: var(--tv-ink-2); }
 .tripsage-panel-state-title { margin: 0; font-weight: 600; font-size: 14px; }
 .tripsage-panel-state-text { margin: 2px 0 0; font-size: 13px; line-height: 1.45; }
+ul.tripsage-panel-state-text { padding-left: 18px; }
 .tripsage-panel-state-actions { display: flex; flex-wrap: wrap; gap: var(--tv-space-2); }
 .tripsage-panel-state-action { min-height: 44px; }
 @media (max-width: 639px) {

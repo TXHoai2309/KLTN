@@ -33,7 +33,7 @@ import { activityAnchors, nearbyActivitySuggestions, nearbyLodgingSuggestions, O
 import { buildDayTimeline, SUGGESTION_KINDS, suggestionSchema, timelineSlotIds, type TimelineSuggestion } from "./tripsage-timeline";
 import { computeBudgetSavingsChips, computeCostDateSpan, computeTieredTripCost, costSelectionsSchema, LODGING_TIERS, MEAL_TIERS, parseTicketPriceVnd, type CostPart, type CostSelectionsInput, type LodgingTier, type MealTier, type RentalTier } from "./tripsage-cost";
 import { buildGroundedPreferenceLabels, detectStatedPreferences, preferenceLabelsToSuggestions } from "./tripsage-preference-labels";
-import { accessLegClocksChanged, addCalendarDaysIso, changesItinerary, itineraryDistanceKm } from "./tripsage-chat-context";
+import { accessLegClocksChanged, addCalendarDaysIso, changesItinerary, dayKeyOf, isKeepRedLinesReply, isRedLineAccepted, itineraryDistanceKm, KEEP_RED_LINES_CHIP } from "./tripsage-chat-context";
 import { accessLegClocks, accessLegInputSchema, applyFlightOverrideToAccessLeg, buildAccessLeg, formatAccessLegCostBasis, isHaNoiOriginOrHome, isHubOrigin, resolveMissingPriceChips, sameAccessPlace, shouldSuggestHub, type AccessLegPart, type FlightPriceOverride } from "./tripsage-access-leg";
 import { domainOf, isSafePublicHttpsUrl, WEB_DATA_MARKER, type WebLookup } from "./tripsage-web";
 import { formatDocumentSourceTitle, isItineraryActionChipWithoutPlan, isOutOfScopeDestinationChip, quickRepliesPartSchema, resolveEffectiveJourney, tripInfoSchema, withTripInfoDefaults, type ChatSourceItem, type OriginCandidatesPart, type TripsageItinerarySummary, type TripsageTripInfo } from "./tripsage-chat-context";
@@ -489,6 +489,14 @@ export function createTripsageChatTools(context: TripsageToolContext) {
     const merged = mergeProfileSignals(tripInfo, profileTexts());
     if (merged !== tripInfo) { tripInfo = merged; context.emitTripInfo?.(tripInfo); }
   };
+  // Ticket 08: "Giữ, mình đã biết" accepts the shown plan's red-line violations, even when no new plan is made this turn.
+  if (isKeepRedLinesReply(context.latestUserText) && context.currentItinerary?.violations?.length) {
+    const shown = context.currentItinerary;
+    const added = shown.violations!.map(v => ({ ...v, dayKey: dayKeyOf(shown.days.map(d => ({ day: d.day, stops: d.stops })), v.day) }))
+      .filter(v => !isRedLineAccepted(tripInfo.acceptedRedLines, v, v.dayKey));
+    if (added.length) { tripInfo = { ...tripInfo, acceptedRedLines: [...(tripInfo.acceptedRedLines ?? []), ...added].slice(-20) }; context.emitTripInfo?.(tripInfo); }
+  }
+  let redLineChipsShown = false;
   let currentJourney: TripJourney | null = context.journey ?? null;
   /** Stop ids per day of the itinerary suggestions attach to: this turn's newest proposal, else the one the browser shows. */
   let latestDays: string[][] | null = context.currentItinerary?.days.map(day => day.stops.map(stop => stop.id)) ?? null;
@@ -1862,6 +1870,23 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           tripStartDate: candidateTripInfo.tripStartDate ?? candidateTripInfo.startDate ?? null,
           tripEndDate: candidateTripInfo.tripEndDate ?? null,
         }) };
+        // Ticket 08: keep acceptances only for days the plan did not change; a keep reply accepts this plan's violations.
+        const planDays = rawResult.days.map(d => ({ day: d.day, stops: d.stops.map(s => ({ id: s.destination.id })) }));
+        const stillValid = (candidateTripInfo.acceptedRedLines ?? []).filter(a => a.dayKey === dayKeyOf(planDays, a.day));
+        const keepNow = isKeepRedLinesReply(context.latestUserText)
+          ? (rawResult.redLines ?? []).flatMap(c => c.status === "VIOLATION" ? c.issues.map(i => ({ key: c.key, code: i.code, day: i.day, dayKey: dayKeyOf(planDays, i.day) })) : [])
+          : [];
+        const acceptedNext = [...stillValid, ...keepNow.filter(k => !isRedLineAccepted(stillValid, k, k.dayKey))].slice(-20);
+        const acceptChanged = JSON.stringify(acceptedNext) !== JSON.stringify(candidateTripInfo.acceptedRedLines ?? []);
+        if (acceptChanged) {
+          if (acceptedNext.length) candidateTripInfo.acceptedRedLines = acceptedNext; else delete candidateTripInfo.acceptedRedLines;
+        }
+        rawResult = { ...rawResult, redLines: rawResult.redLines?.map(c => ({ ...c, issues: c.issues.map(i => (isRedLineAccepted(acceptedNext, { key: c.key, code: i.code, day: i.day }, dayKeyOf(planDays, i.day)) ? { ...i, accepted: true as const } : i)) })) };
+        const openViolations = (rawResult.redLines ?? []).flatMap(c => c.status === "VIOLATION" ? c.issues.filter(i => !i.accepted).map(i => ({ check: c.key, code: i.code, day: i.day, message: i.message, ...(i.hint ? { hint: i.hint } : {}) })) : []).slice(0, 12);
+        if (acceptChanged) {
+          tripInfo = candidateTripInfo;
+          context.emitTripInfo?.(tripInfo);
+        }
         const assumedFields = candidateTripInfo.assumedFields ?? [];
         const blockingAssumed = blockingAssumedFields(assumedFields);
         const result: PlannerResult = assumedFields.length > 0
@@ -1902,6 +1927,14 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           );
         } else if (result.checks.some(check => check.status === "VIOLATION")) {
           context.emitQuickReplies?.(statedDate?.tentative ? ["Đổi ngày", "Bớt điểm", "Đi thong thả hơn", "Giữ bản nháp này"] : ["Bớt điểm", "Đi thong thả hơn", "Giữ bản nháp này"]);
+        } else if (openViolations.length > 0) {
+          // Ticket 08: the traveler decides: shorten the day that breaks a red line, or keep it knowingly.
+          const day = openViolations.find(v => v.day !== null)?.day;
+          context.emitQuickReplies?.(day ? [`Rút gọn ngày ${day}`, KEEP_RED_LINES_CHIP] : ["Đi thong thả hơn", KEEP_RED_LINES_CHIP]);
+          redLineChipsShown = true;
+        } else if (redLineChipsShown) {
+          context.emitQuickReplies?.(["Xem bảng chi phí", "Đổi điểm dừng"]);
+          redLineChipsShown = false;
         } else if (returnAdvisory) {
           context.emitQuickReplies?.(["Giữ lịch này", "Đi sớm hơn ngày cuối", "Bớt điểm ngày cuối"]);
         } else if (statedDate?.tentative) {
@@ -1983,6 +2016,13 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           ...(droppedSuggestedStops.length ? { droppedSuggestedStops: droppedSuggestedStops.map(cleanStopName) } : {}),
           ...(missingRequiredIds.length > 0 ? { unscheduledRequiredStops: missingRequiredIds.map(cleanStopName) } : {}),
           ...(flexApplied ? { flexApplied: flexMessage } : {}),
+          // Ticket 08 (ADR-59 §4): red lines never block Save; the model repairs them itself, at most 2 proposals per turn.
+          ...(openViolations.length > 0 ? {
+            violations: openViolations,
+            redLineRepair: proposals < maxProposals
+              ? `Có ${openViolations.length} lằn ranh đỏ. Sửa theo hint (bỏ hoặc dời điểm, đổi thứ tự, đổi nơi ngủ) rồi gọi proposeItinerary lại một lần trong lượt này; giữ nguyên các ngày không bị nêu.`
+              : "Đã hết lượt tự sửa. Nói rõ với khách từng lằn ranh còn lại bằng lời tự nhiên (giờ, ngày, hậu quả), nói rõ chuyến vẫn lưu được, và mời chọn một trong hai nút đã hiện: rút gọn ngày đó hoặc 'Giữ, mình đã biết'.",
+          } : {}),
           ...(returnAdvisory ? { returnAdvisory: returnAdvisory.message } : {}),
           // Without the reasons the model re-proposes blindly; tell it which day broke which rule so one repair is enough.
           ...(result.checks.some(check => check.status === "VIOLATION") ? {

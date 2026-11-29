@@ -68,6 +68,8 @@ const redLineIssueSchema = issueSchema.extend({
   hint: z.string().max(300).optional(),
   /** BACKTRACK: the better order of the day's stop ids (ticket 07/08). */
   order: z.array(id).max(9).optional(),
+  /** Ticket 08: the traveler chose to keep this issue ("Giữ, mình đã biết"); still shown, never turned into a pass. */
+  accepted: z.literal(true).optional(),
 }).strict();
 export const redLineCheckSchema = z.object({ key: z.enum(RED_LINE_KEYS), status: checkStatusSchema, issues: z.array(redLineIssueSchema).max(40) }).strict();
 export type RedLineCheck = z.infer<typeof redLineCheckSchema>;
