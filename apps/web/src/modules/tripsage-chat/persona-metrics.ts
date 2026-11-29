@@ -5,6 +5,7 @@ import type { AccessLegPart } from "./tripsage-access-leg";
 import { addCalendarDaysIso } from "./tripsage-chat-context";
 import type { CostPart } from "./tripsage-cost";
 import type { TimelinePart } from "./tripsage-timeline";
+import { questionField, type KnownQuestionField } from "./tripsage-known-questions";
 
 /**
  * Ticket 01 (spec bước 0): deterministic persona metrics over one planning outcome. Pure; used by the persona
@@ -15,7 +16,7 @@ export const LUNCH_LATEST_START_MINUTE = 13 * 60 + 30;
 export const LUNCH_EARLIEST_START_MINUTE = 11 * 60;
 
 export type PersonaDesire = "CLOUD_SUNRISE" | "MARKET_DAY" | "CULTURE";
-export type PersonaQuestionField = "rentalTier" | "startDate" | "travelers" | "transport" | "childAge" | "rooms" | "durationDays";
+export type PersonaQuestionField = KnownQuestionField;
 
 export type PersonaOutcome = {
   plan: PlannerResult | null;
@@ -183,19 +184,7 @@ export function unmetDesires(outcome: Pick<PersonaOutcome, "plan" | "timeline">,
   });
 }
 
-const QUESTION_FIELD_PATTERNS: [PersonaQuestionField, RegExp][] = [
-  ["rentalTier", /t[uự]\s*l[aá]i|t[aà]i\s*x[eế]/iu],
-  ["startDate", /ng[aà]y\s*(?:n[aà]o|đi|kh[oở]i\s*h[aà]nh)|đi\s*ng[aà]y\s*n[aà]o|th[aá]ng\s*m[aấ]y/iu],
-  ["travelers", /m[aấ]y\s*ng[uư][oờ]i|bao\s*nhi[eê]u\s*ng[uư][oờ]i/iu],
-  ["transport", /xe\s*m[aá]y\s*hay\s*[oô]\s*t[oô]|[oô]\s*t[oô]\s*hay\s*xe\s*m[aá]y/iu],
-  ["childAge", /b[eé]\s*m[aấ]y\s*tu[oổ]i/iu],
-  ["rooms", /m[aấ]y\s*ph[oò]ng/iu],
-  ["durationDays", /đi\s*m[aấ]y\s*ng[aà]y|bao\s*nhi[eê]u\s*ng[aà]y/iu],
-];
-
-export function questionField(text: string): PersonaQuestionField | null {
-  return QUESTION_FIELD_PATTERNS.find(([, re]) => re.test(text))?.[0] ?? null;
-}
+export { questionField };
 
 /** Questions or chips that ask again about a field the traveler already gave. */
 export function repeatedQuestions(questions: readonly string[], knownFields: readonly PersonaQuestionField[]): string[] {

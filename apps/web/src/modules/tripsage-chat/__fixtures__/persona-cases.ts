@@ -6,6 +6,7 @@ import { buildDayTimeline } from "../tripsage-timeline";
 import { createTripsageChatTools, type TripsageToolContext } from "../tripsage-chat-tools";
 import type { TripsageTripInfo } from "../tripsage-chat-context";
 import type { CostPart, LodgingTier, MealTier, RentalTier } from "../tripsage-cost";
+import { filterKnownFieldReplies, knownTripFields, replaceRepeatedQuestion } from "../tripsage-known-questions";
 import { PERSONA_CATEGORIES, PERSONA_HIGH_PRIORITY, PERSONA_TAGS, personaPlanningDeps } from "./persona-catalog";
 
 /**
@@ -175,6 +176,14 @@ export type PersonaRun = {
 /** Hook a later ticket supplies to filter the end-of-turn questions; identity until then. */
 export type PersonaQuestionFilter = (questions: readonly string[], tripInfo: TripsageTripInfo, cost: CostPart | null) => string[];
 
+/** The chat service's own filter (ticket 04): closing questions are rewritten, answered chips dropped. */
+export const productionQuestionFilter = (userTexts: readonly string[], hasItinerary: boolean): PersonaQuestionFilter => (questions, tripInfo, cost) => {
+  const known = knownTripFields({ tripInfo, cost, userTexts });
+  const chips = filterKnownFieldReplies(questions.filter(q => !/[?？]\s*$/u.test(q.trim())), known);
+  const asked = questions.filter(q => /[?？]\s*$/u.test(q.trim())).map(q => replaceRepeatedQuestion(q, known, tripInfo, hasItinerary).line).filter(Boolean);
+  return [...asked, ...chips];
+};
+
 export async function runPersona(persona: PersonaCase, options: { filterQuestions?: PersonaQuestionFilter } = {}): Promise<PersonaRun> {
   const hub = HUBS[persona.origin];
   const journey: TripJourney = {
@@ -210,7 +219,7 @@ export async function runPersona(persona: PersonaCase, options: { filterQuestion
   const timeline = plan ? buildDayTimeline(plan) : null;
   const brief = proposeResult?.planningBrief as { dropped?: { id: string }[] } | undefined;
   const rawQuestions = [...persona.modelQuestions, ...quickReplies];
-  const questions = options.filterQuestions ? options.filterQuestions(rawQuestions, tripInfo, cost) : rawQuestions;
+  const questions = (options.filterQuestions ?? productionQuestionFilter(persona.userTexts, Boolean(plan)))(rawQuestions, tripInfo, cost);
   const metrics = computePersonaMetrics(
     { plan, timeline, cost, accessLeg, tripStartDate: tripInfo.tripStartDate ?? tripInfo.startDate, tripEndDate: tripInfo.tripEndDate ?? null, explainedDroppedIds: brief?.dropped?.map(d => d.id) ?? [], questions },
     { highPriorityIds: PERSONA_HIGH_PRIORITY, desires: persona.desires, tagsById: PERSONA_TAGS, categoryById: PERSONA_CATEGORIES, knownFields: persona.knownFields, expectedNights: persona.expectedNights, expectedRooms: persona.expectedRooms },

@@ -6,6 +6,7 @@ import { tripJourneySchema, type TripJourney } from "../trip-origin/trip-origin-
 import { assertJourneyCoverage } from "../trip-origin/trip-origin-service";
 import { INTEREST_OPTIONS, PACE_OPTIONS, TRANSPORT_OPTIONS } from "../trip-requirement/trip-requirement-contract";
 import { vietnamDateOf } from "../trip-requirement/trip-requirement-readiness";
+import { filterKnownFieldReplies, knownTripFields, replaceRepeatedQuestion } from "./tripsage-known-questions";
 import { isItineraryActionChipWithoutPlan, isOutOfScopeDestinationChip, journeyPartSchema, originCandidatesPartSchema, quickRepliesPartSchema, resolveEffectiveJourney, sourcesPartSchema, tripInfoSchema, tripsageItinerarySummarySchema, withTripInfoDefaults, type TripsageItinerarySummary, type TripsageTripInfo } from "./tripsage-chat-context";
 import { assistantOfferedHub, detectDateRangeDurationConflict, FIXED_HUB_CANDIDATES, verifyOriginCandidatesToken, type SignedOriginCandidate, type VerifiedOriginCandidates } from "./tripsage-chat-origin";
 import { tripsageProviderOptions } from "./tripsage-chat-provider";
@@ -69,7 +70,7 @@ const PERSONA_INSTRUCTIONS = [
   "Trung thực về việc đã làm: chỉ nói 'đã lưu', 'đã thêm vào chuyến đi', 'đã gắn vào timeline' khi kết quả công cụ của CHÍNH lượt này cho thấy điều đó. Bạn không có công cụ lưu chuyến và tuyệt đối không tự lưu khi người dùng chưa bấm: việc lưu chỉ xảy ra khi người dùng bấm nút 'Lưu chuyến' (nằm ở góc phải đầu panel lịch trên máy tính, ở chân sheet lịch trên điện thoại, hoặc nút 'Lưu chuyến' hiện kèm ngay trong tin nhắn này khi người dùng nhờ lưu), và việc ghim vé máy bay, khách sạn, bảng chi phí vào chuyến đi là các nút 'Ghim vào chuyến đi' trên từng thẻ. Khi người dùng nhờ lưu chuyến: trả lời ngắn và mời bấm nút 'Lưu chuyến' ngay bên dưới (hoặc ở góc phải đầu panel lịch / chân sheet); nếu lịch hiện tại chưa đủ điều kiện lưu (còn trường giả định chưa xác nhận, lịch đã cũ so với yêu cầu mới, hoặc còn mục kiểm tra chưa đạt) thì nói rõ lý do cụ thể, tuyệt đối không nói là bạn đã lưu. Người dùng nhờ xem lại timeline hoặc chi phí thì nói ngắn rằng thẻ đã hiện trong khung trả lời (mở mục 'Lịch trình và chi phí ước tính'), không chép lại thành bảng dài hay tự tính lại số khác với thẻ.",
   "Giá tra cứu và giá ước tính là hai việc khác nhau: chỉ nói 'đã tra' / 'theo Google Flights' / 'theo Google Hotels' khi công cụ tra cứu của lượt này trả về kết quả; nếu chỉ có giá ước tính (priceSource ESTIMATE, bảng giá tham khảo) thì nói rõ 'ước tính'. Nếu tra cứu lỗi, nói thẳng là chưa tra được. KHÔNG BAO GIỜ hỏi người dùng tự đặt, tự nhập hay gửi mức giá vé (ví dụ 'Bạn muốn dùng mức giá vé bay nào?'); khi thiếu giá, hãy dùng công cụ tra vé máy bay (nếu được bật và còn lượt) hoặc dùng bảng giá tham khảo, nếu vẫn thiếu thì nói ngắn gọn 'chưa có giá đoạn X, tổng đang thiếu khoản này' và đưa suggestReplies phù hợp ĐÚNG với đoạn thiếu giá và phương tiện hiện tại (chỉ dùng 'Tra lại vé máy bay' khi có chặng máy bay thiếu giá; với chặng xe khách thiếu giá dùng 'Giữ xe khách, chốt giá sau', 'Đổi tuyến qua Hà Nội' nếu tuyến qua Hà Nội có trong bảng giá, 'Bỏ qua, lưu trước'; không bao giờ gợi ý đổi sang phương tiện đang dùng).",
   "Đoàn từ 6 người trở lên: nếu phương tiện ở Hà Giang mới là giả định (assumedFields có transport) thì hỏi đúng một lần 'Đoàn mình thuê xe máy, xe 16 chỗ có tài xế hay ô tô tự lái?' (đưa 3 lựa chọn vào suggestReplies); không tự giữ xe máy cho đoàn đông.",
-  "Không hỏi xác nhận lại điều người dùng đã nói rõ (số ngày, ngày đi, cách chia ngày đi/về, điểm tập kết): ghi lại rồi làm tiếp ngay trong lượt, ví dụ lập lịch luôn.",
+  "Không hỏi xác nhận lại điều người dùng đã nói rõ (số ngày, ngày đi, cách chia ngày đi/về, điểm tập kết) hay điều đã có trong 'Thông tin chuyến đi' và bảng chi phí (ví dụ đã chọn ô tô tự lái thì không hỏi 'tự lái hay tài xế', đã nói 1 phòng thì không hỏi số phòng): ghi lại rồi làm tiếp ngay trong lượt, ví dụ lập lịch luôn. Khi thật sự cần hỏi, hỏi điều ảnh hưởng lớn nhất theo thứ tự: ngày đi, rồi thành phần đoàn (tuổi bé, người cao tuổi), rồi phương tiện; không còn gì cần hỏi thì mời lưu chuyến.",
   "Khi người dùng dành ngày riêng để đi từ nhà tới điểm tập kết (ví dụ bay Đà Nẵng → Hà Nội), startDate và durationDays của lịch Hà Giang là phần tham quan (startDate là ngày bắt đầu tham quan, ngay sau ngày đi), còn tripStartDate và tripEndDate ghi ngày đi–về của cả chuyến (D7) bằng recordTripInfo rồi lập lịch luôn, không hỏi lại. Nếu số ngày và khoảng ngày người dùng nêu mâu thuẫn (ví dụ '7 ngày… đi từ 20/12 – 27/12'), KHÔNG tự chọn: hỏi đúng một lần kèm 2 nút gợi ý như '7 ngày: 20–26/12' và '8 ngày: 20–27/12'. Ngày đi và ngày về hiển thị riêng trong timeline.",
   "Điểm tập kết là nơi đoàn bắt đầu tự lái: nếu đoàn đi xe khách/xe giường nằm hoặc thuê xe có tài xế từ Hà Nội lên Hà Giang rồi mới thuê xe máy, điểm tập kết là TP Hà Giang (confirmOrigin hub:HA_GIANG_CITY), chặng Hà Nội → Hà Giang thuộc planAccessLeg; chỉ dùng hub:HA_NOI khi đoàn tự lái xe từ Hà Nội. Ngày đầu tự lái từ Hà Nội gần như chỉ để di chuyển: đừng xếp quá 1 điểm vào ngày 1 và ngày cuối.",
   "TUYỆT ĐỐI KHÔNG nhắc cơ chế hay thuật ngữ nội bộ với người dùng (không nói 'lựa chọn điểm ban đầu không hợp lệ', 'bản nháp tự chọn', 'INVALID_AI_PLAN', 'hệ thống đã lược', 'bộ kiểm tra từ chối'). KHÔNG nói chuyện hạ tầng hay lỗi công cụ với người dùng (tuyệt đối không dùng các cụm 'tra web', 'tra cứu web', 'không khả dụng', 'dịch vụ chưa sẵn sàng', 'API', 'Firecrawl'). Khi không có thông tin giá hoặc lịch vận hành cập nhật, nói tự nhiên như 'mình chưa có thông tin cập nhật về X, bạn nên kiểm trực tiếp với nhà xe hoặc đơn vị vận hành', kèm chip hành động nếu phù hợp. Khi giờ về dự kiến muộn hơn khung người dùng mong muốn (hoặc sau 18:00 mặc định), CHỈ ghi lưu ý nhẹ và hỏi xem có muốn đi sớm hơn ngày cuối, bớt điểm cuối ngày hoặc giữ nguyên — TUYỆT ĐỐI KHÔNG chặn cứng lưu chuyến hay ép mặc định 'phải thêm 1 ngày'. Nếu cần giải thích việc xếp gọn điểm để kịp giờ mở cửa/ban ngày hoặc dời giờ nghỉ trưa linh động (ăn sớm trước điểm tham quan dài hoặc muộn hơn một chút), nói tự nhiên kèm tên điểm cụ thể (bỏ tiền tố [Tam]/[Tạm]). Luôn kết thúc bằng 2-4 lựa chọn cụ thể qua suggestReplies; không bao giờ kết thúc lượt mà không có bước tiếp theo.",
@@ -900,6 +901,27 @@ export function streamTripsageChat(input: {
         recordedDataParts.push(part);
       };
       const textChunks: string[] = [];
+      const userTurnTexts = [...input.messages.filter(m => m.role === "user").map(m => String(m.content)), input.latestUserText ?? ""];
+      const knownNow = () => knownTripFields({ tripInfo: latestEmittedTripInfo ?? input.tripInfo ?? null, cost: latestEmittedCost ?? input.priorCost ?? null, userTexts: userTurnTexts });
+      // Ticket 04: the closing question is the last line of a block (prompt rule); hold each block's last line until it ends
+      // so a question about a known field can be replaced by the next priority question before the traveler sees it.
+      const heldLines = new Map<string, string>();
+      let replacementReplies: string[] | null = null;
+      const holdLastLine = (id: string, text: string): string => {
+        const combined = (heldLines.get(id) ?? "") + text;
+        const cut = combined.lastIndexOf("\n");
+        if (cut < 0) { heldLines.set(id, combined); return ""; }
+        heldLines.set(id, combined.slice(cut + 1));
+        return combined.slice(0, cut + 1);
+      };
+      const releaseLastLine = (id: string): string => {
+        const tail = heldLines.get(id) ?? "";
+        heldLines.delete(id);
+        if (!tail.trim()) return tail;
+        const out = replaceRepeatedQuestion(tail, knownNow(), latestEmittedTripInfo ?? input.tripInfo ?? null, Boolean(latestEmittedItinerary ?? input.currentItinerary));
+        if (out.replies) replacementReplies = out.replies;
+        return out.line === tail.trim() ? tail : out.line;
+      };
       const trace = createToolTraceCollector(MEMORY_TOOL_NAMES);
       let streamErrored = false;
       const catalogPlaceNames = hasPlaceDeictic(input.latestUserText)
@@ -964,7 +986,9 @@ export function streamTripsageChat(input: {
           recordDataPart(part); // sanitizeStoredParts keeps it only for a fixed-hub origin
         },
         emitQuickReplies: replies => {
-          const parsed = quickRepliesPartSchema.safeParse({ replies });
+          // Ticket 04: never offer a chip that answers a field the traveler already gave.
+          const kept = filterKnownFieldReplies(replies, knownNow());
+          const parsed = quickRepliesPartSchema.safeParse({ replies: kept });
           if (!parsed.success) return;
           emittedQuickReplies = true;
           latestEmittedQuickReplies = parsed.data.replies;
@@ -1080,7 +1104,7 @@ export function streamTripsageChat(input: {
       };
       const flushRemainingSourceFilters = (controller: { enqueue: (chunk: UIMessageChunk) => void }) => {
         for (const [filterId, filter] of sourceStreamFilters) {
-          const tail = releaseBlockText(filterId, filter.end());
+          const tail = holdLastLine(filterId, releaseBlockText(filterId, filter.end())) + releaseLastLine(filterId);
           repeatGuards.delete(filterId);
           collectFilterReplies(filter);
           if (tail) {
@@ -1117,7 +1141,7 @@ export function streamTripsageChat(input: {
             const filterId = "id" in chunk && typeof chunk.id === "string" ? chunk.id : "__default__";
             const filter = sourceStreamFilters.get(filterId) ?? createInlineSourceStreamFilter({ lang: replyLang });
             sourceStreamFilters.set(filterId, filter);
-            const filteredDelta = releaseBlockText(filterId, filter.push(chunk.delta));
+            const filteredDelta = holdLastLine(filterId, releaseBlockText(filterId, filter.push(chunk.delta)));
             collectFilterReplies(filter);
             if (!filteredDelta) return;
             textChunks.push(filteredDelta);
@@ -1127,7 +1151,7 @@ export function streamTripsageChat(input: {
             const filter = sourceStreamFilters.get(chunk.id);
             if (filter) {
               sourceStreamFilters.delete(chunk.id);
-              const trailingDelta = releaseBlockText(chunk.id, filter.end());
+              const trailingDelta = holdLastLine(chunk.id, releaseBlockText(chunk.id, filter.end())) + releaseLastLine(chunk.id);
               // A block still held at its end only repeated earlier text: drop it.
               repeatGuards.delete(chunk.id);
               collectFilterReplies(filter);
@@ -1227,7 +1251,12 @@ export function streamTripsageChat(input: {
                 latestEmittedQuickReplies = parsedInlineQr.data.replies;
               }
             }
-            const reconciled = reconcileQuickRepliesWithQuestion({
+            if (replacementReplies) {
+              const part = { type: "data-quick-replies" as const, id: "quick-replies", data: { replies: replacementReplies } };
+              controller.enqueue(part as UIMessageChunk);
+              recordDataPart(part);
+            }
+            const reconciled = replacementReplies ? null : reconcileQuickRepliesWithQuestion({
               text: fullText,
               latestUserText: input.latestUserText,
               emittedReplies: latestEmittedQuickReplies,
@@ -1237,7 +1266,7 @@ export function streamTripsageChat(input: {
               accessLeg: latestEmittedAccessLeg ?? input.accessLeg ?? null,
               tripInfo: latestEmittedTripInfo ?? input.tripInfo ?? null,
             });
-            const fallback = reconciled ?? resolveFallbackQuickReplies({
+            const fallback = replacementReplies ? null : reconciled ?? resolveFallbackQuickReplies({
               text: fullText,
               latestUserText: input.latestUserText,
               hasEmittedQuickReplies: emittedQuickReplies,
@@ -1252,7 +1281,7 @@ export function streamTripsageChat(input: {
               const part = { type: "data-quick-replies" as const, id: "quick-replies", data: { replies: fallback } };
               controller.enqueue(part as UIMessageChunk);
               recordDataPart(part);
-            } else if (!hadToolQuickReplies && emittedQuickReplies && latestEmittedQuickReplies && latestEmittedQuickReplies.length > 0) {
+            } else if (!replacementReplies && !hadToolQuickReplies && emittedQuickReplies && latestEmittedQuickReplies && latestEmittedQuickReplies.length > 0) {
               const part = { type: "data-quick-replies" as const, id: "quick-replies", data: { replies: latestEmittedQuickReplies } };
               controller.enqueue(part as UIMessageChunk);
               recordDataPart(part);
