@@ -10,6 +10,7 @@ import {
 } from "@/modules/tripsage-chat/tripsage-access-leg";
 import { formatVnd } from "@/modules/tripsage-chat/tripsage-cost";
 import { PinButton, type PinControl } from "./tripsage-pin-button";
+import { ArrivalPrepBlock, BoundaryStop, isHaGiangLabel } from "@/components/trip-planner/planner-presentation";
 
 const ICON: Record<keyof typeof ACCESS_MODE_LABELS, ReactNode> = {
   FLIGHT: <Plane size={14} aria-hidden="true" />, SLEEPER_BUS: <Bus size={14} aria-hidden="true" />, TRAIN: <TrainFront size={14} aria-hidden="true" />, SHUTTLE: <Van size={14} aria-hidden="true" />,
@@ -31,12 +32,15 @@ function Segments({
   segments,
   minutes,
   headingLevel = 5,
+  timeline = false,
 }: {
   title: string;
   direction: "outbound" | "return";
   segments: AccessLegPart["outbound"];
   minutes: number;
   headingLevel?: 3 | 5;
+  /** Travel-day tab: frame the segments with departure and arrival markers. */
+  timeline?: boolean;
 }) {
   const schedule = buildAccessDirectionSchedule(segments, direction);
   const Heading = headingLevel === 3 ? "h3" : "h5";
@@ -49,6 +53,41 @@ function Segments({
           ? ` · khoảng ${formatDurationVi(headingMinutes)}${schedule.hasMissingDuration ? " (chưa đủ mọi đoạn)" : ""}`
           : ""}
       </Heading>
+      {timeline ? (
+        <ol className="planner-timeline tripsage-access-timeline">
+          <BoundaryStop
+            time={`Xuất phát: ${schedule.startClockLabel ?? "chưa có giờ"}`}
+            title={direction === "outbound" ? "Khởi hành · Nơi xuất phát" : "Khởi hành · Điểm tập kết"}
+            originLabel={segments[0]?.from ?? ""}
+            leg={null}
+          />
+          <li className="planner-stop tripsage-access-timeline-legs">
+            <div className="planner-stop-node-col">
+              <span className="planner-stop-number" aria-hidden="true">{segments[0] ? ICON[segments[0].mode] : null}</span>
+              <span className="planner-stop-stem" aria-hidden="true" />
+            </div>
+            <div className="planner-stop-body"><ScheduleSteps schedule={schedule} /></div>
+          </li>
+          <BoundaryStop
+            time={`Đến nơi: ${schedule.endClockLabel ?? "chưa có giờ"}`}
+            title={direction === "outbound" ? "Tới điểm tập kết" : "Về tới nơi xuất phát"}
+            originLabel={segments.at(-1)?.to ?? ""}
+            leg={null}
+          >
+            {direction === "outbound" && isHaGiangLabel(segments.at(-1)?.to) && <ArrivalPrepBlock />}
+            {direction === "outbound" && !schedule.endsNextDay && (
+              <p className="planner-boundary-note">Nghỉ đêm tại khu vực này; thời gian còn lại trong ngày tự do, chưa xếp điểm tham quan.</p>
+            )}
+          </BoundaryStop>
+        </ol>
+      ) : <ScheduleSteps schedule={schedule} />}
+    </div>
+  );
+}
+
+function ScheduleSteps({ schedule }: { schedule: ReturnType<typeof buildAccessDirectionSchedule> }) {
+  return (
+    <>
       <ol className="tripsage-access-segments tripsage-access-schedule">
         {schedule.steps.map((step, index) => {
           if (step.kind === "CHECKIN") {
@@ -94,7 +133,7 @@ function Segments({
           {schedule.travelMinutes > 0 ? ` (trong đó ${formatDurationVi(schedule.travelMinutes)} di chuyển)` : ""}
         </p>
       )}
-    </div>
+    </>
   );
 }
 
@@ -125,8 +164,8 @@ export function TripsageAccessLegCard({
     return (
       <section className="tripsage-access tripsage-access-inline" aria-label={only === "outbound" ? "Chặng đi tới điểm tập kết" : "Chặng về nhà"}>
         {only === "outbound"
-          ? <Segments title={`Trước ngày 1 · ${leg.homeCity} → ${leg.hubName}`} direction="outbound" segments={leg.outbound} minutes={leg.outboundMinutes} headingLevel={inlineHeadingLevel} />
-          : <Segments title={`Sau ngày cuối · ${leg.hubName} → ${leg.homeCity}`} direction="return" segments={leg.return} minutes={leg.returnMinutes} headingLevel={inlineHeadingLevel} />}
+          ? <Segments title={`Trước ngày 1 · ${leg.homeCity} → ${leg.hubName}`} direction="outbound" segments={leg.outbound} minutes={leg.outboundMinutes} headingLevel={inlineHeadingLevel} timeline />
+          : <Segments title={`Sau ngày cuối · ${leg.hubName} → ${leg.homeCity}`} direction="return" segments={leg.return} minutes={leg.returnMinutes} headingLevel={inlineHeadingLevel} timeline />}
         {dirWarnings.length > 0 && (
           <ul className="tripsage-access-warn-list" data-testid="access-leg-warnings" role="note">
             {dirWarnings.map((warning, i) => (

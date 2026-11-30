@@ -621,6 +621,10 @@ export type AccessDirectionSchedule = {
   hasMissingDuration: boolean;
   startsWithFlight: boolean;
   warnings: string[];
+  /** First departure and last arrival clocks (e.g. "03:30", "04:10 (+1 ngày)"); null when not timed. */
+  startClockLabel: string | null;
+  endClockLabel: string | null;
+  endsNextDay: boolean;
 };
 
 export function formatDurationVi(minutes: number): string {
@@ -804,6 +808,10 @@ export function buildAccessDirectionSchedule(
     hasMissingDuration,
     startsWithFlight,
     warnings,
+    startClockLabel: firstStartMinute !== null ? formatClockOffsetVi(firstStartMinute) : null,
+    // prevEndMinute is the last segment's end only when that segment was fully timed.
+    endClockLabel: prevEndMinute !== null ? formatClockOffsetVi(prevEndMinute) : null,
+    endsNextDay: prevEndMinute !== null && prevEndMinute >= 1440,
   };
 }
 

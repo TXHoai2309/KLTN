@@ -87,8 +87,12 @@ Dòng tóm tắt lộ trình ở đầu mỗi ngày trên lịch trình, hiển 
 _Avoid_: Bus station suffix on self-drive trips, raw landmark endpoint as morning origin.
 
 **Arrival preparation step (bước chuẩn bị tại điểm đến)**:
-Bước chuyển tiếp linh động ngay sau chặng di chuyển tới Hà Giang hoặc điểm tập kết (về khách sạn gửi/cất đồ, nhận phòng tạm, nhận và kiểm tra xe thuê, nghỉ lấy sức) trước lượt tham quan đầu tiên. Bước này không áp khung phút cứng và không chặn lịch.
+Bước chuyển tiếp linh động ngay sau chặng di chuyển tới Hà Giang hoặc điểm tập kết (về khách sạn gửi/cất đồ, nhận phòng tạm, nhận và kiểm tra xe thuê, nghỉ lấy sức) trước lượt tham quan đầu tiên. Bước này không áp khung phút cứng và không chặn lịch. Khi có chặng tiếp cận, bước này thuộc ngày đi (lúc vừa tới điểm tập kết), không thuộc Ngày 1.
 _Avoid_: Fixed time block, scheduled visit, validation blocker.
+
+**Day departure marker (mốc xuất phát trong ngày)**:
+Mốc mở đầu timeline của mỗi ngày: rời từ đâu (nơi xuất phát, điểm tập kết hoặc khu vực nghỉ đêm tối trước) và khoảng mấy giờ, trước chặng tới điểm tham quan đầu tiên. Ở các ngày giữa, giờ xuất phát là giờ ước tính lùi từ giờ tới điểm đầu tiên, không phải mốc bị khóa.
+_Avoid_: First attraction, day route header, fixed start time.
 
 **Advisory notice (lưu ý linh động)**:
 Thông báo tư vấn gắn trên lịch trình khi giờ về dự kiến muộn hơn khung giờ mong muốn hoặc giờ nghỉ trưa lệch khung quen thuộc, kèm gợi ý điều chỉnh tùy chọn mà không đánh vi phạm hay khóa lưu chuyến.
@@ -147,7 +151,7 @@ Bản chặng tiếp cận mới nhất trong một cuộc trò chuyện. Mỗi 
 _Avoid_: Pinned access leg, any access leg card.
 
 **Travel day (ngày đi / ngày về)**:
-Ngày người đi di chuyển từ nhà tới điểm tập kết, hoặc từ điểm tập kết về nhà, theo chặng tiếp cận. Ngày đi và ngày về đứng trước và sau các ngày của chuyến đi nhưng không được tính vào số ngày chuyến đi.
+Ngày người đi di chuyển từ nhà tới điểm tập kết, hoặc từ điểm tập kết về nhà, theo chặng tiếp cận. Ngày đi và ngày về đứng trước và sau các ngày của chuyến đi nhưng không được tính vào số ngày chuyến đi. Ngày đi kết thúc bằng nghỉ đêm tại điểm tập kết; thời gian còn lại sau khi tới là thời gian tự do, không được xếp điểm tham quan.
 _Avoid_: Day 1, trip day.
 
 **Evening plan (tối nay)**:

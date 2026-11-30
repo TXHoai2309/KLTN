@@ -153,6 +153,12 @@ describe("Ticket 07: Trip detail travel day tabs & ACCESS excluded from pinned s
     expect(html).toContain("--tv-tab-color:var(--tv-ink-3)");
     expect(html).toContain("Trước ngày 1 · Đà Nẵng → TP Hà Giang");
     expect(html).toContain("Sau ngày cuối · TP Hà Giang → Đà Nẵng");
+    // Travel day is a timeline: departure marker, legs, arrival marker with preparation at the hub.
+    expect(html).toContain("Xuất phát: 18:00");
+    expect(html).toContain("Đến nơi: 03:30 (+1 ngày)");
+    expect(html).toContain("Chuẩn bị tại TP Hà Giang");
+    // Arrives after midnight, so no overnight at the hub on the travel day.
+    expect(html).not.toContain("Nghỉ đêm tại khu vực này");
     // Other pinned items remain in Mục đã ghim
     expect(html).toContain("Mục đã ghim");
     expect(html).toContain("Homestay Phố Cổ");

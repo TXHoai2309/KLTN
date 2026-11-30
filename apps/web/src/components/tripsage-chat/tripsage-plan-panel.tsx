@@ -19,6 +19,8 @@ import { resolveOvernightCheckinPresentation, resolvePreviousOvernightArea } fro
 import { scenicBufferMinutes } from "@/modules/trip-planner/planner-engine";
 import { ItineraryMap } from "@/components/trip-planner/itinerary-map";
 import {
+  dayDepartureMinute,
+  ItineraryDayDepartureCard,
   ItineraryOriginDepartureCard,
   ItineraryOriginReturnCard,
   ItineraryValidationPanel,
@@ -630,6 +632,11 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
             hasAccessLeg,
           })}
           hasAccessLeg={hasAccessLeg}
+        />
+      ) : activePlannerDay.day > 1 && previousOvernightArea && activePlannerDay.stops.length > 0 ? (
+        <ItineraryDayDepartureCard
+          fromLabel={previousOvernightArea}
+          startMinute={dayDepartureMinute(proposal.journeyPlan?.legs, activePlannerDay.day, activePlannerDay.stops[0]?.destination.id)}
         />
       ) : undefined;
     const returnCard =

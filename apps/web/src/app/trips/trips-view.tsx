@@ -61,6 +61,8 @@ import {
   lunchBreakAfter,
   breakfastText,
   nightRestText,
+  dayDepartureMinute,
+  ItineraryDayDepartureCard,
   ItineraryOriginDepartureCard,
   ItineraryOriginReturnCard,
   shouldShowHaGiangArrivalPrep,
@@ -1747,6 +1749,11 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                           hasAccessLeg,
                         })}
                         hasAccessLeg={hasAccessLeg}
+                      />
+                    ) : day.dayIndex > 1 && previousOvernightArea && day.visits.length > 0 ? (
+                      <ItineraryDayDepartureCard
+                        fromLabel={previousOvernightArea}
+                        startMinute={dayDepartureMinute(trip.journey?.plan?.legs, day.dayIndex, day.visits[0]?.destination.id)}
                       />
                     ) : undefined,
                   breakfast:

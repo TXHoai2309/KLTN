@@ -745,13 +745,18 @@ export function shouldShowHaGiangArrivalPrep(input: {
   outboundDistanceMeters?: number | null;
   hasAccessLeg?: boolean;
 }): boolean {
-  if (input.hasAccessLeg) return true;
+  // A hub already in Hà Giang is reached on the travel day, so preparation belongs there, not on Day 1.
+  if (input.hasAccessLeg) return !isHaGiangLabel(input.originLabel);
   if (input.outboundDistanceMeters != null && input.outboundDistanceMeters >= 50_000) return true;
-  const label = input.originLabel?.trim().toLowerCase() ?? "";
-  if (!label) return false;
-  return !label.includes("hà giang") && !label.includes("ha giang");
+  if (!input.originLabel?.trim()) return false;
+  return !isHaGiangLabel(input.originLabel);
 }
-function BoundaryStop({ time, title, originLabel, leg, children }: { time: string; title: string; originLabel: string; leg?: BoundaryLeg; children?: import("react").ReactNode }) {
+export function isHaGiangLabel(label: string | null | undefined): boolean {
+  const lower = label?.trim().toLowerCase() ?? "";
+  return lower.includes("hà giang") || lower.includes("ha giang");
+}
+/** `leg: null` hides the route metrics line (a marker with no routed leg of its own). */
+export function BoundaryStop({ time, title, originLabel, leg, children }: { time: string; title: string; originLabel: string; leg?: BoundaryLeg | null; children?: import("react").ReactNode }) {
   return <li className="planner-stop planner-stop-boundary">
     <div className="planner-stop-node-col">
       <span className="planner-stop-number" aria-hidden="true"><House size={13} /></span>
@@ -759,7 +764,7 @@ function BoundaryStop({ time, title, originLabel, leg, children }: { time: strin
     </div>
     <div className="planner-stop-body">
       <div className="planner-stop-time-row"><span className="planner-stop-time"><Clock size={12} aria-hidden="true" /><span>{time}</span></span></div>
-      <div className="planner-boundary-card"><strong>{title}</strong><p>{originLabel}</p><BoundaryMetrics leg={leg} />{children}</div>
+      <div className="planner-boundary-card"><strong>{title}</strong><p>{originLabel}</p>{leg !== null && <BoundaryMetrics leg={leg} />}{children}</div>
     </div>
   </li>;
 }
@@ -783,33 +788,58 @@ export function ItineraryOriginDepartureCard({
   return (
     <BoundaryStop
       time={`Xuất phát: ${journeyClock(startMinute)}`}
-      title={showArrivalPrep ? "Chặng lên Hà Giang · Nơi xuất phát hành trình" : "Khởi hành · Nơi xuất phát hành trình"}
+      title={showArrivalPrep ? "Chặng lên Hà Giang · Nơi xuất phát hành trình" : hasAccessLeg ? "Khởi hành · Điểm tập kết" : "Khởi hành · Nơi xuất phát hành trình"}
       originLabel={originLabel}
       leg={outboundLeg}
     >
       {showArrivalPrep && (
-        <div className="planner-boundary-prep" data-testid="arrival-prep-ha-giang">
+        <ArrivalPrepBlock>
           {arrivalMinute != null && (
             <p className="planner-boundary-metrics">
               Dự kiến tới khu vực cửa ngõ Hà Giang: ~{journeyClock(arrivalMinute)}
             </p>
           )}
-          <div className="planner-boundary-prep-head">
-            <strong>Chuẩn bị tại TP Hà Giang</strong>
-            <span className="planner-flex-badge">linh động</span>
-          </div>
-          <p className="planner-boundary-note">
-            Về khách sạn nhận phòng hoặc gửi đồ, nhận và kiểm tra xe tại trung tâm TP Hà Giang, nghỉ nhẹ ăn uống trước khi vào điểm tham quan đầu tiên (khung giờ linh động, không khóa cứng).
-          </p>
-          {hasAccessLeg && (
-            <p className="planner-boundary-note">
-              Lưu ý: xe khách/tàu/máy bay đưa tới Hà Nội hoặc trung tâm TP Hà Giang, sau đó mới chuyển sang xe di chuyển các điểm đồi núi.
-            </p>
-          )}
-        </div>
+        </ArrivalPrepBlock>
+      )}
+      {showArrivalPrep && hasAccessLeg && (
+        <p className="planner-boundary-note">
+          Lưu ý: xe khách/tàu/máy bay đưa tới Hà Nội hoặc trung tâm TP Hà Giang, sau đó mới chuyển sang xe di chuyển các điểm đồi núi.
+        </p>
       )}
     </BoundaryStop>
   );
+}
+/** Glossary: Arrival preparation step — flexible, never a locked time block. */
+export function ArrivalPrepBlock({ children }: { children?: ReactNode }) {
+  return (
+    <div className="planner-boundary-prep" data-testid="arrival-prep-ha-giang">
+      {children}
+      <div className="planner-boundary-prep-head">
+        <strong>Chuẩn bị tại TP Hà Giang</strong>
+        <span className="planner-flex-badge">linh động</span>
+      </div>
+      <p className="planner-boundary-note">
+        Về khách sạn nhận phòng hoặc gửi đồ, nhận và kiểm tra xe tại trung tâm TP Hà Giang, nghỉ nhẹ ăn uống trước khi vào điểm tham quan đầu tiên (khung giờ linh động, không khóa cứng).
+      </p>
+    </div>
+  );
+}
+/** Glossary: Day departure marker for Day 2+. The time is the planned first drive's start, an estimate rather than a locked slot. */
+export function ItineraryDayDepartureCard({ fromLabel, startMinute }: { fromLabel: string; startMinute: number | null }) {
+  return (
+    <BoundaryStop
+      time={startMinute == null ? "Xuất phát" : `Xuất phát: ~${journeyClock(startMinute)}`}
+      title="Khởi hành · Nơi nghỉ đêm"
+      originLabel={fromLabel}
+      leg={null}
+    />
+  );
+}
+/** Start minute of the day's first drive: the TRANSFER leg that reaches the day's first stop. */
+export function dayDepartureMinute(legs: JourneyPlan["legs"] | null | undefined, day: number, firstStopId: string | null | undefined): number | null {
+  if (!firstStopId) return null;
+  const leg = legs?.find(l => l.day === day && l.kind === "TRANSFER" && l.to.kind === "ATTRACTION" && l.to.destinationId === firstStopId);
+  return leg?.startMinute ?? null;
 }
 export function ItineraryOriginReturnCard({ originLabel, endMinute, returnDeadlineMinute, returnLeg }: { originLabel: string; endMinute: number | null; returnDeadlineMinute: number | null; returnLeg?: BoundaryLeg }) {
   const lateBeyondWish = endMinute != null && returnDeadlineMinute != null && endMinute > returnDeadlineMinute;

@@ -789,7 +789,7 @@ export function DayTimeline({
             {day.routeLabel && (
               <span className="dt-day-route">
                 <Compass size={15} aria-hidden="true" />
-                {day.routeLabel}
+                <span className="dt-day-meta-label">Tuyến cả ngày:</span> {day.routeLabel}
               </span>
             )}
             {day.transport && (
@@ -806,6 +806,7 @@ export function DayTimeline({
               day.totalTravelSeconds != null &&
               day.totalDistanceMeters > 0 && (
                 <span>
+                  <span className="dt-day-meta-label">Tổng ngày:</span>{" "}
                   {formatDistanceKmVi(day.totalDistanceMeters)} ·{" "}
                   {formatTravelDurationApproxVi(day.totalTravelSeconds / 60)} lái xe
                 </span>
@@ -821,6 +822,20 @@ export function DayTimeline({
       )}
       {(day.stops.length > 0 || Boolean(day.departureCard) || Boolean(day.returnCard) || suggestionMarkers.length > 0) && (
         <ol className="dt-visits">
+          {/* Breakfast precedes the day's departure marker. */}
+          {orderedStops.length > 0 && day.breakfast && (
+            <li className="dt-break-item">
+              <span aria-hidden="true" />
+              <div className="dt-visit-time">
+                <strong>{minuteLabel(day.breakfast.minute)}</strong>
+                <span>{day.breakfast.durationMinutes} phút</span>
+              </div>
+              <p className="planner-break dt-break-line">
+                <Coffee size={13} aria-hidden="true" />
+                <strong>Ăn sáng</strong> {day.breakfast.text}
+              </p>
+            </li>
+          )}
           {day.departureCard}
           {timelineGroups.map((group) => {
             if (group.kind === "photo_group") {
@@ -839,20 +854,6 @@ export function DayTimeline({
 
               return (
                 <Fragment key={firstStop.id}>
-                  {group.startIndex === 0 && day.breakfast && (
-                    <li className="dt-break-item">
-                      <span aria-hidden="true" />
-                      <div className="dt-visit-time">
-                        <strong>{minuteLabel(day.breakfast.minute)}</strong>
-                        <span>{day.breakfast.durationMinutes} phút</span>
-                      </div>
-                      <p className="planner-break dt-break-line">
-                        <Coffee size={13} aria-hidden="true" />
-                        <strong>Ăn sáng</strong> {day.breakfast.text}
-                      </p>
-                    </li>
-                  )}
-
                   {firstStop.travelFromPrevious && (
                     <li className="dt-break-item dt-leg-item">
                       <span aria-hidden="true" />
@@ -993,19 +994,6 @@ export function DayTimeline({
 
             return (
               <Fragment key={stop.id}>
-                {index === 0 && day.breakfast && (
-                  <li className="dt-break-item">
-                    <span aria-hidden="true" />
-                    <div className="dt-visit-time">
-                      <strong>{minuteLabel(day.breakfast.minute)}</strong>
-                      <span>{day.breakfast.durationMinutes} phút</span>
-                    </div>
-                    <p className="planner-break dt-break-line">
-                      <Coffee size={13} aria-hidden="true" />
-                      <strong>Ăn sáng</strong> {day.breakfast.text}
-                    </p>
-                  </li>
-                )}
 
                 {stop.travelFromPrevious && (
                   <li className="dt-break-item dt-leg-item">

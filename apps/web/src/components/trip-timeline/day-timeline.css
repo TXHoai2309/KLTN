@@ -118,6 +118,11 @@
   min-width: 0;
 }
 
+.dt-day-meta .dt-day-meta-label {
+  color: var(--tv-ink-2);
+  font-weight: 400;
+}
+
 .dt-day-meta .dt-day-route {
   color: var(--tv-ink);
 }

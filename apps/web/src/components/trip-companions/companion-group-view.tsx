@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import Link from "next/link";
 import { authClient } from "@/lib/auth-client";
+import { dayDepartureMinute, ItineraryDayDepartureCard } from "@/components/trip-planner/planner-presentation";
 import {
   Calendar,
   CalendarDays,
@@ -1333,6 +1334,12 @@ function CompanionGroupContent({
                     totalDistanceMeters: groupTotalDistance && groupTotalDistance > 0 ? groupTotalDistance : null,
                     totalTravelSeconds: groupTotalSeconds && groupTotalSeconds > 0 ? groupTotalSeconds : null,
                     emptyMessage: "Chưa có điểm dừng nào được lên lịch cho ngày này.",
+                    departureCard: day.dayIndex > 1 && previousOvernightArea && day.visits.length > 0 ? (
+                      <ItineraryDayDepartureCard
+                        fromLabel={previousOvernightArea}
+                        startMinute={dayDepartureMinute(currentGroup.meetingPoint?.plan?.legs, day.dayIndex, day.visits[0]?.destination.destinationId)}
+                      />
+                    ) : undefined,
                     stops,
                     chosenLodging: day.dayIndex < totalDays && !eveningPlan && dayLodging
                       ? { nightIndex: dayLodging.nightIndex, name: dayLodging.name, placeId: dayLodging.placeId }

@@ -13,7 +13,31 @@ import {
   JourneyMissingNotice,
   TripOverviewCard,
   lunchBreakAfter,
+  dayDepartureMinute,
+  ItineraryDayDepartureCard,
+  shouldShowHaGiangArrivalPrep,
 } from "./planner-presentation";
+
+describe("Day departure marker", () => {
+  it("puts arrival preparation on Day 1 only when the access-leg hub is outside Hà Giang", () => {
+    expect(shouldShowHaGiangArrivalPrep({ originLabel: "TP Hà Giang (bến xe phía Nam)", outboundDistanceMeters: 80_000, hasAccessLeg: true })).toBe(false);
+    expect(shouldShowHaGiangArrivalPrep({ originLabel: "Hà Nội (bến xe Mỹ Đình)", hasAccessLeg: true })).toBe(true);
+  });
+
+  it("takes the start of the transfer that reaches the day's first stop", () => {
+    const route = { status: "VERIFIED" as const, reason: null, durationSeconds: 6360, distanceMeters: 56_500, provider: null };
+    const legs: JourneyPlan["legs"] = [
+      { kind: "TRANSFER", day: 2, from: { kind: "ATTRACTION", destinationId: "a" }, to: { kind: "ATTRACTION", destinationId: "b" }, route, startMinute: 450, endMinute: 556, restMinutes: 0 },
+      { kind: "TRANSFER", day: 2, from: { kind: "ATTRACTION", destinationId: "b" }, to: { kind: "ATTRACTION", destinationId: "c" }, route, startMinute: 700, endMinute: 800, restMinutes: 0 },
+    ];
+    expect(dayDepartureMinute(legs, 2, "b")).toBe(450);
+    expect(dayDepartureMinute(legs, 2, "x")).toBeNull();
+    const html = renderToStaticMarkup(createElement(ItineraryDayDepartureCard, { fromLabel: "Yên Minh", startMinute: 450 }));
+    expect(html).toContain("Xuất phát: ~07:30");
+    expect(html).toContain("Yên Minh");
+    expect(html).not.toContain("Chưa đủ dữ liệu đường đi");
+  });
+});
 
 describe("Itinerary Journey UI (Tickets 03, 04, 05)", () => {
   const sampleJourneyPlan: JourneyPlan = {
