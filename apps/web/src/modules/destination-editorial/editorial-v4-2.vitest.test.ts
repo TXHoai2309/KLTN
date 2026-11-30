@@ -191,7 +191,7 @@ describe("V4.2 readable composition", () => {
     expect(compiled.children).toHaveLength(1);
     expect(compiled.children[0]!.title).toBe("Nội dung gốc");
     const html = renderToStaticMarkup(React.createElement(EditorialRenderer, { data: context, editorial: resolveEditorial(layout, context)! }));
-    expect(html).toContain("emg-gen-cols-1");
+    expect(html).toContain('class="ed-section"'); expect(html).not.toContain("grid-template-columns");
     expect(html).toContain("Nội dung gốc");
   });
 
@@ -218,7 +218,7 @@ describe("V4.2 readable composition", () => {
   it("renders the editorial Hero with the shared cover styling and bounds unknown originals", () => {
     const layout: EditorialLayoutV2 = { ...base, hero: { composition: "EDITORIAL", locked: false } };
     const html = renderToStaticMarkup(React.createElement(EditorialRenderer, { data: context, editorial: resolveEditorial(layout, context)! }));
-    expect(html).toContain("emg-hero-cover");
+    expect(html).toContain("ed-hero--cover");
     expect(html).not.toContain("emg-hero-editorial");
   });
 });

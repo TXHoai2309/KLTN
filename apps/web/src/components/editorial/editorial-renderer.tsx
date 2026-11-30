@@ -17,11 +17,13 @@ export default function EditorialRenderer({
   data,
   editorial,
   summarySlot,
+  heroBadge,
   sanitizeForReader = true,
 }: {
   data: EditorialPageData;
   editorial: ResolvedEditorial;
   summarySlot?: React.ReactNode;
+  heroBadge?: React.ReactNode;
   sanitizeForReader?: boolean;
 }) {
   if (isV2Layout(editorial.layout)) {
@@ -30,6 +32,7 @@ export default function EditorialRenderer({
         data={data}
         editorial={editorial}
         summarySlot={summarySlot}
+        heroBadge={heroBadge}
         sanitizeForReader={sanitizeForReader}
       />
     );

@@ -17,7 +17,9 @@ export function editorialHeroPlan(layout: EditorialLayout, image?: ResolvedEdito
   const limited = known && (image!.width! < 1200 || image!.height! < 600);
   const ratio = known ? image!.width! / image!.height! : 1.6;
   const crop = (hero as any)?.crop;
-  const composition = !image ? "EDITORIAL" : requested === "PANORAMA" && (limited || !known) ? "EDITORIAL"
+  // A low-resolution photo cannot carry a full-bleed or cover opening: centred inside a wide frame it
+  // floats in empty margins. Split pairs it, at its native size, with the title panel and fills the row.
+  const composition = !image ? "EDITORIAL" : limited ? "SPLIT" : requested === "PANORAMA" && !known ? "EDITORIAL"
     : requested === "PANORAMA" && (ratio < 1 || crop === "portrait") ? "SPLIT" : requested;
   return { requested, composition, limited, known, ratio, reason: !image ? null : limited ? "LOW_RESOLUTION" : !known ? "UNKNOWN_RESOLUTION" : composition !== requested ? "PORTRAIT_SOURCE" : null };
 }

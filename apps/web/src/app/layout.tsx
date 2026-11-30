@@ -18,6 +18,7 @@ import "../components/trip-timeline/day-timeline.css";
 import "../components/published-content-profile.css";
 import "../components/editorial/editorial.css";
 import "../components/editorial/editorial-generative.css";
+import "../components/editorial/editorial-v5.css";
 import "../components/map/map.css";
 import "../components/auth-required-dialog.css";
 import "../components/assistant/assistant.css";

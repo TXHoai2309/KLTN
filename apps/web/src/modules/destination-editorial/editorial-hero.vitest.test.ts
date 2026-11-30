@@ -29,7 +29,8 @@ describe("Premium Hero safety and backward compatibility", () => {
   it("adapts small and portrait originals without changing the saved choice", () => {
     const c = editorialFixture(), base = autoLayout(c), image = resolveEditorial(base, c)!.media[0]!;
     base.hero = { composition: "PANORAMA", locked: true };
-    expect(editorialHeroPlan(base, { ...image, width: 565, height: 353 })).toMatchObject({ requested: "PANORAMA", composition: "EDITORIAL", limited: true });
+    expect(editorialHeroPlan(base, { ...image, width: 565, height: 353 })).toMatchObject({ requested: "PANORAMA", composition: "SPLIT", limited: true });
+    expect(editorialHeroPlan({ ...base, hero: { composition: "EDITORIAL", locked: false } }, { ...image, width: 597, height: 335 })).toMatchObject({ composition: "SPLIT", reason: "LOW_RESOLUTION" });
     expect(editorialHeroPlan(base, { ...image, width: 1400, height: 1900 }).composition).toBe("SPLIT");
     expect(base.hero).toEqual({ composition: "PANORAMA", locked: true });
     expect(editorialHeroPlan(base).composition).toBe("EDITORIAL");

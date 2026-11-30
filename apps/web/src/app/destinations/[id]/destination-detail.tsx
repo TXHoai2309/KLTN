@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { DestinationAiFab } from "@/components/destination-ai-fab";
 import { DestinationSummaryCard } from "./destination-summary-card";
+import { DestinationWeatherPill } from "@/components/destination-weather-pill";
 import { cleanAreaDisplayLabel, cleanCategoryDisplayLabel, cleanDocumentSourceTitle, cleanPlaceDisplayName, cleanTravelerDisplay } from "@/lib/traveler-display-clean";
 import { editorialValue, editorialVisitData, hasEditorialCoordinates, hasEditorialFacts } from "@/modules/destination-editorial/editorial-display-policy";
 import { formatPlannerDurationSummary, type PublicDestinationDetail } from "@/modules/destination/public-destination-contract";
@@ -144,7 +145,8 @@ export default function DestinationDetail({
       returnTo={resolveExploreReturnTo(returnTo)}
       topActions={<FavoriteButton targetType="destinations" targetId={d.id} />}
     >
-      <EditorialRenderer data={d} editorial={editorial} summarySlot={summaryCard} />
+      {/* Editorial pages already show favorite, AI, facts and map elsewhere: only today's weather stays, on the cover. */}
+      <EditorialRenderer data={d} editorial={editorial} heroBadge={<DestinationWeatherPill destinationId={d.id} enabled={hasEditorialCoordinates(d)} />} />
       <div id="thoi-tiet-chi-tiet" className="public-detail-weather-editorial"><DestinationWeatherCard destinationId={d.id} /></div>
       <DestinationAiFab destinationId={d.id} destinationName={displayName} />
     </Shell>

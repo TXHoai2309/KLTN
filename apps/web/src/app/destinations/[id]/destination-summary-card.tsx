@@ -1,25 +1,19 @@
 "use client";
 
-import React, { useEffect, useState, type ReactNode } from "react";
+import React, { useState, type ReactNode } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import { CalendarDays, Clock, CloudSun, MapPin, MessageSquare, Sparkles, Ticket } from "lucide-react";
 import FavoriteButton from "@/components/favorite-button";
 import { cleanAreaDisplayLabel, cleanPlaceDisplayName } from "@/lib/traveler-display-clean";
 import { formatPlannerDurationSummary } from "@/modules/destination/public-destination-contract";
-import { formatMinute, todayInVietnam } from "@/modules/trip-weather/sun-times";
-import type { DestinationWeather } from "@/modules/trip-weather/destination-weather-service";
+import { useTodayWeather } from "@/components/destination-weather-pill";
 
 export type OpeningHourDaySummary = {
   dayOfWeek: string;
   label: string;
   value: string;
 };
-
-type WeatherBrief =
-  | { status: "idle" }
-  | { status: "loaded"; minC: number | null; maxC: number | null; rainPct: number | null; sunrise: string; sunset: string }
-  | { status: "unavailable" };
 
 const WEEKDAY_VN_TO_KEY: Record<string, string> = {
   Mon: "MONDAY",
@@ -70,34 +64,7 @@ export function DestinationSummaryCard({
     const todayKey = currentVietnamWeekday();
     return hours.find(h => h.dayOfWeek === todayKey)?.dayOfWeek ?? hours[0]?.dayOfWeek ?? todayKey;
   });
-  const [weather, setWeather] = useState<WeatherBrief>({ status: "idle" });
-
-  useEffect(() => {
-    if (!hasCoordinates) return;
-    const controller = new AbortController();
-    const today = todayInVietnam();
-    fetch(`/api/destinations/${encodeURIComponent(destinationId)}/weather?date=${encodeURIComponent(today)}`, {
-      signal: controller.signal,
-    })
-      .then(async response => {
-        const body = (await response.json()) as { success?: boolean; data?: DestinationWeather };
-        if (!response.ok || !body.success || !body.data) throw new Error("weather");
-        const { sunTimes, forecast } = body.data;
-        const todayForecast = forecast.status === "UNAVAILABLE" ? null : forecast.days.find(d => d.date === today) ?? forecast.days[0] ?? null;
-        setWeather({
-          status: "loaded",
-          minC: todayForecast?.minTemperatureC ?? null,
-          maxC: todayForecast?.maxTemperatureC ?? null,
-          rainPct: todayForecast?.maxPrecipitationProbability ?? null,
-          sunrise: formatMinute(sunTimes.sunriseMinute),
-          sunset: formatMinute(sunTimes.sunsetMinute),
-        });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setWeather({ status: "unavailable" });
-      });
-    return () => controller.abort();
-  }, [destinationId, hasCoordinates]);
+  const weather = useTodayWeather(destinationId, hasCoordinates);
 
   const activeDay = hours.find(h => h.dayOfWeek === selectedDay) ?? hours[0] ?? null;
   const planHref = `/assistant?destinationId=${encodeURIComponent(destinationId)}&mustInclude=${encodeURIComponent(destinationId)}&intent=plan` as Route;

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/components/map/destination-map", () => ({ default: () => null }));
-import { autoLayoutV2, EditorialLayoutGenerationError, getAllLayoutNodes } from "./editorial-engine";
+import { autoLayoutV2, EditorialLayoutGenerationError, getAllLayoutNodes, usableEditorialMedia } from "./editorial-engine";
 import { buildCanonicalContentAst } from "./editorial-ast";
 import { bacMeContext } from "./__fixtures__/bac-me-v4";
 
@@ -61,6 +61,16 @@ describe("bounded deterministic Editorial V2 fallback", () => {
     expect(failure).toBeInstanceOf(EditorialLayoutGenerationError);
     expect(failure).toMatchObject({ code: "NODE_LIMIT", expectedNodeCount: 50, actualNodeCount: 57 });
     expect((failure as Error).message).not.toContain(context.description);
+  });
+
+  it("places every usable image, whatever the image count or section count", () => {
+    for (const description of [paragraph(0), [paragraph(0), `## Khởi đầu\n${paragraph(1)}`].join("\n\n")]) {
+      for (let count = 1; count <= 4; count++) {
+        const context = { ...contextWith(description), media: bacMeContext.media.slice(0, count) };
+        const placed = getAllLayoutNodes(autoLayoutV2(context)).flatMap(node => node.mediaIds ?? []);
+        expect(placed.sort(), `${count} ảnh`).toEqual(usableEditorialMedia(context).map(m => m.id).sort());
+      }
+    }
   });
 
   it("leaves a normal-sized deterministic layout unchanged", () => {

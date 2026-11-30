@@ -224,6 +224,9 @@
 .emg .emg-hero-split .emg-title { padding: clamp(24px, 3.5cqi, 48px); }
 .emg .emg-hero-split .emg-hero-visual { padding: clamp(16px, 2cqi, 24px) clamp(16px, 2cqi, 24px) clamp(16px, 2cqi, 24px) 0; }
 .emg .emg-hero-split .emg-photo img, .emg .emg-hero-split .emg-photo-fallback { aspect-ratio: var(--emg-split-ratio, 1.15); }
+/* A small original keeps its own shape and size (no upscaling blur), centred in its half. */
+.emg .emg-hero-split .emg-photo[data-resolution="limited"] { margin-inline: auto; }
+.emg .emg-hero-split .emg-photo[data-resolution="limited"] img { aspect-ratio: var(--emg-source-ratio); object-fit: cover; }
 /* Cover: expressive masthead, fine rule, central photograph; no text over untested photos. */
 .emg .emg-hero-cover { padding: clamp(30px, 4cqi, 56px) var(--emg-gutter) 0; }
 .emg .emg-hero-cover .emg-title { text-align: center; max-width: 1000px; margin: auto; padding-bottom: clamp(28px, 3.8cqi, 48px); }
@@ -448,3 +451,6 @@
 .emg-toc-card {
   box-shadow: none;
 }
+
+/* Legacy v1 layouts: same justified body text as the v2 article (editorial-v5.css). */
+.emg .emg-prose p { text-align: justify; text-justify: inter-word; hyphens: none; }

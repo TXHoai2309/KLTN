@@ -292,10 +292,12 @@ export function autoLayoutV2(context: EditorialContext, seed?: EditorialLayoutV2
     }
   }
 
-  if (remaining.length >= 2) {
+  // No text section to pair with: the story image joins the gallery instead of being dropped.
+  if (storyImage && !parsedSections.length) remaining.unshift(storyImage);
+  if (remaining.length) {
     sections.push({
       id: "gallery",
-      type: "IMAGE_MOSAIC",
+      type: remaining.length === 1 ? "IMAGE" : "IMAGE_MOSAIC",
       hidden: false,
       locked: false,
       title: "",

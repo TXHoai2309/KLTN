@@ -614,7 +614,7 @@ Ngày nay khu căn cứ trở thành địa chỉ đỏ giáo dục truyền th�
       expect(htmlV2).toContain("Địa hình karst hùng vĩ");
 
       // V2 renders with generative class namespace
-      expect(htmlV2).toContain("emg-gen");
+      expect(htmlV2).toContain('<article class="ed"');
     });
 
     it("rejects AI proposals attempting to inject arbitrary external media URLs or IDs", () => {

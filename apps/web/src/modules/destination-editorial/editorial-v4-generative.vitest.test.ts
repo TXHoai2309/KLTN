@@ -445,6 +445,6 @@ describe("V3.6 Backward Compatibility & Dual-Version Interoperability", () => {
 
     expect(htmlV1).toContain("Miền xanh");
     expect(htmlV2).toContain("Miền xanh");
-    expect(htmlV2).toContain("emg-gen");
+    expect(htmlV2).toContain('<article class="ed"');
   });
 });
