@@ -28,7 +28,6 @@ const planOutput = (
   operations: [],
   originClocks: {
     departureTime: null,
-    returnDeadlineTime: null,
     returnDepartureTime: null,
     rescheduleDayOne: false,
   },
@@ -132,7 +131,6 @@ function createE2eHarness() {
         confirmed: true,
       },
       departureMinute: 360,
-      returnDeadlineMinute: 1260,
       returnDepartureMinute: null,
     },
     plan: null,
@@ -512,7 +510,6 @@ describe("Saved-trip assistant Ticket 07: Vertical acceptance E2E (Seam 1 + Seam
           confirmed: true,
         },
         departureMinute: 360,
-        returnDeadlineMinute: 1260,
         returnDepartureMinute: null,
       },
       days: [

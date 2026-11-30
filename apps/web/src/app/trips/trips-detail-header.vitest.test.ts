@@ -50,7 +50,6 @@ function makeDetailedTrip(): TripDetail {
       journey: {
         origin: { label: "TP Hà Giang", latitude: 22.82, longitude: 104.98, source: "MANUAL", confirmed: true },
         departureMinute: 420,
-        returnDeadlineMinute: 1080,
         returnDepartureMinute: null,
       },
       visitFingerprint: "fp-1",
@@ -162,7 +161,7 @@ describe("Ticket 12: Trip detail header, RouteStrip, single primary CTA & mobile
 
     // Existing actions preserved
     expect(html).toContain("Chỉnh sửa hành trình");
-    expect(html).toContain("Đổi giờ xuất phát");
+    expect(html).toContain("Đổi nơi xuất phát");
     expect(html).toContain("Tìm bạn đồng hành");
 
     // Mobile topbar, hero image, and sticky bottom bar

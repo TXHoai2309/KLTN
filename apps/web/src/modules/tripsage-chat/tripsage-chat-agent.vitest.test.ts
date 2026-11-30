@@ -187,14 +187,15 @@ describe("Tripsage required-information gate & ADR-44 assumed draft", () => {
     expect(fed).toContain("originConfirmation");
   });
 
-  it("fills missing first-cluster fields with ADR-44 server assumptions and marks them assumed", async () => {
+  it("fills missing first-cluster fields with ADR-44/ADR-63 server assumptions (coach from Hà Nội to TP Hà Giang hub) and marks them assumed", async () => {
     const model = scripted([propose([["a", "b"]]), { text: "Đây là bản nháp giả định." }]);
     const sse = await run(model, {}, null, { durationDays: 1 });
     const itinerary = plannerResultSchema.parse(parts(sse).find(p => p.type === "data-itinerary")!.data);
     expect(itinerary.assumedFields).toEqual(expect.arrayContaining(["transport", "startDate", "origin"]));
     expect(itinerary.assumedFields).not.toContain("durationDays");
     expect(itinerary.eligibleForFinalConfirmation).toBe(false);
-    expect(itinerary.requirement.journey?.origin?.label).toBe("Hà Nội (bến xe Mỹ Đình)");
+    expect(itinerary.requirement.journey?.origin?.label).toBe("TP Hà Giang (bến xe phía Nam)");
+    expect(itinerary.requirement.journey?.wayToHaGiang).toBe("COACH");
   });
 
   it("does not spend a proposal on a gated unconfirmed-origin call, and recordTripInfo takes effect in the same turn", async () => {
@@ -229,12 +230,12 @@ describe("Tripsage required-information gate & ADR-44 assumed draft", () => {
     expect(JSON.stringify(model.doStreamCalls[1]!.prompt)).toContain("PAST_DATE");
   });
 
-  it("applies default 07:00 and 18:00 clocks when the journey has a confirmed origin without explicit clocks", async () => {
+  it("applies the default 07:00 departure when the journey has a confirmed origin without explicit clocks", async () => {
     const model = scripted([propose([["a", "b"]]), { text: "Xong." }]);
-    const sse = await run(model, {}, withJourney({ departureMinute: null, returnDeadlineMinute: null }));
+    const sse = await run(model, {}, withJourney({ departureMinute: null }));
     const result = plannerResultSchema.parse(parts(sse).find(p => p.type === "data-itinerary")!.data);
     expect(result.requirement.journey?.departureMinute).toBe(420);
-    expect(result.requirement.journey?.returnDeadlineMinute).toBe(1080);
+    expect(result.requirement.journey).not.toHaveProperty("returnDeadlineMinute");
   });
 
   it("suggestReplies streams validated quick replies", async () => {

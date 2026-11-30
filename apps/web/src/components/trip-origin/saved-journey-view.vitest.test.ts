@@ -28,7 +28,6 @@ describe("Saved Journey & Privacy UI (Tickets 06, 08, 09)", () => {
       },
       returnDepartureMinute: null,
     departureMinute: 390, // 06:30
-      returnDeadlineMinute: 1140, // 19:00
     },
     plan: {
       policy: "roadside-rest-v1",
@@ -136,7 +135,7 @@ describe("Saved Journey & Privacy UI (Tickets 06, 08, 09)", () => {
       expect(html).toContain("105.79550");
       expect(html).toContain("Khởi hành Ngày 1:");
       expect(html).toContain("06:30");
-      expect(html).toContain("Hạn về Ngày 2:");
+      expect(html).not.toContain("Hạn về"); // ADR-62
       expect(html).toContain("19:00");
       expect(html).toContain("Nghỉ ven đường: <strong>+60 phút</strong>");
       expect(html).toContain("560 km");
@@ -144,12 +143,15 @@ describe("Saved Journey & Privacy UI (Tickets 06, 08, 09)", () => {
         "* Lịch trình chưa bao gồm thời gian nhận/trả phòng lưu trú (homestay/khách sạn)."
       );
 
-      // Timeline has outbound card on Day 1
+      // Timeline has outbound card on Day 1 and includes outbound distance/time in Tổng ngày
       expect(html).toContain("Xuất phát: 06:30");
+      expect(html).toContain("Nhà riêng Cầu Giấy → Cột cờ Lũng Cú");
       expect(html).toContain("Nơi xuất phát hành trình");
+      expect(html).toContain("280 km");
 
       // Timeline has return card on Day 2
       expect(html).toContain("Về đến nơi: 18:30");
+      expect(html).toContain("Sông Nho Quế → Nhà riêng Cầu Giấy");
       expect(html).not.toContain("Hạn về: 19:00");
       expect(html).toContain("Điểm kết thúc hành trình");
     });
@@ -167,7 +169,7 @@ describe("Saved Journey & Privacy UI (Tickets 06, 08, 09)", () => {
       expect(html).not.toContain("21.03330");
       expect(html).not.toContain("105.79550");
       expect(html).not.toContain("data-testid=\"trip-saved-journey-section\"");
-      expect(html).not.toContain("Đổi giờ xuất phát");
+      expect(html).not.toContain("Đổi nơi xuất phát");
       expect(html).not.toContain("Bổ sung nơi xuất phát");
 
       // Member still sees destination stops normally
@@ -181,7 +183,7 @@ describe("Saved Journey & Privacy UI (Tickets 06, 08, 09)", () => {
       const trip = createTrip();
       const html = renderToStaticMarkup(createElement(TripDetailView, { trip }));
 
-      expect(html).toContain("Đổi giờ xuất phát");
+      expect(html).toContain("Đổi nơi xuất phát");
     });
 
     it("does not show edit journey action for completed trips", () => {
@@ -191,7 +193,7 @@ describe("Saved Journey & Privacy UI (Tickets 06, 08, 09)", () => {
       });
       const html = renderToStaticMarkup(createElement(TripDetailView, { trip }));
 
-      expect(html).not.toContain("Đổi giờ xuất phát");
+      expect(html).not.toContain("Đổi nơi xuất phát");
     });
   });
 

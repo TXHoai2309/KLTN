@@ -163,6 +163,8 @@ export async function writeDestinationV3(
         "suggestedDurationMinutes",
         "minimumDurationMinutes",
         "isOutdoor",
+        "bestMonths",
+        "isMountainPass",
         "bestVisitTime",
         "visitNotes",
       ] as const)

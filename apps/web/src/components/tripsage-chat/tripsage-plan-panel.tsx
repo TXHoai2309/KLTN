@@ -620,10 +620,13 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
     const outboundLeg = proposal.journeyPlan?.legs.find((l) => l.kind === "OUTBOUND");
     const returnLeg = proposal.journeyPlan?.legs.find((l) => l.kind === "RETURN");
     const originNode = proposal.requirement.journey?.origin;
+    const firstStopName = cleanPlaceDisplayName(stops[0]?.name ?? "") || stops[0]?.name || null;
+    const lastStopName = cleanPlaceDisplayName(stops.at(-1)?.name ?? "") || stops.at(-1)?.name || previousOvernightArea || null;
     const departureCard =
       activePlannerDay.day === 1 && originNode ? (
         <ItineraryOriginDepartureCard
           originLabel={cleanOriginLabel || originNode.label}
+          destinationLabel={firstStopName}
           startMinute={proposal.requirement.journey?.departureMinute ?? null}
           outboundLeg={outboundLeg ? { route: outboundLeg.route, restMinutes: outboundLeg.restMinutes } : undefined}
           showArrivalPrep={shouldShowHaGiangArrivalPrep({
@@ -636,6 +639,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
       ) : activePlannerDay.day > 1 && previousOvernightArea && activePlannerDay.stops.length > 0 ? (
         <ItineraryDayDepartureCard
           fromLabel={previousOvernightArea}
+          destinationLabel={firstStopName}
           startMinute={dayDepartureMinute(proposal.journeyPlan?.legs, activePlannerDay.day, activePlannerDay.stops[0]?.destination.id)}
         />
       ) : undefined;
@@ -643,8 +647,8 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
       activePlannerDay.day === totalDays && originNode ? (
         <ItineraryOriginReturnCard
           originLabel={cleanOriginLabel || originNode.label}
+          fromLabel={lastStopName}
           endMinute={returnLeg?.endMinute ?? null}
-          returnDeadlineMinute={proposal.requirement.journey?.returnDeadlineMinute ?? null}
           returnLeg={returnLeg ? { route: returnLeg.route, restMinutes: returnLeg.restMinutes } : undefined}
         />
       ) : undefined;
@@ -676,7 +680,6 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
     proposal.requirement.dayRhythm?.lunchMinutes,
     proposal.requirement.journey?.origin,
     proposal.requirement.journey?.departureMinute,
-    proposal.requirement.journey?.returnDeadlineMinute,
     timeline,
     bySlot,
     chosenLodgings,

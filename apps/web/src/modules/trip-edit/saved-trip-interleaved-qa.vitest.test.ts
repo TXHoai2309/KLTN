@@ -18,7 +18,6 @@ const qaPlan = (
   operations: [],
   originClocks: {
     departureTime: null,
-    returnDeadlineTime: null,
     returnDepartureTime: null,
     rescheduleDayOne: false,
   },
@@ -387,7 +386,6 @@ describe("Saved-trip assistant Ticket 05: Interleaved RAG knowledge, weather/sun
               ],
               originClocks: {
                 departureTime: null,
-                returnDeadlineTime: null,
                 returnDepartureTime: null,
                 rescheduleDayOne: false,
               },

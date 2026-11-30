@@ -2,7 +2,7 @@ import { isMainLoopOvernightArea, resolveOvernightAnchorTown } from "../../lib/o
 import type { TripRequirementInput } from "../trip-requirement/trip-requirement-contract";
 import type { PlannerCandidate } from "./planner-candidates";
 import type { TravelLeg } from "./planner-contract";
-import { dateForDay, MAX_STOPS_PER_DAY, PLANNING_WINDOW, schedulePlannerDays, visitDuration } from "./planner-engine";
+import { dateForDay, dayWindow, MAX_STOPS_PER_DAY, schedulePlannerDays, visitDuration } from "./planner-engine";
 import { haversine } from "./planner-geography";
 
 type Partition = { days: PlannerCandidate[][]; violations: number; emptyDays: number; offLoopNights: number; load: number; spread: number };
@@ -37,12 +37,12 @@ export function balancePlannerDays(
       const rest = solve(dayIndex + 1, offset + count);
       if (!rest) continue;
       const today = stops.slice(offset, offset + count);
-      const scheduled = schedulePlannerDays({ ...requirement, startDate: dateForDay(requirement.startDate, dayIndex) }, [today], routes)[0]!;
+      const scheduled = schedulePlannerDays({ ...requirement, startDate: dateForDay(requirement.startDate, dayIndex) }, [today], routes, undefined, dayIndex)[0]!;
       const violations = scheduled.stops.filter(stop => stop.scheduleState !== "PLANNED").length;
       const lastDeparture = scheduled.stops.at(-1)?.departureMinute;
       const elapsed = lastDeparture == null
         ? today.reduce((sum, stop) => sum + visitDuration(stop)! + Math.ceil((routes.get(stop.id)?.durationSeconds ?? 0) / 60), 0)
-        : lastDeparture - PLANNING_WINDOW.startMinute;
+        : lastDeparture - dayWindow(requirement, dayIndex).startMinute;
       let offLoopNight = 0;
       if (options?.gentleFamily && dayIndex < requirement.durationDays - 1 && !options.explicitOvernightDays?.has(dayIndex) && today.length > 0) {
         const anchor = resolveOvernightAnchorTown(today.at(-1)!);

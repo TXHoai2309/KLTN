@@ -166,7 +166,7 @@ describe("Tripsage OpenAI provider", () => {
 
 describe("first turn carrying trip data (form handoff)", () => {
   const tripInfo = { transport: "CAR", durationDays: 3, startDate: "2027-01-09", travelers: 4 };
-  const clocks = { departureMinute: 390, returnDeadlineMinute: 1140, returnDepartureMinute: null };
+  const clocks = { departureMinute: 390, returnDepartureMinute: null };
   const searched = { origin: { label: "Cầu Giấy, Hà Nội", latitude: 21.0362, longitude: 105.7906, source: "GOOGLE_PLACES", confirmed: true }, ...clocks };
   const hub = { origin: { label: "Hà Nội (bến xe Mỹ Đình)", latitude: 21.0287, longitude: 105.7782, source: "MANUAL", confirmed: true }, ...clocks };
 

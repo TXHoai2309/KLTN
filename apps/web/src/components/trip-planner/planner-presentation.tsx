@@ -770,12 +770,14 @@ export function BoundaryStop({ time, title, originLabel, leg, children }: { time
 }
 export function ItineraryOriginDepartureCard({
   originLabel,
+  destinationLabel,
   startMinute,
   outboundLeg,
   showArrivalPrep = false,
   hasAccessLeg = false,
 }: {
   originLabel: string;
+  destinationLabel?: string | null;
   startMinute: number | null;
   outboundLeg?: BoundaryLeg;
   showArrivalPrep?: boolean;
@@ -785,11 +787,14 @@ export function ItineraryOriginDepartureCard({
     startMinute != null && outboundLeg?.route.status === "VERIFIED" && outboundLeg.route.durationSeconds != null
       ? startMinute + Math.ceil(outboundLeg.route.durationSeconds / 60) + (outboundLeg.restMinutes ?? 0)
       : null;
+  const routeText = destinationLabel?.trim()
+    ? `${originLabel} → ${destinationLabel.trim()}`
+    : originLabel;
   return (
     <BoundaryStop
       time={`Xuất phát: ${journeyClock(startMinute)}`}
       title={showArrivalPrep ? "Chặng lên Hà Giang · Nơi xuất phát hành trình" : hasAccessLeg ? "Khởi hành · Điểm tập kết" : "Khởi hành · Nơi xuất phát hành trình"}
-      originLabel={originLabel}
+      originLabel={routeText}
       leg={outboundLeg}
     >
       {showArrivalPrep && (
@@ -825,12 +830,13 @@ export function ArrivalPrepBlock({ children }: { children?: ReactNode }) {
   );
 }
 /** Glossary: Day departure marker for Day 2+. The time is the planned first drive's start, an estimate rather than a locked slot. */
-export function ItineraryDayDepartureCard({ fromLabel, startMinute }: { fromLabel: string; startMinute: number | null }) {
+export function ItineraryDayDepartureCard({ fromLabel, destinationLabel, startMinute }: { fromLabel: string; destinationLabel?: string | null; startMinute: number | null }) {
+  const routeText = destinationLabel?.trim() ? `${fromLabel} → ${destinationLabel.trim()}` : fromLabel;
   return (
     <BoundaryStop
       time={startMinute == null ? "Xuất phát" : `Xuất phát: ~${journeyClock(startMinute)}`}
       title="Khởi hành · Nơi nghỉ đêm"
-      originLabel={fromLabel}
+      originLabel={routeText}
       leg={null}
     />
   );
@@ -841,21 +847,16 @@ export function dayDepartureMinute(legs: JourneyPlan["legs"] | null | undefined,
   const leg = legs?.find(l => l.day === day && l.kind === "TRANSFER" && l.to.kind === "ATTRACTION" && l.to.destinationId === firstStopId);
   return leg?.startMinute ?? null;
 }
-export function ItineraryOriginReturnCard({ originLabel, endMinute, returnDeadlineMinute, returnLeg }: { originLabel: string; endMinute: number | null; returnDeadlineMinute: number | null; returnLeg?: BoundaryLeg }) {
-  const lateBeyondWish = endMinute != null && returnDeadlineMinute != null && endMinute > returnDeadlineMinute;
+/** ADR-62: shows only the expected arrival clock; there is no desired return clock to compare against. */
+export function ItineraryOriginReturnCard({ originLabel, fromLabel, endMinute, returnLeg }: { originLabel: string; fromLabel?: string | null; endMinute: number | null; returnLeg?: BoundaryLeg }) {
+  const routeText = fromLabel?.trim() ? `${fromLabel.trim()} → ${originLabel}` : originLabel;
   return (
     <BoundaryStop
       time={`Về đến nơi: ${journeyClock(endMinute)}`}
       title="Hoàn thành · Điểm kết thúc hành trình"
-      originLabel={originLabel}
+      originLabel={routeText}
       leg={returnLeg}
-    >
-      {lateBeyondWish && (
-        <p className="planner-boundary-note">
-          Lưu ý: về muộn. Nên nghỉ đủ dọc đường và tránh chạy xe đèo khi trời tối.
-        </p>
-      )}
-    </BoundaryStop>
+    />
   );
 }
 export function ItineraryTravelOnlyDayCard({ kind, originLabel, leg }: { kind: "OUTBOUND_ONLY" | "RETURN_ONLY"; originLabel: string; leg?: import("@/modules/trip-origin/journey-route-contract").JourneyPlan["legs"][number] }) {

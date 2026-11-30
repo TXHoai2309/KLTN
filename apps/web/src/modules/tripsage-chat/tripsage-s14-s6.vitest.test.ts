@@ -79,7 +79,6 @@ const CAU_GIAY_JOURNEY = {
     confirmed: true,
   },
   departureMinute: 420, // 07:00
-  returnDeadlineMinute: 1080, // 18:00
   returnDepartureMinute: 420,
 };
 

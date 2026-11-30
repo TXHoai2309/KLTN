@@ -14,7 +14,6 @@ describe("trip-journey-edit-client", () => {
     },
     returnDepartureMinute: null,
     departureMinute: 360,
-    returnDeadlineMinute: 1200,
   };
 
   const dummyCandidate: TripProposal = {

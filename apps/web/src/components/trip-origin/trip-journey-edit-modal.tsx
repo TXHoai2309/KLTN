@@ -6,16 +6,20 @@ import { Button } from "@KLTN/ui/components/button";
 import { toast } from "sonner";
 import TripJourneyEditor from "./trip-journey-editor";
 import type { TripProposal } from "@/modules/trip-validation/trip-proposal-contract";
-import type { TripJourney, OriginSelection } from "@/modules/trip-origin/trip-origin-contract";
 import {
-  minuteToTimeString,
-  timeStringToMinute,
-} from "@/modules/trip-origin/journey-time-utils";
+  isNearHaGiangHub,
+  resolveWayToHaGiang,
+  type OriginSelection,
+  type TripJourney,
+  type WayToHaGiang,
+} from "@/modules/trip-origin/trip-origin-contract";
+import { minuteToHHMM, selectReturnCoachDeparture } from "@/modules/trip-origin/system-scheduled-contract";
 import {
   previewJourneyEditClient,
   applyJourneyEditClient,
   type JourneyEditPreviewResult,
 } from "@/lib/trip-journey-edit-client";
+import type { TripValidation } from "@/modules/trip-validation/trip-validation";
 import { durationText } from "@/components/trip-planner/planner-presentation";
 
 export interface TripJourneyEditModalProps {
@@ -29,6 +33,16 @@ export interface TripJourneyEditModalProps {
   returnOnly?: boolean;
 }
 
+function firstValidationFailureMessage(validation: TripValidation | undefined): string | null {
+  if (!validation) return null;
+  for (const group of Object.values(validation.groups)) {
+    if (group.status === "SATISFIED") continue;
+    const message = group.findings[0]?.message;
+    if (message) return message;
+  }
+  return null;
+}
+
 export function TripJourneyEditModal({
   isOpen,
   onClose,
@@ -40,19 +54,11 @@ export function TripJourneyEditModal({
   returnOnly = false,
 }: TripJourneyEditModalProps) {
   const [origin, setOrigin] = useState<OriginSelection | null>(
-    initialJourney?.origin ?? null
+    initialJourney?.origin ?? null,
   );
-  const [departureTime, setDepartureTime] = useState<string>(
-    initialJourney?.departureMinute != null
-      ? minuteToTimeString(initialJourney.departureMinute)
-      : ""
+  const [wayToHaGiang, setWayToHaGiang] = useState<WayToHaGiang>(
+    resolveWayToHaGiang(initialJourney, "COACH"),
   );
-  const [returnDeadlineTime, setReturnDeadlineTime] = useState<string>(
-    initialJourney?.returnDeadlineMinute != null
-      ? minuteToTimeString(initialJourney.returnDeadlineMinute)
-      : ""
-  );
-
   const [previewing, setPreviewing] = useState(false);
   const [previewResult, setPreviewResult] = useState<Extract<
     JourneyEditPreviewResult,
@@ -66,24 +72,12 @@ export function TripJourneyEditModal({
 
   const pendingApply = useRef<{ tripId: string; baseRevision: string; candidate: TripProposal; key: string } | null>(null);
   const applyInFlight = useRef(false);
-  const [returnStart, setReturnStart] = useState<number | null>(initialJourney?.returnDepartureMinute ?? null);
   const modalRef = useRef<HTMLDivElement>(null);
 
-  // Reset or initialize state on open
   useEffect(() => {
     if (isOpen && !pendingApply.current) {
       setOrigin(initialJourney?.origin ?? null);
-      setReturnStart(initialJourney?.returnDepartureMinute ?? null);
-      setDepartureTime(
-        initialJourney?.departureMinute != null
-          ? minuteToTimeString(initialJourney.departureMinute)
-          : ""
-      );
-      setReturnDeadlineTime(
-        initialJourney?.returnDeadlineMinute != null
-          ? minuteToTimeString(initialJourney.returnDeadlineMinute)
-          : ""
-      );
+      setWayToHaGiang(resolveWayToHaGiang(initialJourney, "COACH"));
       setPreviewResult(null);
       setPreviewError(null);
       setApplyError(null);
@@ -94,21 +88,13 @@ export function TripJourneyEditModal({
   if (!isOpen) return null;
 
   const currentJourney: TripJourney = {
-    returnDepartureMinute: returnStart,
     origin: origin ?? null,
-    departureMinute: departureTime ? timeStringToMinute(departureTime) ?? null : null,
-    returnDeadlineMinute: returnDeadlineTime
-      ? timeStringToMinute(returnDeadlineTime) ?? null
-      : null,
+    wayToHaGiang,
+    departureMinute: null,
+    returnDepartureMinute: null,
   };
 
-  const isFormFilled = Boolean(
-    origin &&
-      origin.confirmed &&
-      currentJourney.departureMinute != null &&
-      currentJourney.returnDeadlineMinute != null
-      && (!returnOnly || currentJourney.returnDepartureMinute != null)
-  );
+  const isFormFilled = Boolean(origin && origin.confirmed);
 
   const handlePreview = async () => {
     if (!isFormFilled || !baseRevision || pendingApply.current || previewing) return;
@@ -123,7 +109,10 @@ export function TripJourneyEditModal({
     if (res.ok) {
       setPreviewResult(res);
       if (!res.eligibleForConfirmation) {
-        setPreviewError("Phương án di chuyển chưa đáp ứng thời gian hoặc ranh giới hành trình.");
+        setPreviewError(
+          firstValidationFailureMessage(res.validation)
+          ?? "Phương án di chuyển chưa đáp ứng thời gian hoặc ranh giới hành trình.",
+        );
       }
     } else {
       setPreviewError(res.message);
@@ -142,7 +131,7 @@ export function TripJourneyEditModal({
       intent.tripId,
       intent.baseRevision,
       intent.candidate,
-      intent.key
+      intent.key,
     );
     setApplying(false);
     applyInFlight.current = false;
@@ -152,7 +141,7 @@ export function TripJourneyEditModal({
       toast.success(
         isLegacyOptIn
           ? "Đã bổ sung nơi xuất phát thành công."
-          : "Đã cập nhật nơi xuất phát và giờ đi/về thành công."
+          : "Đã cập nhật nơi xuất phát và cách đi thành công.",
       );
       onSaved();
       onClose();
@@ -166,6 +155,15 @@ export function TripJourneyEditModal({
       setApplyError(res.message);
     }
   };
+
+  const previewJourney = previewResult?.candidate?.journey ?? null;
+  const previewOutboundLeg = previewResult?.journeyPlan?.legs.find(leg => leg.kind === "OUTBOUND") ?? null;
+  const previewReturnLeg = previewResult?.journeyPlan?.legs.find(leg => leg.kind === "RETURN") ?? null;
+  const previewDepartMinute = previewJourney?.departureMinute ?? previewOutboundLeg?.startMinute ?? null;
+  const previewCoachFromOutside = wayToHaGiang === "COACH" && !isNearHaGiangHub(origin);
+  const previewCoachReturn = wayToHaGiang === "COACH" && previewCoachFromOutside
+    ? selectReturnCoachDeparture(previewReturnLeg?.endMinute ?? null)
+    : null;
 
   return (
     <div
@@ -186,10 +184,10 @@ export function TripJourneyEditModal({
         <div className="trip-journey-modal-header">
           <div>
             <h3 id="journey-modal-title" className="text-lg font-bold">
-              {isLegacyOptIn ? "Bổ sung nơi xuất phát" : "Chỉnh sửa nơi & giờ xuất phát"}
+              {isLegacyOptIn ? "Bổ sung nơi xuất phát" : "Chỉnh sửa nơi xuất phát & cách đi"}
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Hệ thống sẽ tính toán lại lộ trình đi/về và kiểm tra tính khả thi trước khi áp dụng.
+              Hệ thống tự xếp giờ đi/về phù hợp, tính toán lại lộ trình và kiểm tra tính khả thi trước khi áp dụng.
             </p>
           </div>
           <button
@@ -204,12 +202,20 @@ export function TripJourneyEditModal({
         </div>
 
         <div className="trip-journey-modal-body">
-          <TripJourneyEditor journey={currentJourney} returnOnly={returnOnly} disabled={applying || isUnknown || previewing} onChange={next => {
-            if (pendingApply.current) return;
-            setOrigin(next.origin); setDepartureTime(minuteToTimeString(next.departureMinute));
-            setReturnDeadlineTime(minuteToTimeString(next.returnDeadlineMinute)); setReturnStart(next.returnDepartureMinute);
-            setPreviewResult(null); setPreviewError(null); setApplyError(null);
-          }} />
+          <TripJourneyEditor
+            systemScheduled
+            journey={currentJourney}
+            returnOnly={returnOnly}
+            disabled={applying || isUnknown || previewing}
+            onChange={next => {
+              if (pendingApply.current) return;
+              setOrigin(next.origin);
+              setWayToHaGiang(resolveWayToHaGiang(next, "COACH"));
+              setPreviewResult(null);
+              setPreviewError(null);
+              setApplyError(null);
+            }}
+          />
 
           {/* Validation / Preview Results */}
           {previewError && (
@@ -237,9 +243,53 @@ export function TripJourneyEditModal({
             <div className="trip-journey-preview-box mt-4" data-testid="journey-preview-result">
               <div className="flex items-center gap-2 mb-2 font-semibold text-sm">
                 <CheckCircle2 size={16} className="text-green-600" aria-hidden="true" />
-                <span>Kết quả tính toán phương án mới:</span>
+                <span>Kết quả tính toán phương án mới (giờ do hệ thống xếp):</span>
               </div>
               <div className="text-sm flex flex-col gap-1 text-muted-foreground">
+                {previewCoachFromOutside && (
+                  <div>
+                    Xe khách chiều đi (dự kiến):{" "}
+                    <strong>21:00 tối hôm trước → 04:30 TP Hà Giang</strong>{" "}
+                    <span className="text-xs">(giờ xe dự kiến, kiểm tra với nhà xe)</span>
+                  </div>
+                )}
+                {previewDepartMinute != null && (
+                  <div>
+                    {wayToHaGiang === "COACH"
+                      ? "Giờ xuất phát từ TP Hà Giang (hệ thống xếp): "
+                      : "Giờ khởi hành (hệ thống xếp): "}
+                    <strong>{minuteToHHMM(previewDepartMinute)}</strong>
+                  </div>
+                )}
+                {previewOutboundLeg?.endMinute != null && (
+                  <div>
+                    Đến điểm đầu tiên (dự kiến):{" "}
+                    <strong>{minuteToHHMM(previewOutboundLeg.endMinute)}</strong>
+                  </div>
+                )}
+                {previewJourney?.returnDepartureMinute != null && (
+                  <div>
+                    Giờ bắt đầu về ngày cuối (hệ thống xếp):{" "}
+                    <strong>{minuteToHHMM(previewJourney.returnDepartureMinute)}</strong>
+                  </div>
+                )}
+                {previewReturnLeg?.endMinute != null && (
+                  <div>
+                    {wayToHaGiang === "COACH" ? "Về tới TP Hà Giang (hệ thống xếp): " : "Dự kiến về tới nơi: "}
+                    <strong>
+                      {previewReturnLeg.endMinute < 1440
+                        ? minuteToHHMM(previewReturnLeg.endMinute)
+                        : "Vượt quá 23:59"}
+                    </strong>
+                  </div>
+                )}
+                {previewCoachReturn && (
+                  <div>
+                    Xe khách chiều về (dự kiến):{" "}
+                    <strong>{previewCoachReturn.label}</strong>{" "}
+                    <span className="text-xs">(giờ xe dự kiến, kiểm tra với nhà xe)</span>
+                  </div>
+                )}
                 {previewResult.journeyPlan.totals.drivingSeconds != null && (
                   <div>
                     Thời gian chạy xe:{" "}

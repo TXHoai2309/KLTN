@@ -137,7 +137,6 @@ describe("P2: Browser tab titles & private metadata boundaries", () => {
             confirmed: true,
           },
           departureMinute: 420,
-          returnDeadlineMinute: 1080,
           returnDepartureMinute: null,
         },
       },

@@ -82,7 +82,6 @@ describe("Bug 1 — chat vs save validation parity (ADR-51)", () => {
       confirmed: true as const,
     },
     departureMinute: 420,
-    returnDeadlineMinute: 1080,
     returnDepartureMinute: 420,
   };
 

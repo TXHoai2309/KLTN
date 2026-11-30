@@ -4,11 +4,10 @@ import { DAILY_DRIVING_WARNING_HOURS, planJourney, type JourneyBalancePreference
 import { interestScore, isFeaturedDestination, type PlannerCandidate } from "./planner-candidates";
 import type { PlannerDay, TravelLeg } from "./planner-contract";
 import { balancePlannerDays } from "./planner-day-balance";
-import { dayEndMinute, MAX_STOPS_PER_DAY, scenicBufferMinutes, schedulePlannerDays, visitDuration } from "./planner-engine";
+import { dayWindow, MAX_STOPS_PER_DAY, scenicBufferMinutes, schedulePlannerDays, visitDuration } from "./planner-engine";
 import { calibrateWindingFactor, DEFAULT_WINDING_FACTOR, estimatedRoadKm, estimateSeconds, haversine, MAX_AVERAGE_KMH } from "./planner-geography";
 import type { RouteProvider } from "./planner-routes";
 import type { TravelTimeLookup } from "./destination-travel-cache";
-import { PLANNING_WINDOW } from "./planner-engine";
 import { validatePlannerDays } from "./planner-validator";
 
 type Point = { latitude: number; longitude: number };
@@ -168,11 +167,11 @@ function splitEven(chain: readonly PlannerCandidate[], dayCount: number): Planne
 }
 
 function dayIdleList(requirement: TripRequirementInput, days: readonly PlannerDay[]): number[] {
-  const endLimit = dayEndMinute(requirement);
   return days.map(day => {
+    const window = dayWindow(requirement, day.day - 1);
     const end = day.stops.at(-1)?.departureMinute;
-    if (end == null) return Math.max(0, endLimit - PLANNING_WINDOW.startMinute);
-    return Math.max(0, endLimit - end);
+    if (end == null) return Math.max(0, window.endMinute - window.startMinute);
+    return Math.max(0, window.endMinute - end);
   });
 }
 
@@ -180,7 +179,7 @@ function dayIdleList(requirement: TripRequirementInput, days: readonly PlannerDa
 function idleMinutes(requirement: TripRequirementInput, days: readonly PlannerDay[]): number {
   return days.slice(0, -1).reduce((sum, day) => {
     const end = day.stops.at(-1)?.departureMinute;
-    return end == null ? sum : sum + Math.max(0, dayEndMinute(requirement) - end);
+    return end == null ? sum : sum + Math.max(0, dayWindow(requirement, day.day - 1).endMinute - end);
   }, 0);
 }
 

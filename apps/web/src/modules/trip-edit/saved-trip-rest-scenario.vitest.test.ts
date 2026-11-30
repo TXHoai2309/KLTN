@@ -17,7 +17,6 @@ const restAdvisedPlan = (
   operations: [],
   originClocks: {
     departureTime: null,
-    returnDeadlineTime: null,
     returnDepartureTime: null,
     rescheduleDayOne: false,
   },

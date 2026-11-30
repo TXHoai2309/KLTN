@@ -169,7 +169,6 @@ describe("Ticket 04 integrated Trip origin & journeySnapshot", () => {
           label: "Nhà riêng Bí mật số 99",
         },
         departureMinute: 360, // 06:00
-        returnDeadlineMinute: 1200, // 20:00
       },
     };
 
@@ -187,7 +186,6 @@ describe("Ticket 04 integrated Trip origin & journeySnapshot", () => {
     expect(preview.journeySummary).toMatchObject({
       outboundRestMinutes: 15,
       estimatedArrivalAtFirstMinute: 500, // 360 + 125 + 15 = 500 (08:20)
-      returnDeadlineMinute: 1200,
     });
   });
 
@@ -216,7 +214,6 @@ describe("Ticket 04 integrated Trip origin & journeySnapshot", () => {
           confirmed: true,
         },
         departureMinute: 480, // 08:00
-        returnDeadlineMinute: 720, // 12:00 deadline (impossible!)
       },
     };
 
@@ -228,16 +225,14 @@ describe("Ticket 04 integrated Trip origin & journeySnapshot", () => {
       test.dependencies,
       nowBeforeTrip,
     );
-    // ADR-57 (D1): RETURN_DEADLINE_MISSED là advisory không chặn lưu; JOURNEY_ARRIVAL_TOO_EARLY vẫn là blocker cứng.
+    // ADR-62: no return-clock advisory any more; JOURNEY_ARRIVAL_TOO_EARLY vẫn là blocker cứng.
     expect(failedPreview.validation.canConfirm).toBe(false);
     expect(failedPreview.validation.groups.travelTime.findings.map((f) => f.reasonCode)).toEqual(
       expect.arrayContaining(["JOURNEY_ARRIVAL_TOO_EARLY"]),
     );
     const lateArrival = failedPreview.validation.groups.travelTime.findings.find((f) => f.reasonCode === "JOURNEY_ARRIVAL_TOO_EARLY");
     expect(lateArrival?.message).toContain("muộn hơn giờ bắt đầu lượt đầu tiên");
-    expect(failedPreview.validation.advisories?.map((f) => f.reasonCode)).toEqual(
-      expect.arrayContaining(["RETURN_DEADLINE_MISSED"]),
-    );
+    expect(failedPreview.validation.advisories?.map((f) => f.reasonCode) ?? []).not.toContain("RETURN_DEADLINE_MISSED");
 
     const lateReturnOnlyPreview = await previewEdit(
       "trip-1",
@@ -248,16 +243,13 @@ describe("Ticket 04 integrated Trip origin & journeySnapshot", () => {
         journey: {
           ...candidateEarly.journey!,
           departureMinute: 360, // 06:00 -> arrives 09:15 (before 10:00 visit start)
-          returnDeadlineMinute: 800, // 13:20 < 14:15 return arrival -> advisory only
         },
       },
       test.dependencies,
       nowBeforeTrip,
     );
     expect(lateReturnOnlyPreview.validation.canConfirm).toBe(true);
-    expect(lateReturnOnlyPreview.validation.advisories?.map((f) => f.reasonCode)).toEqual(
-      expect.arrayContaining(["RETURN_DEADLINE_MISSED"]),
-    );
+    expect(lateReturnOnlyPreview.validation.advisories?.map((f) => f.reasonCode) ?? []).not.toContain("RETURN_DEADLINE_MISSED");
 
     // Fix route to 60 mins + late deadline, then apply!
     test.setRouteSeconds(3600);
@@ -266,7 +258,6 @@ describe("Ticket 04 integrated Trip origin & journeySnapshot", () => {
       journey: {
         ...candidateEarly.journey!,
         departureMinute: 420, // 07:00 -> arrives 08:00 (before 10:00 visit start)
-        returnDeadlineMinute: 1200, // 20:00 -> visit ends 11:00 -> returns 12:00
       },
     };
 
@@ -339,7 +330,6 @@ describe("Ticket 04 integrated Trip origin & journeySnapshot", () => {
       returnDistanceMeters: 42000,
       returnRestMinutes: 0,
       estimatedReturnArrivalMinute: 660,
-      returnDeadlineMinute: 1200,
     };
     const rescheduled = rescheduleDraftFromOrigin(withJourney, summary);
     expect(rescheduled.overflowMessage).toBeNull();

@@ -1,5 +1,5 @@
 import type { PlannerResult } from "@/modules/trip-planner/planner-contract";
-import { tripJourneySchema, type TripJourney } from "@/modules/trip-origin/trip-origin-contract";
+import { isNearHaGiangHub, resolveWayToHaGiang, tripJourneySchema, type TripJourney } from "@/modules/trip-origin/trip-origin-contract";
 import {
   changesItinerary,
   journeyPartSchema,
@@ -57,14 +57,25 @@ function sameJourney(a: TripJourney | null, b: TripJourney): boolean {
     && a.origin?.latitude === b.origin?.latitude
     && a.origin?.longitude === b.origin?.longitude
     && a.departureMinute === b.departureMinute
-    && a.returnDeadlineMinute === b.returnDeadlineMinute;
+    && resolveWayToHaGiang(a) === resolveWayToHaGiang(b);
+}
+
+function mergeEmbeddedItineraryJourney(previous: TripJourney | null, embedded: TripJourney): TripJourney {
+  const keepHomeForCoach =
+    Boolean(previous?.origin?.confirmed)
+    && !isNearHaGiangHub(previous?.origin)
+    && embedded.wayToHaGiang === "COACH"
+    && isNearHaGiangHub(embedded.origin);
+  return keepHomeForCoach && previous
+    ? { ...embedded, origin: previous.origin }
+    : embedded;
 }
 
 export const STALE_ITINERARY_MESSAGE = "Thông tin chuyến đã đổi — bản lịch này chưa cập nhật";
 
 /**
  * Bug 7: returns true when the current recorded trip info or confirmed journey differs from the displayed proposal
- * (startDate, durationDays, transport, travelers, or origin), so the UI flags the plan stale and locks Save.
+ * (startDate, durationDays, transport, travelers, wayToHaGiang, or origin), so the UI flags the plan stale and locks Save.
  */
 export function isProposalOutdated(input: {
   proposal: PlannerResult;
@@ -80,10 +91,15 @@ export function isProposalOutdated(input: {
     if (tripInfo.durationDays !== undefined && tripInfo.durationDays !== proposal.requirement.durationDays) return true;
     if (tripInfo.transport && tripInfo.transport !== proposal.requirement.transport) return true;
     if (tripInfo.travelers !== undefined && cost && tripInfo.travelers !== cost.travelers) return true;
+    if (tripInfo.wayToHaGiang && proposal.requirement.journey?.wayToHaGiang && tripInfo.wayToHaGiang !== proposal.requirement.journey.wayToHaGiang) return true;
   }
   const latestOrigin = journey?.origin?.label;
   const planOrigin = proposal.requirement.journey?.origin?.label;
-  if (latestOrigin && planOrigin && latestOrigin !== planOrigin) return true;
+  const bothCoachToHub =
+    proposal.requirement.journey?.wayToHaGiang === "COACH"
+    && resolveWayToHaGiang(journey) === "COACH"
+    && isNearHaGiangHub(proposal.requirement.journey?.origin);
+  if (!bothCoachToHub && latestOrigin && planOrigin && latestOrigin !== planOrigin) return true;
   return false;
 }
 
@@ -138,7 +154,16 @@ export function readConversationState(messages: readonly Message[], isItinerary:
         chosenLodgings = days > 0 ? pruneChosenLodgings(chosenLodgings, days) : {};
         const embeddedJourney = tripJourneySchema.safeParse((part.data as { requirement?: { journey?: unknown } } | null)?.requirement?.journey);
         if (embeddedJourney.success && embeddedJourney.data.origin?.confirmed) {
-          journey = embeddedJourney.data;
+          journey = mergeEmbeddedItineraryJourney(journey, embeddedJourney.data);
+          if (
+            embeddedJourney.data.wayToHaGiang === "OWN_VEHICLE"
+            && accessLeg?.data
+            && accessLeg.data.outbound.length === 1
+            && accessLeg.data.outbound[0]?.mode === "SLEEPER_BUS"
+            && accessLeg.data.hubName.includes("Hà Giang")
+          ) {
+            accessLeg = null;
+          }
         }
       } else if (part.type === "data-timeline" && message.id === lastItineraryMessageId) {
         const parsed = timelinePartSchema.safeParse(part.data);

@@ -23,7 +23,8 @@ import { analyzeCurrentProposal } from "./planning-guidance";
 import { createPlanningQaSession, planningQaStateSchema } from "./qa-session";
 import type { QaActionServices } from "./qa-actions";
 import type { QaContext } from "../ai/qa-contract";
-import { tripJourneySchema, type TripJourney } from "../trip-origin/trip-origin-contract";
+import { haGiangCityHubOrigin, resolveWayToHaGiang, tripJourneySchema, type TripJourney } from "../trip-origin/trip-origin-contract";
+import { computeCoachHubDepartMinute, computeOwnVehicleOutboundPlan } from "../trip-origin/system-scheduled-journey";
 import { assertJourneyCoverage } from "../trip-origin/trip-origin-service";
 import { refinePreliminaryProposal, generatePreliminaryProposal } from "./planning-actions";
 import { planningHash } from "../assistant-planning/planning-repository";
@@ -310,7 +311,27 @@ export async function startTravelPlanningV2Session(input: { headers: Headers; co
       if (busy || uncertain) throw new AppError("PLANNING_BUSY", "Cần đối soát thao tác hiện tại trước khi đổi nơi xuất phát.", 409);
       await deps.repository.assertVersion(workspace.conversationId, workspace.version);
       if (workspace.pendingSaveKey || workspace.savedTripId) throw new AppError("PLANNING_CHANGED", "Trạng thái lưu đã thay đổi.", 409);
-      const updated = planningNeedsSchema.parse({ ...needs, requirement: { ...needs.requirement, journey: parsed } });
+      let resolvedJourney = parsed;
+      if (parsed?.origin?.confirmed && parsed.departureMinute == null) {
+        const way = resolveWayToHaGiang(parsed, "COACH");
+        const firstStop = generated?.proposal.days.find(d => d.stops.length > 0)?.stops[0]?.destination;
+        const checkedOrigin = way === "COACH" ? haGiangCityHubOrigin() : parsed.origin;
+        const transport = needs.requirement.transport ?? "MOTORCYCLE";
+        const dep = way === "COACH"
+          ? await computeCoachHubDepartMinute({
+              firstStop,
+              transport,
+              provider: services.planning.dependencies.routes,
+            })
+          : (await computeOwnVehicleOutboundPlan({
+              homeOrigin: checkedOrigin,
+              firstStop,
+              transport,
+              provider: services.planning.dependencies.routes,
+            })).departureMinute;
+        resolvedJourney = { origin: checkedOrigin, wayToHaGiang: way, departureMinute: dep, returnDepartureMinute: null };
+      }
+      const updated = planningNeedsSchema.parse({ ...needs, requirement: { ...needs.requirement, journey: resolvedJourney } });
       busy = true;
       try {
         const context = createAssistantAgentContext({ userId: actor.userId, workspace });
@@ -343,8 +364,8 @@ export async function startTravelPlanningV2Session(input: { headers: Headers; co
           }
         }
         const originBaseReply = generated
-          ? "Đã tính lại phương án theo nơi và giờ đi/về đã chọn. Lưu chuyến vẫn là bước xác nhận riêng."
-          : "Đã ghi nhận nơi và giờ đi/về; cần số ngày và phương tiện để lập đề xuất.";
+          ? "Đã tính lại phương án theo nơi xuất phát và cách đi đã chọn. Lưu chuyến vẫn là bước xác nhận riêng."
+          : "Đã ghi nhận nơi xuất phát và cách đi; cần số ngày và phương tiện để lập đề xuất.";
         return turnResult(originPlan, appendProposalWeatherAdvisoryLine(originBaseReply, originPlan));
       } catch (error) {
         if (!(error instanceof AppError) || error.status >= 500) uncertain = true;

@@ -43,7 +43,6 @@ const CONFIRMED_JOURNEY = {
     confirmed: true as const,
   },
   departureMinute: 420,
-  returnDeadlineMinute: 1080,
   returnDepartureMinute: null,
 };
 

@@ -29,7 +29,6 @@ export default function TripJourneyReviewSection({
   const [tempJourney, setTempJourney] = useState<TripJourney>(() => ({
     origin: journey?.origin ?? null,
     departureMinute: journey?.departureMinute ?? null,
-    returnDeadlineMinute: journey?.returnDeadlineMinute ?? null,
     returnDepartureMinute: journey?.returnDepartureMinute ?? null,
   }));
 
@@ -40,8 +39,7 @@ export default function TripJourneyReviewSection({
     setTempJourney({
       origin: journey?.origin ?? null,
       departureMinute: journey?.departureMinute ?? null,
-      returnDeadlineMinute: journey?.returnDeadlineMinute ?? null,
-      returnDepartureMinute: journey?.returnDepartureMinute ?? null,
+        returnDepartureMinute: journey?.returnDepartureMinute ?? null,
     });
     setIsEditing(true);
   }
@@ -131,13 +129,6 @@ export default function TripJourneyReviewSection({
               <span className="text-xs text-muted-foreground">Giờ xuất phát chuyến đi</span>
             </div>
 
-            <div className="trip-journey-review-item">
-              <span className="trip-journey-review-label">Hạn về ngày cuối</span>
-              <span className="trip-journey-review-value" data-testid="journey-return-deadline">
-                {formatMinuteLabel(journey?.returnDeadlineMinute)}
-              </span>
-              <span className="text-xs text-muted-foreground">Mốc tối đa có mặt tại điểm xuất phát</span>
-            </div>
           </div>
 
           {missing.length > 0 && (

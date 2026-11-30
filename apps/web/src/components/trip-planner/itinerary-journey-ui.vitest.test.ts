@@ -118,7 +118,7 @@ describe("Itinerary Journey UI (Tickets 03, 04, 05)", () => {
   describe("incomplete journey notice", () => {
     const origin = { label: "Hà Nội", latitude: 21, longitude: 105.8, source: "MANUAL" as const, confirmed: true };
     const render = (departureMinute: number | null) => renderToStaticMarkup(createElement(JourneyMissingNotice, {
-      journey: { origin, departureMinute, returnDeadlineMinute: 1320, returnDepartureMinute: null }, returnOnly: false, onBack() {},
+      journey: { origin, departureMinute, returnDepartureMinute: null }, returnOnly: false, onBack() {},
     }));
     it("names the missing time and offers a way back", () => {
       expect(render(null)).toContain("Chưa chọn giờ khởi hành ngày đầu.");
@@ -135,12 +135,13 @@ describe("Itinerary Journey UI (Tickets 03, 04, 05)", () => {
       const html = renderToStaticMarkup(
         createElement(ItineraryOriginDepartureCard, {
           originLabel: "Bến xe Mỹ Đình, Hà Nội",
+          destinationLabel: "Làng Phố Cáo",
           startMinute: outboundLeg.startMinute,
           outboundLeg,
         }),
       );
 
-      expect(html).toContain("Bến xe Mỹ Đình, Hà Nội");
+      expect(html).toContain("Bến xe Mỹ Đình, Hà Nội → Làng Phố Cáo");
       expect(html).toContain("Nơi xuất phát hành trình");
       expect(html).toContain("Xuất phát: 06:00");
       expect(html).toContain("150 km");
@@ -153,13 +154,13 @@ describe("Itinerary Journey UI (Tickets 03, 04, 05)", () => {
       const html = renderToStaticMarkup(
         createElement(ItineraryOriginReturnCard, {
           originLabel: "Bến xe Mỹ Đình, Hà Nội",
+          fromLabel: "Phố cổ Đồng Văn",
           endMinute: returnLeg.endMinute,
-          returnDeadlineMinute: 1260, // 21:00
           returnLeg,
         }),
       );
 
-      expect(html).toContain("Bến xe Mỹ Đình, Hà Nội");
+      expect(html).toContain("Phố cổ Đồng Văn → Bến xe Mỹ Đình, Hà Nội");
       expect(html).toContain("Điểm kết thúc hành trình");
       expect(html).toContain("Về đến nơi: 20:15");
       expect(html).not.toContain("Hạn về");

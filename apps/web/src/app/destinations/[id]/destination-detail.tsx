@@ -129,6 +129,7 @@ export default function DestinationDetail({
       suggestedDurationMinutes={effectiveSuggestedDuration}
       minimumDurationMinutes={effectiveMinimumDuration}
       ticketPrice={d.profile?.ticketPrice ?? null}
+      bestMonths={d.bestMonths}
       hasCoordinates={hasEditorialCoordinates(d)}
       mapSlot={
         <DestinationDetailIframeMap

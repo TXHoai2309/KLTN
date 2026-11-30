@@ -74,7 +74,6 @@ const HA_GIANG_JOURNEY: TripJourney = {
     confirmed: true,
   },
   departureMinute: 420,
-  returnDeadlineMinute: 1080,
   returnDepartureMinute: 420,
 };
 
@@ -248,7 +247,8 @@ describe("D2 (B1, B2, Q6) — traveler-only overnightAreas, constrained fill, an
     expect(res.ok).toBe(true);
     expect(res.tripInfo.overnightAreas).toBeUndefined();
     expect(res.overnightAreasIgnored).toEqual([{ afterDay: 3, area: "TP Hà Giang" }]);
-    expect(res.note).toContain("departureMinute");
+    expect(res.note).not.toContain("departureMinute");
+    expect(res.note).toContain("bớt/đổi điểm ngày cuối");
     expect(emittedTripInfos.at(-1)?.overnightAreas).toBeUndefined();
   });
 

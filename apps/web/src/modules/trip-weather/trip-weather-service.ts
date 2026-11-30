@@ -49,10 +49,19 @@ export type WeatherAdvisory = {
   fromTime: string; toTime: string;
   observed: number; threshold: number;
 };
+/**
+ * Reference itineraries spec Q9/Q11: notes that never block a plan. Kept apart from weather advisories, which callers
+ * treat as forecast alerts.
+ */
+export type PlanningAdvisory =
+  | { kind: "OUT_OF_SEASON"; day: number; destinationId: string; month: number; bestMonths: number[] }
+  | { kind: "PASS_AFTER_DARK"; day: number; destinationId: string; atMinute: number; sunsetMinute: number };
 export type TripWeather = {
   days: Array<{ day: number; date: string | null; sunTimes: SunTimes | null; visits: Array<{ destinationId: string; isOutdoor: boolean; weather: WindowWeather }> }>;
   legs: LegWeather[];
   advisories: WeatherAdvisory[];
+  /** Absent in older responses and test fixtures; read with `?? []`. */
+  planningAdvisories?: PlanningAdvisory[];
   source: { provider: "OPEN_METEO"; fetchedAt: string } | null;
 };
 
@@ -107,12 +116,37 @@ export function sampleLine(coordinates: Array<[number, number]>): Array<{ latitu
   });
 }
 
-type DestinationRow = { id: string; latitude: number; longitude: number; isOutdoor: boolean };
+type DestinationRow = { id: string; latitude: number; longitude: number; isOutdoor: boolean; bestMonths?: number[]; isMountainPass?: boolean };
+type AdvisoryStop = { destinationId: string; arrivalMinute: number | null; departureMinute: number | null };
+
+/**
+ * Out-of-season: the visit's month is outside the place's best months (no months = no data = no note).
+ * Pass after dark: a mountain-pass stop is reached or left after sunset. Sun times are local, so no provider is needed.
+ */
+export function planningAdvisories(days: ReadonlyArray<{ day: number; date: string | null; stops: readonly AdvisoryStop[] }>, destinations: ReadonlyMap<string, DestinationRow>): PlanningAdvisory[] {
+  const out: PlanningAdvisory[] = [];
+  for (const day of days) {
+    if (!day.date) continue;
+    const month = Number(day.date.slice(5, 7));
+    for (const stop of day.stops) {
+      const destination = destinations.get(stop.destinationId);
+      if (!destination) continue;
+      const best = destination.bestMonths ?? [];
+      if (best.length && !best.includes(month)) out.push({ kind: "OUT_OF_SEASON", day: day.day, destinationId: stop.destinationId, month, bestMonths: [...best].sort((a, b) => a - b) });
+      if (destination.isMountainPass) {
+        const sunset = computeSunTimes(destination.latitude, destination.longitude, day.date).sunsetMinute;
+        const at = [stop.arrivalMinute, stop.departureMinute].filter((m): m is number => m !== null).find(m => sunset !== null && m > sunset);
+        if (sunset !== null && at !== undefined) out.push({ kind: "PASS_AFTER_DARK", day: day.day, destinationId: stop.destinationId, atMinute: at, sunsetMinute: sunset });
+      }
+    }
+  }
+  return out;
+}
 export type TripWeatherDependencies = { database: Pick<Database, "destination">; forecast?: ForecastOptions };
 
 export async function getTripWeather(input: TripWeatherRequest, deps: TripWeatherDependencies): Promise<TripWeather> {
   const ids = [...new Set(input.days.flatMap(d => d.stops.map(s => s.destinationId)))];
-  const rows: DestinationRow[] = ids.length ? await deps.database.destination.findMany({ where: { id: { in: ids }, ...visibleDestinationWhere }, select: { id: true, latitude: true, longitude: true, isOutdoor: true } }) : [];
+  const rows: DestinationRow[] = ids.length ? await deps.database.destination.findMany({ where: { id: { in: ids }, ...visibleDestinationWhere }, select: { id: true, latitude: true, longitude: true, isOutdoor: true, bestMonths: true, isMountainPass: true } }) : [];
   const destinations = new Map(rows.map(r => [r.id, r]));
 
   const legPlans = input.legs.map(leg => {
@@ -164,7 +198,7 @@ export async function getTripWeather(input: TripWeatherRequest, deps: TripWeathe
     return { status: "AVAILABLE", approximation: "LINEAR_APPROXIMATION", samples };
   });
 
-  return { days, legs, advisories, source: source ? { provider: "OPEN_METEO", fetchedAt: source.fetchedAt } : null };
+  return { days, legs, advisories, planningAdvisories: planningAdvisories(input.days, destinations), source: source ? { provider: "OPEN_METEO", fetchedAt: source.fetchedAt } : null };
 }
 
 function clock(minuteOfDay: number) { const m = ((minuteOfDay % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; }

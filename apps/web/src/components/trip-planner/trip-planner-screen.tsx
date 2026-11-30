@@ -172,7 +172,7 @@ export function TripPlannerScreen({
           >
             {day.stops.length ? (
               <ol className="planner-timeline">
-                {day.day === 1 && proposal.requirement.journey?.origin && <ItineraryOriginDepartureCard originLabel={proposal.requirement.journey.origin.label} startMinute={proposal.requirement.journey.departureMinute} outboundLeg={proposal.journeyPlan?.legs.find(l => l.kind === "OUTBOUND")}/>}
+                {day.day === 1 && proposal.requirement.journey?.origin && <ItineraryOriginDepartureCard originLabel={proposal.requirement.journey.origin.label} destinationLabel={day.stops[0]?.destination.name ?? null} startMinute={proposal.requirement.journey.departureMinute} outboundLeg={proposal.journeyPlan?.legs.find(l => l.kind === "OUTBOUND")}/>}
                 {proposal.journeyPlan && day.day > 1 && <ItineraryBreakfast />}
                 {day.stops.map((stop, index) => (
                   <ItineraryStopCard
@@ -185,7 +185,7 @@ export function TripPlannerScreen({
                   />
                 ))}
                 {proposal.journeyPlan && day.day < proposal.days.length && day.stops.at(-1)?.departureMinute != null && <ItineraryNightRest fromMinute={day.stops.at(-1)!.departureMinute!} />}
-                {day.day === proposal.days.length && proposal.requirement.journey?.origin && <ItineraryOriginReturnCard originLabel={proposal.requirement.journey.origin.label} endMinute={proposal.journeyPlan?.legs.find(l => l.kind === "RETURN")?.endMinute ?? null} returnDeadlineMinute={proposal.requirement.journey.returnDeadlineMinute} returnLeg={proposal.journeyPlan?.legs.find(l => l.kind === "RETURN")}/>}
+                {day.day === proposal.days.length && proposal.requirement.journey?.origin && <ItineraryOriginReturnCard originLabel={proposal.requirement.journey.origin.label} fromLabel={day.stops.at(-1)?.destination.name ?? null} endMinute={proposal.journeyPlan?.legs.find(l => l.kind === "RETURN")?.endMinute ?? null} returnLeg={proposal.journeyPlan?.legs.find(l => l.kind === "RETURN")}/>}
               </ol>
             ) : (
               day.journeyDayKind === "OUTBOUND_ONLY" || day.journeyDayKind === "RETURN_ONLY" ? <ItineraryTravelOnlyDayCard kind={day.journeyDayKind} originLabel={proposal.requirement.journey?.origin?.label ?? "Nơi xuất phát"} leg={proposal.journeyPlan?.legs.find(l => l.day === day.day && l.kind === (day.journeyDayKind === "OUTBOUND_ONLY" ? "OUTBOUND" : "RETURN"))}/> : <PlannerEmptyState onBack={onBack} />

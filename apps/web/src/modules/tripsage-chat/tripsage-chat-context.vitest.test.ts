@@ -27,13 +27,13 @@ describe("tripInfoSchema", () => {
   });
 });
 
-describe("second-cluster and clock defaults", () => {
-  it("fills interests, pace, travelers and 07:00/18:00 clocks and names what was defaulted", () => {
+describe("second-cluster defaults without user clocks (ADR-63)", () => {
+  it("fills interests, pace, and travelers without defaulting a user departure clock", () => {
     expect(withTripInfoDefaults({ transport: "CAR" })).toEqual({
-      info: { transport: "CAR", interests: ["NATURE", "ADVENTURE"], pace: "PACKED", travelers: 2, departureMinute: 420, returnDeadlineMinute: 1080 },
-      defaulted: ["interests", "pace", "travelers", "departureMinute", "returnDeadlineMinute"],
+      info: { transport: "CAR", interests: ["NATURE", "ADVENTURE"], pace: "PACKED", travelers: 2 },
+      defaulted: ["interests", "pace", "travelers"],
     });
-    expect(withTripInfoDefaults({ ...INFO, pace: "PACKED", travelers: 1, departureMinute: 360, returnDeadlineMinute: 1020 }).defaulted).toEqual([]);
+    expect(withTripInfoDefaults({ ...INFO, pace: "PACKED", travelers: 1 }).defaulted).toEqual([]);
   });
   it("never defaults first-cluster fields", () => {
     const { info } = withTripInfoDefaults({});
@@ -44,11 +44,11 @@ describe("second-cluster and clock defaults", () => {
 });
 
 describe("changesItinerary", () => {
-  it("is true when transport, day count, date or clocks change", () => {
+  it("is true when transport, day count, date, wayToHaGiang or legacy clocks change", () => {
     expect(changesItinerary(INFO, { ...INFO, durationDays: 5 })).toBe(true);
     expect(changesItinerary(INFO, { ...INFO, transport: "MOTORCYCLE" })).toBe(true);
+    expect(changesItinerary(INFO, { ...INFO, wayToHaGiang: "OWN_VEHICLE" })).toBe(true);
     expect(changesItinerary(INFO, { ...INFO, departureMinute: 360 })).toBe(true);
-    expect(changesItinerary(INFO, { ...INFO, returnDeadlineMinute: 1020 })).toBe(true);
     expect(changesItinerary(INFO, { ...INFO, interests: ["FOOD"], travelers: 4 })).toBe(false);
     expect(changesItinerary(null, INFO)).toBe(false);
     expect(changesItinerary({}, INFO)).toBe(false);
@@ -87,11 +87,15 @@ describe("buildTripsageChatBody", () => {
   });
 });
 
-describe("resolveEffectiveJourney return clock (ADR-46)", () => {
+describe("resolveEffectiveJourney ADR-63 and legacy readability", () => {
   const origin = { label: "Hà Nội", latitude: 21, longitude: 105, source: "MANUAL" as const, confirmed: true };
-  it("lets a drive-home-only final day leave at the departure clock unless the traveler chose one", () => {
-    expect(resolveEffectiveJourney({ origin, departureMinute: null, returnDeadlineMinute: null, returnDepartureMinute: null }, null)?.returnDepartureMinute).toBe(420);
-    expect(resolveEffectiveJourney({ origin, departureMinute: 360, returnDeadlineMinute: 1080, returnDepartureMinute: null }, null)?.returnDepartureMinute).toBe(360);
-    expect(resolveEffectiveJourney({ origin, departureMinute: 360, returnDeadlineMinute: 1080, returnDepartureMinute: 600 }, null)?.returnDepartureMinute).toBe(600);
+  it("leaves clocks null for new journeys unless legacy explicit clocks exist", () => {
+    expect(resolveEffectiveJourney({ origin, departureMinute: null, returnDepartureMinute: null }, null)).toMatchObject({
+      origin,
+      departureMinute: null,
+      returnDepartureMinute: null,
+    });
+    expect(resolveEffectiveJourney({ origin, departureMinute: 360, returnDepartureMinute: null }, null)?.returnDepartureMinute).toBe(360);
+    expect(resolveEffectiveJourney({ origin, departureMinute: 360, returnDepartureMinute: 600 }, null)?.returnDepartureMinute).toBe(600);
   });
 });

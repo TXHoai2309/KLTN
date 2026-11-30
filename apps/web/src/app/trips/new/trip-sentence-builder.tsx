@@ -296,7 +296,7 @@ export default function TripSentenceBuilder({
               <span className="trip-config-row-label">NƠI XUẤT PHÁT & GIỜ ĐI/VỀ</span>
               <span className="trip-config-row-value">
                 {journey?.origin
-                  ? `${journey.origin.label} ${journey.origin.confirmed ? "✓" : "(Chưa xác nhận)"}${journey.departureMinute == null || journey.returnDeadlineMinute == null ? " · Thiếu giờ đi/về" : ""}`
+                  ? `${journey.origin.label} ${journey.origin.confirmed ? "✓" : "(Chưa xác nhận)"}${journey.departureMinute == null ? " · Thiếu giờ khởi hành" : ""}`
                   : "Chưa chọn nơi xuất phát"}
               </span>
             </div>

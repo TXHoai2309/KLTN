@@ -21,7 +21,7 @@ export async function validateOriginResponse(request: Request, authorization: Au
     const raw = await readBoundedJsonBody(request, { maxBytes: 4096, tooLargeError: new AppError("ORIGIN_INPUT_TOO_LARGE", "Nội dung yêu cầu quá lớn.", 413), emptyError: badBody, invalidJsonError: badBody });
     const parsed = inputSchema.safeParse(raw);
     if (!parsed.success) throw badBody;
-    assertJourneyCoverage({ origin: parsed.data.origin, departureMinute: null, returnDeadlineMinute: null, returnDepartureMinute: null });
+    assertJourneyCoverage({ origin: parsed.data.origin, departureMinute: null, returnDepartureMinute: null });
     return privateResponse(apiSuccess({ revision: ORIGIN_CONTRACT_REVISION, origin: parsed.data.origin, coverage: { status: "SUPPORTED", ...VIETNAM_COVERAGE } }));
   } catch (error) { return privateResponse(handleApiError(error)); }
 }

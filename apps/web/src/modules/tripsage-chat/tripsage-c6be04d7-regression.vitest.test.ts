@@ -135,7 +135,6 @@ describe("E2E Regression c6be04d7: D1–D13 integrated verification", () => {
     const journey = {
       origin: { label: "TP Hà Giang", latitude: 22.8233, longitude: 104.9839, source: "MANUAL" as const, confirmed: true },
       departureMinute: 420,
-      returnDeadlineMinute: 1080,
       returnDepartureMinute: null,
     };
 

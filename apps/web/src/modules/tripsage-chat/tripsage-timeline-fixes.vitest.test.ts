@@ -19,7 +19,6 @@ import { buildDayTimeline } from "./tripsage-timeline";
 const THANH_HOA_JOURNEY = {
   origin: { label: "TP Thanh Hóa, Thanh Hóa", latitude: 19.8067, longitude: 105.7852, source: "GOOGLE_PLACES" as const, confirmed: true },
   departureMinute: 420,
-  returnDeadlineMinute: 1080,
   returnDepartureMinute: null,
 };
 
@@ -247,7 +246,6 @@ describe("Ticket 06: timeline and long day-1 hubHint fixes", () => {
     const cauGiayJourney = {
       origin: { label: "Quận Cầu Giấy, Hà Nội", latitude: 21.0362, longitude: 105.7906, source: "GOOGLE_PLACES" as const, confirmed: true as const },
       departureMinute: 420,
-      returnDeadlineMinute: 1080,
     };
     const hanoi4DayCar = makeProposal({
       requirement: tripRequirementInputSchema.parse({

@@ -69,7 +69,6 @@ describe("Ticket 07 Workspace AI multi-op, >4 stops, ONGOING, ExternalPlace, and
       ],
       originClocks: {
         departureTime: null,
-        returnDeadlineTime: null,
         returnDepartureTime: null,
         rescheduleDayOne: false,
       },
@@ -144,7 +143,6 @@ describe("Ticket 07 Workspace AI multi-op, >4 stops, ONGOING, ExternalPlace, and
       ],
       originClocks: {
         departureTime: null,
-        returnDeadlineTime: null,
         returnDepartureTime: null,
         rescheduleDayOne: false,
       },
@@ -313,7 +311,6 @@ describe("Ticket 07 Workspace AI multi-op, >4 stops, ONGOING, ExternalPlace, and
       operations: [],
       originClocks: {
         departureTime: null,
-        returnDeadlineTime: null,
         returnDepartureTime: null,
         rescheduleDayOne: false,
       },
@@ -378,7 +375,6 @@ describe("Ticket 07 Workspace AI multi-op, >4 stops, ONGOING, ExternalPlace, and
       operations: [],
       originClocks: {
         departureTime: null,
-        returnDeadlineTime: null,
         returnDepartureTime: null,
         rescheduleDayOne: false,
       },
@@ -550,7 +546,6 @@ describe("Ticket 07 Workspace AI multi-op, >4 stops, ONGOING, ExternalPlace, and
       mode: "CHANGE_ORIGIN_CLOCKS",
       originClocks: {
         departureTime: "07:30",
-        returnDeadlineTime: "20:00",
         returnDepartureTime: null,
         rescheduleDayOne: false,
       },
@@ -585,7 +580,6 @@ describe("Ticket 07 Workspace AI multi-op, >4 stops, ONGOING, ExternalPlace, and
           confirmed: true,
         },
         departureMinute: 480,
-        returnDeadlineMinute: 1200,
         returnDepartureMinute: null,
       },
       days: [
@@ -604,7 +598,7 @@ describe("Ticket 07 Workspace AI multi-op, >4 stops, ONGOING, ExternalPlace, and
         headers: { origin: "https://example.test", "content-type": "application/json" },
         body: JSON.stringify({
           baseRevision: revision.toISOString(),
-          message: "Đổi giờ xuất phát sang 07:30 và hạn về 20:00",
+          message: "Đổi giờ xuất phát sang 07:30",
           draft: draftWithOrigin,
         }),
       }),
@@ -614,7 +608,7 @@ describe("Ticket 07 Workspace AI multi-op, >4 stops, ONGOING, ExternalPlace, and
     const originProposedBody = await originProposedRes.json();
     expect(originProposedBody.data.status).toBe("PROPOSED");
     expect(originProposedBody.data.candidate.journey.departureMinute).toBe(450);
-    expect(originProposedBody.data.candidate.journey.returnDeadlineMinute).toBe(1200);
+    expect(originProposedBody.data.candidate.journey).not.toHaveProperty("returnDeadlineMinute");
     expect(originProposedBody.data.aiSummary).toContain("07:30");
 
     // 5. CHANGE_ORIGIN_CLOCKS post-departure -> returns clear fixed explanation without mutating draft

@@ -62,7 +62,6 @@ const OLD_ORIGIN_JOURNEY = {
     confirmed: true,
   },
   departureMinute: 420,
-  returnDeadlineMinute: 1080,
   returnDepartureMinute: null,
 };
 

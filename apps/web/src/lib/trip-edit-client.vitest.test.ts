@@ -329,7 +329,6 @@ describe("streamAiTripEdit (D1 / B8)", () => {
           confirmed: true,
         },
         departureMinute: 420,
-        returnDeadlineMinute: 1080,
         returnDepartureMinute: 450,
       },
     };
@@ -372,7 +371,8 @@ describe("streamAiTripEdit (D1 / B8)", () => {
       evaluated.advisories,
     );
 
-    expect(mergedValidation.advisories?.some((a) => a.reasonCode === "RETURN_DEADLINE_MISSED")).toBe(true);
+    // ADR-62: a late return arrival no longer adds an advisory.
+    expect(mergedValidation.advisories?.some((a) => a.reasonCode === "RETURN_DEADLINE_MISSED") ?? false).toBe(false);
     expect(evaluated.journeySummary?.estimatedReturnArrivalMinute).toBeGreaterThan(1080);
     expect(evaluated.nextJourneySnapshot?.plan?.legs.some((leg) => leg.kind === "RETURN")).toBe(true);
 

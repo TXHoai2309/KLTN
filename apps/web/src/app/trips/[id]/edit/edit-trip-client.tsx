@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { Route } from "next";
+import { TimeField } from "@KLTN/ui/components/time-field";
 import {
   AlertTriangle,
   ArrowDown,
@@ -2424,14 +2425,11 @@ export default function EditTripClient({
                                   <div className={styles.timeFieldGroup}>
                                     <label className={styles.inlineField}>
                                       <span>Giờ bắt đầu</span>
-                                      <input
-                                        type="time"
-                                        step={60}
+                                      <TimeField
                                         disabled={applyInProgress || isLockedVisit}
                                         aria-label={`Giờ bắt đầu ${label}`}
                                         value={draftTiming.startTime}
-                                        onChange={(e) => {
-                                          const nextTime = e.target.value;
+                                        onValueChange={(nextTime) => {
                                           setTimingDrafts((cur) => ({
                                             ...cur,
                                             [visit.visitId]: { ...draftTiming, startTime: nextTime },
@@ -2440,7 +2438,6 @@ export default function EditTripClient({
                                             commitTiming(visit.visitId, nextTime, draftTiming.duration);
                                           }
                                         }}
-                                        onBlur={() => commitTiming(visit.visitId, draftTiming.startTime, draftTiming.duration)}
                                       />
                                     </label>
                                     <div className={styles.nudgeGroup} role="group" aria-label={`Chỉnh nhanh giờ ${label}`}>
@@ -2625,9 +2622,8 @@ export default function EditTripClient({
                             {workingDraft.journey.origin?.label ?? "Chưa chọn vị trí"}
                           </h3>
                           <p className={styles.fixedNote}>
-                            Hạn trở về: {minuteClockLabel(workingDraft.journey.returnDeadlineMinute)}
                             {previewState.result?.journeySummary?.returnDurationSeconds != null &&
-                              ` · Chặng về khoảng ${Math.ceil(previewState.result.journeySummary.returnDurationSeconds / 60)} phút` +
+                              `Chặng về khoảng ${Math.ceil(previewState.result.journeySummary.returnDurationSeconds / 60)} phút` +
                               (previewState.result.journeySummary.returnRestMinutes > 0
                                 ? ` (gồm ${previewState.result.journeySummary.returnRestMinutes} phút nghỉ)`
                                 : "") +

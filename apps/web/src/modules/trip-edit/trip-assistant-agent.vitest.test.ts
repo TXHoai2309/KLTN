@@ -414,7 +414,6 @@ describe("Saved-trip assistant AI SDK reasoning loop (ADR-40 Ticket 01)", () => 
         journey: {
           origin: { label: "Hà Nội (bến xe Mỹ Đình)", latitude: 21.0285, longitude: 105.7785, source: "MANUAL", confirmed: true },
           departureMinute: 420,
-          returnDeadlineMinute: 1200,
           returnDepartureMinute: 420,
         },
       },
@@ -447,7 +446,6 @@ describe("Saved-trip assistant AI SDK reasoning loop (ADR-40 Ticket 01)", () => 
           returnDistanceMeters: 421_500,
           returnRestMinutes: 90,
           estimatedReturnArrivalMinute: 1158,
-          returnDeadlineMinute: 1200,
         },
       },
       runPreview: async () => { throw new Error("not called"); },
@@ -501,7 +499,6 @@ describe("Saved-trip assistant AI SDK reasoning loop (ADR-40 Ticket 01)", () => 
         journey: {
           origin: { label: "Hà Nội (bến xe Mỹ Đình)", latitude: 21.0285, longitude: 105.7785, source: "MANUAL", confirmed: true },
           departureMinute: 420,
-          returnDeadlineMinute: 1200,
           returnDepartureMinute: 330, // 05:30 in December (sunrise ~06:36)
         },
       },
@@ -527,7 +524,6 @@ describe("Saved-trip assistant AI SDK reasoning loop (ADR-40 Ticket 01)", () => 
         journey: {
           origin: { label: "Hà Nội", latitude: 21.0285, longitude: 105.7785, source: "MANUAL", confirmed: true },
           departureMinute: 420,
-          returnDeadlineMinute: 1200,
           returnDepartureMinute: 420,
         },
       },

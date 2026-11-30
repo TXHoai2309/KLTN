@@ -52,7 +52,23 @@ import {
 } from "./tripsage-chat-origin";
 import { vietnamDateOf } from "../trip-requirement/trip-requirement-readiness";
 import { blockingAssumedFields, type AssumableField } from "../trip-validation/trip-proposal-contract";
-import { JOURNEY_MISSING_LABELS, missingJourneyFields, originSelectionSchema, type OriginSelection, type TripJourney } from "../trip-origin/trip-origin-contract";
+import {
+  JOURNEY_MISSING_LABELS,
+  SYSTEM_SCHEDULED_DEFAULTS,
+  haGiangCityHubOrigin,
+  isNearHaGiangHub,
+  missingOriginFields,
+  originSelectionSchema,
+  type OriginSelection,
+  type TripJourney,
+  type WayToHaGiang,
+} from "../trip-origin/trip-origin-contract";
+import { minuteToHHMM } from "../trip-origin/system-scheduled-contract";
+import {
+  buildCoachReturnAndAccessLeg,
+  computeCoachHubDepartMinute,
+  computeOwnVehicleOutboundPlan,
+} from "../trip-origin/system-scheduled-journey";
 import { cleanOriginCandidateLabel, deduplicateOriginResults, type OriginSearchOutcome } from "../trip-origin/origin-search-contract";
 import { vietnamCoverageAt } from "../trip-origin/vietnam-coverage";
 import type { HotelLookup } from "./tripsage-serpapi-hotels";
@@ -357,12 +373,11 @@ export const SUGGESTION_RADIUS_KM = { EVENING: 3, LODGING: 5 } as const;
 /** External (not in KLTN database) place shown as a suggestion. `UNCHECKED`: no KLTN validation has run; it is never PASS. */
 export type PlaceSuggestionPart = { placeId: string; name: string; status: "UNCHECKED" };
 
-export type MissingTripInfo = { field: "transport" | "durationDays" | "startDate" | "interests" | "origin" | "originConfirmation" | "departureMinute" | "returnDeadlineMinute" | "returnDepartureMinute"; question: string };
+export type MissingTripInfo = { field: "transport" | "durationDays" | "startDate" | "interests" | "origin" | "originConfirmation"; question: string };
 
 /**
- * Required before any scheduling: transport, 1-14 days, start date, interests and a confirmed origin
- * (with the departure/return-deadline clocks that KLTN's own `missingJourneyFields` demands). Reuses
- * KLTN's clarification wording; nothing here guesses a value.
+ * Required before scheduling (ADR-63): transport, 1-14 days, start date, interests and a confirmed origin
+ * (no user-entered departure or return clock required).
  */
 export function missingTripInfo(input: { transport?: string | null; durationDays?: number | null; startDate?: string | null; interests?: readonly string[] | null }, journey: TripJourney | null | undefined): MissingTripInfo[] {
   const out: MissingTripInfo[] = [];
@@ -370,7 +385,7 @@ export function missingTripInfo(input: { transport?: string | null; durationDays
   if (!input.durationDays) out.push({ field: "durationDays", question: QUESTION_BY_FIELD.durationDays });
   if (!input.startDate) out.push({ field: "startDate", question: QUESTION_BY_FIELD.startDate });
   if (!input.interests?.length) out.push({ field: "interests", question: QUESTION_BY_FIELD.interests });
-  for (const field of missingJourneyFields(journey)) out.push({ field, question: JOURNEY_MISSING_LABELS[field] });
+  for (const field of missingOriginFields(journey)) out.push({ field, question: JOURNEY_MISSING_LABELS[field] });
   return out;
 }
 
@@ -394,7 +409,7 @@ export function nearestReasonableSaturday(now: Date): string {
   return utc.toISOString().slice(0, 10);
 }
 
-const recordInputSchema = tripInfoSchema.omit({ assumedFields: true }).extend({
+const recordInputSchema = tripInfoSchema.omit({ assumedFields: true, returnDeadlineMinute: true, departureMinute: true, firstDayStartMinute: true }).extend({
   transport: tripInfoSchema.shape.transport.describe("MOTORCYCLE (xe máy) hoặc CAR (ô tô)."),
   durationDays: tripInfoSchema.shape.durationDays.describe("Số ngày tham quan ở Hà Giang, 1-14, tính từ điểm xuất phát/điểm tập kết."),
   startDate: tripInfoSchema.shape.startDate.describe("Ngày bắt đầu tham quan YYYY-MM-DD, không ở quá khứ."),
@@ -405,15 +420,14 @@ const recordInputSchema = tripInfoSchema.omit({ assumedFields: true }).extend({
   travelers: tripInfoSchema.shape.travelers.describe("Số người đi, 1-20."),
   lunchMinutes: tripInfoSchema.shape.lunchMinutes.describe("Độ dài nghỉ trưa người dùng muốn, 60-120 phút."),
   dayEndMinute: tripInfoSchema.shape.dayEndMinute.describe("Giờ muộn nhất kết thúc tham quan mỗi ngày, phút trong ngày, 900-1080 (15:00-18:00)."),
-  departureMinute: tripInfoSchema.shape.departureMinute.describe("Giờ khởi hành ngày đầu người dùng muốn, phút trong ngày 0-1439 (ví dụ 360 = 06:00, mặc định 420 = 07:00)."),
-  firstDayStartMinute: tripInfoSchema.shape.firstDayStartMinute.describe("Giờ sớm nhất bắt đầu tham quan NGÀY 1, phút trong ngày 360-1020, khi người dùng muốn nghỉ sau chặng đi dài (ví dụ 'chiều mới đi' = 840 = 14:00). Chặng đi không đổi; chỉ điểm tham quan đầu tiên lùi lại."),
-  returnDeadlineMinute: tripInfoSchema.shape.returnDeadlineMinute.describe("Giờ người dùng muốn về tới nơi ngày cuối, phút trong ngày 0-1439 (mặc định 1080 = 18:00). Chỉ dùng để ghi lưu ý về muộn; không giới hạn lịch ngày cuối."),
+  wayToHaGiang: tripInfoSchema.shape.wayToHaGiang.describe("Cách lên Hà Giang người dùng chọn: COACH (xe khách tới TP Hà Giang, mặc định) hoặc OWN_VEHICLE (tự đi xe từ điểm xuất phát)."),
+  dayWindows: tripInfoSchema.shape.dayWindows.describe("Khung giờ tham quan riêng của từng ngày khi người dùng nói rõ (ví dụ 'ngày 2 dậy 5h săn mây' = [{ day: 2, startMinute: 300 }], 'ngày 3 đi tới 20h' = [{ day: 3, endMinute: 1200 }]). Phút trong ngày 300-1260 (05:00-21:00). Ngày không ghi giữ mặc định 08:00-18:00. Điểm vẫn phải nằm trong giờ mở cửa. Gửi [] để bỏ."),
   mustIncludeDestinationIds: tripInfoSchema.shape.mustIncludeDestinationIds.describe("Danh sách id điểm bắt buộc phải có trong lịch (tối đa 4, chỉ dùng id lấy từ listDestinations; gửi [] để bỏ điểm bắt buộc)."),
   homeCity: tripInfoSchema.shape.homeCity.describe("Thành phố người dùng đang sống (chỉ tên), ví dụ TP Hồ Chí Minh."),
   mealSuggestionsDeclined: tripInfoSchema.shape.mealSuggestionsDeclined.describe("Ghi true khi người dùng từ chối gợi ý tìm quán ăn để không hỏi lại trong chuyến này."),
   lodgingKind: tripInfoSchema.shape.lodgingKind.describe("Loại chỗ ở người dùng thích (HOTEL khách sạn, HOMESTAY, GUESTHOUSE nhà nghỉ bình dân, ANY không quan trọng)."),
   flightDeclined: tripInfoSchema.shape.flightDeclined.describe("Ghi true khi người dùng từ chối đi máy bay ra Hà Nội để không tra vé máy bay cho chuyến này."),
-  overnightAreas: tripInfoSchema.shape.overnightAreas.describe("CHỈ ghi khi người dùng trực tiếp nói rõ muốn nghỉ/ngủ đêm ngày N ở khu vực X hoặc bấm chip nghỉ đêm (ví dụ [{ afterDay: 2, area: 'Đồng Văn' }]); TUYỆT ĐỐI KHÔNG tự đặt để rút ngắn chặng về (hãy dùng departureMinute hoặc bớt/đổi điểm ngày cuối); gửi [] để bỏ."),
+  overnightAreas: tripInfoSchema.shape.overnightAreas.describe("CHỈ ghi khi người dùng trực tiếp nói rõ muốn nghỉ/ngủ đêm ngày N ở khu vực X hoặc bấm chip nghỉ đêm (ví dụ [{ afterDay: 2, area: 'Đồng Văn' }]); TUYỆT ĐỐI KHÔNG tự đặt để rút ngắn chặng về (hãy bớt/đổi điểm ngày cuối); gửi [] để bỏ."),
 }).strict();
 
 const UNAVAILABLE_TEXT = "Chưa lập được lịch trình lúc này. Hãy thử lại sau.";
@@ -478,6 +492,12 @@ export function createTripsageChatTools(context: TripsageToolContext) {
   let latestOutboundOnlyDay1 = false;
   let latestDistanceKm: number | null = context.currentItinerary?.distanceKm ?? null;
   let latestAccessLeg: AccessLegPart | null = context.accessLeg ?? null;
+  let accessLegAutoCoach = Boolean(
+    context.accessLeg
+    && context.accessLeg.outbound.length === 1
+    && context.accessLeg.outbound[0]?.mode === "SLEEPER_BUS"
+    && sameAccessPlace(context.accessLeg.hubName, "Hà Giang"),
+  );
   const initialAccessStartDate = context.tripInfo?.startDate;
   const initialAccessDurationDays = context.tripInfo?.durationDays;
   const initialAccessHomeCity = context.tripInfo?.homeCity ?? context.accessLeg?.homeCity;
@@ -716,7 +736,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
   };
 
   const recordTripInfo = tool({
-    description: "Ghi thông tin chuyến đi người dùng vừa nói hoặc vừa đồng ý (chỉ các trường thay đổi), gồm cả ngày cả chuyến (tripStartDate, tripEndDate), giờ đi/về và điểm bắt buộc (mustIncludeDestinationIds từ listDestinations). Phương tiện, số ngày, ngày đi chỉ ghi khi người dùng đã nói hoặc đồng ý gợi ý của bạn. Có hiệu lực ngay trong lượt này.",
+    description: "Ghi thông tin chuyến đi người dùng vừa nói hoặc vừa đồng ý (chỉ các trường thay đổi), gồm cả cách lên Hà Giang (wayToHaGiang), ngày cả chuyến (tripStartDate, tripEndDate) và điểm bắt buộc (mustIncludeDestinationIds từ listDestinations). Phương tiện, số ngày, ngày đi chỉ ghi khi người dùng đã nói hoặc đồng ý gợi ý của bạn. Có hiệu lực ngay trong lượt này.",
     inputSchema: recordInputSchema,
     execute: async input => {
       const todayIso = vietnamDateOf(now());
@@ -802,11 +822,23 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       else delete nextTripInfo.assumedFields;
       tripInfo = nextTripInfo;
       context.emitTripInfo?.(tripInfo);
-      const effectiveJourney = resolveEffectiveJourney(currentJourney, tripInfo);
-      if (effectiveJourney?.origin?.confirmed && (input.departureMinute !== undefined || input.returnDeadlineMinute !== undefined)) {
-        currentJourney = effectiveJourney;
-        context.emitJourney?.(effectiveJourney);
+      if (input.wayToHaGiang !== undefined) {
+        if (input.wayToHaGiang === "OWN_VEHICLE" && accessLegAutoCoach) {
+          latestAccessLeg = null;
+          accessLegAutoCoach = false;
+        }
+        if (currentJourney) {
+          const updatedJourney: TripJourney = {
+            ...currentJourney,
+            wayToHaGiang: input.wayToHaGiang,
+            departureMinute: null,
+            returnDepartureMinute: null,
+          };
+          currentJourney = updatedJourney;
+          context.emitJourney?.(updatedJourney);
+        }
       }
+      const effectiveJourney = resolveEffectiveJourney(currentJourney, tripInfo);
       const { info, defaulted } = withTripInfoDefaults(tripInfo);
       if (
         input.transport !== undefined
@@ -816,11 +848,12 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         || input.tripStartDate !== undefined
         || input.tripEndDate !== undefined
         || input.homeCity !== undefined
+        || input.wayToHaGiang !== undefined
       ) {
         await syncCostIfTracked();
       }
       const overnightIgnoredNote = rejectedOvernightAreas.length > 0
-        ? `Đã bỏ yêu cầu nghỉ đêm không do người dùng nêu (${rejectedOvernightAreas.map(r => `đêm ${r.afterDay}: ${r.area}`).join(", ")}). Để ngày cuối đi/về sớm hơn, hãy chỉnh departureMinute, bớt/đổi điểm ngày cuối hoặc dời điểm xa sang ngày trước — không tự đặt overnightAreas.`
+        ? `Đã bỏ yêu cầu nghỉ đêm không do người dùng nêu (${rejectedOvernightAreas.map(r => `đêm ${r.afterDay}: ${r.area}`).join(", ")}). Để ngày cuối nhẹ hơn, hãy bớt/đổi điểm ngày cuối hoặc dời điểm xa sang ngày trước — không tự đặt overnightAreas.`
         : undefined;
       return {
         ok: true as const,
@@ -834,7 +867,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
 
   let originSearches = 0;
   /** Shared by `confirmOrigin` (user agreed) and `findOrigin` (user typed the one matching place): records the confirmed origin and updates the journey. */
-  const applyConfirmedOrigin = (found: SignedOriginCandidate) => {
+  const applyConfirmedOrigin = (found: SignedOriginCandidate, explicitHubId?: string) => {
     if (vietnamCoverageAt(found) !== "SUPPORTED") {
       return { ok: false as const, code: "ORIGIN_OUTSIDE_COVERAGE", message: "Điểm xuất phát nằm ngoài phạm vi Việt Nam được hỗ trợ." };
     }
@@ -845,15 +878,22 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       source: found.source,
       confirmed: true,
     });
-    const nextJourney = resolveEffectiveJourney(
-      {
-        origin: confirmedOrigin,
-        departureMinute: currentJourney?.departureMinute ?? null,
-        returnDeadlineMinute: currentJourney?.returnDeadlineMinute ?? null,
-        returnDepartureMinute: currentJourney?.returnDepartureMinute ?? null,
-      },
-      tripInfo,
-    )!;
+    const farHomeConfirmedHaNoiHub =
+      explicitHubId === "hub:HA_NOI"
+      && Boolean(tripInfo.homeCity)
+      && !sameAccessPlace(tripInfo.homeCity!, "Hà Nội")
+      && !sameAccessPlace(tripInfo.homeCity!, "TP Hà Giang");
+    const wayToHaGiang: WayToHaGiang =
+      tripInfo.wayToHaGiang
+      ?? (farHomeConfirmedHaNoiHub ? "OWN_VEHICLE" : undefined)
+      ?? currentJourney?.wayToHaGiang
+      ?? (wantsDirectDriveFromHome(context.latestUserText ?? "") ? "OWN_VEHICLE" : "COACH");
+    const nextJourney: TripJourney = {
+      origin: confirmedOrigin,
+      wayToHaGiang,
+      departureMinute: null,
+      returnDepartureMinute: null,
+    };
     currentJourney = nextJourney;
     context.emitJourney?.(nextJourney);
     if (tripInfo.assumedFields?.includes("origin")) {
@@ -868,11 +908,10 @@ export function createTripsageChatTools(context: TripsageToolContext) {
     return {
       ok: true as const,
       originLabel: confirmedOrigin.label,
-      departureMinute: nextJourney.departureMinute,
-      returnDeadlineMinute: nextJourney.returnDeadlineMinute,
+      wayToHaGiang,
       defaulted,
       missing: missingTripInfo(info, nextJourney).map(m => m.field),
-      note: "Đã xác nhận điểm xuất phát. Nếu đã biết số ngày (kể cả chưa có ngày đi cụ thể — proposeItinerary tự dùng ngày gợi ý gần nhất kèm nút 'Đổi ngày'), hãy gọi listDestinations và proposeItinerary NGAY trong lượt này; không dừng chỉ để hỏi chốt ngày.",
+      note: "Đã xác nhận điểm xuất phát (hệ thống sẽ tự xếp giờ đi/về khi lập lịch). Nếu đã biết số ngày (kể cả chưa có ngày đi cụ thể — proposeItinerary tự dùng ngày gợi ý gần nhất kèm nút 'Đổi ngày'), hãy gọi listDestinations và proposeItinerary NGAY trong lượt này; không dừng chỉ để hỏi chốt ngày.",
     };
   };
 
@@ -1012,7 +1051,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         && !((fromPreviousTurn || pool.length === 1 || FIXED_HUB_CANDIDATES.includes(found)) && namesOrAgreesOrigin(latestText, (cleanOriginCandidateLabel(found.label) || found.label).split(/[,(]/u)[0]!))) {
         return { ok: false as const, code: "ORIGIN_CONFIRMATION_REQUIRED", message: "Người dùng chưa đồng ý hoặc chưa chọn rõ điểm xuất phát này trong tin nhắn mới nhất. Hãy nêu rõ nhãn địa điểm và chờ người dùng trả lời đồng ý." };
       }
-      const confirmed = applyConfirmedOrigin(found);
+      const confirmed = applyConfirmedOrigin(found, FIXED_HUB_CANDIDATES.some(item => item.id === found.id) ? found.id : undefined);
       if (confirmed.ok) await syncCostIfTracked();
       return confirmed;
     },
@@ -1502,9 +1541,9 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             source: hanoiHub.source,
             confirmed: true,
           }),
-          departureMinute: candidateJourney?.departureMinute ?? null,
-          returnDeadlineMinute: candidateJourney?.returnDeadlineMinute ?? null,
-          returnDepartureMinute: candidateJourney?.returnDepartureMinute ?? null,
+          wayToHaGiang: candidateTripInfo.wayToHaGiang ?? "COACH",
+          departureMinute: null,
+          returnDepartureMinute: null,
         };
         assumedSet.add("origin");
         addedAssumption = true;
@@ -1529,14 +1568,15 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       try {
         if (!input.selection) throw new AppError("INVALID_AI_PLAN", "Thiếu danh sách điểm đến theo ngày. Hãy gọi listDestinations rồi chọn điểm.", 422);
         if (input.selection.days.length !== effective.durationDays) throw new AppError("INVALID_AI_PLAN", `Lịch phải có đúng ${effective.durationDays} ngày như đã ghi. Muốn đổi số ngày thì hỏi người dùng rồi ghi bằng recordTripInfo.`, 422);
-        const dayRhythm = effective.lunchMinutes !== undefined || effective.dayEndMinute !== undefined || effective.firstDayStartMinute !== undefined
+        const dayWindows = effective.dayWindows?.filter(item => item.day <= (effective.durationDays ?? 0));
+        const dayRhythm = effective.lunchMinutes !== undefined || effective.dayEndMinute !== undefined || effective.firstDayStartMinute !== undefined || dayWindows?.length
           ? {
               lunchMinutes: effective.lunchMinutes ?? 60,
               dayEndMinute: effective.dayEndMinute ?? (effective.pace === "RELAXED" ? 1020 : 1080),
               ...(effective.firstDayStartMinute !== undefined ? { firstDayStartMinute: effective.firstDayStartMinute } : {}),
+              ...(dayWindows?.length ? { days: dayWindows } : {}),
             }
           : undefined;
-        const requirement = tripRequirementInputSchema.parse({ startDate: effective.startDate ?? null, durationDays: effective.durationDays, transport: effective.transport, interests: effective.interests, pace: effective.pace, journey: effectiveJourney, ...(dayRhythm ? { dayRhythm } : {}) });
         context.emitPlanProgress?.({ step: "SELECT", state: "running" });
         const base = await candidates();
         const usableBase = base.filter(isUsablePlanningCandidate);
@@ -1554,6 +1594,56 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           ? arrangeSelectionForOvernightAreas(rawResolvedDays, effectiveOvernightAreas, usableById, usableBase)
           : rawResolvedDays;
         let resolvedSelection = { days: arrangedDays };
+
+        // ADR-63 (JOURNEY-63B): keep legacy saved/conversation clocks if explicitly carried without wayToHaGiang;
+        // otherwise system computes hub/outbound departure from route + wayToHaGiang ("COACH" default).
+        const userHistoryCombined = [...(context.userHistoryTexts ?? []), context.latestUserText ?? ""].join(" ");
+        const explicitlySelfDrive = wantsDirectDriveFromHome(context.latestUserText ?? "") || wantsDirectDriveFromHome(userHistoryCombined);
+        const hasSystemWay = candidateTripInfo.wayToHaGiang !== undefined || candidateJourney.wayToHaGiang !== undefined;
+        const isLegacyClockJourney =
+          Boolean(effectiveJourney?.origin?.confirmed)
+          && !hasSystemWay
+          && !explicitlySelfDrive
+          && effectiveJourney?.departureMinute !== null
+          && effectiveJourney?.departureMinute !== undefined;
+        const homeOrigin = effectiveJourney?.origin ?? null;
+        const effectiveWay: WayToHaGiang = candidateTripInfo.wayToHaGiang ?? candidateJourney.wayToHaGiang ?? (explicitlySelfDrive ? "OWN_VEHICLE" : "COACH");
+        const alreadyAtHgHub = Boolean(homeOrigin && isNearHaGiangHub(homeOrigin));
+        const day1TargetStart = dayWindows?.find(d => d.day === 1)?.startMinute ?? effective.firstDayStartMinute ?? null;
+        const initialFirstStopId = resolvedSelection.days.flat()[0];
+        const initialFirstStop = initialFirstStopId ? usableById.get(initialFirstStopId) : undefined;
+        const resolvedTransport = effective.transport ?? ASSUMED_DRAFT_TRANSPORT;
+        const resolvedDurationDays = effective.durationDays ?? ASSUMED_DRAFT_DAYS;
+        const computeSystemJourneyForStop = async (firstStop: { latitude: number; longitude: number } | undefined): Promise<TripJourney | null> => {
+          if (!homeOrigin?.confirmed) return effectiveJourney;
+          const checkedOrigin = effectiveWay === "COACH" && !alreadyAtHgHub ? haGiangCityHubOrigin() : homeOrigin;
+          const dep = effectiveWay === "COACH"
+            ? await computeCoachHubDepartMinute({
+                firstStop,
+                day1TargetStart,
+                transport: resolvedTransport,
+                provider: context.planning.routes,
+                timeoutMs: 10_000,
+              })
+            : (await computeOwnVehicleOutboundPlan({
+                homeOrigin: checkedOrigin,
+                firstStop,
+                day1TargetStart,
+                transport: resolvedTransport,
+                provider: context.planning.routes,
+                timeoutMs: 10_000,
+              })).departureMinute;
+          return {
+            origin: checkedOrigin,
+            wayToHaGiang: effectiveWay,
+            departureMinute: dep,
+            returnDepartureMinute: null,
+          };
+        };
+        const resolvedRequirementJourney = isLegacyClockJourney
+          ? effectiveJourney
+          : await computeSystemJourneyForStop(initialFirstStop);
+        let requirement = tripRequirementInputSchema.parse({ startDate: effective.startDate ?? null, durationDays: effective.durationDays, transport: effective.transport, interests: effective.interests, pace: effective.pace, journey: resolvedRequirementJourney, ...(dayRhythm ? { dayRhythm } : {}) });
         autoSelection = () => {
           const picked = selectPlannerDays(requirement, usableBase).map(day => day.map(candidate => candidate.id));
           return effectiveOvernightAreas.length > 0
@@ -1748,6 +1838,15 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             if (arranged.stretched.size) chosen = chosen.map(c => arranged.stretched.has(c.id) && overrides[c.id] === undefined ? { ...c, suggestedDurationMinutes: arranged.stretched.get(c.id)! } : c);
           }
         }
+        if (!isLegacyClockJourney) {
+          const finalFirstStopId = resolvedSelection.days.flat()[0];
+          const finalFirstStop = finalFirstStopId ? chosenById.get(finalFirstStopId) : undefined;
+          if (finalFirstStop && finalFirstStop.id !== initialFirstStop?.id) {
+            const updatedSystemJourney = await computeSystemJourneyForStop(finalFirstStop);
+            requirement = { ...requirement, journey: updatedSystemJourney };
+          }
+        }
+        const activeNeeds = { ...needs, requirement };
         const violations = (r: PlannerResult) => r.checks.filter(check => check.status === "VIOLATION").length;
         // Point 1: when explicit overnight constraints exist, disable boundary repartitioning first so planJourney
         // cannot shift the requested overnight stop out of its day (e.g. L4 Day 2 Đồng Văn).
@@ -1759,7 +1858,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
               }
             : undefined;
         context.emitPlanProgress?.({ step: "VALIDATE", state: "running", detail: "đợt 1/5" });
-        let rawResult = await scheduleSelection(needs, resolvedSelection, chosen, context.planning.routes, now(), undefined, undefined, scheduleOpts);
+        let rawResult = await scheduleSelection(activeNeeds, resolvedSelection, chosen, context.planning.routes, now(), undefined, undefined, scheduleOpts);
         let flexApplied = false;
         let compactApplied = false;
         let trimmedApplied = false;
@@ -1779,7 +1878,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           );
           const repaired = await repairOvertimeItinerary({
             initialResult: rawResult,
-            needs,
+            needs: activeNeeds,
             chosen,
             routes: context.planning.routes,
             now: now(),
@@ -1799,6 +1898,76 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           trimmedApplied = repaired.trimmedApplied;
           compactApplied = repaired.compactApplied;
           flexApplied = trimmedApplied || compactApplied;
+        }
+        // ADR-63 T3: own-vehicle never drives past midnight (>= 1440); automatically split final return into a morning-after RETURN_ONLY day.
+        if (
+          !isLegacyClockJourney
+          && effectiveWay === "OWN_VEHICLE"
+          && rawResult.days.at(-1)?.stops.length
+          && rawResult.checks.some(c => c.issues.some(i => i.code === "OVERNIGHT_DRIVING_UNSUPPORTED"))
+        ) {
+          const returnOnlyNeeds = {
+            ...activeNeeds,
+            requirement: {
+              ...activeNeeds.requirement,
+              durationDays: activeNeeds.requirement.durationDays + 1,
+              journey: {
+                ...activeNeeds.requirement.journey!,
+                returnDepartureMinute: SYSTEM_SCHEDULED_DEFAULTS.ownVehicleReturnDayDepartMinute,
+              },
+            },
+          };
+          const returnSplitSelection = { days: [...rawResult.days.map(d => d.stops.map(s => s.destination.id)), []] };
+          const withReturnDay = await scheduleSelection(
+            returnOnlyNeeds,
+            returnSplitSelection,
+            chosen,
+            context.planning.routes,
+            now(),
+            undefined,
+            undefined,
+            { ...(scheduleOpts ?? {}), allowBoundaryRepartition: false },
+          ).catch(() => null);
+          if (withReturnDay && !withReturnDay.checks.some(c => c.issues.some(i => i.code === "OVERNIGHT_DRIVING_UNSUPPORTED"))) {
+            rawResult = withReturnDay;
+          }
+        }
+        let coachReturnNote = "";
+        if (!isLegacyClockJourney) {
+          if (effectiveWay === "OWN_VEHICLE") {
+            if (accessLegAutoCoach) {
+              latestAccessLeg = null;
+              accessLegAutoCoach = false;
+            }
+          } else if (homeOrigin?.confirmed && (!alreadyAtHgHub || accessLegAutoCoach)) {
+            const coachHomeOrigin = alreadyAtHgHub && latestAccessLeg
+              ? { ...homeOrigin, label: latestAccessLeg.homeCity }
+              : homeOrigin;
+            if (!latestAccessLeg || accessLegAutoCoach) {
+              const returnLeg = rawResult.journeyPlan?.legs.find(l => l.kind === "RETURN");
+              const arrivalAtHubMinute =
+                returnLeg?.route.status === "VERIFIED" && returnLeg.endMinute != null ? returnLeg.endMinute : null;
+              const startIso = effective.startDate ?? nearestReasonableSaturday(now());
+              const sightEndIso = addCalendarDaysIso(startIso, resolvedDurationDays - 1);
+              const { coach, accessLeg } = buildCoachReturnAndAccessLeg({
+                homeOrigin: coachHomeOrigin,
+                isSampleOrigin: sameAccessPlace(coachHomeOrigin.label, "Hà Nội"),
+                startDate: startIso,
+                sightseeingDays: resolvedDurationDays,
+                arrivalAtHubMinute,
+                travelers: effective.travelers,
+              });
+              latestAccessLeg = accessLeg;
+              accessLegAutoCoach = true;
+              context.emitAccessLeg?.(latestAccessLeg);
+              candidateTripInfo.tripStartDate = addCalendarDaysIso(startIso, -1);
+              candidateTripInfo.tripEndDate = coach.return.nextMorning ? addCalendarDaysIso(sightEndIso, 1) : sightEndIso;
+              addedAssumption = true;
+              coachReturnNote = coach.return.nextMorning
+                ? ` Xe khách chiều đi (dự kiến): 21:00 tối hôm trước từ ${coachHomeOrigin.label} → 04:30 TP Hà Giang; chiều về dự kiến ${coach.return.label} (nghỉ thêm 1 đêm tại TP Hà Giang, giờ xe dự kiến, kiểm tra với nhà xe).`
+                : ` Xe khách chiều đi (dự kiến): 21:00 tối hôm trước từ ${coachHomeOrigin.label} → 04:30 TP Hà Giang; chiều về dự kiến ${coach.return.label} (giờ xe dự kiến, kiểm tra với nhà xe).`;
+            }
+          }
         }
         const droppedSuggestedSet = new Set(droppedSuggestedStops);
         const survivingAddedStops = addedStops.filter(id => !droppedSuggestedSet.has(id));
@@ -1852,7 +2021,6 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           ? evaluateOvernightConstraints(effectiveOvernightAreas, result, usableBase)
           : { met: [], unmet: [] };
         latestUnmetOvernight = overnightCheck.unmet;
-        const returnAdvisory = result.warnings.find(w => w.code === "RETURN_DEADLINE_MISSED") ?? null;
         // Bug 6 + Point 1: track open schedule decisions vs save-readiness for closing-question priority.
         const decisionIssues: string[] = [];
         if (overnightCheck.unmet.length > 0) {
@@ -1963,13 +2131,12 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           ...(droppedSuggestedStops.length ? { droppedSuggestedStops: droppedSuggestedStops.map(cleanStopName) } : {}),
           ...(missingRequiredIds.length > 0 ? { unscheduledRequiredStops: missingRequiredIds.map(cleanStopName) } : {}),
           ...(flexApplied ? { flexApplied: flexMessage } : {}),
-          ...(returnAdvisory ? { returnAdvisory: returnAdvisory.message } : {}),
           // Without the reasons the model re-proposes blindly; tell it which day broke which rule so one repair is enough.
           ...(result.checks.some(check => check.status === "VIOLATION") ? {
             problems: result.checks.filter(check => check.status === "VIOLATION").flatMap(check => check.issues.slice(0, 6).map(issue => ({ check: check.key, day: issue.day ?? null, code: issue.code, message: issue.message }))),
             repairHint: "Có vi phạm. Đọc problems rồi chỉnh đúng ngày bị nêu (máy chủ đã thử bớt điểm kém nổi bật nhất; nếu vẫn chưa đạt thì thay điểm xa nhất của ngày đó bằng điểm gần tuyến hơn) và gọi proposeItinerary lại một lần; đừng đổi các ngày không bị nêu. Nếu vẫn không đạt, nói thẳng với người dùng nguyên nhân và đề xuất điều chỉnh.",
           } : {}),
-          note: `Lịch đầy đủ đã hiển thị cho người dùng. Chỉ nhận xét ngắn; trạng thái khác PASS nghĩa là chưa được xác nhận. ${keepDaySplit ? "Máy chủ giữ nguyên cách chia ngày bạn gửi (có ngày đã khóa) và chỉ tính giờ, kiểm tra" : "Máy chủ đã sắp thứ tự và chia ngày theo tuyến đường"}; giới thiệu đúng thứ tự trong lịch.${lockedDayNote}${survivingAddedStops.length ? ` Máy chủ đã thêm ${survivingAddedStops.map(cleanStopName).join(", ")} để lấp thời gian trống.` : ""}${relaxSpreadNote}${missingRequiredNote}${unmetOvernightNote}${returnAdvisory ? ` LƯU Ý GIỜ VỀ (chỉ để báo, không giới hạn lịch): ${returnAdvisory.message} Nêu đúng 1 câu lưu ý về muộn; KHÔNG hỏi người dùng có giữ lịch hay không và KHÔNG đề xuất đổi lịch vì giờ về.` : ""}${blockingAssumed.length > 0 ? ` Đây là bản nháp giả định (${assumedFields.join(", ")}): viết đúng một dòng nêu các giả định đang dùng, hỏi ĐÚNG MỘT câu về giả định quan trọng nhất (nơi xuất phát hoặc ngày đi), đưa giả định còn lại vào suggestReplies; lịch chưa lưu được cho tới khi xác nhận nơi xuất phát và ngày đi.` : context.features?.has("hotels") && result.days.length > 1 ? " Ngày đi và nơi xuất phát đã xác nhận: hãy gọi song song trong cùng một bước searchHotels (stays gồm các khu nghỉ đêm, gộp đêm liên tiếp cùng điểm cuối ngày) cùng estimateCosts / planAccessLeg (nếu không phụ thuộc nhau) để panel cập nhật nhanh." : " Có thể gọi song song các công cụ độc lập như searchPlaces (chỗ nghỉ) và estimateCosts trong cùng một bước."}${external.length ? " Có địa điểm ngoài danh mục (Google Maps): chưa được kiểm tra, thời gian ở lại chỉ là ước tính, lịch này chưa thể lưu." : ""}` };
+          note: `Lịch đầy đủ đã hiển thị cho người dùng. Chỉ nhận xét ngắn; trạng thái khác PASS nghĩa là chưa được xác nhận. ${keepDaySplit ? "Máy chủ giữ nguyên cách chia ngày bạn gửi (có ngày đã khóa) và chỉ tính giờ, kiểm tra" : "Máy chủ đã sắp thứ tự và chia ngày theo tuyến đường"}; giới thiệu đúng thứ tự trong lịch.${coachReturnNote}${lockedDayNote}${survivingAddedStops.length ? ` Máy chủ đã thêm ${survivingAddedStops.map(cleanStopName).join(", ")} để lấp thời gian trống.` : ""}${relaxSpreadNote}${missingRequiredNote}${unmetOvernightNote}${blockingAssumed.length > 0 ? ` Đây là bản nháp giả định (${assumedFields.join(", ")}): viết đúng một dòng nêu các giả định đang dùng, hỏi ĐÚNG MỘT câu về giả định quan trọng nhất (nơi xuất phát hoặc ngày đi), đưa giả định còn lại vào suggestReplies; lịch chưa lưu được cho tới khi xác nhận nơi xuất phát và ngày đi.` : context.features?.has("hotels") && result.days.length > 1 ? " Ngày đi và nơi xuất phát đã xác nhận: hãy gọi song song trong cùng một bước searchHotels (stays gồm các khu nghỉ đêm, gộp đêm liên tiếp cùng điểm cuối ngày) cùng estimateCosts / planAccessLeg (nếu không phụ thuộc nhau) để panel cập nhật nhanh." : " Có thể gọi song song các công cụ độc lập như searchPlaces (chỗ nghỉ) và estimateCosts trong cùng một bước."}${external.length ? " Có địa điểm ngoài danh mục (Google Maps): chưa được kiểm tra, thời gian ở lại chỉ là ước tính, lịch này chưa thể lưu." : ""}` };
       } catch (error) {
         // A plan the server rejected for its input (wrong day count, unknown id) is a correction, not one of the turn's tries.
         if (error instanceof AppError && error.code === "INVALID_AI_PLAN") {
@@ -2368,6 +2535,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       const flightOverride = findMatchingFlightOverride(info);
       const previousForReuse = canReusePreviousAccessLegPrices(info) ? latestAccessLeg : null;
       latestAccessLeg = buildAccessLeg(input, info.homeCity, info.travelers, flightOverride, previousForReuse);
+      accessLegAutoCoach = false;
       if (info.startDate && info.durationDays) {
         const span = computeCostDateSpan({
           startDate: info.startDate,

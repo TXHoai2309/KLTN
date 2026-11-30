@@ -418,7 +418,6 @@ function normalizedJourneyJson(journey: TripJourney | null | undefined): string 
   return JSON.stringify({
     origin: journey.origin ?? null,
     departureMinute: journey.departureMinute ?? null,
-    returnDeadlineMinute: journey.returnDeadlineMinute ?? null,
     returnDepartureMinute: journey.returnDepartureMinute ?? null,
   });
 }

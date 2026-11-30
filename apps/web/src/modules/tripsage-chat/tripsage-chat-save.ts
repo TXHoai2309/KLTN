@@ -113,11 +113,6 @@ export function describeSaveValidationFailure(
       addAction("Nhờ trợ lý giãn giờ chặng đi", "Kiểm tra lúc lưu báo chưa đủ thời gian di chuyển hoặc nghỉ dọc đường, hãy giãn giờ hoặc bớt điểm để lịch hợp lệ và lưu được.");
       continue;
     }
-    if (code === "RETURN_DEADLINE_MISSED") {
-      addReason("Chặng về vượt quá giờ về mong muốn — hãy nới giờ về hoặc bớt điểm ngày cuối.");
-      addAction("Nới giờ về hoặc bớt điểm ngày cuối", "Chặng về bị trễ hơn hạn về, hãy bớt điểm ngày cuối hoặc điều chỉnh giờ để về kịp và lưu được.");
-      continue;
-    }
     if (code === "CLOSED" || code === "CLOSED_ALL_DAY" || code === "OUTSIDE_OPENING_HOURS") {
       const text = stop
         ? `${stop.name} (Ngày ${stop.day}) đóng cửa hoặc nằm ngoài giờ mở cửa — cần đổi giờ hoặc đổi ngày.`

@@ -15,7 +15,7 @@ const providers = (coordinate: JourneyRoute = verified(23_400)) => ({
   coordinateRoute: vi.fn(async () => coordinate),
 });
 const pool = Array.from({ length: 15 }, (_, i) => candidate(`p${i}`, { latitude: 22.8 + i * 0.01, longitude: 105, suggestedDurationMinutes: 90 }));
-const input = (durationDays: number, departureMinute: number) => ({ startDate: "2027-01-04", durationDays, transport: "CAR", pace: "MODERATE", journey: { ...COMPLETE_JOURNEY_FIXTURE, departureMinute, returnDeadlineMinute: 1320 } });
+const input = (durationDays: number, departureMinute: number) => ({ startDate: "2027-01-04", durationDays, transport: "CAR", pace: "MODERATE", journey: { ...COMPLETE_JOURNEY_FIXTURE, departureMinute } });
 const propose = (candidates: typeof pool, durationDays: number, departure: number, routes: RouteProvider = providers()) =>
   createPlannerService({ repository: { candidates: async () => candidates, recheck: async () => true }, routes, now: () => new Date("2026-11-06T00:00:00Z") }).propose("user", "key-12345678", input(durationDays, departure));
 const layout = (result: { days: { stops: unknown[] }[] }) => result.days.map(day => day.stops.length);

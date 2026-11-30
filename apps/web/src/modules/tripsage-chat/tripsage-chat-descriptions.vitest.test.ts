@@ -76,7 +76,6 @@ describe("Ticket 08: catalog visit descriptions and 'Vài lưu ý' rules", () =>
         journey: {
           origin: { label: "TP Hà Giang", latitude: 22.8233, longitude: 104.9836, source: "MANUAL", confirmed: true },
           departureMinute: 420,
-          returnDeadlineMinute: 1080,
           returnDepartureMinute: null,
         },
       }),

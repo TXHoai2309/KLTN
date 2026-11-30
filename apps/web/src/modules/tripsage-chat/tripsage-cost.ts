@@ -14,6 +14,16 @@ export const PRICE_REFERENCE = {
   litersPer100Km: { MOTORCYCLE: 2.5, CAR: 8 } satisfies Record<TripTransport, number>,
 } as const;
 
+/** Spec S9: a group estimate covers 1–99 travelers (the ceiling only catches typing slips). */
+export const MAX_COST_TRAVELERS = 99;
+/** Spec S9: one 16-seat car carries up to 14 travelers; fuel and car hire both count every car. */
+export const CAR_TRAVELERS_PER_VEHICLE = 14;
+/** Spec S9: motorbikes carry two travelers, cars 14 (a 16-seat car per 14 travelers). */
+export function vehiclesForGroup(transport: TripTransport, travelers: number): number {
+  const group = Math.max(1, Math.floor(travelers));
+  return transport === "CAR" ? Math.ceil(group / CAR_TRAVELERS_PER_VEHICLE) : Math.ceil(group / 2);
+}
+
 export const COST_CATEGORIES = ["transport", "lodging", "food", "activities", "other"] as const;
 export const COST_CATEGORY_LABELS: Record<(typeof COST_CATEGORIES)[number], string> = { transport: "Đi lại", lodging: "Lưu trú", food: "Ăn uống", activities: "Vé & vui chơi", other: "Khác" };
 const vnd = z.number().int().min(0).max(1_000_000_000);
@@ -91,7 +101,7 @@ export type BudgetSavingsChip = z.infer<typeof budgetSavingsChipSchema>;
 
 export const costPartSchema = z.object({
   currency: z.literal("VND"),
-  travelers: z.number().int().min(1).max(20),
+  travelers: z.number().int().min(1).max(MAX_COST_TRAVELERS),
   days: z.number().int().min(1).max(30),
   sightseeingDays: z.number().int().min(1).max(14).optional(),
   lines: z.array(costLineInputSchema.extend({ computed: z.literal(true).optional() }).strict()).min(1).max(16),
@@ -135,10 +145,10 @@ export function estimateTripCost(input: CostInput): CostPart {
   const lines: CostPart["lines"] = [];
   if (input.distanceKm !== null && input.distanceKm > 0) {
     const liters = (input.distanceKm * litersPer100) / 100;
-    // One motorbike per two travelers; one car for the group.
-    const vehicles = input.transport === "MOTORCYCLE" ? Math.ceil(input.travelers / 2) : 1;
+    // Spec S9: one motorbike per two travelers; one 16-seat car per 14 travelers.
+    const vehicles = vehiclesForGroup(input.transport, input.travelers);
     lines.push({ category: "transport", label: "Xăng", amount: Math.round(liters * fuelPrice * vehicles), basis: `${Math.round(input.distanceKm)} km × ${litersPer100} L/100 km × ${formatVnd(fuelPrice)}/L${vehicles > 1 ? ` × ${vehicles} xe` : ""}`, computed: true });
-    assumptions.push(`Tiền xăng tính theo quãng đường của lịch (${Math.round(input.distanceKm)} km), ${input.fuelSource ? `giá xăng ${formatVnd(fuelPrice)}/L (${input.fuelSource})` : `giá xăng ${formatVnd(fuelPrice)}/L (Petrolimex vùng 2, E5 RON 92, ${PRICE_REFERENCE.fuelPriceDate.split("-").reverse().join("/")}; chưa tra được giá mới)`}${input.transport === "MOTORCYCLE" ? ", 2 người một xe máy" : ""}.`);
+    assumptions.push(`Tiền xăng tính theo quãng đường của lịch (${Math.round(input.distanceKm)} km), ${input.fuelSource ? `giá xăng ${formatVnd(fuelPrice)}/L (${input.fuelSource})` : `giá xăng ${formatVnd(fuelPrice)}/L (Petrolimex vùng 2, E5 RON 92, ${PRICE_REFERENCE.fuelPriceDate.split("-").reverse().join("/")}; chưa tra được giá mới)`}${input.transport === "MOTORCYCLE" ? ", 2 người một xe máy" : `, 1 xe 16 chỗ cho mỗi ${CAR_TRAVELERS_PER_VEHICLE} người`}.`.slice(0, 200));
   } else {
     assumptions.push("Chưa có quãng đường đã kiểm tra nên chưa tính tiền xăng.");
   }
@@ -305,6 +315,7 @@ export function computeTieredTripCost(input: {
   extras?: readonly CostLineInput[];
   stopTickets?: readonly { name: string; perPersonVnd: number }[];
   accessLeg?: AccessLegPart | null;
+  accessLegLabel?: string | null;
   accessLegBasis?: string | null;
   fuelVndPerLiter?: number;
   fuelSource?: string;
@@ -344,9 +355,7 @@ export function computeTieredTripCost(input: {
   if (rental.perVehiclePerDay > 0) {
     const vehicles = rental.perTraveler
       ? input.travelers
-      : rentalTier.startsWith("CAR_")
-        ? Math.max(1, Math.ceil(input.travelers / 14))
-        : Math.ceil(input.travelers / 2);
+      : vehiclesForGroup(rentalTier.startsWith("CAR_") ? "CAR" : "MOTORCYCLE", input.travelers);
     const unitWord = rental.perTraveler ? "người" : "xe";
     serverLines.push({
       category: "transport",
@@ -379,11 +388,15 @@ export function computeTieredTripCost(input: {
 
   const extraLines: CostLineInput[] = [];
   if (input.accessLeg) {
+    const hasMissingSegment = (input.accessLeg.missingPriceSegments?.length ?? 0) > 0;
+    const defaultBasis = hasMissingSegment && input.accessLeg.totalVnd === 0
+      ? "chưa tính"
+      : `${input.accessLeg.travelers} người khứ hồi`;
     extraLines.push({
       category: "transport",
-      label: "Chặng tiếp cận (đi và về)",
+      label: input.accessLegLabel?.trim() || "Chặng tiếp cận (đi và về)",
       amount: input.accessLeg.totalVnd,
-      basis: input.accessLegBasis ?? `${input.accessLeg.travelers} người khứ hồi`,
+      basis: input.accessLegBasis ?? defaultBasis,
     });
   }
   const missingItems = (input.accessLeg?.missingPriceSegments ?? []).map(seg => `Chặng tiếp cận ${seg}`);
@@ -506,10 +519,12 @@ export function computeBudgetSavingsChips(
   if (carHireTotal >= 1_000_000 && (transport === "CAR" || !transport)) {
     const motoRentalEst = bikes * cost.days * SAVINGS_REFERENCE.motorbikeRentalPerBikeDayVnd;
     const fuelLine = localTransportLines.find((line) => /^x[aă]ng$/iu.test(line.label.trim()));
+    // S9: the car fuel line already counts every car, so compare per-vehicle consumption × vehicle count.
+    const cars = vehiclesForGroup("CAR", travelers);
     const fuelSavings = fuelLine
       ? Math.round(
           fuelLine.amount
-          * Math.max(0, 1 - (PRICE_REFERENCE.litersPer100Km.MOTORCYCLE * bikes) / PRICE_REFERENCE.litersPer100Km.CAR),
+          * Math.max(0, 1 - (PRICE_REFERENCE.litersPer100Km.MOTORCYCLE * bikes) / (PRICE_REFERENCE.litersPer100Km.CAR * cars)),
         )
       : 0;
     const switchSavings = Math.round(carHireTotal - motoRentalEst + fuelSavings);

@@ -154,7 +154,6 @@ describe.skipIf(!raw)("Ticket 09 Trip Edit concurrency, idempotency, ExternalPla
         ...COMPLETE_JOURNEY_FIXTURE,
         origin: { ...COMPLETE_JOURNEY_FIXTURE.origin!, label: privateOriginLabel },
         departureMinute: 360,
-        returnDeadlineMinute: 1260,
       },
       days: [
         {

@@ -199,10 +199,19 @@ export async function previewTripValidation(headers: Headers, proposal: TripProp
 }
 
 /** The HTTP caller supplies one time reference; external routing never runs inside a DB transaction. */
-export async function saveTrip(headers: Headers, request: TripSaveRequest, key: string, dependencies: TripSaveDependencies, timeReference: Date) {
+/** Reference itineraries spec Q8/Q13: a copy records its source, re-checked inside the write transaction. */
+export type TripSaveOptions = {
+  sourceReference?: { id: string; validation: unknown; assertStillPublished: (transaction: Prisma.TransactionClient) => Promise<void> };
+  /**
+   * REF-06: what the idempotency key is bound to when the caller builds `request` itself (a suggested-trip copy adds a
+   * server-computed cost and cached suggestions). Retrying the caller's identical payload then replays the same trip.
+   */
+  idempotencyInput?: unknown;
+};
+export async function saveTrip(headers: Headers, request: TripSaveRequest, key: string, dependencies: TripSaveDependencies, timeReference: Date, options: TripSaveOptions = {}) {
   const actor = await requireTraveler(headers, dependencies);
   if (!tripSaveRequestSchema.safeParse(request).success) throw new AppError("INVALID_TRIP_INPUT", "Cần phương án hợp lệ và xác nhận riêng trước khi lưu.", 400);
-  const identity = { database: dependencies.database, actorId: actor.userId, operation: "trip:create", key, input: request };
+  const identity = { database: dependencies.database, actorId: actor.userId, operation: "trip:create", key, input: options.idempotencyInput ?? request };
   const replay = await preflightIdempotentReplay<{ tripId: string; validation: TripValidation }>(identity);
   if (replay.status !== "ABSENT") return replay;
 
@@ -227,6 +236,7 @@ export async function saveTrip(headers: Headers, request: TripSaveRequest, key: 
     execute: async transaction => {
       await requireTraveler(headers, { ...dependencies, database: transaction as unknown as Database });
       assertStartDateForFinalConfirmation(requirement, timeReference);
+      if (options.sourceReference) await options.sourceReference.assertStillPublished(transaction);
       const currentDestinations = await readKltnDestinations(transaction as unknown as Database, proposalIds.filter(id => !isExternalVisitId(id)));
       if ([...initialDestinations].some(([id, original]) => {
         const current = currentDestinations.get(id);
@@ -278,6 +288,7 @@ export async function saveTrip(headers: Headers, request: TripSaveRequest, key: 
         startDate: new Date(`${request.proposal.startDate}T00:00:00.000Z`),
         durationDays: request.proposal.durationDays,
         transport: request.proposal.transport,
+        ...(options.sourceReference ? { sourceReferenceItineraryId: options.sourceReference.id, sourceReferenceValidation: JSON.parse(JSON.stringify(options.sourceReference.validation)) } : {}),
         ...(unchecked.length ? { uncheckedChecks: JSON.parse(JSON.stringify({ revision: UNCHECKED_REVISION, items: unchecked })), uncheckedConfirmedAt: timeReference } : {}),
         journeySnapshot: JSON.parse(JSON.stringify({ revision: "journey-save-v1", journey: request.proposal.journey, plan: checked.plan, visitFingerprint: savedVisitFingerprint })),
         ...(chosenLodgingCreates.length ? { chosenLodgings: { create: chosenLodgingCreates } } : {}),

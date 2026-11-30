@@ -35,7 +35,7 @@ const P = {
 const haGiangCity = { latitude: 22.8233, longitude: 104.9836 };
 const requirement = tripRequirementInputSchema.parse({
   startDate: "2027-01-02", durationDays: 5, transport: "MOTORCYCLE", pace: "PACKED", interests: [],
-  journey: { origin: { ...ORIGIN_FIXTURES.confirmed, label: "TP Hà Giang", ...haGiangCity }, departureMinute: 420, returnDeadlineMinute: 1260, returnDepartureMinute: null },
+  journey: { origin: { ...ORIGIN_FIXTURES.confirmed, label: "TP Hà Giang", ...haGiangCity }, departureMinute: 420, returnDepartureMinute: null },
 });
 const loopKm = (path: readonly PlannerCandidate[]) => path.reduce((sum, stop, index) => sum + haversine(index ? path[index - 1]! : haGiangCity, stop), 0) + haversine(path.at(-1)!, haGiangCity);
 /** The plan the AI sent in the reference conversation (message #17), day by day. */

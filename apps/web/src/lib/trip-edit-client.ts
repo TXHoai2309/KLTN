@@ -62,7 +62,6 @@ const previewJourneySummarySchema = z.object({
   returnDistanceMeters: z.number().nullable(),
   returnRestMinutes: z.number(),
   estimatedReturnArrivalMinute: z.number().nullable(),
-  returnDeadlineMinute: z.number().nullable(),
 }).strict() satisfies z.ZodType<PreviewJourneySummary>;
 
 const previewResultSchema = z.object({

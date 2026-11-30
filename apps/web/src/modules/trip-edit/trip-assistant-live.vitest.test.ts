@@ -129,7 +129,6 @@ const tripRecord = {
         confirmed: true,
       },
       departureMinute: 300, // 05:00
-      returnDeadlineMinute: 1320, // 22:00
       returnDepartureMinute: null,
     },
     plan: null,

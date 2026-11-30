@@ -64,6 +64,24 @@ export const MAX_STOPS_PER_DAY = 8;
 /** ADR-55: relaxed pace ends the day earlier and stops longer on the road; it no longer caps stops. */
 export const dayEndMinute = (requirement: Pick<TripRequirementInput, "pace" | "dayRhythm">) =>
   Math.min(requirement.dayRhythm?.dayEndMinute ?? (requirement.pace === "RELAXED" ? 1020 : PLANNING_WINDOW.endMinute), PLANNING_WINDOW.endMinute);
+export type DayWindow = { startMinute: number; endMinute: number };
+/** The one place a day's visit window is resolved; schedulers, day balancing and checks read it, never the constant. */
+export function dayWindow(requirement: Pick<TripRequirementInput, "pace" | "dayRhythm">, dayIndex: number): DayWindow {
+  // ADR-61: a per-day override wins; Day 1 also honours ADR-60's start clock; otherwise 08:00 to the trip's day end.
+  const override = requirement.dayRhythm?.days?.find(item => item.day === dayIndex + 1);
+  const firstDay = dayIndex === 0 ? requirement.dayRhythm?.firstDayStartMinute : undefined;
+  const startMinute = override?.startMinute ?? (firstDay !== undefined && firstDay < PLANNING_WINDOW.startMinute ? firstDay : PLANNING_WINDOW.startMinute);
+  const endMinute = override?.endMinute ?? dayEndMinute(requirement);
+  return { startMinute, endMinute: Math.max(endMinute, startMinute + 30) };
+}
+/** Breakfast then travel: 07:30 by default, earlier when the day's window opens earlier. */
+export function morningDepartureMinute(requirement: Pick<TripRequirementInput, "pace" | "dayRhythm">, dayIndex: number): number {
+  return Math.min(MORNING_DEPARTURE_MINUTE, dayWindow(requirement, dayIndex).startMinute - BREAKFAST_MINUTES);
+}
+/** Earliest a day's first drive may start: 06:00 by default, earlier for an early window. */
+export function earliestDepartureMinute(requirement: Pick<TripRequirementInput, "pace" | "dayRhythm">, dayIndex: number): number {
+  return Math.min(EARLIEST_DEPARTURE_MINUTE, dayWindow(requirement, dayIndex).startMinute - 120);
+}
 /**
  * ADR-55: roadside photo stops on a drive of 10+ minutes. Kept after the route leg ends and before the visit, so the
  * Validator's exact leg/rest checks are unchanged.
@@ -118,13 +136,17 @@ export function applyGroupSizeDurationScale(
 export function selectPlannerDays(requirement: TripRequirementInput, input: readonly PlannerCandidate[]): PlannerCandidate[][] {
   const cap = MAX_STOPS_PER_DAY;
   // ADR-55: a day holds what fits its clock (visits plus estimated drives); routing and the checks fit the final days.
-  const dayBudget = dayEndMinute(requirement) - PLANNING_WINDOW.startMinute;
+  const windows = Array.from({ length: requirement.durationDays }, (_, index) => dayWindow(requirement, index));
+  const budgetOf = (index: number) => windows[index]!.endMinute - windows[index]!.startMinute;
+  const dayBudget = Math.max(...windows.map((_, index) => budgetOf(index)));
   const dates = Array.from({ length: requirement.durationDays }, (_, index) => dateForDay(requirement.startDate, index));
-  const availableOn = (candidate: PlannerCandidate, date: string | null) => {
+  const availableOn = (candidate: PlannerCandidate, date: string | null, index?: number) => {
     const hours = openingFor(candidate, date), duration = visitDuration(candidate)!;
-    return hours?.status !== "CLOSED" && (hours?.status !== "OPEN" || hours.intervals.some(interval => Math.min(interval.closesAtMinute, 1080) - Math.max(interval.opensAtMinute, 480) >= duration));
+    const window = index === undefined ? undefined : windows[index]!;
+    const fits = (interval: { opensAtMinute: number; closesAtMinute: number }, w: DayWindow) => Math.min(interval.closesAtMinute, w.endMinute) - Math.max(interval.opensAtMinute, w.startMinute) >= duration;
+    return hours?.status !== "CLOSED" && (hours?.status !== "OPEN" || hours.intervals.some(interval => window ? fits(interval, window) : windows.some(w => fits(interval, w))));
   };
-  const eligible = [...new Map(input.filter(candidate => !candidate.external && isDestinationEligibleForNewItinerary(candidate) && Number.isFinite(candidate.latitude) && Number.isFinite(candidate.longitude) && Math.abs(candidate.latitude) <= 90 && Math.abs(candidate.longitude) <= 180 && visitDuration(candidate) !== null && visitDuration(candidate)! <= 600 && dates.some(date => availableOn(candidate, date))).map(candidate => [candidate.id, candidate])).values()];
+  const eligible = [...new Map(input.filter(candidate => !candidate.external && isDestinationEligibleForNewItinerary(candidate) && Number.isFinite(candidate.latitude) && Number.isFinite(candidate.longitude) && Math.abs(candidate.latitude) <= 90 && Math.abs(candidate.longitude) <= 180 && visitDuration(candidate) !== null && visitDuration(candidate)! <= 600 && dates.some((date, index) => availableOn(candidate, date, index))).map(candidate => [candidate.id, candidate])).values()];
   // How many average stops a day's clock holds: n visits and n − 1 drives of ~20 min. Keeps a far outlier out of a short trip.
   const averageVisit = eligible.reduce((sum, candidate) => sum + visitDuration(candidate)!, 0) / Math.max(1, eligible.length);
   const perDay = Math.max(1, Math.min(cap, Math.floor((dayBudget + 20) / (averageVisit + 20))));
@@ -139,11 +161,11 @@ export function selectPlannerDays(requirement: TripRequirementInput, input: read
     const count = Math.min(cap, Math.ceil(remainingBudget / (requirement.durationDays - index)));
     let visitBudget = 0;
     for (let slot = 0; slot < count; slot++) {
-      const chosen = pool.find(candidate => availableOn(candidate, date));
+      const chosen = pool.find(candidate => availableOn(candidate, date, index));
       // Carry the next geographic stop to tomorrow rather than jumping over it
       // to fill today's quota, then doubling back to it on a later day.
       const drive = chosen && today.length ? estimateSeconds(today.at(-1)!, chosen, requirement.transport) / 60 : 0;
-      if (!chosen || visitBudget + drive + visitDuration(chosen)! > dayBudget) break;
+      if (!chosen || visitBudget + drive + visitDuration(chosen)! > budgetOf(index)) break;
       today.push(chosen); visitBudget += drive + visitDuration(chosen)!;
       pool.splice(pool.findIndex(candidate => candidate.id === chosen.id), 1); remainingBudget--;
     }
@@ -156,14 +178,16 @@ export function plannerRoutePairs(days: readonly PlannerCandidate[][], transport
   return stops.slice(1).map((to, index) => ({ from: stops[index]!, to, transport }));
 }
 export type JourneyScheduleTiming = { starts: ReadonlyMap<number, number | null>; restBefore: ReadonlyMap<string, number | null>; fixedArrivals?: ReadonlyMap<string, number> };
-export function schedulePlannerDays(requirement: TripRequirementInput, selected: readonly PlannerCandidate[][], routes: ReadonlyMap<string, TravelLeg>, timing?: JourneyScheduleTiming): PlannerDay[] {
+/** `dayOffset`: trip day index of `selected[0]` when scheduling a slice of the trip (day balancing, per-day fitting). */
+export function schedulePlannerDays(requirement: TripRequirementInput, selected: readonly PlannerCandidate[][], routes: ReadonlyMap<string, TravelLeg>, timing?: JourneyScheduleTiming, dayOffset = 0): PlannerDay[] {
   return selected.map((candidates, index) => {
     const date = dateForDay(requirement.startDate, index);
-    let cursor: number | null = timing?.starts.has(index + 1) ? timing.starts.get(index + 1)! : timing ? MORNING_DEPARTURE_MINUTE : PLANNING_WINDOW.startMinute;
+    const window = dayWindow(requirement, dayOffset + index);
+    let cursor: number | null = timing?.starts.has(index + 1) ? timing.starts.get(index + 1)! : timing ? morningDepartureMinute(requirement, dayOffset + index) : window.startMinute;
     let lunched = false;
     // ADR-42 §3: per-trip lunch length and latest visit end; defaults keep the owner-approved 60 min and 18:00.
     const lunchMinutes = requirement.dayRhythm?.lunchMinutes ?? LUNCH.minutes;
-    const dayEnd = dayEndMinute(requirement);
+    const dayEnd = window.endMinute;
     const stops: PlannerStop[] = candidates.map((candidate, order) => {
       const inbound = routes.get(candidate.id) ?? null;
       const duration = visitDuration(candidate)!;
@@ -171,7 +195,7 @@ export function schedulePlannerDays(requirement: TripRequirementInput, selected:
       else if (cursor !== null && inbound) cursor += Math.ceil(inbound.durationSeconds! / 60) + (timing ? scenicBufferMinutes(inbound.durationSeconds, requirement) : 0);
       if (timing?.restBefore.get(candidate.id) === null) cursor = null;
       else if (cursor !== null) cursor += timing?.restBefore.get(candidate.id) ?? 0;
-      if (cursor !== null) cursor = Math.max(PLANNING_WINDOW.startMinute, cursor);
+      if (cursor !== null) cursor = Math.max(window.startMinute, cursor);
       // ADR-55: arrivals are shown as "about" times on a 5-minute grid; rounding up only adds slack.
       if (cursor !== null && timing) cursor = Math.ceil(cursor / 5) * 5;
       let arrival = cursor;
@@ -208,7 +232,7 @@ export function schedulePlannerDays(requirement: TripRequirementInput, selected:
             : false;
         } else if (nextDuration !== null && nextInbound?.status === "VERIFIED") {
           const nextRest = timing?.restBefore.get(nextCandidate.id) ?? 0;
-          const shiftedArr = Math.ceil(Math.max(PLANNING_WINDOW.startMinute, shiftedBase + (nextDriveMin ?? 0) + nextScenicMin + nextRest) / 5) * 5;
+          const shiftedArr = Math.ceil(Math.max(window.startMinute, shiftedBase + (nextDriveMin ?? 0) + nextScenicMin + nextRest) / 5) * 5;
           const nextHours = openingFor(nextCandidate, date);
           if (nextHours?.status === "OPEN") {
             canShiftNext = nextHours.intervals.some(iv => Math.max(shiftedArr, iv.opensAtMinute) + nextDuration <= Math.min(iv.closesAtMinute, dayEnd));

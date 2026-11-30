@@ -17,14 +17,12 @@ export function buildTripAssistantRequest(requirement: TripRequirementInput): Tr
   const { startDate, durationDays, transport, interests, pace, companions } = requirement;
   const journey = requirement.journey ?? null;
   const departure = journey?.departureMinute ?? null;
-  const deadline = journey?.returnDeadlineMinute ?? null;
 
   const text = [
     `Lập giúp mình lịch trình Hà Giang ${durationDays} ngày bằng ${transport === "CAR" ? "ô tô" : "xe máy"}`,
     startDate ? `ngày đi ${startDate.split("-").reverse().join("/")}` : null,
     journey?.origin ? `xuất phát từ ${journey.origin.label}` : null,
     departure !== null ? `khởi hành ${clockText(departure)}` : null,
-    deadline !== null ? `về trước ${clockText(deadline)}` : null,
     companions ? `đi ${companions.groupSize} người` : null,
     interests.length ? `sở thích: ${interests.map(value => labelOf(INTEREST_OPTIONS, value)).join(", ")}` : null,
     pace ? `nhịp đi: ${labelOf(PACE_OPTIONS, pace)}` : null,
@@ -40,7 +38,6 @@ export function buildTripAssistantRequest(requirement: TripRequirementInput): Tr
       ...(pace ? { pace } : {}),
       ...(companions ? { travelers: companions.groupSize } : {}),
       ...(departure !== null ? { departureMinute: departure } : {}),
-      ...(deadline !== null ? { returnDeadlineMinute: deadline } : {}),
     },
     journey,
   };

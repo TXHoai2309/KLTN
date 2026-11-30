@@ -1,4 +1,6 @@
 import { destinationProfileSchema } from "../content-profile/content-profile-contract";
+import { bestMonthsSchema } from "./best-months";
+export { bestMonthsSchema };
 import { z } from "zod";
 
 export const weekdays = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"] as const;
@@ -26,7 +28,7 @@ export const destinationInputSchema = z.object({
   profile: destinationProfileSchema.optional(),
   name: text(200), description: text(DESTINATION_DESCRIPTION_MAX_LENGTH), area: taxonomy, category: taxonomy,
   latitude: z.number().min(-90, "Vĩ độ phải từ -90 đến 90.").max(90, "Vĩ độ phải từ -90 đến 90."), longitude: z.number().min(-180, "Kinh độ phải từ -180 đến 180.").max(180, "Kinh độ phải từ -180 đến 180."),
-  suggestedDurationMinutes: duration, minimumDurationMinutes: duration, isOutdoor: z.boolean().default(false), openingDays: scheduleSchema,
+  suggestedDurationMinutes: duration, minimumDurationMinutes: duration, isOutdoor: z.boolean().default(false), bestMonths: bestMonthsSchema.default([]), isMountainPass: z.boolean().default(false), openingDays: scheduleSchema,
 }).strict();
 export type DestinationInput = z.infer<typeof destinationInputSchema>;
 export const visibilitySchema = z.enum(["HIDDEN", "VISIBLE"]);

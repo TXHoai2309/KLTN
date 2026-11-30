@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { cleanDocumentSourceTitle } from "@/lib/traveler-display-clean";
 import { formatTripDateRangeShort } from "../../lib/traveler-trip-title";
-import { tripJourneySchema, type TripJourney } from "../trip-origin/trip-origin-contract";
+import { WAY_TO_HA_GIANG, resolveWayToHaGiang, tripJourneySchema, type TripJourney } from "../trip-origin/trip-origin-contract";
+import { DAY_WINDOW_EARLIEST_MINUTE, dayWindowOverrideSchema } from "../trip-requirement/trip-requirement-contract";
 import type { PlannerResult } from "../trip-planner/planner-contract";
 import { ASSUMABLE_FIELDS, type AssumableField } from "../trip-validation/trip-proposal-contract";
 import type { AccessLegPart } from "./tripsage-access-leg";
@@ -32,9 +33,8 @@ export type OvernightAreaConstraint = z.infer<typeof overnightAreaConstraintSche
 
 const clock = z.number().int().min(0).max(1439);
 
-/** Default departure (07:00) and final-day return deadline (18:00) applied when the traveler has not set clocks (ADR-43). */
+/** Default departure (07:00) applied when the traveler has not set it (ADR-43). ADR-62 removed the return clock default. */
 export const DEFAULT_DEPARTURE_MINUTE = 420;
-export const DEFAULT_RETURN_DEADLINE_MINUTE = 1080;
 
 /** Normalizes capitalization of proper nouns inside reviewed RAG document source titles (C3 / P6). */
 export function formatDocumentSourceTitle(rawTitle: string): string {
@@ -54,15 +54,20 @@ export const tripInfoSchema = z.object({
   tripEndDate: z.string().refine(isValidCalendarDate).optional(),
   interests: z.array(z.enum(INTEREST_VALUES)).min(1).max(INTEREST_VALUES.length).optional(),
   pace: z.enum(PACE_VALUES).optional(),
-  travelers: z.number().int().min(1).max(20).optional(),
+  travelers: z.number().int().min(1).max(99).optional(),
   /** Day rhythm (ADR-42 §3): lunch 60-120 min, latest visit end 15:00-18:00 (minutes of the day). */
   lunchMinutes: z.number().int().min(60).max(120).optional(),
   dayEndMinute: z.number().int().min(900).max(1080).optional(),
   /** Earliest Day 1 visit when the traveler wants to rest after arriving (e.g. "chiều mới đi"), 06:00-17:00. */
-  firstDayStartMinute: z.number().int().min(360).max(1020).optional(),
-  /** Departure and final-day return deadline clocks recorded in chat (ADR-43, minutes of the day 0-1439). */
+  firstDayStartMinute: z.number().int().min(DAY_WINDOW_EARLIEST_MINUTE).max(1020).optional(),
+  /** ADR-61: per-day visit windows the traveler asked for (e.g. Day 2 from 05:00 to watch clouds), 05:00-21:00. */
+  dayWindows: z.array(dayWindowOverrideSchema).max(30).optional(),
+  /** Departure clock recorded in legacy conversations (minutes 0-1439). Retired by ADR-63; kept only for backward readability. */
   departureMinute: clock.optional(),
+  /** Retired by ADR-62. Accepted only so saved conversations still parse; never read or recorded. */
   returnDeadlineMinute: clock.optional(),
+  /** ADR-63: "COACH" (default, sleeper coach to TP Hà Giang) or "OWN_VEHICLE" (self-drive from origin). */
+  wayToHaGiang: z.enum(WAY_TO_HA_GIANG).optional(),
   /** Required stops (ADR-43 §2, Glossary: Required stop): up to 4 destination IDs from `listDestinations`. */
   mustIncludeDestinationIds: z.array(z.string().trim().min(1).max(128)).max(4).optional(),
   /** Where the traveler lives (free text city name, ticket 04); never coordinates. */
@@ -81,19 +86,15 @@ export const tripInfoSchema = z.object({
 export type TripsageTripInfo = z.infer<typeof tripInfoSchema>;
 export type { AssumableField };
 
-/** Second-cluster and clock defaults the server applies without asking; always shown as defaults (ADR-42 §5, ADR-43 §4). */
+/** Second-cluster defaults the server applies without asking (ADR-42 §5, ADR-63 removes clock defaults). */
 export const TRIP_INFO_DEFAULTS: {
   interests: TripInterest[];
   pace: TripPace;
   travelers: number;
-  departureMinute: number;
-  returnDeadlineMinute: number;
 } = {
   interests: ["NATURE", "ADVENTURE"],
   pace: "PACKED", // owner decision 2026-11-22 (ADR-46): afternoons are used by default; the traveler can still ask for a calmer pace
   travelers: 2,
-  departureMinute: DEFAULT_DEPARTURE_MINUTE,
-  returnDeadlineMinute: DEFAULT_RETURN_DEADLINE_MINUTE,
 };
 export type DefaultedField = keyof typeof TRIP_INFO_DEFAULTS;
 
@@ -102,16 +103,19 @@ export function withTripInfoDefaults(info: TripsageTripInfo) {
   return { info: { ...TRIP_INFO_DEFAULTS, ...info }, defaulted };
 }
 
-/** Merges chat-recorded clocks (or visible 07:00 / 18:00 defaults) into a journey without touching origin coordinates. */
+/** Merges ADR-63 `wayToHaGiang` into a journey while keeping legacy user clocks readable for old conversations. */
 export function resolveEffectiveJourney(journey: TripJourney | null | undefined, tripInfo: TripsageTripInfo | null | undefined): TripJourney | null {
   if (!journey) return null;
-  const departureMinute = tripInfo?.departureMinute ?? journey.departureMinute ?? DEFAULT_DEPARTURE_MINUTE;
+  const wayToHaGiang = tripInfo?.wayToHaGiang ?? journey.wayToHaGiang;
+  const legacyDeparture = tripInfo?.departureMinute ?? journey.departureMinute ?? null;
+  const hasExplicitLegacyClock = wayToHaGiang === undefined && legacyDeparture !== null;
   return {
     ...journey,
-    // A final day with no visit is only the drive home; it leaves at the same clock as day 1 unless the traveler says otherwise.
-    returnDepartureMinute: journey.returnDepartureMinute ?? departureMinute,
-    departureMinute,
-    returnDeadlineMinute: tripInfo?.returnDeadlineMinute ?? journey.returnDeadlineMinute ?? DEFAULT_RETURN_DEADLINE_MINUTE,
+    ...(wayToHaGiang !== undefined ? { wayToHaGiang } : {}),
+    departureMinute: legacyDeparture,
+    returnDepartureMinute: hasExplicitLegacyClock
+      ? (journey.returnDepartureMinute ?? legacyDeparture)
+      : journey.returnDepartureMinute,
   };
 }
 
@@ -119,12 +123,12 @@ export function resolveEffectiveJourney(journey: TripJourney | null | undefined,
 export function changesItinerary(previous: TripsageTripInfo | null, next: TripsageTripInfo): boolean {
   if (!previous) return false;
   if ((["transport", "durationDays", "startDate"] as const).some(key => previous[key] !== undefined && previous[key] !== next[key])) return true;
+  if (resolveWayToHaGiang({ wayToHaGiang: previous.wayToHaGiang }, "COACH") !== resolveWayToHaGiang({ wayToHaGiang: next.wayToHaGiang }, "COACH")) return true;
   if ((previous.mustIncludeDestinationIds ?? []).join(",") !== (next.mustIncludeDestinationIds ?? []).join(",")) return true;
   const overnightKey = (items?: readonly { afterDay: number; area: string }[]) =>
     (items ?? []).map(item => `${item.afterDay}:${item.area}`).join("|");
   if (overnightKey(previous.overnightAreas) !== overnightKey(next.overnightAreas)) return true;
-  return (previous.departureMinute ?? DEFAULT_DEPARTURE_MINUTE) !== (next.departureMinute ?? DEFAULT_DEPARTURE_MINUTE)
-    || (previous.returnDeadlineMinute ?? DEFAULT_RETURN_DEADLINE_MINUTE) !== (next.returnDeadlineMinute ?? DEFAULT_RETURN_DEADLINE_MINUTE);
+  return (previous.departureMinute ?? null) !== (next.departureMinute ?? null);
 }
 
 const minute = z.number().int().min(0).max(1440).nullable();

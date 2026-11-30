@@ -451,14 +451,19 @@ function PreviewLink({
   );
 }
 
-function StopNearbyRow({
+/** Exported for the suggested-trip timeline (REF-05), which shows the same unchecked-suggestion row with its own label. */
+export function StopNearbyRow({
   items,
   stopName,
   onPreview,
+  label = "Gần đây:",
+  ariaLabel,
 }: {
   items: readonly DayTimelineNearbyItem[];
   stopName: string;
   onPreview?: (target: PlacePreviewTarget, trigger: HTMLElement) => void;
+  label?: string;
+  ariaLabel?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
   if (items.length === 0) return null;
@@ -469,11 +474,11 @@ function StopNearbyRow({
   return (
     <div
       className="dt-stop-nearby"
-      aria-label={`Gần đây có thể ghé quanh ${stopName}`}
+      aria-label={ariaLabel ?? `Gần đây có thể ghé quanh ${stopName}`}
       onClick={(event) => event.stopPropagation()}
     >
       <div className="dt-stop-nearby-row">
-        <span className="dt-stop-nearby-label">Gần đây:</span>
+        <span className="dt-stop-nearby-label">{label}</span>
         <span className="dt-suggestion-name">{firstName}</span>
         {first.distanceKm != null && (
           <span className="dt-suggestion-dist">

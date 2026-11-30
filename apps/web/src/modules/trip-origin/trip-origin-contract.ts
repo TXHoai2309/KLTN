@@ -10,31 +10,99 @@ export const originSelectionSchema = z.object({
   source: z.enum(["MANUAL", "NOMINATIM", "STADIA", "GOOGLE_PLACES"]),
   confirmed: z.boolean(),
 }).strict();
+export const WAY_TO_HA_GIANG = ["COACH", "OWN_VEHICLE"] as const;
+export type WayToHaGiang = (typeof WAY_TO_HA_GIANG)[number];
+export const WAY_TO_HA_GIANG_LABELS: Record<WayToHaGiang, string> = {
+  COACH: "Xe khách tới TP Hà Giang",
+  OWN_VEHICLE: "Tự đi xe từ nhà",
+};
+
+/** Named internal defaults for system-scheduled journeys (ADR-63); never shown as user knobs. */
+export const SYSTEM_SCHEDULED_DEFAULTS = {
+  coachOutboundDepartMinute: 21 * 60,
+  coachOutboundArriveMinute: 4 * 60 + 30,
+  coachOutboundDurationMinutes: 7 * 60 + 30,
+  coachReturnWindowStartMinute: 19 * 60,
+  coachReturnWindowEndMinute: 22 * 60,
+  coachReturnBufferMinutes: 60,
+  coachReturnNextMorningDepartMinute: 7 * 60,
+  coachReturnDurationMinutes: 7 * 60,
+  coachReturnSlotStepMinutes: 30,
+  ownVehicleFarThresholdMinutes: 240,
+  ownVehicleOutboundDayDepartMinute: 6 * 60,
+  ownVehicleReturnDayDepartMinute: 7 * 60,
+} as const;
+
+export function haGiangCityHubOrigin(): OriginSelection {
+  return {
+    label: "TP Hà Giang (bến xe phía Nam)",
+    latitude: 22.8036,
+    longitude: 104.9783,
+    source: "MANUAL",
+    confirmed: true,
+  };
+}
+
+/** Client-safe check: true when coordinates lie within ~15 km of TP Hà Giang bus hub. */
+export function isNearHaGiangHub(point: { latitude: number; longitude: number } | null | undefined): boolean {
+  if (!point || !Number.isFinite(point.latitude) || !Number.isFinite(point.longitude)) return false;
+  const hub = haGiangCityHubOrigin();
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(point.latitude - hub.latitude);
+  const dLon = toRad(point.longitude - hub.longitude);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(hub.latitude)) * Math.cos(toRad(point.latitude)) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(a)) <= 15;
+}
+
+export function haNoiDefaultOrigin(): OriginSelection {
+  return {
+    label: "Hà Nội",
+    latitude: 21.028511,
+    longitude: 105.804817,
+    source: "MANUAL",
+    confirmed: true,
+  };
+}
+
 const clock = z.number().int().min(0).max(1439).nullable().default(null);
-export const tripJourneySchema = z.object({
+const tripJourneyObjectSchema = z.object({
   origin: originSelectionSchema.nullable().default(null),
   departureMinute: clock,
-  returnDeadlineMinute: clock,
   returnDepartureMinute: clock,
+  wayToHaGiang: z.enum(WAY_TO_HA_GIANG).optional(),
 }).strict();
+/** ADR-62 removed the desired return clock. Saved trips and conversations may still carry `returnDeadlineMinute`; it is dropped on read. */
+function dropRetiredJourneyFields(value: unknown): unknown {
+  if (value === null || typeof value !== "object" || Array.isArray(value) || !("returnDeadlineMinute" in value)) return value;
+  const { returnDeadlineMinute: _retired, ...rest } = value as Record<string, unknown>;
+  return rest;
+}
+export const tripJourneySchema = z.preprocess(dropRetiredJourneyFields, tripJourneyObjectSchema);
 export type OriginSelection = z.infer<typeof originSelectionSchema>;
 export type TripJourney = z.infer<typeof tripJourneySchema>;
-export type JourneyMissingField = "origin" | "originConfirmation" | "departureMinute" | "returnDeadlineMinute" | "returnDepartureMinute";
+export type JourneyMissingField = "origin" | "originConfirmation" | "departureMinute" | "returnDepartureMinute";
 
 export const JOURNEY_MISSING_LABELS: Record<JourneyMissingField, string> = {
   origin: "Chưa chọn điểm xuất phát.",
   originConfirmation: "Cần nhấn 'Xác nhận điểm xuất phát' trên bản đồ.",
   departureMinute: "Chưa chọn giờ khởi hành ngày đầu.",
-  returnDeadlineMinute: "Chưa chọn hạn trở về ngày cuối.",
   returnDepartureMinute: "Chưa chọn giờ bắt đầu trở về ngày cuối.",
 };
 
-export function missingJourneyFields(journey: TripJourney | null | undefined, returnOnly = false): JourneyMissingField[] {
-  const missing: JourneyMissingField[] = [];
+export function resolveWayToHaGiang(journey: Pick<TripJourney, "wayToHaGiang"> | null | undefined, fallback: WayToHaGiang = "COACH"): WayToHaGiang {
+  return journey?.wayToHaGiang ?? fallback;
+}
+
+export function missingOriginFields(journey: TripJourney | null | undefined): ("origin" | "originConfirmation")[] {
+  const missing: ("origin" | "originConfirmation")[] = [];
   if (!journey?.origin) missing.push("origin");
   else if (!journey.origin.confirmed) missing.push("originConfirmation");
+  return missing;
+}
+
+export function missingJourneyFields(journey: TripJourney | null | undefined, returnOnly = false): JourneyMissingField[] {
+  const missing: JourneyMissingField[] = [...missingOriginFields(journey)];
   if (journey?.departureMinute == null) missing.push("departureMinute");
-  if (journey?.returnDeadlineMinute == null) missing.push("returnDeadlineMinute");
   if (returnOnly && journey?.returnDepartureMinute == null) missing.push("returnDepartureMinute");
   return missing;
 }

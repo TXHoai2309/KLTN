@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { destinationInputSchema } from "./destination-contract";
+import { bestMonthsSchema } from "./best-months";
 import { mediaFields } from "./destination-media-contract";
 import {
   publicHttpsUrl,
@@ -27,6 +28,8 @@ const fields = {
     destinationInputSchema.shape.suggestedDurationMinutes,
   minimumDurationMinutes: destinationInputSchema.shape.minimumDurationMinutes,
   isOutdoor: z.boolean(),
+  bestMonths: bestMonthsSchema,
+  isMountainPass: z.boolean(),
   // L4: editorial visit guidance shown to the chat assistant; null clears it.
   bestVisitTime: z.string().trim().max(2000).nullable(),
   visitNotes: z.string().trim().max(4000).nullable(),

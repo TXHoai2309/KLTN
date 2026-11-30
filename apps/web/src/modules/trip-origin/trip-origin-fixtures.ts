@@ -10,7 +10,7 @@ export const ORIGIN_FIXTURES = {
 export const COMPLETE_JOURNEY_FIXTURE: TripJourney = {
   origin: { ...ORIGIN_FIXTURES.confirmed, label: "Hà Nội" },
   departureMinute: 360,
-  returnDeadlineMinute: 1260,
   returnDepartureMinute: null,
 };
-export const MISSING_JOURNEY_FIXTURE: TripJourney = { origin: null, departureMinute: null, returnDeadlineMinute: null, returnDepartureMinute: null };
+export const HA_GIANG_CITY_ORIGIN_FIXTURE = { label: "TP Hà Giang", latitude: 22.8036, longitude: 104.9783, source: "MANUAL" as const, confirmed: true };
+export const MISSING_JOURNEY_FIXTURE: TripJourney = { origin: null, departureMinute: null, returnDepartureMinute: null };

@@ -45,7 +45,7 @@ function setup(tripInfo: Record<string, unknown>) {
   const tools = createTripsageChatTools({
     planning,
     // Hub already in Hà Giang so Day 1 arrives in the morning and would otherwise be filled.
-    journey: { origin: { label: "TP Hà Giang", latitude: 22.8233, longitude: 104.9839, source: "MANUAL", confirmed: true }, departureMinute: 420, returnDeadlineMinute: 1080, returnDepartureMinute: null },
+    journey: { origin: { label: "TP Hà Giang", latitude: 22.8233, longitude: 104.9839, source: "MANUAL", confirmed: true }, departureMinute: 420, returnDepartureMinute: null },
     tripInfo: { travelers: 4, transport: "MOTORCYCLE", startDate: "2026-12-12", durationDays: 5, ...tripInfo },
     emitItinerary: r => emitted.push(r),
   });

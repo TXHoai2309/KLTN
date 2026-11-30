@@ -44,6 +44,10 @@ model Destination {
   ticketVerification ContentVerificationStatus @default(UNKNOWN)
   ticketEvidence String? @db.VarChar(2000)
   bestVisitTime String? @db.VarChar(2000)
+  /// Reference itineraries spec Q9: months (1–12) the place is at its best; empty = unknown.
+  bestMonths Int[] @default([])
+  /// Q11: a mountain pass or dangerous road stretch; drives over it after sunset get an advisory.
+  isMountainPass Boolean @default(false)
   visitNotes String? @db.VarChar(4000)
   contentRevision Int @default(1)
   areas Area[]
@@ -58,6 +62,7 @@ model Destination {
   itineraryVisits          ItineraryVisit[]
   travelTimesFrom          DestinationTravelTime[] @relation("TravelTimeFrom")
   travelTimesTo            DestinationTravelTime[] @relation("TravelTimeTo")
+  referenceStops           ReferenceItineraryStop[]
 
   @@index([area])
   @@index([category])

@@ -530,6 +530,42 @@ export default function DestinationForm({ id }: { id: string | null }) {
                   <small>Bật để cảnh báo khi lịch trình xếp điểm này sau giờ hoàng hôn.</small>
                 </span>
               </label>
+              <label className="dv3-outdoor">
+                <input
+                  type="checkbox"
+                  checked={draft.isMountainPass}
+                  disabled={disabled}
+                  onChange={(e) => change("isMountainPass", e.target.checked)}
+                />
+                <span>
+                  <strong>Đường đèo / đoạn đường nguy hiểm</strong>
+                  <small>Bật để nhắc không đổ đèo khi trời tối hoặc sương mù.</small>
+                </span>
+              </label>
+              <fieldset className="dv3-months" disabled={disabled}>
+                <legend className="af-label">
+                  Tháng đẹp nhất <span className="af-label-optional">(không bắt buộc, chỉ chọn khi có nguồn)</span>
+                </legend>
+                <div className="dv3-months-grid">
+                  {Array.from({ length: 12 }, (_, index) => index + 1).map((month) => (
+                    <label key={month} className="dv3-month">
+                      <input
+                        type="checkbox"
+                        checked={draft.bestMonths.includes(month)}
+                        onChange={(e) =>
+                          change(
+                            "bestMonths",
+                            e.target.checked
+                              ? [...draft.bestMonths, month]
+                              : draft.bestMonths.filter((m) => m !== month),
+                          )
+                        }
+                      />
+                      <span>T{month}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
               <label htmlFor="dv3-best-visit-time" className="af-label">
                 Thời điểm nên ghé <span className="af-label-optional">(không bắt buộc)</span>
               </label>

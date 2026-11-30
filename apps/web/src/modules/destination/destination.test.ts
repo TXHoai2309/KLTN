@@ -20,7 +20,7 @@ import { useDestinationVisibility } from "../../app/admin/destinations/destinati
 import DestinationVisibilitySwitch from "../../app/admin/destinations/destination-visibility-switch";
 import { useDestinationLifecycle } from "../../app/admin/destinations/destination-lifecycle-action";
 
-const input = (): DestinationInput => ({ name: "Test destination", description: "Description", area: "Đồng Văn", category: "Thiên nhiên", latitude: 23.2, longitude: 105.3, suggestedDurationMinutes: 90, minimumDurationMinutes: 30, isOutdoor: false, openingDays: unknownSchedule() });
+const input = (): DestinationInput => ({ name: "Test destination", description: "Description", area: "Đồng Văn", category: "Thiên nhiên", latitude: 23.2, longitude: 105.3, suggestedDurationMinutes: 90, minimumDurationMinutes: 30, isOutdoor: false, bestMonths: [], isMountainPass: false, openingDays: unknownSchedule() });
 function fixture(role: string | null = "ADMIN") {
   let rows = new Map<string, any>(); let records = new Map<string, any>(); let writes = 0; let fail = false; let currentRole = role; let transactionStart: (() => void) | undefined;
   const rowFromData = (data: any, id: string) => ({ ...data, id, deletedAt: null, createdAt: new Date("2026-10-04T00:00:00Z"), updatedAt: new Date("2026-10-04T01:00:00Z"), openingDays: data.openingDays.create.map((day: any) => ({ ...day, intervals: day.intervals.create })) });

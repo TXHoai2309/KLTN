@@ -568,7 +568,7 @@ describe("Saved-trip assistant streaming route (ADR-40 Ticket 02)", () => {
       legacyOutput: {
         mode: "ADVISED",
         operations: [],
-        originClocks: { departureTime: null, returnDeadlineTime: null, returnDepartureTime: null, rescheduleDayOne: false },
+        originClocks: { departureTime: null, returnDepartureTime: null, rescheduleDayOne: false },
         adviceFocus: { dayIndex: 1, topic: "LOCATION_GUIDANCE" },
         candidateVisitIds: [],
         candidateDestinationIds: [],

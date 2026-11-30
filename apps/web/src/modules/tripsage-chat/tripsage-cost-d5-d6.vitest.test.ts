@@ -188,7 +188,6 @@ describe("D5 & D6: server-computed tiered cost & automatic cross-turn recomputat
     const cauGiayJourney = {
       origin: { label: "Quận Cầu Giấy, Hà Nội", latitude: 21.0362, longitude: 105.7906, source: "GOOGLE_PLACES" as const, confirmed: true as const },
       departureMinute: 420,
-      returnDeadlineMinute: 1080,
       returnDepartureMinute: null,
     };
 
@@ -243,7 +242,6 @@ describe("D5 & D6: server-computed tiered cost & automatic cross-turn recomputat
         journey: {
           origin: { label: hub.name, latitude: hub.latitude, longitude: hub.longitude, source: "HUB" as never, confirmed: true as const },
           departureMinute: 420,
-          returnDeadlineMinute: 1080,
           returnDepartureMinute: null,
         },
         tripInfo: { transport: "MOTORCYCLE", durationDays: 5, startDate: "2026-12-20", travelers: 4 },

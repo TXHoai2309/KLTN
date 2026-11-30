@@ -2,7 +2,8 @@
 
 import { CalendarClock, CloudOff, Droplets, EyeOff, Sunrise, Sunset } from "lucide-react";
 import { FOG_VISIBILITY_THRESHOLD_M, type WeatherAdvisory } from "./trip-weather-service";
-import { advisoryChipIcon, conditionMeta, formatRainSummary, formatTempSummary, KIND_TEXT } from "./trip-weather-panel";
+import { advisoryChipIcon, conditionMeta, formatRainSummary, formatTempSummary, KIND_TEXT, PlanningAdvisoryList } from "./trip-weather-panel";
+import type { PlannerDay } from "@/modules/trip-planner/planner-contract";
 import { formatMinute, formatShortViDate } from "./sun-times";
 import { useTripWeatherContext } from "./trip-weather-state";
 import "./trip-weather.css";
@@ -103,6 +104,14 @@ export function DaySun({ day }: { day: number }) {
 }
 
 /** One quiet line under the itinerary: forecast source, or the reason there is none. */
+/** Season and mountain-pass notes for the saved-trip page (reference itineraries spec Q9/Q11). */
+export function TripPlanningNotes({ days }: { days: readonly PlannerDay[] }) {
+  const state = useTripWeatherContext();
+  if (!state || state.status !== "ready") return null;
+  const names = new Map(days.flatMap(day => day.stops.map(stop => [stop.destination.id, stop.destination.name] as const)));
+  return <PlanningAdvisoryList advisories={state.weather.planningAdvisories ?? []} names={names} />;
+}
+
 export function TripWeatherFootnote() {
   const state = useTripWeatherContext();
   if (!state || state.status === "loading") return null;

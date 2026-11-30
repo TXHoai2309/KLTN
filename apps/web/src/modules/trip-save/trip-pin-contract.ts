@@ -86,7 +86,7 @@ export type SharedPin =
 export const sharedPinSchema = z.union([
   hotelPinSchema, mealPinSchema,
   z.strictObject({
-    kind: z.literal("COST"), travelers: z.number().int().min(1).max(20), days: z.number().int().min(1).max(14), subtotal: z.number().int().min(0),
+    kind: z.literal("COST"), travelers: z.number().int().min(1).max(99), days: z.number().int().min(1).max(14), subtotal: z.number().int().min(0),
     lines: z.array(z.strictObject({ category: z.enum(SHARED_COST_CATEGORIES), label: z.string().max(60), amount: z.number().int().min(0), basis: z.string().max(120).optional() })).min(1).max(16),
   }),
 ]);

@@ -121,7 +121,7 @@ export const accessLegPartSchema = z.object({
   id: z.string().min(1).max(64).optional(),
   hubName: z.string().min(1).max(80),
   homeCity: z.string().min(1).max(80),
-  travelers: z.number().int().min(1).max(20),
+  travelers: z.number().int().min(1).max(99),
   outbound: z.array(partSegmentSchema).min(1).max(4),
   return: z.array(partSegmentSchema).min(1).max(4),
   outboundMinutes: z.number().int().min(0).max(5760),

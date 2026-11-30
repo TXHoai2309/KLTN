@@ -11,9 +11,19 @@ import type { TripProposal } from "../trip-validation/trip-proposal-contract";
 import type { TripSaveDependencies } from "../trip-save/trip-save-service";
 import { planJourney } from "./journey-planner";
 import { freshJourneyValidation, revalidateJourneySnapshot } from "./journey-save-validation";
-import { assertJourneyReady } from "./trip-origin-service";
+import { assertJourneyReady, assertOriginReady } from "./trip-origin-service";
 import { assertJourneyBeforeDeparture } from "./journey-cutoff";
-import type { TripJourney } from "./trip-origin-contract";
+import {
+  haGiangCityHubOrigin,
+  isNearHaGiangHub,
+  resolveWayToHaGiang,
+  SYSTEM_SCHEDULED_DEFAULTS,
+  type TripJourney,
+} from "./trip-origin-contract";
+import {
+  computeCoachHubDepartMinute,
+  computeOwnVehicleOutboundPlan,
+} from "./system-scheduled-journey";
 import { journeyEditApplySchema, type JourneyEditApply } from "./journey-edit-contract";
 import { journeyVisitFingerprint } from "./journey-saved-contract";
 import { requireDestinationVisits, type DestinationOnlyTrip } from "../trip-read/itinerary-visit-place";
@@ -35,21 +45,69 @@ function assertSameVisits(trip: Owned, candidate: TripProposal): void {
   }))) throw new AppError("JOURNEY_SCOPE_CHANGED", "Đổi nơi/giờ giữ nguyên ngày, phương tiện và các lượt tham quan đã lưu.", 422);
 }
 
+async function resolvePreviewJourney(
+  trip: Owned,
+  inputJourney: TripJourney,
+  firstStop: { latitude: number; longitude: number } | undefined,
+  routes: NonNullable<JourneyEditDependencies["journeyRoutes"]>,
+): Promise<TripJourney> {
+  const lastDayEmpty = trip.days.at(-1)?.visits.length === 0;
+  if (inputJourney.departureMinute != null) {
+    assertJourneyReady(inputJourney, lastDayEmpty);
+    return inputJourney;
+  }
+
+  assertOriginReady(inputJourney);
+  const way = resolveWayToHaGiang(inputJourney, "COACH");
+  if (way === "COACH") {
+    const checkedOrigin = isNearHaGiangHub(inputJourney.origin) ? inputJourney.origin! : haGiangCityHubOrigin();
+    const departureMinute = await computeCoachHubDepartMinute({
+      firstStop,
+      day1TargetStart: null,
+      transport: trip.transport,
+      provider: routes,
+    });
+    return {
+      origin: checkedOrigin,
+      wayToHaGiang: "COACH",
+      departureMinute,
+      returnDepartureMinute: lastDayEmpty ? SYSTEM_SCHEDULED_DEFAULTS.coachReturnNextMorningDepartMinute : null,
+    };
+  }
+
+  const outbound = await computeOwnVehicleOutboundPlan({
+    homeOrigin: inputJourney.origin!,
+    firstStop,
+    day1TargetStart: null,
+    transport: trip.transport,
+    provider: routes,
+  });
+  return {
+    origin: inputJourney.origin!,
+    wayToHaGiang: "OWN_VEHICLE",
+    departureMinute: outbound.departureMinute,
+    returnDepartureMinute: lastDayEmpty ? SYSTEM_SCHEDULED_DEFAULTS.ownVehicleReturnDayDepartMinute : null,
+  };
+}
+
 export async function previewJourneyEdit(headers: Headers, id: string, input: { baseRevision: string; journey: TripJourney }, deps: JourneyEditDependencies) {
   const actor = await requireTraveler(headers, deps);
   const trip = await owned(deps.database, id, actor.userId);
   if (trip.updatedAt.toISOString() !== input.baseRevision) throw conflict();
   assertJourneyBeforeDeparture(trip, deps.now());
-  assertJourneyReady(input.journey, trip.days.at(-1)?.visits.length === 0);
+  const lastDayEmpty = trip.days.at(-1)?.visits.length === 0;
+  if (input.journey.departureMinute == null) assertOriginReady(input.journey);
+  else assertJourneyReady(input.journey, lastDayEmpty);
   if (!deps.journeyRoutes) throw new AppError("JOURNEY_ROUTING_UNAVAILABLE", "Chưa thể tính lại chặng đi/về.", 503);
   const ids = trip.days.flatMap(day => day.visits.map(visit => visit.destinationId));
   const rows = await retrievePlannerCandidates(deps.database, ids);
   if (rows.length !== new Set(ids).size) throw new AppError("DESTINATION_UNAVAILABLE", "Có điểm đến không còn khả dụng.", 422);
   const byId = new Map(rows.map(row => [row.id, row]));
   const selected = trip.days.map(day => day.visits.map(visit => ({ ...byId.get(visit.destinationId)!, suggestedDurationMinutes: visit.plannedDurationMinutes })));
-  const requirement = tripRequirementInputSchema.parse({ startDate: trip.startDate.toISOString().slice(0, 10), durationDays: trip.durationDays, transport: trip.transport, journey: input.journey });
+  const resolvedJourney = await resolvePreviewJourney(trip, input.journey, selected.flat()[0], deps.journeyRoutes);
+  const requirement = tripRequirementInputSchema.parse({ startDate: trip.startDate.toISOString().slice(0, 10), durationDays: trip.durationDays, transport: trip.transport, journey: resolvedJourney });
   const scheduled = await planJourney(requirement, selected, deps.journeyRoutes);
-  const candidate: TripProposal = { startDate: requirement.startDate, durationDays: trip.durationDays, transport: trip.transport, journey: input.journey, days: scheduled.days.map(day => ({ dayIndex: day.day, visits: day.stops.map(stop => ({ destinationId: stop.destination.id, order: stop.order, startMinute: stop.arrivalMinute ?? 0, plannedDurationMinutes: trip.days[day.day - 1]!.visits[stop.order - 1]!.plannedDurationMinutes })) })) };
+  const candidate: TripProposal = { startDate: requirement.startDate, durationDays: trip.durationDays, transport: trip.transport, journey: resolvedJourney, days: scheduled.days.map(day => ({ dayIndex: day.day, visits: day.stops.map(stop => ({ destinationId: stop.destination.id, order: stop.order, startMinute: stop.arrivalMinute ?? 0, plannedDurationMinutes: trip.days[day.day - 1]!.visits[stop.order - 1]!.plannedDurationMinutes })) })) };
   // Never turn unknown arrival into an applicable 00:00 candidate.
   if (scheduled.days.some(day => day.stops.some(stop => stop.arrivalMinute === null))) return { baseRevision: input.baseRevision, candidate: null, journeyPlan: scheduled.journeyPlan, check: scheduled.check, eligibleForConfirmation: false };
   const validation = revalidateJourneySnapshot(candidate, byId, scheduled.journeyPlan, deps.now()).validation;

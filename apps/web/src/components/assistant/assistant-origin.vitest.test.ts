@@ -18,10 +18,9 @@ describe("Assistant V2 Origin Planning (Ticket 07)", () => {
     },
     returnDepartureMinute: null,
     departureMinute: 390,
-    returnDeadlineMinute: 1140,
   };
 
-  it("renders AssistantOriginModal with title, picker, and time inputs", () => {
+  it("renders AssistantOriginModal with title, wayToHaGiang selector, picker, and no clock inputs (ADR-63)", () => {
     const html = renderToStaticMarkup(
       createElement(AssistantOriginModal, {
         isOpen: true,
@@ -32,9 +31,12 @@ describe("Assistant V2 Origin Planning (Ticket 07)", () => {
     );
 
     expect(html).toContain("Chọn nơi xuất phát cho chuyến đi");
-    expect(html).toContain("Trợ lý AI sẽ dùng điểm xuất phát và khung giờ này");
-    expect(html).toContain("Giờ khởi hành ngày đầu");
-    expect(html).toContain("Hạn trở về ngày cuối");
+    expect(html).toContain("Trợ lý AI sẽ dùng nơi xuất phát và cách lên Hà Giang này");
+    expect(html).toContain("Cách lên Hà Giang");
+    expect(html).toContain("Xe khách tới TP Hà Giang");
+    expect(html).toContain("Tự đi xe từ nhà");
+    expect(html).not.toContain("Giờ khởi hành ngày đầu");
+    expect(html).not.toContain("Hạn trở về"); // ADR-62
     expect(html).toContain("Áp dụng cho Trợ lý");
     expect(html).toContain("Bến xe Mỹ Đình");
   });

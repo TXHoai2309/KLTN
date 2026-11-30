@@ -16,7 +16,6 @@ const advisedPlanOutput = (dayIndex: number | null = 1): WorkspacePlanModelOutpu
   operations: [],
   originClocks: {
     departureTime: null,
-    returnDeadlineTime: null,
     returnDepartureTime: null,
     rescheduleDayOne: false,
   },

@@ -13,7 +13,7 @@ export type DestinationDependencies = AuthorizationDependencies & { database: Da
 export const destinationSelect = {
   ...destinationProfileSelect,
   id: true, name: true, description: true, area: true, category: true, latitude: true, longitude: true,
-  suggestedDurationMinutes: true, minimumDurationMinutes: true, isOutdoor: true, visibility: true, createdAt: true, updatedAt: true,
+  suggestedDurationMinutes: true, minimumDurationMinutes: true, isOutdoor: true, bestMonths: true, isMountainPass: true, visibility: true, createdAt: true, updatedAt: true,
   openingDays: { select: { id: true, dayOfWeek: true, status: true, intervals: { select: { id: true, opensAtMinute: true, closesAtMinute: true }, orderBy: { opensAtMinute: "asc" } } } },
 } satisfies Prisma.DestinationSelect;
 type DestinationRow = Prisma.DestinationGetPayload<{ select: typeof destinationSelect }>;
@@ -21,7 +21,7 @@ export function toDestinationDto(row: DestinationRow) {
   return destinationDtoSchema.parse({
     ...profileDto(row, "destination"), id: row.id, name: row.name, description: row.description, area: row.area, category: row.category,
     latitude: row.latitude, longitude: row.longitude, suggestedDurationMinutes: row.suggestedDurationMinutes,
-    minimumDurationMinutes: row.minimumDurationMinutes, isOutdoor: row.isOutdoor, visibility: row.visibility,
+    minimumDurationMinutes: row.minimumDurationMinutes, isOutdoor: row.isOutdoor, bestMonths: row.bestMonths, isMountainPass: row.isMountainPass, visibility: row.visibility,
     createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
     openingDays: row.openingDays.map(day => ({ dayOfWeek: day.dayOfWeek, status: day.status, intervals: day.intervals.map(interval => ({ opensAt: fromMinute(interval.opensAtMinute), closesAt: fromMinute(interval.closesAtMinute) })) })),
   });

@@ -30,7 +30,6 @@ function makeSelfDriveHaNoiProposal(): PlannerResult {
           confirmed: true,
         },
         departureMinute: 360,
-        returnDeadlineMinute: 1080,
         returnDepartureMinute: 480,
       },
     }),

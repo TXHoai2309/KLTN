@@ -39,7 +39,7 @@ function makePlanner(candidates: PlannerCandidate[], opts: { coordSeconds?: numb
 }
 
 describe("ADR-57 (D1 & D4): return deadline advisory & flexible mandatory lunch", () => {
-  it("D1: late return past user deadline emits advisory warning without blocking confirmation", async () => {
+  it("D1 (ADR-62): a late return arrival neither blocks confirmation nor adds a return-clock warning", async () => {
     const stop: PlannerCandidate = candidate("dong-van-stop", {
       area: "Đồng Văn",
       latitude: 23.278,
@@ -56,7 +56,6 @@ describe("ADR-57 (D1 & D4): return deadline advisory & flexible mandatory lunch"
       journey: {
         ...COMPLETE_JOURNEY_FIXTURE,
         departureMinute: 480, // 08:00 -> +6h30m = 14:30 arrive, +1h visit = 15:30, +6h30m return = 22:00 (> 18:00)
-        returnDeadlineMinute: 1080, // 18:00 desired deadline
       },
     });
 
@@ -64,14 +63,7 @@ describe("ADR-57 (D1 & D4): return deadline advisory & flexible mandatory lunch"
     expect(result.eligibleForFinalConfirmation).toBe(true);
     expect(result.checks.find((c) => c.key === "TRAVEL_TIME")?.status).toBe("PASS");
     expect(result.reasonCodes).not.toContain("RETURN_DEADLINE_MISSED");
-    expect(result.warnings).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          code: "RETURN_DEADLINE_MISSED",
-          message: expect.stringContaining("khá muộn"),
-        }),
-      ]),
-    );
+    expect(result.warnings).toEqual(expect.not.arrayContaining([expect.objectContaining({ code: "RETURN_DEADLINE_MISSED" })]));
   });
 
   it("D4: schedules early pre-visit lunch before a long afternoon attraction (Meo Vac 10:05 -> Nho Que 180m)", async () => {
@@ -106,7 +98,6 @@ describe("ADR-57 (D1 & D4): return deadline advisory & flexible mandatory lunch"
       journey: {
         ...COMPLETE_JOURNEY_FIXTURE,
         departureMinute: 360,
-        returnDeadlineMinute: 1380,
       },
     });
 
@@ -166,7 +157,6 @@ describe("ADR-57 (D1 & D4): return deadline advisory & flexible mandatory lunch"
       journey: {
         ...COMPLETE_JOURNEY_FIXTURE,
         departureMinute: 360,
-        returnDeadlineMinute: 1380,
       },
     });
 

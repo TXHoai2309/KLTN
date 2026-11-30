@@ -24,7 +24,6 @@ describe("Ticket 14: Conversation auto-title & saved trip indicator (slim B11, B
         journey: {
           origin: { label: "Hà Nội (bến xe Mỹ Đình)", latitude: 21.028, longitude: 105.778, source: "MANUAL", confirmed: true },
           departureMinute: 420,
-          returnDeadlineMinute: 1080,
           returnDepartureMinute: null,
         },
       }),
@@ -36,7 +35,6 @@ describe("Ticket 14: Conversation auto-title & saved trip indicator (slim B11, B
         journey: {
           origin: { label: "TP Hà Giang", latitude: 22.823, longitude: 104.983, source: "MANUAL", confirmed: true },
           departureMinute: 420,
-          returnDeadlineMinute: 1080,
           returnDepartureMinute: null,
         },
       }),
@@ -54,7 +52,6 @@ describe("Ticket 14: Conversation auto-title & saved trip indicator (slim B11, B
         journey: {
           origin: { label: "Hà Nội", latitude: 21.028, longitude: 105.778, source: "MANUAL", confirmed: true },
           departureMinute: 420,
-          returnDeadlineMinute: 1080,
           returnDepartureMinute: null,
         },
       }),
@@ -144,7 +141,6 @@ describe("Ticket 14: Conversation auto-title & saved trip indicator (slim B11, B
             confirmed: true,
           },
           departureMinute: 420,
-          returnDeadlineMinute: 1080,
           returnDepartureMinute: null,
         },
       }),

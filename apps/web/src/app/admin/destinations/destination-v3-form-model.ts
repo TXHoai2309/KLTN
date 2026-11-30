@@ -17,6 +17,8 @@ export function destinationDraft(dto?: DestinationDto) {
         ? ""
         : String(dto.minimumDurationMinutes),
     isOutdoor: dto?.isOutdoor ?? false,
+    bestMonths: dto?.bestMonths ?? ([] as number[]),
+    isMountainPass: dto?.isMountainPass ?? false,
     bestVisitTime: dto?.profile?.bestVisitTime ?? "",
     visitNotes: dto?.profile?.visitNotes ?? "",
     openingDays: dto?.openingDays ?? unknownSchedule(),
@@ -54,6 +56,11 @@ export function destinationDraftPayload(
       payload[key] = draft[key].trim() ? Number(draft[key]) : null;
   if (!dto || draft.isOutdoor !== baseline.isOutdoor)
     payload.isOutdoor = draft.isOutdoor;
+  if (!dto || draft.isMountainPass !== baseline.isMountainPass)
+    payload.isMountainPass = draft.isMountainPass;
+  const months = [...draft.bestMonths].sort((a, b) => a - b);
+  if (!dto || months.join(",") !== [...baseline.bestMonths].sort((a, b) => a - b).join(","))
+    payload.bestMonths = months;
   for (const key of ["bestVisitTime", "visitNotes"] as const)
     if (draft[key] !== baseline[key]) payload[key] = draft[key].trim() || null;
   if (

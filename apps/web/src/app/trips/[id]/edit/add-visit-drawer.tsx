@@ -1,6 +1,7 @@
 "use client";
 
 import { Clock, Heart, LoaderCircle, MapPin, Plus, RotateCcw, Search, X } from "lucide-react";
+import { TimeField } from "@KLTN/ui/components/time-field";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { getDestinationVisual } from "@/lib/destination-visuals";
@@ -439,14 +440,12 @@ export default function AddVisitDrawer({
               <div className={styles.drawerTimingRow}>
                 <label className={styles.inlineField}>
                   <span>Giờ bắt đầu</span>
-                  <input
-                    type="time"
-                    step={60}
+                  <TimeField
                     value={startTimeInput}
                     aria-label="Giờ bắt đầu điểm sắp thêm"
-                    onChange={(event) => {
+                    onValueChange={(next) => {
                       manuallyEditedTimingRef.current = true;
-                      setStartTimeInput(event.target.value);
+                      setStartTimeInput(next);
                     }}
                   />
                 </label>

@@ -172,7 +172,6 @@ describe("P1: Trip and conversation title privacy (city/province level only)", (
           confirmed: true,
         },
         departureMinute: null,
-        returnDeadlineMinute: null,
         returnDepartureMinute: null,
       },
       plan: null,

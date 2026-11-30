@@ -49,7 +49,7 @@ describe("readConversationState", () => {
       user("u1"),
       assistant("a1", parts),
       user("u2"),
-      assistant("a2", [{ type: "data-journey", data: { journey: { origin: hubOrigin("HA_NOI"), departureMinute: 420, returnDeadlineMinute: 1080, returnDepartureMinute: null } } }]),
+      assistant("a2", [{ type: "data-journey", data: { journey: { origin: hubOrigin("HA_NOI"), departureMinute: 420, returnDepartureMinute: null } } }]),
     ], isItinerary);
     expect(confirmed.journey?.origin?.confirmed).toBe(true);
     expect(confirmed.originCandidatesToken).toBeNull();
@@ -86,7 +86,7 @@ describe("trip hubs", () => {
     for (const hub of TRIP_HUBS) {
       const origin = hubOrigin(hub.id);
       expect(origin).toMatchObject({ label: hub.name, confirmed: true, source: "MANUAL" });
-      expect(missingJourneyFields({ origin, departureMinute: 420, returnDeadlineMinute: 1080, returnDepartureMinute: null })).toEqual([]);
+      expect(missingJourneyFields({ origin, departureMinute: 420, returnDepartureMinute: null })).toEqual([]);
     }
   });
 });

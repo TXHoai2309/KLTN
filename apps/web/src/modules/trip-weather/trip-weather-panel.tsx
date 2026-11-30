@@ -27,12 +27,35 @@ import {
   WIND_GUST_THRESHOLD_KMH,
   type TripWeather,
   type WeatherAdvisory,
+  type PlanningAdvisory,
   type WindowSummary,
   type WindowWeather,
 } from "./trip-weather-service";
+import { formatBestMonths } from "../destination/public-destination-contract";
 import "./trip-weather.css";
 
 export { toTripWeatherRequest };
+
+/** Reference itineraries spec Q9/Q11: season and mountain-pass notes; never part of the checks. */
+export function planningAdvisoryText(a: PlanningAdvisory, names: ReadonlyMap<string, string>): string {
+  const name = names.get(a.destinationId) ?? "Điểm đến";
+  if (a.kind === "OUT_OF_SEASON") return `Ngày ${a.day} · ${name}: đẹp nhất ${formatBestMonths(a.bestMonths) ?? "theo mùa"}, chuyến ghé vào tháng ${a.month}.`;
+  return `Ngày ${a.day} · ${name}: dự kiến qua lúc ${formatMinute(a.atMinute)}, sau hoàng hôn ${formatMinute(a.sunsetMinute)}. Không nên đổ đèo khi trời tối hoặc sương mù.`;
+}
+
+export function PlanningAdvisoryList({ advisories, names }: { advisories: readonly PlanningAdvisory[]; names: ReadonlyMap<string, string> }) {
+  if (!advisories.length) return null;
+  return (
+    <ul className="trip-planning-advisories" aria-label="Lưu ý mùa và đường đèo">
+      {advisories.map(a => (
+        <li key={`${a.kind}-${a.day}-${a.destinationId}`} className={`trip-planning-advisory trip-planning-advisory--${a.kind === "OUT_OF_SEASON" ? "season" : "pass"}`}>
+          {a.kind === "OUT_OF_SEASON" ? <CalendarClock size={15} aria-hidden="true" /> : <AlertTriangle size={15} aria-hidden="true" />}
+          <span>{planningAdvisoryText(a, names)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export const KIND_TEXT: Record<WeatherAdvisory["kind"], string> = {
   RAIN: "Mưa",
@@ -258,6 +281,7 @@ export function TripWeatherView({
           Chỉ để tham khảo, không ảnh hưởng kết quả kiểm tra lịch trình. Ngưỡng do nhóm tự đặt, chưa hiệu chuẩn.
         </span>
       </div>
+      <PlanningAdvisoryList advisories={weather.planningAdvisories ?? []} names={names} />
 
       {advisories.length > 0 && (
         <div className="trip-weather-chips" role="list" aria-label="Cảnh báo thời tiết">

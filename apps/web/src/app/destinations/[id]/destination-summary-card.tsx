@@ -6,7 +6,7 @@ import type { Route } from "next";
 import { CalendarDays, Clock, CloudSun, MapPin, MessageSquare, Sparkles, Ticket } from "lucide-react";
 import FavoriteButton from "@/components/favorite-button";
 import { cleanAreaDisplayLabel, cleanPlaceDisplayName } from "@/lib/traveler-display-clean";
-import { formatPlannerDurationSummary } from "@/modules/destination/public-destination-contract";
+import { formatBestMonths, formatPlannerDurationSummary } from "@/modules/destination/public-destination-contract";
 import { useTodayWeather } from "@/components/destination-weather-pill";
 
 export type OpeningHourDaySummary = {
@@ -45,6 +45,7 @@ export function DestinationSummaryCard({
   suggestedDurationMinutes,
   minimumDurationMinutes = null,
   ticketPrice,
+  bestMonths,
   hasCoordinates,
   mapSlot,
 }: {
@@ -55,6 +56,7 @@ export function DestinationSummaryCard({
   suggestedDurationMinutes: number | null;
   minimumDurationMinutes?: number | null;
   ticketPrice?: string | null;
+  bestMonths?: readonly number[] | null;
   hasCoordinates: boolean;
   mapSlot: ReactNode;
 }) {
@@ -75,6 +77,7 @@ export function DestinationSummaryCard({
       minimumDurationMinutes,
     });
   const ticketCopy = ticketPrice?.trim();
+  const bestMonthsCopy = formatBestMonths(bestMonths);
 
   return (
     <section
@@ -161,6 +164,16 @@ export function DestinationSummaryCard({
                 <span>Giá vé</span>
               </dt>
               <dd>{ticketCopy}</dd>
+            </div>
+          )}
+
+          {bestMonthsCopy && (
+            <div className="public-detail-summary-row">
+              <dt>
+                <CalendarDays size={15} aria-hidden="true" />
+                <span>Đẹp nhất</span>
+              </dt>
+              <dd>{bestMonthsCopy}</dd>
             </div>
           )}
 

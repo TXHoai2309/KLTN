@@ -1,6 +1,6 @@
 import type { TripRequirementInput } from "../trip-requirement/trip-requirement-contract";
 import type { PlannerCandidate } from "../trip-planner/planner-candidates";
-import { dateForDay, dayEndMinute, EARLIEST_DEPARTURE_MINUTE, MAX_STOPS_PER_DAY, MORNING_DEPARTURE_MINUTE, schedulePlannerDays, visitDuration } from "../trip-planner/planner-engine";
+import { dateForDay, dayEndMinute, earliestDepartureMinute, MAX_STOPS_PER_DAY, morningDepartureMinute, schedulePlannerDays, visitDuration } from "../trip-planner/planner-engine";
 import { OVERNIGHT_TOWN_CENTERS } from "../../lib/traveler-display-clean";
 import { HA_GIANG_CITY_CENTER, isMainLoopOvernightArea, resolveOvernightAnchorTown, type OvernightAnchorTown } from "../../lib/overnight-anchor";
 import { validatePlannerDays } from "../trip-planner/planner-validator";
@@ -312,7 +312,7 @@ function balanceJourneyDays(requirement: TripRequirementInput, stops: readonly P
       }
       driven = afterVisitDriving(driven, visitDuration(stop)!);
     }
-    const scheduled = schedulePlannerDays({ ...requirement, startDate: dateForDay(requirement.startDate, dayIndex) }, [today], transfer, { starts: new Map(start === undefined ? [] : [[1, start]]), restBefore })[0]!.stops;
+    const scheduled = schedulePlannerDays({ ...requirement, startDate: dateForDay(requirement.startDate, dayIndex) }, [today], transfer, { starts: new Map(start === undefined ? [] : [[1, start]]), restBefore }, dayIndex)[0]!.stops;
     const departure = scheduled.at(-1)!.departureMinute;
     const night = isLast ? { cost: 0, load: 0 } : softNightPenalty(requirement, dayIndex, dayCount, today.at(-1)!, preferences);
     const returnEnd = isLast && departure !== null ? returnMinutes(departure, driven) : null;
@@ -445,8 +445,8 @@ export function scheduleJourneyEvidence(requirement: TripRequirementInput, selec
     const rest = rests.get(current.id) ?? null;
     // A day's first drive starts at 07:30, or earlier when the (saved) arrival needs it; never before 06:00.
     const arrival = day.stops.find(stop => stop.destination.id === current.id)?.arrivalMinute ?? null;
-    const latest = arrival === null || route.status !== "VERIFIED" || rest === null ? MORNING_DEPARTURE_MINUTE : arrival - Math.ceil(route.durationSeconds! / 60) - rest;
-    const start = sameDay ? previousStop.departureMinute : Math.max(EARLIEST_DEPARTURE_MINUTE, Math.min(MORNING_DEPARTURE_MINUTE, latest));
+    const latest = arrival === null || route.status !== "VERIFIED" || rest === null ? morningDepartureMinute(requirement, day.day - 1) : arrival - Math.ceil(route.durationSeconds! / 60) - rest;
+    const start = sameDay ? previousStop.departureMinute : Math.max(earliestDepartureMinute(requirement, day.day - 1), Math.min(morningDepartureMinute(requirement, day.day - 1), latest));
     legs.push({ kind: "TRANSFER", day: day.day, from: { kind: "ATTRACTION", destinationId: previous.id }, to: { kind: "ATTRACTION", destinationId: current.id },
       route: { status: route.status, reason: route.reason, durationSeconds: route.durationSeconds, distanceMeters: route.distanceMeters, provider: route.provider, ...(route.geometry ? { geometry: route.geometry } : {}) },
       startMinute: start, endMinute: start === null || route.status !== "VERIFIED" || rest === null ? null : start + Math.ceil(route.durationSeconds! / 60) + rest, restMinutes: rest });
@@ -471,7 +471,6 @@ export function scheduleJourneyEvidence(requirement: TripRequirementInput, selec
     day.distanceMeters = known ? own.reduce((sum, leg) => sum + leg.route.distanceMeters!, 0) : null;
     day.travelSeconds = known ? own.reduce((sum, leg) => sum + leg.route.durationSeconds!, 0) : null;
   }
-  const formatClock = (minute: number) => `${String(Math.floor(minute / 60) % 24).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
   const findings: PlannerCheck["issues"] = [];
   const warnings: import("../trip-planner/planner-contract").PlannerResult["warnings"] = [];
   let violation = false;
@@ -484,15 +483,7 @@ export function scheduleJourneyEvidence(requirement: TripRequirementInput, selec
   const timingCheck = validateJourneyTiming(requirement, days, journeyPlan);
   findings.push(...timingCheck.issues);
   if (timingCheck.status === "VIOLATION") violation = true;
-  // ADR-57 (D1): exceeding desired return window is an informational advisory, never a hard VIOLATION blocking save.
-  if (returnEnd !== null && returnEnd < 1440 && requirement.journey?.returnDeadlineMinute != null && returnEnd > requirement.journey.returnDeadlineMinute) {
-    warnings.push({
-      code: "RETURN_DEADLINE_MISSED",
-      day: requirement.durationDays,
-      destinationId: null,
-      message: `Lưu ý: dự kiến về tới nơi khoảng ${formatClock(returnEnd)}, khá muộn. Nên nghỉ đủ dọc đường và tránh chạy xe đèo khi trời tối.`,
-    });
-  }
+  // ADR-62: the desired return clock is gone; the return card only shows the arrival clock. Past-midnight driving stays a violation above.
   if (!stops.length) { violation = true; add("NO_SIGHTSEEING_TIME", "Phương án chưa có lượt tham quan; cần điều chỉnh nhu cầu."); }
   const check: PlannerCheck = { key: "TRAVEL_TIME", status: violation ? "VIOLATION" : findings.length ? "INSUFFICIENT_DATA" : "PASS", issues: findings };
   return { days, journeyPlan, check, travelOnlyDays, warnings };

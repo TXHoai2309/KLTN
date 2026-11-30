@@ -11,6 +11,20 @@ export const publicDestinationDetailSchema = destinationInputSchema.omit({ minim
 }).strict();
 export type PublicDestinationDetail = z.infer<typeof publicDestinationDetailSchema>;
 
+/** "tháng 10–12", "tháng 1–3, 10–12", "tháng 12, 1–2" (wraps the year end). Empty = no data. */
+export function formatBestMonths(months: readonly number[] | null | undefined): string | null {
+  const sorted = [...new Set((months ?? []).filter(month => Number.isInteger(month) && month >= 1 && month <= 12))].sort((a, b) => a - b);
+  if (!sorted.length) return null;
+  if (sorted.length === 12) return "quanh năm";
+  const runs: number[][] = [];
+  for (const month of sorted) {
+    const last = runs.at(-1);
+    if (last && month === last.at(-1)! + 1) last.push(month); else runs.push([month]);
+  }
+  if (runs.length > 1 && runs[0]![0] === 1 && runs.at(-1)!.at(-1) === 12) runs.unshift([...runs.pop()!, ...runs.shift()!]);
+  return `tháng ${runs.map(run => run.length === 1 ? `${run[0]}` : `${run[0]}–${run.at(-1)}`).join(", ")}`;
+}
+
 export function formatSuggestedDuration(minutes: number | null): string {
   if (minutes === null) return "Chưa có dữ liệu";
   const hours = Math.floor(minutes / 60);

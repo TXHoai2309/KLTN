@@ -336,7 +336,7 @@ function SignedInV2Chat({ available = true, tripId, onMinimize, initialContext, 
       <div className="assistant-composer-input" onPointerDown={event => { if (event.target === event.currentTarget) { event.preventDefault(); composer.current?.focus(); } }}>
         <textarea className="resize-none" ref={composer} id={inputId} maxLength={tripId ? 500 : 1000} rows={1} placeholder={tripId ? "Nhập yêu cầu về chuyến đi…" : "Nhập câu hỏi hoặc nhu cầu chuyến đi Hà Giang…"} value={draft} disabled={!available || expired || !!savedTripId} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }}/>
         <div className="assistant-composer-bar">
-          <div className="assistant-composer-left-tools">{!tripId && sessionId && <button type="button" disabled={disabled || uncertain} onClick={() => setOriginOpen(true)}>Nơi xuất phát & giờ đi/về</button>}</div>
+          <div className="assistant-composer-left-tools">{!tripId && sessionId && <button type="button" disabled={disabled || uncertain} onClick={() => setOriginOpen(true)}>Nơi xuất phát &amp; cách đi</button>}</div>
           <button type="submit" disabled={disabled || !draft.trim()} aria-busy={busy}><Send aria-hidden="true"/><span>Gửi</span></button>
         </div>
       </div>
@@ -349,6 +349,6 @@ function SignedInV2Chat({ available = true, tripId, onMinimize, initialContext, 
     </footer>}
     </div></div>
     </div>
-    {originOpen && <AssistantOriginModal isOpen returnOnly={latestPlanning?.generated?.proposal.days.at(-1)?.journeyDayKind === "RETURN_ONLY"} onClose={() => setOriginOpen(false)} initialJourney={latestPlanning?.latestNeeds.requirement.journey} onConfirm={journey => { if (sessionId) { setOriginOpen(false); void perform({ action: "ASSISTANT_V2", operation: "ORIGIN", sessionId, journey }, "Cập nhật nơi xuất phát và giờ đi/về"); } }} />}
+    {originOpen && <AssistantOriginModal isOpen returnOnly={latestPlanning?.generated?.proposal.days.at(-1)?.journeyDayKind === "RETURN_ONLY"} onClose={() => setOriginOpen(false)} initialJourney={latestPlanning?.latestNeeds.requirement.journey} onConfirm={journey => { if (sessionId) { setOriginOpen(false); void perform({ action: "ASSISTANT_V2", operation: "ORIGIN", sessionId, journey }, "Cập nhật nơi xuất phát và cách đi"); } }} />}
   </section>;
 }

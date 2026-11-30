@@ -9,6 +9,9 @@ import { tripReadDependencies } from "@/modules/trip-read/trip-read-server";
 import { vietnamDateOf } from "@/modules/trip-requirement/trip-requirement-readiness";
 import { AppError } from "@/server/http/app-error";
 import { MyTripsView } from "./trips-view";
+import { db } from "@/services";
+import { listPublishedReferenceItineraries } from "@/modules/reference-itinerary/reference-itinerary-service";
+import { referenceListQuerySchema, type ReferenceListQuery } from "@/modules/reference-itinerary/reference-itinerary-contract";
 
 export const metadata: Metadata = {
   title: "Chuyến đi của tôi | Hà Giang Travel Assistant",
@@ -26,6 +29,8 @@ export default async function MyTripsPage({
     currentTab === "explore" ||
     currentTab === "mine" ||
     currentTab === "joined";
+  // Spec R1: suggested trips live here as a third tab; guests can browse them (Q4).
+  const isSuggestedTab = currentTab === "suggested";
 
   let items: TripSummary[] = [];
   let isGuest = false;
@@ -35,7 +40,7 @@ export default async function MyTripsPage({
     items = result.items;
   } catch (error: unknown) {
     if (error instanceof AppError && error.status === 401) {
-      if (!isCompanionTab) {
+      if (!isCompanionTab && !isSuggestedTab) {
         redirect(buildAuthLoginHref("/trips") as Route);
       }
       isGuest = true;
@@ -46,5 +51,16 @@ export default async function MyTripsPage({
     }
   }
 
-  return <MyTripsView items={items} isGuest={isGuest} initialTab={currentTab} />;
+  let suggested: { items: Awaited<ReturnType<typeof listPublishedReferenceItineraries>>["items"]; query: ReferenceListQuery } | undefined;
+  if (isSuggestedTab) {
+    const parsed = referenceListQuerySchema.safeParse({
+      ...(typeof params.theme === "string" ? { theme: params.theme } : {}),
+      ...(typeof params.days === "string" ? { days: params.days } : {}),
+      ...(typeof params.transport === "string" ? { transport: params.transport } : {}),
+    });
+    const query: ReferenceListQuery = parsed.success ? parsed.data : {};
+    suggested = { items: (await listPublishedReferenceItineraries(query, db)).items, query };
+  }
+
+  return <MyTripsView items={items} isGuest={isGuest} initialTab={currentTab} suggested={suggested} />;
 }

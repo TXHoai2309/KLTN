@@ -146,7 +146,6 @@ export async function evaluateEditJourney(
         returnDistanceMeters: null,
         returnRestMinutes: 0,
         estimatedReturnArrivalMinute: null,
-        returnDeadlineMinute: activeJourney.returnDeadlineMinute,
       },
       nextJourneySnapshot: undefined,
     };
@@ -410,16 +409,6 @@ export async function evaluateEditJourney(
         message: "Chặng về nơi xuất phát vượt quá 23:59 (không hỗ trợ lái xuyên đêm).",
         affectedVisitId: lastEntry.visit.visitId,
       });
-    } else if (
-      activeJourney.returnDeadlineMinute != null &&
-      estimatedReturnArrivalMinute > activeJourney.returnDeadlineMinute
-    ) {
-      // ADR-57 (D1): late return arrival is a non-blocking advisory, never a save blocker.
-      advisories.push({
-        reasonCode: "RETURN_DEADLINE_MISSED",
-        message: `Lưu ý: dự kiến về tới nơi lúc ${fromMinute(estimatedReturnArrivalMinute)}, trễ hơn khung giờ mong muốn ${fromMinute(activeJourney.returnDeadlineMinute)} (vẫn có thể lưu chuyến).`,
-        affectedVisitId: lastEntry.visit.visitId,
-      });
     }
   }
 
@@ -467,7 +456,6 @@ export async function evaluateEditJourney(
     returnDistanceMeters: returnRoute.distanceMeters,
     returnRestMinutes,
     estimatedReturnArrivalMinute,
-    returnDeadlineMinute: activeJourney.returnDeadlineMinute,
   };
 
   const canBuildSnapshot = missing.length === 0 && vietnamCoverageAt(originPoint) === "SUPPORTED";

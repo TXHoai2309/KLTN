@@ -68,7 +68,6 @@ describe("Phase A fallback answers the journey question first", () => {
     journey: {
       origin: { label: "Hà Nội", latitude: 21, longitude: 105.8, source: "MANUAL", confirmed: true },
       departureMinute: 390,
-      returnDeadlineMinute: 1200,
       returnDepartureMinute: null,
     },
   } as EditCandidate;
@@ -84,12 +83,12 @@ describe("Phase A fallback answers the journey question first", () => {
       candidate,
       placeNames: new Map([["d1", "Cột cờ Lũng Cú"]]),
       validation,
-      journeySummary: { estimatedArrivalAtFirstMinute: 784, estimatedReturnArrivalMinute: 1176, returnDeadlineMinute: 1200 } as never,
+      journeySummary: { estimatedArrivalAtFirstMinute: 784, estimatedReturnArrivalMinute: 1176 } as never,
       journeyFirst: true,
     });
 
     expect(text.split("\n\n")[0]).toBe(
-      "Lộ trình xuất phát/trở về: khởi hành từ Hà Nội lúc 06:30; dự kiến tới điểm đầu lúc 13:04; về tới nơi xuất phát lúc 19:36 (hạn về 20:00).",
+      "Lộ trình xuất phát/trở về: khởi hành từ Hà Nội lúc 06:30; dự kiến tới điểm đầu lúc 13:04; về tới nơi xuất phát lúc 19:36.",
     );
   });
 });

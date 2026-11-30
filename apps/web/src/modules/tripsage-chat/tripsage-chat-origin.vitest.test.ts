@@ -199,13 +199,15 @@ describe("chat-only origin confirmation and default clocks route (ticket 01)", (
     const journey = journeyPartSchema.parse(turn2Parts.find(p => p.type === "data-journey")!.data).journey;
     expect(journey).toEqual({
       origin: { label: "Quận Cầu Giấy, Hà Nội", latitude: 21.0362, longitude: 105.7906, source: "GOOGLE_PLACES", confirmed: true },
-      departureMinute: 420,
-      returnDeadlineMinute: 1080,
-      returnDepartureMinute: 420,
+      wayToHaGiang: "COACH",
+      departureMinute: null,
+      returnDepartureMinute: null,
     });
     const itinerary = plannerResultSchema.parse(turn2Parts.find(p => p.type === "data-itinerary")!.data);
     expect(itinerary.requirement.journey?.origin?.confirmed).toBe(true);
-    expect(itinerary.requirement.journey?.departureMinute).toBe(420);
+    expect(itinerary.requirement.journey?.origin?.label).toBe("TP Hà Giang (bến xe phía Nam)");
+    expect(itinerary.requirement.journey?.wayToHaGiang).toBe("COACH");
+    expect(itinerary.requirement.journey?.departureMinute).toBeGreaterThanOrEqual(420);
     // Coordinates never leaked into model prompt across turns.
     expect(JSON.stringify(turn2.model.doStreamCalls.map(c => c.prompt))).not.toContain("21.0362");
   });
@@ -300,24 +302,27 @@ describe("chat-only origin confirmation and default clocks route (ticket 01)", (
     expect(JSON.stringify(res.model.doStreamCalls.at(-1)!.prompt)).toContain("droppedStops");
   });
 
-  it("marks default clocks 07:00/18:00 in context and replans when the user asks to depart at 6:00", async () => {
+  it("never defaults a departure clock in context and switches between COACH and OWN_VEHICLE via recordTripInfo (ADR-63)", async () => {
     const res = await chat(
-      "Đi lúc 6h sáng nhé",
+      "Mình muốn tự đi xe từ điểm xuất phát nhé",
       [
-        { tool: "recordTripInfo", input: { departureMinute: 360 } },
+        { tool: "recordTripInfo", input: { wayToHaGiang: "OWN_VEHICLE" } },
         { tool: "proposeItinerary", input: { selection: { days: [["a", "b"]] } } },
-        { text: "Đã đổi giờ khởi hành sang 06:00." },
+        { text: "Đã xếp lại theo cách tự đi xe từ điểm xuất phát." },
       ],
-      { journey: { ...COMPLETE_JOURNEY_FIXTURE, departureMinute: null, returnDeadlineMinute: null } },
+      { journey: { ...COMPLETE_JOURNEY_FIXTURE, departureMinute: null } },
     );
     expect(res.response.status).toBe(200);
-    expect(JSON.stringify(res.model.doStreamCalls[0]!.prompt)).toContain("[mặc định, chưa hỏi]");
+    const initialPrompt = JSON.stringify(res.model.doStreamCalls[0]!.prompt);
+    expect(initialPrompt).not.toContain("giờ khởi hành ngày đầu");
+    expect(initialPrompt).toContain("cách lên Hà Giang: xe khách tới TP Hà Giang (COACH) [mặc định, chưa hỏi]");
     const all = parts(res.sse);
     const journey = journeyPartSchema.parse(all.find(p => p.type === "data-journey")!.data).journey;
-    expect(journey.departureMinute).toBe(360);
-    expect(journey.returnDeadlineMinute).toBe(1080);
+    expect(journey.wayToHaGiang).toBe("OWN_VEHICLE");
+    expect(journey).not.toHaveProperty("returnDeadlineMinute");
     const itinerary = plannerResultSchema.parse(all.find(p => p.type === "data-itinerary")!.data);
-    expect(itinerary.requirement.journey?.departureMinute).toBe(360);
+    expect(itinerary.requirement.journey?.wayToHaGiang).toBe("OWN_VEHICLE");
+    expect(itinerary.requirement.journey?.departureMinute).toEqual(expect.any(Number));
   });
 });
 

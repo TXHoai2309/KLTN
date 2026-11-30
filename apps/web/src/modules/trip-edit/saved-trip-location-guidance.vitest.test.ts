@@ -16,7 +16,6 @@ const locationPlan = (topic: "LOCATION_GUIDANCE" | "TRAVEL_TIME" | "REST_BUFFER"
   operations: [],
   originClocks: {
     departureTime: null,
-    returnDeadlineTime: null,
     returnDepartureTime: null,
     rescheduleDayOne: false,
   },
@@ -549,7 +548,7 @@ describe("Saved-trip assistant Ticket 06: Conditional ONGOING GPS & manual locat
       rawText: JSON.stringify({
         mode: "APPLY_BATCH",
         operations: [{ intentType: "REMOVE_VISIT", targetVisitIds: ["v-d2-1"], destinationId: null, dayIndex: 2, position: null, startTime: null, durationMinutes: null, shiftFollowing: false }],
-        originClocks: { departureTime: null, returnDeadlineTime: null, returnDepartureTime: null, rescheduleDayOne: false },
+        originClocks: { departureTime: null, returnDepartureTime: null, rescheduleDayOne: false },
         adviceFocus: { dayIndex: null, topic: "GENERAL" },
         candidateVisitIds: [],
         candidateDestinationIds: [],

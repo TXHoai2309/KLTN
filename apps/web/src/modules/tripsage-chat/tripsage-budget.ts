@@ -10,7 +10,7 @@ const MAX_AMOUNT = 1e12;
 
 export const budgetInputSchema = z.object({
   currency: z.enum(BUDGET_CURRENCIES).describe("Đơn vị tiền: VND (số nguyên) hoặc USD (tối đa 2 chữ số thập phân)."),
-  travelers: z.number().int().min(1).max(20).describe("Số người đi."),
+  travelers: z.number().int().min(1).max(99).describe("Số người đi."),
   durationDays: z.number().int().min(1).max(14).describe("Số ngày của chuyến đi."),
   budgetCap: z.number().positive().max(MAX_AMOUNT).nullable().optional().describe("Ngân sách tối đa người dùng đã nêu cho cả nhóm, cùng đơn vị tiền; bỏ qua hoặc null nếu họ chưa nêu."),
   allocations: z.array(z.object({

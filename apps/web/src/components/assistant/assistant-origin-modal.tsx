@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { Button } from "@KLTN/ui/components/button";
 import TripJourneyEditor from "@/components/trip-origin/trip-journey-editor";
-import type { TripJourney, OriginSelection } from "@/modules/trip-origin/trip-origin-contract";
 import {
-  minuteToTimeString,
-  timeStringToMinute,
-} from "@/modules/trip-origin/journey-time-utils";
+  resolveWayToHaGiang,
+  type OriginSelection,
+  type TripJourney,
+  type WayToHaGiang,
+} from "@/modules/trip-origin/trip-origin-contract";
 
 export interface AssistantOriginModalProps {
   isOpen: boolean;
@@ -23,60 +24,32 @@ export function AssistantOriginModal({
   onClose,
   initialJourney,
   onConfirm,
-  returnOnly = false,
 }: AssistantOriginModalProps) {
   const [origin, setOrigin] = useState<OriginSelection | null>(
     initialJourney?.origin ?? null
   );
-  const [departureTime, setDepartureTime] = useState<string>(
-    initialJourney?.departureMinute != null
-      ? minuteToTimeString(initialJourney.departureMinute)
-      : ""
+  const [wayToHaGiang, setWayToHaGiang] = useState<WayToHaGiang>(
+    resolveWayToHaGiang(initialJourney, "COACH")
   );
-  const [returnDeadlineTime, setReturnDeadlineTime] = useState<string>(
-    initialJourney?.returnDeadlineMinute != null
-      ? minuteToTimeString(initialJourney.returnDeadlineMinute)
-      : ""
-  );
-
-  const [returnStart, setReturnStart] = useState<number | null>(initialJourney?.returnDepartureMinute ?? null);
   const modalRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (isOpen) {
       setOrigin(initialJourney?.origin ?? null);
-      setReturnStart(initialJourney?.returnDepartureMinute ?? null);
-      setDepartureTime(
-        initialJourney?.departureMinute != null
-          ? minuteToTimeString(initialJourney.departureMinute)
-          : ""
-      );
-      setReturnDeadlineTime(
-        initialJourney?.returnDeadlineMinute != null
-          ? minuteToTimeString(initialJourney.returnDeadlineMinute)
-          : ""
-      );
+      setWayToHaGiang(resolveWayToHaGiang(initialJourney, "COACH"));
     }
   }, [isOpen, initialJourney]);
 
   if (!isOpen) return null;
 
   const currentJourney: TripJourney = {
-    returnDepartureMinute: returnStart,
     origin: origin ?? null,
-    departureMinute: departureTime ? timeStringToMinute(departureTime) ?? null : null,
-    returnDeadlineMinute: returnDeadlineTime
-      ? timeStringToMinute(returnDeadlineTime) ?? null
-      : null,
+    wayToHaGiang,
+    departureMinute: null,
+    returnDepartureMinute: null,
   };
 
-  const isComplete = Boolean(
-    origin &&
-      origin.confirmed &&
-      currentJourney.departureMinute != null &&
-      currentJourney.returnDeadlineMinute != null
-      && (!returnOnly || currentJourney.returnDepartureMinute != null)
-  );
+  const isComplete = Boolean(origin && origin.confirmed);
 
   const handleApply = () => {
     if (!isComplete) return;
@@ -103,7 +76,7 @@ export function AssistantOriginModal({
               Chọn nơi xuất phát cho chuyến đi
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Trợ lý AI sẽ dùng điểm xuất phát và khung giờ này để tính toán toàn bộ hành trình đi/về Hà Giang.
+              Trợ lý AI sẽ dùng nơi xuất phát và cách lên Hà Giang này để tự xếp giờ đi, giờ về và chặng di chuyển phù hợp.
             </p>
           </div>
           <button
@@ -117,7 +90,14 @@ export function AssistantOriginModal({
         </div>
 
         <div className="trip-journey-modal-body">
-          <TripJourneyEditor journey={currentJourney} returnOnly={returnOnly} onChange={next => { setOrigin(next.origin); setDepartureTime(minuteToTimeString(next.departureMinute)); setReturnDeadlineTime(minuteToTimeString(next.returnDeadlineMinute)); setReturnStart(next.returnDepartureMinute); }} />
+          <TripJourneyEditor
+            journey={currentJourney}
+            systemScheduled
+            onChange={next => {
+              setOrigin(next.origin);
+              setWayToHaGiang(resolveWayToHaGiang(next, "COACH"));
+            }}
+          />
         </div>
 
         <div className="trip-journey-modal-footer">

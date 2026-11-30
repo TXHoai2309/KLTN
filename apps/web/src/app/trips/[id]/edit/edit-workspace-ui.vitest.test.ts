@@ -401,7 +401,6 @@ describe("Ticket 01 workspace rendering and map adapter", () => {
               confirmed: true,
             },
             departureMinute: 360,
-            returnDeadlineMinute: 1320,
             returnDepartureMinute: null,
           },
           days: [

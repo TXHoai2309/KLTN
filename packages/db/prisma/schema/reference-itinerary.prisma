@@ -1,0 +1,90 @@
+/// Reference itineraries spec (2026-11-30): admin-curated themed itineraries a traveler can copy into a trip.
+enum ReferenceItineraryTheme {
+  CLOUD_HUNTING
+  RELAXED
+  CULTURE
+  FAMOUS
+  PHOTOGRAPHY
+  FLOWER_SEASON
+}
+
+enum ReferenceItineraryPace {
+  RELAXED
+  MODERATE
+  PACKED
+}
+
+model ReferenceItinerary {
+  id                  String                    @id @default(cuid())
+  slug                String                    @unique @db.VarChar(120)
+  title               String                    @db.VarChar(200)
+  summary             String                    @db.VarChar(2000)
+  durationDays        Int
+  transports          TripTransport[]
+  themes              ReferenceItineraryTheme[]
+  pace                ReferenceItineraryPace
+  bestMonths          Int[]                     @default([])
+  /// "Nhóm biên soạn; tham khảo: …" (Q3).
+  sourceNote          String?                   @db.VarChar(1000)
+  reviewedAt          DateTime?                 @db.Date
+  visibility          DestinationVisibility     @default(HIDDEN)
+  /// Last successful publish gate: { sampleStartDate, transport, checkedAt, groups, advisoryCount }.
+  publishedValidation Json?
+  publishedAt         DateTime?                 @db.Timestamptz(3)
+  deletedAt           DateTime?                 @db.Timestamptz(3)
+  createdAt           DateTime                  @default(now())
+  updatedAt           DateTime                  @updatedAt
+  days                ReferenceItineraryDay[]
+  trips               Trip[]
+  placeSuggestions    ReferenceItinerarySuggestionCache?
+
+  @@index([visibility])
+  @@map("reference_itinerary")
+}
+
+model ReferenceItineraryDay {
+  id            String                   @id @default(cuid())
+  itineraryId   String
+  itinerary     ReferenceItinerary       @relation(fields: [itineraryId], references: [id], onDelete: Cascade)
+  /// 1-based.
+  dayIndex      Int
+  /// One of the planner's overnight towns; null on the last day.
+  overnightTown String?                  @db.VarChar(100)
+  note          String?                  @db.VarChar(1000)
+  /// ADR-61 window for this day (minutes, 05:00–21:00); null keeps the default.
+  startMinute   Int?
+  endMinute     Int?
+  stops         ReferenceItineraryStop[]
+
+  @@unique([itineraryId, dayIndex])
+  @@map("reference_itinerary_day")
+}
+
+model ReferenceItineraryStop {
+  id                     String                @id @default(cuid())
+  dayId                  String
+  day                    ReferenceItineraryDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  order                  Int
+  destinationId          String
+  destination            Destination           @relation(fields: [destinationId], references: [id], onDelete: Restrict)
+  /// Overrides the destination's suggested duration; never below its minimum.
+  plannedDurationMinutes Int?
+
+  @@unique([dayId, order])
+  @@index([destinationId])
+  @@map("reference_itinerary_stop")
+}
+
+/// Spec S6 (REF-05): Google Places meal and nearby suggestions for one itinerary version, fetched once and kept 7 days.
+/// A separate table so refreshing it never touches the itinerary's updatedAt. Unchecked reference data, never Validator input.
+model ReferenceItinerarySuggestionCache {
+  itineraryId String             @id
+  itinerary   ReferenceItinerary @relation(fields: [itineraryId], references: [id], onDelete: Cascade)
+  /// The itinerary's updatedAt the suggestions were built for; another version refetches.
+  version     String             @db.VarChar(40)
+  /// { items: [{ day, slot, kind, placeId, name, distanceKm }] }
+  payload     Json
+  fetchedAt   DateTime           @db.Timestamptz(3)
+
+  @@map("reference_itinerary_suggestion_cache")
+}

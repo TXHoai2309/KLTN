@@ -1,6 +1,7 @@
 "use client";
 
-import { DaySun, StopWeather, TripWeatherFootnote } from "@/modules/trip-weather/trip-weather-inline";
+import { DaySun, StopWeather, TripPlanningNotes, TripWeatherFootnote } from "@/modules/trip-weather/trip-weather-inline";
+import { TravelSafetyNote } from "@/components/travel-safety-note";
 import { TripWeatherProvider } from "@/modules/trip-weather/trip-weather-state";
 import Link from "next/link";
 import { BREAKFAST_MINUTES, MORNING_DEPARTURE_MINUTE } from "@/modules/trip-planner/planner-engine";
@@ -47,7 +48,10 @@ import {
   Eye,
   MoreHorizontal,
   X,
+  Signpost,
 } from "lucide-react";
+import { SuggestedTripsTab } from "./suggested/suggested-trips-tab";
+import type { ReferenceItinerarySummaryDto, ReferenceListQuery } from "@/modules/reference-itinerary/reference-itinerary-contract";
 
 import { PlacePreviewModal } from "@/components/place-preview/place-preview-modal";
 import { TripCostEstimateSection, TripPinnedSection } from "@/components/trip-pinned/trip-pinned-section";
@@ -69,6 +73,7 @@ import {
   durationText,
 } from "@/components/trip-planner/planner-presentation";
 import { formatMinuteLabel } from "@/modules/trip-origin/journey-time-utils";
+import { WAY_TO_HA_GIANG_LABELS } from "@/modules/trip-origin/trip-origin-contract";
 import { TripJourneyEditModal } from "@/components/trip-origin/trip-journey-edit-modal";
 
 import { Card } from "@KLTN/ui/components/card";
@@ -298,14 +303,19 @@ function getTripHeroImage(durationDays: number, index = 0): string {
 }
 
 
+type MainTab = "my-trips" | "companions" | "suggested";
+
 export function MyTripsView({
   items: initialItems,
   isGuest = false,
   initialTab,
+  suggested,
 }: {
   items: TripSummary[];
   isGuest?: boolean;
   initialTab?: string;
+  /** Spec R1: published suggested trips and the active filters, present when the "suggested" tab is open. */
+  suggested?: { items: ReferenceItinerarySummaryDto[]; query: ReferenceListQuery };
 }) {
   const [items, setItems] = useState(initialItems);
   const [announcement, setAnnouncement] = useState("");
@@ -325,8 +335,8 @@ export function MyTripsView({
     tabParam === "mine" ||
     tabParam === "joined";
 
-  const [mainTab, setMainTab] = useState<"my-trips" | "companions">(
-    isCompanionScope ? "companions" : "my-trips"
+  const [mainTab, setMainTab] = useState<MainTab>(
+    isCompanionScope ? "companions" : tabParam === "suggested" ? "suggested" : "my-trips"
   );
 
   useEffect(() => {
@@ -340,7 +350,7 @@ export function MyTripsView({
       currentTab === "explore" ||
       currentTab === "mine" ||
       currentTab === "joined";
-    setMainTab(isComp ? "companions" : "my-trips");
+    setMainTab(isComp ? "companions" : currentTab === "suggested" ? "suggested" : "my-trips");
   }, [searchParams]);
 
   useEffect(() => {
@@ -361,7 +371,7 @@ export function MyTripsView({
     router.refresh();
   }
 
-  function handleSelectMainTab(next: "my-trips" | "companions") {
+  function handleSelectMainTab(next: MainTab) {
     if (next === "my-trips" && isGuest) {
       router.push("/login?returnTo=%2Ftrips" as Route);
       return;
@@ -369,6 +379,9 @@ export function MyTripsView({
     setMainTab(next);
     if (next === "my-trips") {
       router.replace("/trips" as Route, { scroll: false });
+    } else if (next === "suggested") {
+      // The list is loaded by the server page, so navigate instead of only switching state.
+      router.push("/trips?tab=suggested" as Route, { scroll: false });
     } else {
       router.replace("/trips?tab=companions" as Route, { scroll: false });
     }
@@ -414,9 +427,21 @@ export function MyTripsView({
           <Users size={18} aria-hidden="true" />
           <span>Tìm bạn đồng hành</span>
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mainTab === "suggested"}
+          className={`my-trips-tab-button ${mainTab === "suggested" ? "is-active" : ""}`}
+          onClick={() => handleSelectMainTab("suggested")}
+        >
+          <Signpost size={18} aria-hidden="true" />
+          <span>Chuyến đi gợi ý</span>
+        </button>
       </div>
 
-      {mainTab === "companions" ? (
+      {mainTab === "suggested" ? (
+        suggested ? <SuggestedTripsTab items={suggested.items} query={suggested.query} /> : <p className="my-trips-state" role="status">Đang tải chuyến đi gợi ý…</p>
+      ) : mainTab === "companions" ? (
         <div className="my-trips-companions-section">
           <CompanionDiscoveryView
             initialTab={
@@ -1063,7 +1088,7 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                 }}
               >
                 <MapPin size={15} aria-hidden="true" />
-                <span>{hasJourney ? "Đổi giờ xuất phát" : "Bổ sung nơi xuất phát"}</span>
+                <span>{hasJourney ? "Đổi nơi xuất phát" : "Bổ sung nơi xuất phát"}</span>
               </button>
             )}
             {isOwner && trip.status !== "COMPLETED" && (
@@ -1168,7 +1193,7 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                   }}
                 >
                   {hasJourney ? <MapPin size={15} aria-hidden="true" /> : <Plus size={15} aria-hidden="true" />}
-                  <span>{hasJourney ? "Đổi giờ xuất phát" : "Bổ sung nơi xuất phát"}</span>
+                  <span>{hasJourney ? "Đổi nơi xuất phát" : "Bổ sung nơi xuất phát"}</span>
                 </button>
               )}
 
@@ -1295,10 +1320,12 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                   <span className="text-muted-foreground text-xs block">Khởi hành Ngày 1:</span>
                   <strong>{formatMinuteLabel(trip.journey.journey.departureMinute)}</strong>
                 </div>
-                <div>
-                  <span className="text-muted-foreground text-xs block">Hạn về Ngày {trip.durationDays}:</span>
-                  <strong>{formatMinuteLabel(trip.journey.journey.returnDeadlineMinute)}</strong>
-                </div>
+                {trip.journey.journey.wayToHaGiang && (
+                  <div>
+                    <span className="text-muted-foreground text-xs block">Cách lên Hà Giang:</span>
+                    <strong>{WAY_TO_HA_GIANG_LABELS[trip.journey.journey.wayToHaGiang]}</strong>
+                  </div>
+                )}
               </div>
 
               {trip.journey.plan ? (
@@ -1721,6 +1748,31 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                 });
                 const outboundPlanLeg = trip.journey?.plan?.legs.find((l) => l.kind === "OUTBOUND");
                 const returnPlanLeg = trip.journey?.plan?.legs.find((l) => l.kind === "RETURN");
+                for (const boundaryLeg of [outboundPlanLeg, returnPlanLeg]) {
+                  if (!boundaryLeg || boundaryLeg.day !== day.dayIndex) continue;
+                  dayHasAnyStopLeg = true;
+                  if (
+                    boundaryLeg.route.status === "VERIFIED"
+                    && boundaryLeg.route.distanceMeters != null
+                    && boundaryLeg.route.durationSeconds != null
+                  ) {
+                    dayVerifiedDistance += boundaryLeg.route.distanceMeters;
+                    dayVerifiedSeconds += boundaryLeg.route.durationSeconds;
+                  } else {
+                    dayAllLegsVerified = false;
+                  }
+                }
+                const firstDayStopName =
+                  cleanPlaceDisplayName(stops[0]?.name ?? "")
+                  || stops[0]?.name
+                  || (day.dayIndex === 1 && trip.days[1]?.visits[0]
+                    ? cleanPlaceDisplayName(trip.days[1].visits[0].destination.name) || trip.days[1].visits[0].destination.name
+                    : null);
+                const lastDayStopName =
+                  cleanPlaceDisplayName(stops.at(-1)?.name ?? "")
+                  || stops.at(-1)?.name
+                  || previousOvernightArea
+                  || null;
 
                 const timelineDay: DayTimelineDay = {
                   dayIndex: day.dayIndex,
@@ -1734,6 +1786,7 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                     day.dayIndex === 1 && trip.journey?.journey.origin ? (
                       <ItineraryOriginDepartureCard
                         originLabel={cleanOriginLabel ?? trip.journey.journey.origin.label}
+                        destinationLabel={firstDayStopName}
                         startMinute={trip.journey.journey.departureMinute ?? null}
                         outboundLeg={
                           outboundPlanLeg
@@ -1753,6 +1806,7 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                     ) : day.dayIndex > 1 && previousOvernightArea && day.visits.length > 0 ? (
                       <ItineraryDayDepartureCard
                         fromLabel={previousOvernightArea}
+                        destinationLabel={firstDayStopName}
                         startMinute={dayDepartureMinute(trip.journey?.plan?.legs, day.dayIndex, day.visits[0]?.destination.id)}
                       />
                     ) : undefined,
@@ -1770,8 +1824,8 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                     day.dayIndex === trip.days.length && trip.journey?.journey.origin ? (
                       <ItineraryOriginReturnCard
                         originLabel={cleanOriginLabel ?? trip.journey.journey.origin.label}
+                        fromLabel={lastDayStopName}
                         endMinute={returnPlanLeg?.endMinute ?? null}
-                        returnDeadlineMinute={trip.journey.journey.returnDeadlineMinute ?? null}
                         returnLeg={
                           returnPlanLeg
                             ? {
@@ -1824,6 +1878,8 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                 </section>
               )}
             </div>
+            <TripPlanningNotes days={plannerDays} />
+            <TravelSafetyNote />
             <TripWeatherFootnote />
             </TripWeatherProvider>
           </section>

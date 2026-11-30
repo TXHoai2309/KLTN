@@ -165,3 +165,18 @@ it("still verifies interday transfers, without certifying missing journey endpoi
   expect(routed.groups.travelTime.findings.map(f => f.reasonCode)).toEqual(["JOURNEY_ROUTES_NOT_VALIDATED"]);
   expect(routed.canConfirm).toBe(false);
 });
+
+it("REF-06: a caller-chosen idempotency input replays the same trip even when the built request differs", async () => {
+  const test = fixture();
+  const input = tripSaveRequestSchema.parse(request);
+  const callerInput = { operation: "reference-itinerary:copy", slug: "x", input: { travelers: 30 } };
+  const receipt = await executeIdempotentWrite({ database: test.dependencies.database, actorId: "actor", operation: "trip:create", key: "copy-key", input: callerInput, execute: async tx => {
+    const trip = await tx.trip.create({ data: { userId: "actor", startDate: new Date("2026-10-20T00:00:00Z"), durationDays: 1, transport: "CAR" }, select: { id: true } });
+    return { tripId: trip.id, validation: { canConfirm: true } };
+  } });
+  expect(receipt.status).toBe("SUCCESS");
+  const drifted = structuredClone(input); drifted.proposal.days[0].visits[0].startMinute++;
+  expect(await saveTrip(headers, drifted, "copy-key", test.dependencies, timeReference, { idempotencyInput: callerInput })).toMatchObject({ status: "SUCCESS", replayed: true, data: { tripId: "trip-1" } });
+  expect(await saveTrip(headers, input, "copy-key", test.dependencies, timeReference, { idempotencyInput: { ...callerInput, input: { travelers: 4 } } })).toMatchObject({ status: "FAILED", error: { code: "IDEMPOTENCY_KEY_REUSED" } });
+  expect(test.trips).toHaveLength(1);
+});

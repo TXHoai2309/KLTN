@@ -182,7 +182,6 @@ describe("Ticket 03 workspace checks & auto-shift", () => {
           confirmed: true,
         },
         departureMinute: 360,
-        returnDeadlineMinute: 1320,
         returnDepartureMinute: null,
       },
       days: [
@@ -222,7 +221,6 @@ describe("Ticket 03 workspace checks & auto-shift", () => {
         returnDistanceMeters: null,
         returnRestMinutes: 0,
         estimatedReturnArrivalMinute: null,
-        returnDeadlineMinute: 1320,
       },
       legMetrics: [
         { dayIndex: 1, fromVisitId: "v1", toVisitId: "v2", status: "VERIFIED", durationSeconds: 1500, distanceMeters: 12000 }, // 25m

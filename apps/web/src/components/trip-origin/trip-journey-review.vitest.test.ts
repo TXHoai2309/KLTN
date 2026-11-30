@@ -22,6 +22,7 @@ import {
 } from "@/modules/trip-requirement/trip-requirement-review";
 import TripJourneyReviewSection from "./trip-journey-review-section";
 import TripJourneyEditor from "./trip-journey-editor";
+import TripJourneyEditModal from "./trip-journey-edit-modal";
 import { COMPLETE_JOURNEY_FIXTURE, ORIGIN_FIXTURES } from "@/modules/trip-origin/trip-origin-fixtures";
 
 describe("Trip Journey Review & Editor components", () => {
@@ -93,13 +94,11 @@ describe("Trip Journey Review & Editor components", () => {
       expect(missingJourneyFields(null)).toEqual([
         "origin",
         "departureMinute",
-        "returnDeadlineMinute",
       ]);
 
       const unconfirmedJourney: TripJourney = {
         origin: { ...ORIGIN_FIXTURES.unconfirmed },
         departureMinute: 360,
-        returnDeadlineMinute: 1260,
         returnDepartureMinute: null,
       };
       expect(missingJourneyFields(unconfirmedJourney)).toEqual(["originConfirmation"]);
@@ -133,7 +132,6 @@ describe("Trip Journey Review & Editor components", () => {
             confirmed: true,
           },
           departureMinute: 360,
-          returnDeadlineMinute: 1260,
           returnDepartureMinute: null,
         },
       };
@@ -149,7 +147,7 @@ describe("Trip Journey Review & Editor components", () => {
       expect(html).toContain("Hà Nội");
       expect(html).toContain("Đã xác nhận");
       expect(html).toContain("06:00");
-      expect(html).toContain("21:00");
+      expect(html).not.toContain("Hạn về"); // ADR-62
       expect(html).not.toContain("Lưu ý: Chưa hoàn thành đủ thông tin");
     });
 
@@ -165,7 +163,6 @@ describe("Trip Journey Review & Editor components", () => {
             confirmed: false,
           },
           departureMinute: null,
-          returnDeadlineMinute: null,
           returnDepartureMinute: null,
         },
       };
@@ -211,7 +208,7 @@ describe("Trip Journey Review & Editor components", () => {
       );
 
       expect(html).toContain("Giờ khởi hành ngày đầu");
-      expect(html).toContain("Hạn trở về ngày cuối");
+      expect(html).not.toContain("Hạn trở về"); // ADR-62
       expect(html).toContain('value=""');
       expect(html).not.toContain('value="08:00"');
       expect(html).toContain("Thông tin chặng đi/về cần hoàn thiện");
@@ -223,15 +220,65 @@ describe("Trip Journey Review & Editor components", () => {
           journey: {
             origin: null,
             departureMinute: 420, // 07:00
-            returnDeadlineMinute: 1200, // 20:00
             returnDepartureMinute: null,
           },
           onChange: vi.fn(),
         }),
       );
 
-      expect(html).toContain('value="07:00"');
-      expect(html).toContain('value="20:00"');
+      // UI-TIME-01: 24-hour TimeField (hour and minute selects), no native time input.
+      expect(html).not.toContain('type="time"');
+      expect(html).toMatch(/<option value="07" selected="">07<\/option>/);
+      expect(html).not.toContain("Hạn trở về"); // ADR-62
+    });
+  });
+
+  describe("TripJourneyEditModal rendering (JOURNEY-63C)", () => {
+    it("hides departure/return clock inputs, shows Cách lên Hà Giang, and enables preview once origin is confirmed even with null clocks", () => {
+      const html = renderToStaticMarkup(
+        createElement(TripJourneyEditModal, {
+          isOpen: true,
+          onClose: vi.fn(),
+          tripId: "trip-63c-1",
+          baseRevision: "2026-11-30T10:00:00.000Z",
+          initialJourney: {
+            origin: ORIGIN_FIXTURES.confirmed,
+            wayToHaGiang: "COACH",
+            departureMinute: 450,
+            returnDepartureMinute: null,
+          },
+          returnOnly: true,
+          onSaved: vi.fn(),
+        }),
+      );
+
+      expect(html).toContain("Chỉnh sửa nơi xuất phát &amp; cách đi");
+      expect(html).toContain("Cách lên Hà Giang");
+      expect(html).toContain("Xe khách tới TP Hà Giang");
+      expect(html).toContain("Tự đi xe từ nhà");
+      expect(html).not.toContain("Giờ khởi hành ngày đầu");
+      expect(html).not.toContain("Giờ bắt đầu về");
+      expect(html).toMatch(/<button[^>]*>Xem trước phương án<\/button>/);
+      expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Xem trước phương án<\/button>/);
+    });
+
+    it("renders legacy opt-in mode without clocks when trip has no initial journey", () => {
+      const html = renderToStaticMarkup(
+        createElement(TripJourneyEditModal, {
+          isOpen: true,
+          onClose: vi.fn(),
+          tripId: "trip-63c-legacy",
+          baseRevision: "2026-11-30T10:00:00.000Z",
+          initialJourney: null,
+          isLegacyOptIn: true,
+          onSaved: vi.fn(),
+        }),
+      );
+
+      expect(html).toContain("Bổ sung nơi xuất phát");
+      expect(html).toContain("Cách lên Hà Giang");
+      expect(html).not.toContain("Giờ khởi hành ngày đầu");
+      expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Xem trước phương án<\/button>/);
     });
   });
 });

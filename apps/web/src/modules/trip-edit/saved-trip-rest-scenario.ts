@@ -230,17 +230,6 @@ function collectDayTraps(input: {
       }
     }
 
-    if (
-      preview.journeySummary?.estimatedReturnArrivalMinute != null &&
-      preview.journeySummary.returnDeadlineMinute != null &&
-      preview.journeySummary.estimatedReturnArrivalMinute > preview.journeySummary.returnDeadlineMinute
-    ) {
-      const last = day?.visits.at(-1);
-      if (last) trappedIds.add(last.visitId);
-      trappedDescriptions.push(
-        `dự kiến về lúc ${minuteClockLabel(preview.journeySummary.estimatedReturnArrivalMinute)} sẽ trễ hạn trở về (${minuteClockLabel(preview.journeySummary.returnDeadlineMinute)})`,
-      );
-    }
   }
 
   return {

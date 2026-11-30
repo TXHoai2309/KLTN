@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { costPartSchema, estimateTripCost, PRICE_REFERENCE } from "./tripsage-cost";
+import { computeTieredTripCost, costPartSchema, estimateTripCost, PRICE_REFERENCE, SERVER_COST_RATES, vehiclesForGroup } from "./tripsage-cost";
 
 const lines = [
   { category: "lodging", label: "Homestay", amount: 1_200_000, basis: "3 đêm × 1 phòng × 400.000đ" },
@@ -18,7 +18,7 @@ describe("estimateTripCost", () => {
     expect(costPartSchema.safeParse(cost).success).toBe(true);
   });
 
-  it("uses one bike per two travelers, one car per group, and a user fuel price", () => {
+  it("uses one bike per two travelers, one car per 14 travelers, and a user fuel price", () => {
     expect(estimateTripCost({ transport: "MOTORCYCLE", travelers: 3, days: 2, distanceKm: 100, lines }).lines[0]!.amount).toBe(Math.round(2.5 * PRICE_REFERENCE.fuelVndPerLiter * 2));
     expect(estimateTripCost({ transport: "CAR", travelers: 5, days: 2, distanceKm: 100, fuelVndPerLiter: 25_000, lines }).lines[0]!.amount).toBe(8 * 25_000);
   });
@@ -38,5 +38,45 @@ describe("estimateTripCost", () => {
   it("compares with a stated budget, never claiming a pass without one", () => {
     expect(estimateTripCost({ transport: "CAR", travelers: 2, days: 2, distanceKm: null, budgetCap: 2_000_000, lines })).toMatchObject({ withinCap: false, overBy: 700_000 });
     expect(estimateTripCost({ transport: "CAR", travelers: 2, days: 2, distanceKm: null, budgetCap: 5_000_000, lines })).toMatchObject({ withinCap: true, overBy: 0 });
+  });
+});
+
+describe("S9: group size up to 99, one 16-seat car per 14 travelers", () => {
+  it("counts cars and bikes per group", () => {
+    expect([1, 14, 15, 28, 29, 30, 99].map(n => vehiclesForGroup("CAR", n))).toEqual([1, 1, 2, 2, 3, 3, 8]);
+    expect([1, 2, 3, 30, 99].map(n => vehiclesForGroup("MOTORCYCLE", n))).toEqual([1, 1, 2, 15, 50]);
+  });
+
+  it("30 travelers by car pay fuel and car hire for 3 cars", () => {
+    const cost = computeTieredTripCost({
+      transport: "CAR", travelers: 30, startDate: "2027-01-04", durationDays: 3, distanceKm: 400, usesLocalRental: true,
+      lodgingTier: "HOMESTAY", mealTier: "STANDARD", rentalTier: "CAR_DRIVER", fuelVndPerLiter: 20_000,
+    });
+    const fuel = cost.lines.find(line => line.label === "Xăng")!;
+    expect(fuel.amount).toBe(Math.round(400 * 8 / 100 * 20_000 * 3));
+    expect(fuel.basis).toContain("× 3 xe");
+    const hire = cost.lines.find(line => line.label === SERVER_COST_RATES.rental.CAR_DRIVER.label)!;
+    expect(hire.amount).toBe(3 * 3 * SERVER_COST_RATES.rental.CAR_DRIVER.perVehiclePerDay);
+    expect(hire.basis).toMatch(/^3 xe/);
+    expect(cost.assumptions.join(" ")).toContain("1 xe 16 chỗ cho mỗi 14 người");
+    expect(costPartSchema.safeParse(cost).success).toBe(true);
+  });
+
+  it("the per-person average changes with the group: cars and rooms are shared", () => {
+    const perPerson = (travelers: number) => {
+      const cost = computeTieredTripCost({ transport: "CAR", travelers, startDate: "2027-01-04", durationDays: 3, distanceKm: 400, usesLocalRental: false, lodgingTier: "HOMESTAY", mealTier: "STANDARD", fuelVndPerLiter: 20_000 });
+      return cost.total / travelers;
+    };
+    // Fuel for one car split by more people; rooms of two.
+    expect(perPerson(2)).toBeLessThan(perPerson(1));
+    expect(perPerson(14)).toBeLessThan(perPerson(2));
+    // The 15th traveler needs a second car, so the average rises again.
+    expect(perPerson(15)).toBeGreaterThan(perPerson(14));
+  });
+
+  it("accepts 99 travelers and rejects 100", () => {
+    const cost = estimateTripCost({ transport: "MOTORCYCLE", travelers: 99, days: 2, distanceKm: 100, lines });
+    expect(costPartSchema.safeParse(cost).success).toBe(true);
+    expect(costPartSchema.safeParse({ ...cost, travelers: 100 }).success).toBe(false);
   });
 });

@@ -58,7 +58,6 @@ describe("ADR-57 (D2): overnight town anchors and day route headers", () => {
         ...COMPLETE_JOURNEY_FIXTURE,
         departureMinute: 360,
         returnDepartureMinute: 480,
-        returnDeadlineMinute: 1200,
       },
     });
 
@@ -153,7 +152,6 @@ describe("ADR-57 (D2): overnight town anchors and day route headers", () => {
       journey: {
         ...COMPLETE_JOURNEY_FIXTURE,
         departureMinute: 360,
-        returnDeadlineMinute: 1260,
       },
     });
 
@@ -212,7 +210,6 @@ describe("ADR-57 (D2): overnight town anchors and day route headers", () => {
           origin: { label: "Hà Nội", latitude: 21.0285, longitude: 105.8542, source: "MANUAL", confirmed: true },
           departureMinute: 360,
           returnDepartureMinute: 480,
-          returnDeadlineMinute: 1080,
         },
       },
       existingJourneySnapshot: null,

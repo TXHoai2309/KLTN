@@ -967,7 +967,6 @@ async function prepareAiEditContext(
     hasOrigin: Boolean(currentJourney?.origin?.confirmed),
     isBeforeDeparture,
     departureTime: currentJourney?.departureMinute != null ? minuteClockLabel(currentJourney.departureMinute) : null,
-    returnDeadlineTime: currentJourney?.returnDeadlineMinute != null ? minuteClockLabel(currentJourney.returnDeadlineMinute) : null,
     returnDepartureTime: currentJourney?.returnDepartureMinute != null ? minuteClockLabel(currentJourney.returnDepartureMinute) : null,
   };
 
@@ -1601,7 +1600,6 @@ async function executeAiEditFallback(prepared: PreparedAiEditContext): Promise<A
     const updatedJourney: TripJourney = {
       ...currentJourney,
       departureMinute: clocks.departureMinute ?? currentJourney.departureMinute,
-      returnDeadlineMinute: clocks.returnDeadlineMinute ?? currentJourney.returnDeadlineMinute,
       returnDepartureMinute: clocks.returnDepartureMinute ?? currentJourney.returnDepartureMinute,
     };
     let nextCandidate: EditCandidate = { ...baseCandidate, journey: updatedJourney };
@@ -1635,9 +1633,6 @@ async function executeAiEditFallback(prepared: PreparedAiEditContext): Promise<A
     const clockParts: string[] = [];
     if (clocks.departureMinute !== null) {
       clockParts.push(`giờ khởi hành ${minuteClockLabel(clocks.departureMinute)}`);
-    }
-    if (clocks.returnDeadlineMinute !== null) {
-      clockParts.push(`hạn trở về ${minuteClockLabel(clocks.returnDeadlineMinute)}`);
     }
     if (clocks.returnDepartureMinute !== null) {
       clockParts.push(`giờ bắt đầu về ${minuteClockLabel(clocks.returnDepartureMinute)}`);

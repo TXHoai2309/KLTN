@@ -1,7 +1,7 @@
 import type { TripRequirementInput } from "../trip-requirement/trip-requirement-contract";
 import { CHECK_KEYS, travelLegSchema, type CheckStatus, type PlannerCheck, type PlannerDay } from "./planner-contract";
 import type { PlannerCandidate } from "./planner-candidates";
-import { EARLIEST_DEPARTURE_MINUTE, openingFor, PLANNING_WINDOW } from "./planner-engine";
+import { dayWindow, earliestDepartureMinute, openingFor } from "./planner-engine";
 
 export function validatePlannerDays(requirement: TripRequirementInput, days: readonly PlannerDay[], candidates: readonly PlannerCandidate[], travelOnlyDays: ReadonlySet<number> = new Set()) {
   const checks: PlannerCheck[] = CHECK_KEYS.map(key => ({ key, status: "PASS", issues: [] }));
@@ -19,6 +19,7 @@ export function validatePlannerDays(requirement: TripRequirementInput, days: rea
   for (const day of days) {
     if (!day.stops.length && !travelOnlyDays.has(day.day)) add("SCHEDULE_CONFLICTS", "INSUFFICIENT_DATA", "EMPTY_DAY", "Chưa có đủ điểm đến phù hợp cho ngày này.", day.day, null);
     let departure: number | null = null;
+    const window = dayWindow(requirement, day.day - 1);
     for (const stop of day.stops) {
       const id = stop.destination.id, candidate = data.get(id);
       stopStatuses.set(id, stopStatuses.get(id) ?? "PASS");
@@ -38,12 +39,12 @@ export function validatePlannerDays(requirement: TripRequirementInput, days: rea
       if (previousId) {
         if (!stop.inbound || !travelLegSchema.safeParse(stop.inbound).success || stop.inbound.status !== "VERIFIED" || stop.inbound.fromDestinationId !== previousId || stop.inbound.toDestinationId !== id)
           add("TRAVEL_TIME", "INSUFFICIENT_DATA", "ROUTE_UNKNOWN", "Dịch vụ định tuyến hiện chưa cung cấp đủ dữ liệu cho chặng này.", day.day, id);
-        else if (stop.arrivalMinute !== null && stop.arrivalMinute < (departure ?? (requirement.journey ? EARLIEST_DEPARTURE_MINUTE : PLANNING_WINDOW.startMinute)) + Math.ceil(stop.inbound.durationSeconds! / 60))
+        else if (stop.arrivalMinute !== null && stop.arrivalMinute < (departure ?? (requirement.journey ? earliestDepartureMinute(requirement, day.day - 1) : window.startMinute)) + Math.ceil(stop.inbound.durationSeconds! / 60))
           add("TRAVEL_TIME", "VIOLATION", "TRANSFER_TOO_SHORT", "Khoảng thời gian giữa hai điểm dừng không đủ để di chuyển.", day.day, id);
       }
       if (stop.scheduleState === "UNSCHEDULED") add("SCHEDULE_CONFLICTS", "VIOLATION", "NO_TIME_SLOT", "Không thể bố trí điểm dừng trong khung ngày đề xuất.", day.day, id);
       else if (stop.arrivalMinute === null || stop.departureMinute === null) add("SCHEDULE_CONFLICTS", "INSUFFICIENT_DATA", "TIME_UNKNOWN", "Chưa thể xác định giờ đến/rời vì thiếu dữ liệu di chuyển.", day.day, id);
-      else if (stop.arrivalMinute < PLANNING_WINDOW.startMinute || stop.departureMinute > PLANNING_WINDOW.endMinute || stop.departureMinute - stop.arrivalMinute !== stop.visitDurationMinutes || (departure !== null && stop.arrivalMinute < departure))
+      else if (stop.arrivalMinute < window.startMinute || stop.departureMinute > Math.max(window.endMinute, 1080) || stop.departureMinute - stop.arrivalMinute !== stop.visitDurationMinutes || (departure !== null && stop.arrivalMinute < departure))
         add("SCHEDULE_CONFLICTS", "VIOLATION", "SCHEDULE_CONFLICT", "Các khung tham quan chồng lấn hoặc vượt khung ngày đề xuất.", day.day, id);
       departure = stop.departureMinute;
       previousId = id;

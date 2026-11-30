@@ -14,14 +14,12 @@ export type PreviewJourneySummary = {
   returnDistanceMeters: number | null;
   returnRestMinutes: number;
   estimatedReturnArrivalMinute: number | null;
-  returnDeadlineMinute: number | null;
 };
 
 export function createEmptyJourney(): TripJourney {
   return {
     origin: null,
     departureMinute: 480,
-    returnDeadlineMinute: 1200,
     returnDepartureMinute: null,
   };
 }

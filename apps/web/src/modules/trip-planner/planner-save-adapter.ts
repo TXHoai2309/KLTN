@@ -63,14 +63,6 @@ export function toTripValidation(proposal: PlannerResult, now = new Date()): Tri
     }));
   };
 
-  const advisories = proposal.warnings
-    .filter((w) => w.code === "RETURN_DEADLINE_MISSED")
-    .map((w) => ({
-      reasonCode: w.code,
-      message: w.message,
-      ...(w.destinationId ? { affectedVisitId: w.destinationId } : {}),
-    }));
-
   return {
     timeReference: now.toISOString(),
     groups: {
@@ -94,6 +86,5 @@ export function toTripValidation(proposal: PlannerResult, now = new Date()): Tri
     canConfirm:
       proposal.eligibleForFinalConfirmation &&
       proposal.checks.every((c) => c.status === "PASS"),
-    ...(advisories.length > 0 ? { advisories } : {}),
   };
 }

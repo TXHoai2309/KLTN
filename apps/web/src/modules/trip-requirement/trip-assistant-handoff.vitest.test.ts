@@ -6,7 +6,6 @@ import { tripRequirementInputSchema } from "./trip-requirement-contract";
 const journey = {
   origin: { label: "Cầu Giấy, Hà Nội", latitude: 21.0362, longitude: 105.7906, source: "GOOGLE_PLACES", confirmed: true },
   departureMinute: 390,
-  returnDeadlineMinute: 1140,
 };
 
 const full = () => tripRequirementInputSchema.parse({
@@ -17,7 +16,7 @@ const full = () => tripRequirementInputSchema.parse({
 describe("form requirement to assistant request", () => {
   it("writes a readable message from what the traveler chose", () => {
     expect(buildTripAssistantRequest(full()).text).toBe(
-      "Lập giúp mình lịch trình Hà Giang 3 ngày bằng ô tô, ngày đi 05/12/2026, xuất phát từ Cầu Giấy, Hà Nội, khởi hành 06:30, về trước 19:00, đi 4 người, sở thích: Thiên nhiên, nhịp đi: Vừa phải.",
+      "Lập giúp mình lịch trình Hà Giang 3 ngày bằng ô tô, ngày đi 05/12/2026, xuất phát từ Cầu Giấy, Hà Nội, khởi hành 06:30, đi 4 người, sở thích: Thiên nhiên, nhịp đi: Vừa phải.",
     );
   });
 
@@ -25,7 +24,7 @@ describe("form requirement to assistant request", () => {
     const request = buildTripAssistantRequest(full());
     expect(tripInfoSchema.parse(request.tripInfo)).toEqual({
       transport: "CAR", durationDays: 3, startDate: "2026-12-05", interests: ["NATURE"], pace: "MODERATE",
-      travelers: 4, departureMinute: 390, returnDeadlineMinute: 1140,
+      travelers: 4, departureMinute: 390,
     });
     expect(request.journey).toEqual(full().journey);
   });

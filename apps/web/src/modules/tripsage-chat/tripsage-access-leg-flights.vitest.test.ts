@@ -42,7 +42,6 @@ function scripted(steps: Step[]) {
 const DANANG_JOURNEY = {
   origin: { label: "Đà Nẵng", latitude: 16.0544, longitude: 108.2022, source: "STADIA" as const, confirmed: true as const },
   departureMinute: 420,
-  returnDeadlineMinute: 1080,
   returnDepartureMinute: null,
 };
 
@@ -547,7 +546,6 @@ describe("Ticket 05: access-leg mode question, live flight price injection, and 
           journey: {
             origin: { label: "TP Hà Giang (bến xe phía Nam)", latitude: 22.8036, longitude: 104.9783, source: "MANUAL", confirmed: true },
             departureMinute: 420,
-            returnDeadlineMinute: 1080,
             returnDepartureMinute: 420,
           },
           tripInfo: { transport: "MOTORCYCLE", durationDays: 4, startDate: "2026-12-13", travelers: 4, homeCity: "Đà Nẵng" },

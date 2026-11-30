@@ -25,6 +25,10 @@ model Trip {
   pinnedItems  TripPinnedItem[]
   favorites    Favorite[]
   companionPublication TripCompanionPublication?
+  /// Reference itineraries spec Q13: the reference this trip was copied from and the check result at copy time.
+  sourceReferenceItineraryId String?
+  sourceReferenceItinerary   ReferenceItinerary? @relation(fields: [sourceReferenceItineraryId], references: [id], onDelete: SetNull)
+  sourceReferenceValidation  Json?
   editChatMessages TripEditChatMessage[]
 
   @@index([userId, createdAt])

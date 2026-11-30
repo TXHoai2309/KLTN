@@ -152,7 +152,8 @@ export function rankPublicDestinationOptions(input: {
   const hasWeatherRisk = Boolean(
     input.weatherDigest && input.weatherDigest.weatherNotices.length > 0,
   );
-  const deadlineMinute = Math.min(1440, input.baseCandidate.journey?.returnDeadlineMinute ?? 1440);
+  // ADR-62: no desired return clock; a stop only has to end before midnight.
+  const deadlineMinute = 1440;
 
   const ranked: DestinationRankOption[] = [];
   for (const dest of input.eligibleDestinations) {
@@ -202,7 +203,7 @@ export function rankPublicDestinationOptions(input: {
       }
     }
 
-    // Time budget fit before 23:59 / return deadline
+    // Time budget fit before 23:59
     if (slotEnd <= deadlineMinute) {
       score += 20;
     } else {

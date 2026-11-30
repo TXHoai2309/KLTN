@@ -655,3 +655,14 @@
 .trip-weather-foot--error {
   color: var(--twi-caution);
 }
+
+/* Reference itineraries spec Q9/Q11: season and mountain-pass notes. */
+.trip-planning-advisories { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.trip-planning-advisory { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; font-size: 13px; line-height: 1.45; background: var(--tw-note-bg, #f6f3ea); color: var(--tw-note-ink, #4a4434); }
+.trip-planning-advisory svg { flex: none; margin-top: 2px; }
+.trip-planning-advisory--pass { background: var(--tw-caution-bg, #fff4e5); color: var(--tw-caution-ink, #7a4a00); }
+
+/* Static travel note (components/travel-safety-note.tsx). */
+.travel-safety-note { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--tw-line, #e4e0d6); border-radius: 12px; font-size: 13px; line-height: 1.5; color: var(--tw-note-ink, #4a4434); }
+.travel-safety-note svg { flex: none; margin-top: 2px; }
+.travel-safety-note p { margin: 0; }
