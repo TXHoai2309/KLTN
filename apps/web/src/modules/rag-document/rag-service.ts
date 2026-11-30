@@ -177,6 +177,21 @@ export async function getRagOriginal(headers: Headers, id: string, deps: RagDepe
   return { row, stream: await deps.storage.stream(row.storagePath) };
 }
 
+/** Chunks of the published index generation: exactly the text retrieval reads. */
+export async function getRagContent(headers: Headers, id: string, deps: RagDependencies) {
+  await requireActor(headers, deps, "admin");
+  validateId(id);
+  const row = await deps.database.ragDocument.findUnique({ where: { id }, select: { id: true } });
+  if (!row) throw new AppError("RAG_DOCUMENT_NOT_FOUND", "Không tìm thấy tài liệu.", 404);
+  const pub = await deps.database.ragIndexPublication.findUnique({ where: { ragDocumentId: id }, select: { generationId: true } });
+  if (!pub) return { chunks: [] };
+  const chunks = await deps.database.ragChunk.findMany({
+    where: { ragDocumentId: id, generationId: pub.generationId },
+    select: { index: true, text: true }, orderBy: { index: "asc" },
+  });
+  return { chunks };
+}
+
 export type RagDocumentListView = "active" | "deleted";
 
 export async function listRagDocuments(headers: Headers, deps: RagDependencies, view: RagDocumentListView = "active") {

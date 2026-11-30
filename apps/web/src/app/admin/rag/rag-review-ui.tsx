@@ -391,6 +391,36 @@ export function RagList({ initialView = "active" }: { initialView?: RagListView 
   );
 }
 
+function RagContentChunks({ id }: { id: string }) {
+  const { data, error, retry } = useRagRead<{ chunks: { index: number; text: string }[] }>(`/api/admin/rag-documents/${encodeURIComponent(id)}/content`);
+  if (error || !data) return <RagState error={error} retry={retry} />;
+  if (data.chunks.length === 0) return <p className="destination-helper">Chưa có nội dung. Tài liệu cần được lập chỉ mục trước.</p>;
+  return (
+    <ol className="rag-content-list" aria-label={`${data.chunks.length} đoạn nội dung`}>
+      {data.chunks.map(chunk => (
+        <li key={chunk.index}>
+          <span className="rag-content-index">Đoạn {chunk.index + 1} · {chunk.text.length} ký tự</span>
+          <p>{chunk.text}</p>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function RagContentPanel({ id }: { id: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="destination-card" aria-labelledby="rag-content-title">
+      <h2 id="rag-content-title">Nội dung AI đọc được</h2>
+      <p className="destination-helper">Văn bản đã trích xuất và chia đoạn khi lập chỉ mục. Trợ lý chỉ tìm kiếm và trích dẫn trên các đoạn này.</p>
+      <Button type="button" variant="outline" className="rag-content-toggle" aria-expanded={open} onClick={() => setOpen(value => !value)}>
+        {open ? "Ẩn nội dung" : "Xem nội dung"}
+      </Button>
+      {open && <RagContentChunks id={id} />}
+    </section>
+  );
+}
+
 export function RagDetailView({ id, initialDocument }: { id: string; initialDocument?: RagDetail }) {
   const { data, setData, error, retry } = useRagRead<{ document: RagDetail }>(
     `/api/admin/rag-documents/${encodeURIComponent(id)}`,
@@ -539,6 +569,8 @@ export function RagDetailView({ id, initialDocument }: { id: string; initialDocu
                 </div>
               </dl>
             </section>
+
+            <RagContentPanel id={id} />
 
             {/* Tiến độ lập chỉ mục AI. */}
             {!item.deletedAt && (

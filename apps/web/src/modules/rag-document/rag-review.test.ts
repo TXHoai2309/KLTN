@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { getRagDocument, listRagDocuments, transitionRagDocument, computeRagEligibility, bulkSetRagPublicQa } from "./rag-service";
+import { getRagContent, getRagDocument, listRagDocuments, transitionRagDocument, computeRagEligibility, bulkSetRagPublicQa } from "./rag-service";
 import { confirmedRagDetail } from "./rag-review-state";
 import { RagStatusBadge } from "../../app/admin/rag/rag-review-ui";
 import { retrievalEligible } from "./rag-file";
@@ -365,4 +365,25 @@ test("bulkSetRagPublicQa only revokes idempotently; bulk grants require individu
   const conflict = await bulkSetRagPublicQa(headers, { action: "DISABLE_SELECTED", documentIds: ["doc-1", "doc-2"] }, "disable-key", deps as never);
   assert.equal(conflict.status, "FAILED");
   if (conflict.status === "FAILED") assert.equal(conflict.httpStatus, 409);
+});
+
+test("Admin content view reads only the published generation's chunks, in order", async () => {
+  for (const role of [null, "TRAVELER"] as const) {
+    const { deps } = setup("INDEXED", role);
+    await assert.rejects(() => getRagContent(headers, "rag-1", deps as never), { status: role ? 403 : 401 });
+  }
+  const { deps } = setup("INDEXED");
+  const queries: unknown[] = [];
+  const database = {
+    ...deps.database,
+    ragIndexPublication: { findUnique: async () => ({ generationId: "gen-2" }) },
+    ragChunk: { findMany: async (query: unknown) => { queries.push(query); return [{ index: 0, text: "Đoạn đầu" }, { index: 1, text: "Đoạn sau" }]; } },
+  };
+  const content = await getRagContent(headers, "rag-1", { ...deps, database } as never);
+  assert.deepEqual(content.chunks.map(chunk => chunk.text), ["Đoạn đầu", "Đoạn sau"]);
+  assert.deepEqual(queries[0], { where: { ragDocumentId: "rag-1", generationId: "gen-2" }, select: { index: true, text: true }, orderBy: { index: "asc" } });
+
+  const unpublished = { ...database, ragIndexPublication: { findUnique: async () => null } };
+  assert.deepEqual(await getRagContent(headers, "rag-1", { ...deps, database: unpublished } as never), { chunks: [] });
+  await assert.rejects(() => getRagContent(headers, "missing", { ...deps, database } as never), { status: 404 });
 });
