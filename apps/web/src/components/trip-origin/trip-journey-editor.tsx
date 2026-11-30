@@ -24,7 +24,7 @@ export type TripJourneyEditorProps = {
   onChange: (nextJourney: TripJourney) => void;
   disabled?: boolean;
   returnOnly?: boolean;
-  /** ADR-63: show "Cách lên Hà Giang" instead of clock inputs; system computes departure/return times. */
+  /** ADR-64: show "Cách lên Hà Giang" instead of clock inputs; system computes departure/return times. */
   systemScheduled?: boolean;
 };
 

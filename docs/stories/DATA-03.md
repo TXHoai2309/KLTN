@@ -2,7 +2,7 @@
 
 Status: DONE (2026-11-30).
 
-Nguồn: [system-scheduled-journey-spec.md](../specs/system-scheduled-journey-spec.md) T8; [ADR-63](../decisions.md).
+Nguồn: [system-scheduled-journey-spec.md](../specs/system-scheduled-journey-spec.md) T8; [ADR-64](../decisions.md).
 
 ## Phạm vi
 

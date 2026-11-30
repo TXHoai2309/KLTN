@@ -15,7 +15,6 @@ import {
   Moon,
   UtensilsCrossed,
 } from "lucide-react";
-import { TransportIcon } from "@/components/transport-icon";
 import { buildDaySuggestionMarkers, type TimelineSuggestionMarker } from "./suggestion-markers";
 
 import { travelerDayColorVar } from "@/components/traveler-ui/traveler-day-tabs";
@@ -359,7 +358,6 @@ export interface DayTimelineDay {
   dayIndex: number;
   localDate?: string | null;
   routeLabel?: string | null;
-  transport?: "MOTORCYCLE" | "CAR";
   totalDistanceMeters?: number | null;
   totalTravelSeconds?: number | null;
   sunSlot?: ReactNode;
@@ -774,7 +772,6 @@ export function DayTimeline({
       <div className={`dt-day-heading${headingRailToSuggestion ? " dt-rail-to-suggestion" : ""}`}>
         <span className="dt-timeline-node my-trips-timeline-node" aria-hidden="true" />
         <div className="dt-day-title-wrap">
-          <div className="dt-day-number-tag">Ngày {day.dayIndex}</div>
           <div className="dt-day-title-inner">
             <h2 id={dayId}>Ngày {day.dayIndex}</h2>
             {day.localDate && (
@@ -789,7 +786,7 @@ export function DayTimeline({
           </div>
         </div>
 
-        {(day.routeLabel || day.transport || day.stops.length > 0) && (
+        {(day.routeLabel || day.stops.length > 0) && (
           <div className="dt-day-meta">
             {day.routeLabel && (
               <span className="dt-day-route">
@@ -797,25 +794,20 @@ export function DayTimeline({
                 <span className="dt-day-meta-label">Tuyến cả ngày:</span> {day.routeLabel}
               </span>
             )}
-            {day.transport && (
-              <span>
-                <TransportIcon transport={day.transport} size={15} />
-                Di chuyển bằng {day.transport === "MOTORCYCLE" ? "xe máy" : "ô tô"}
-              </span>
-            )}
             <span>
               <MapPin size={15} aria-hidden="true" />
-              {day.stops.length} điểm dừng
+              {[
+                `${day.stops.length} điểm dừng`,
+                ...(day.totalDistanceMeters != null &&
+                day.totalTravelSeconds != null &&
+                day.totalDistanceMeters > 0
+                  ? [
+                      formatDistanceKmVi(day.totalDistanceMeters),
+                      `${formatTravelDurationApproxVi(day.totalTravelSeconds / 60)} lái xe`,
+                    ]
+                  : []),
+              ].join(" · ")}
             </span>
-            {day.totalDistanceMeters != null &&
-              day.totalTravelSeconds != null &&
-              day.totalDistanceMeters > 0 && (
-                <span>
-                  <span className="dt-day-meta-label">Tổng ngày:</span>{" "}
-                  {formatDistanceKmVi(day.totalDistanceMeters)} ·{" "}
-                  {formatTravelDurationApproxVi(day.totalTravelSeconds / 60)} lái xe
-                </span>
-              )}
           </div>
         )}
       </div>

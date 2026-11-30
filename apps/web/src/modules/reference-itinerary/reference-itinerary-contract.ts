@@ -75,7 +75,7 @@ export type ReferenceItineraryInput = z.infer<typeof referenceItineraryInputSche
 /** Publish gate (Q19): run the checks on a sample date with one of the listed transports. */
 export const referencePublishInputSchema = z.object({ sampleStartDate: isoDate, transport: z.enum(REFERENCE_TRANSPORTS) }).strict();
 
-/** "Use as my trip" (Q8 + ADR-63 T1): date, in-province transport, how to reach Hà Giang, optional confirmed home origin, group size. */
+/** "Use as my trip" (Q8 + ADR-64 T1): date, in-province transport, how to reach Hà Giang, optional confirmed home origin, group size. */
 export const referenceCopyInputSchema = z.object({
   startDate: isoDate,
   transport: z.enum(REFERENCE_TRANSPORTS),

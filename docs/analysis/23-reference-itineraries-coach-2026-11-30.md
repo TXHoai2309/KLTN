@@ -1,6 +1,6 @@
 # 23 — Rà 12 lịch mẫu với xe khách từ Hà Nội (DATA-03, 30/11/2026)
 
-Phạm vi: story [DATA-03](../stories/DATA-03.md), spec [system-scheduled-journey-spec.md](../specs/system-scheduled-journey-spec.md) T8, [ADR-63](../decisions.md). Chỉ ghi **DB Development** (`ep-purple-pond-b3xujb8o`); không chạy gì trên Production. Toàn bộ lượt kiểm tra dùng tuyến Google (`--routes=google`, vì Stadia đang trả 429) trên ngày mẫu với giả định `wayToHaGiang = "COACH"`, điểm xuất phát mặc định `Hà Nội`.
+Phạm vi: story [DATA-03](../stories/DATA-03.md), spec [system-scheduled-journey-spec.md](../specs/system-scheduled-journey-spec.md) T8, [ADR-64](../decisions.md). Chỉ ghi **DB Development** (`ep-purple-pond-b3xujb8o`); không chạy gì trên Production. Toàn bộ lượt kiểm tra dùng tuyến Google (`--routes=google`, vì Stadia đang trả 429) trên ngày mẫu với giả định `wayToHaGiang = "COACH"`, điểm xuất phát mặc định `Hà Nội`.
 
 ## 1. Phát hiện khi đưa cả 12 lịch qua cổng kiểm tra hành trình từ hub TP Hà Giang
 

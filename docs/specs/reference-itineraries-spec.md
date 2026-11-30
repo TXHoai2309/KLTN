@@ -1,6 +1,6 @@
 # Spec: Lịch trình tham khảo theo chủ đề, khung giờ theo ngày và lưu ý theo mùa/đường đèo
 
-Trạng thái: **đang triển khai** (2026-11-30, nhánh `feat/reference-itineraries`, chưa commit). Q1–Q24 đã chốt; ADR-61 đã ghi vào `docs/decisions.md`. Ticket 08 bị chặn ở bước lưu (cần nơi xuất phát), xem README ticket.
+Trạng thái: **đang triển khai** (2026-11-30, nhánh `feat/reference-itineraries`, chưa commit). Q1–Q24 đã chốt; ADR-62 đã ghi vào `docs/decisions.md`. Ticket 08 bị chặn ở bước lưu (cần nơi xuất phát), xem README ticket.
 Nguồn ý tưởng: 4 tài liệu Hà Giang chủ dự án cung cấp (tổng hợp tour Hà Giang Loop trên Scribd, bài Thiên Thanh Travel, thuyết minh Phố cổ Đồng Văn, chương tổng quan Hà Giang trên Studocu). Các tài liệu này **chỉ là manh mối**, không dùng làm nguồn trích dẫn hay tài liệu RAG.
 Ticket: [.scratch/reference-itineraries](../../.scratch/reference-itineraries/README.md) (12 lát dọc, `ready-for-agent`).
 Liên quan: ADR-55 (tuyến và giờ), ADR-58 (chi phí), ADR-59/60 (tạo chuyến qua trợ lý, khóa ngày, giờ bắt đầu Ngày 1), product-spec §Admin.
@@ -31,7 +31,7 @@ Liên quan: ADR-55 (tuyến và giờ), ADR-58 (chi phí), ADR-59/60 (tạo chuy
 | Q13 | Chuyến được sao chép lưu `sourceReferenceItineraryId` cùng kết quả kiểm tra lúc tạo, để làm thống kê RQ2. |
 | Q15 | Giữ nguyên Q6–Q13 (Q10 dùng giờ mở cửa). |
 | Q16 | Mỗi lịch có tối đa 2 nhãn chủ đề: Săn mây, Nhẹ nhàng, Trải nghiệm văn hóa, Điểm nổi tiếng, Chụp ảnh, Mùa hoa. Danh sách lọc được theo nhãn, số ngày và phương tiện. |
-| Q17/Q22 | **Nới giờ đúng cách:** mỗi ngày của chuyến có giờ bắt đầu và kết thúc riêng, cho phép 05:00–21:00, mặc định 08:00–18:00. Điểm ghé vẫn phải nằm trong giờ mở cửa. Lưu ý trước bình minh/sau hoàng hôn sẵn có vẫn chạy. Xem ADR-61. |
+| Q17/Q22 | **Nới giờ đúng cách:** mỗi ngày của chuyến có giờ bắt đầu và kết thúc riêng, cho phép 05:00–21:00, mặc định 08:00–18:00. Điểm ghé vẫn phải nằm trong giờ mở cửa. Lưu ý trước bình minh/sau hoàng hôn sẵn có vẫn chạy. Xem ADR-62. |
 | Q18 | Nhịp độ (nhẹ/vừa/dày) là nhãn hiển thị và tiêu chí khi soạn, không phải luật mới của Validator. |
 | Q19 | Lịch được nạp ẩn. Khi Admin bấm Xuất bản, hệ thống chạy Validator với **ngày mẫu và phương tiện** Admin chọn. Còn lỗi thì không xuất bản. Có lưu ý thì vẫn xuất bản được. |
 | Q21 | Điểm đến mới trong đợt dữ liệu này để **hiển thị ngay**, theo quyết định của chủ dự án (2026-11-30), ngoại lệ với quy tắc "điểm mới bắt đầu ẩn" của product-spec. Dữ liệu phải lấy theo nguồn ngay từ đầu (`docs/analysis/19-destination-data-verification-2026-11-30.md`). |
@@ -56,7 +56,7 @@ Liên quan: ADR-55 (tuyến và giờ), ADR-58 (chi phí), ADR-59/60 (tạo chuy
 
 ## Câu chuyện (story) đề xuất
 
-1. **WIN-01: khung giờ theo ngày** (ADR-61): bỏ ép 08:00 ở `planner-engine.ts:174`. `PLANNING_WINDOW` trở thành mặc định. Giới hạn sớm nhất của Validator (06:00) hạ xuống theo giờ bắt đầu của ngày, sàn 05:00. Hỗ trợ cả form, trợ lý và màn chỉnh chuyến. Có test hồi quy.
+1. **WIN-01: khung giờ theo ngày** (ADR-62): bỏ ép 08:00 ở `planner-engine.ts:174`. `PLANNING_WINDOW` trở thành mặc định. Giới hạn sớm nhất của Validator (06:00) hạ xuống theo giờ bắt đầu của ngày, sàn 05:00. Hỗ trợ cả form, trợ lý và màn chỉnh chuyến. Có test hồi quy.
 2. **REF-01: Admin quản lý lịch tham khảo**: tạo, sửa, ẩn/hiện, cổng Xuất bản chạy Validator.
 3. **REF-02: trang công khai** `/itineraries` và `/itineraries/[slug]`: lọc, chi tiết, bài văn hóa liên quan, ghi chú an toàn.
 4. **REF-03: "Dùng làm chuyến của tôi"**: dựng bản đề xuất không cần AI, xem trước, `saveTrip`, lưu `sourceReferenceItineraryId`.
@@ -70,7 +70,7 @@ Thứ tự: WIN-01 và DATA-01 làm trước (lịch săn mây cần cả hai). 
 - Chèn vào Dev 18 điểm đến công khai mà Dev còn thiếu, lấy từ prod (prod chỉ đọc, giữ nguyên id, chỉ chèn thêm): 18 destination, 126 ngày mở cửa, 126 khung giờ, 64 nguồn. Chưa chép ảnh, editorial và liên kết khu vực.
 - Nạp bảng `destination_travel_time` cho 38 điểm qua `populate-destination-travel-time.mts`.
 
-## ADR-61 (đề xuất): Khung giờ lập lịch theo từng ngày
+## ADR-62 (đề xuất): Khung giờ lập lịch theo từng ngày
 
 - **Bối cảnh:** `PLANNING_WINDOW` 08:00–18:00 cố định, cộng với chỗ ép tại `planner-engine.ts:174`, làm `firstDayStartMinute` (ADR-60) không có tác dụng khi đặt trước 08:00. Do đó không lập được lịch ngắm bình minh hay săn mây.
 - **Quyết định:** mỗi ngày có `startMinute`/`endMinute` trong khoảng 05:00–21:00, mặc định 08:00–18:00. `firstDayStartMinute` của ADR-60 thành giá trị của Ngày 1, giữ tương thích ngược. Bộ lập lịch, bộ sửa quá giờ và Validator dùng khung của từng ngày. Giờ mở cửa và các lưu ý mặt trời giữ nguyên.
@@ -87,7 +87,7 @@ Chủ dự án chốt sau khi xem trang `/itineraries` trên trình duyệt. Tha
 | R2 | Chi tiết ở `/trips/suggested/[slug]`. `/itineraries` và `/itineraries/[slug]` chuyển hướng vĩnh viễn sang địa chỉ mới. |
 | R3 | Bộ lọc là một hàng 3 dropdown (Chủ đề, Số ngày, Phương tiện), mỗi cái chọn một giá trị, mặc định "Tất cả", có "Xóa lọc". |
 | R4 | Trang chi tiết hai cột: timeline đầy đủ bên trái, khung "Dùng làm chuyến của tôi" cố định bên phải (xuống dưới trên điện thoại). Timeline dựng ngay khi mở theo ngày mẫu và phương tiện của `publishedValidation`, ghi "Giờ minh họa theo ngày mẫu dd/mm", và tính lại khi người dùng đổi ngày, phương tiện hoặc nơi xuất phát. Preview của ngày mẫu được cache ở server. |
-| R5 | Bỏ "Giờ muốn về" (`returnDeadlineMinute`) khỏi toàn hệ thống. Xem ADR-62. |
+| R5 | Bỏ "Giờ muốn về" (`returnDeadlineMinute`) khỏi toàn hệ thống. Xem ADR-63. |
 | R6 | Ô chọn giờ là `TimeField` 24 giờ (Giờ : Phút, phút nhảy 5) trong `packages/ui`, dùng cho các form của người dùng. Màn Admin giờ mở cửa để sau. |
 | R7 | Giao diện dùng tên **"Chuyến đi gợi ý"**; code giữ `ReferenceItinerary`. |
 | R8 | Thẻ ngày dùng lại thành phần của chuyến AI: dòng tóm tắt lộ trình, từng điểm có giờ đến, thời gian tham quan, thời gian di chuyển, ảnh nhỏ, link điểm đến, lưu ý của Validator tại điểm; ghi chú ngày; thẻ nghỉ đêm. Không hiện thời tiết và chi phí. |
@@ -116,7 +116,7 @@ Story: [UI-SITE-01](../stories/UI-SITE-01.md) → [DATA-02](../stories/DATA-02.m
 
 ## Vòng 4: hệ thống tự xếp giờ đi và về (2026-11-30)
 
-Chủ dự án chốt khi xem khung "Dùng làm chuyến của tôi": người dùng không phải nhập giờ, ứng dụng tự xếp. Xem [ADR-63](../decisions.md).
+Chủ dự án chốt khi xem khung "Dùng làm chuyến của tôi": người dùng không phải nhập giờ, ứng dụng tự xếp. Xem [ADR-64](../decisions.md).
 
 | # | Quyết định |
 |---|---|

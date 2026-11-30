@@ -152,7 +152,7 @@ export function rankPublicDestinationOptions(input: {
   const hasWeatherRisk = Boolean(
     input.weatherDigest && input.weatherDigest.weatherNotices.length > 0,
   );
-  // ADR-62: no desired return clock; a stop only has to end before midnight.
+  // ADR-63: no desired return clock; a stop only has to end before midnight.
   const deadlineMinute = 1440;
 
   const ranked: DestinationRankOption[] = [];

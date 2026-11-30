@@ -190,7 +190,7 @@ function toNearbyItem(item: ReferenceSuggestionItem, labelPrefix?: string): DayT
 }
 
 /**
- * Spec R8/R9 + ADR-63: renders the itinerary using the unified traveler `DayTimeline` component
+ * Spec R8/R9 + ADR-64: renders the itinerary using the unified traveler `DayTimeline` component
  * alongside coach access cards (T2/T7), own-vehicle travel-only cards (T3), and advisories (S7).
  */
 export function SuggestedTimeline({
@@ -433,7 +433,6 @@ export function SuggestedTimeline({
         const dtDay: DayTimelineDay = {
           dayIndex: day.day,
           localDate: day.date,
-          transport: timeline.transport,
           routeLabel: resolveDayRouteLabel({
             dayIndex: day.day,
             originLabel: wayToHaGiang === "COACH" ? "TP Hà Giang" : origin?.label,

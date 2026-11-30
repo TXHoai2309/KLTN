@@ -225,7 +225,7 @@ describe("Ticket 04 integrated Trip origin & journeySnapshot", () => {
       test.dependencies,
       nowBeforeTrip,
     );
-    // ADR-62: no return-clock advisory any more; JOURNEY_ARRIVAL_TOO_EARLY vẫn là blocker cứng.
+    // ADR-63: no return-clock advisory any more; JOURNEY_ARRIVAL_TOO_EARLY vẫn là blocker cứng.
     expect(failedPreview.validation.canConfirm).toBe(false);
     expect(failedPreview.validation.groups.travelTime.findings.map((f) => f.reasonCode)).toEqual(
       expect.arrayContaining(["JOURNEY_ARRIVAL_TOO_EARLY"]),

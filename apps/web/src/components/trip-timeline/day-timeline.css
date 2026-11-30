@@ -48,24 +48,17 @@
   min-width: 0;
 }
 
-/* Slim C16: explicit day-color background and high-contrast ink (never white-on-white) */
-.dt-day-number-tag {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: var(--tv-radius-control);
-  background: var(--tv-day-color, var(--tv-accent));
-  color: var(--tv-on-accent);
-  font-size: var(--tv-text-xs);
-  font-weight: 500;
-  white-space: nowrap;
-  flex-shrink: 0;
+.dt-day-title-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--tv-space-3);
+  min-width: 0;
 }
 
-.dt-day-title-inner {
-  min-width: 0;
+/* Anything slotted under the title (e.g. the sun times) keeps its own line. */
+.dt-day-title-inner > :not(h2, p) {
+  flex-basis: 100%;
 }
 
 .dt-day-title-inner h2 {
@@ -100,9 +93,9 @@
   width: fit-content;
   max-width: 100%;
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--tv-space-2) var(--tv-space-3);
-  align-items: center;
+  flex-direction: column;
+  gap: var(--tv-space-1);
+  align-items: flex-start;
   border-radius: var(--tv-radius-control);
   background: var(--tv-sunken);
   padding: 6px var(--tv-space-3);
@@ -125,11 +118,6 @@
 
 .dt-day-meta .dt-day-route {
   color: var(--tv-ink);
-}
-
-.dt-day-meta span + span {
-  border-left: 1px solid var(--tv-line);
-  padding-left: var(--tv-space-3);
 }
 
 .dt-day-empty {

@@ -302,7 +302,7 @@ describe("chat-only origin confirmation and default clocks route (ticket 01)", (
     expect(JSON.stringify(res.model.doStreamCalls.at(-1)!.prompt)).toContain("droppedStops");
   });
 
-  it("never defaults a departure clock in context and switches between COACH and OWN_VEHICLE via recordTripInfo (ADR-63)", async () => {
+  it("never defaults a departure clock in context and switches between COACH and OWN_VEHICLE via recordTripInfo (ADR-64)", async () => {
     const res = await chat(
       "Mình muốn tự đi xe từ điểm xuất phát nhé",
       [

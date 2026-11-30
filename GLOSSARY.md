@@ -107,8 +107,12 @@ Giờ sớm nhất người đi muốn bắt đầu tham quan trong Ngày 1, đ�
 _Avoid_: Departure time, outbound arrival.
 
 **Desired return clock (giờ muốn về)**:
-Đã loại bỏ (ADR-62). Hệ thống không còn hỏi hay dùng giờ muốn về; ngày cuối chỉ cho biết giờ dự kiến về tới nơi.
+Đã loại bỏ (ADR-63). Hệ thống không còn hỏi hay dùng giờ muốn về; ngày cuối chỉ cho biết giờ dự kiến về tới nơi.
 _Avoid_: Return deadline, hạn trở về.
+
+**Return start clock (giờ bắt đầu về)**:
+Giờ bắt đầu chạy về ở ngày cuối. Ngày cuối chỉ di chuyển: là giờ do hệ thống xếp, hoặc giờ người đi chọn nếu họ tự nói. Ngày cuối còn điểm tham quan: là lúc rời điểm cuối.
+_Avoid_: Desired return clock, departure time.
 
 **Advisory notice (lưu ý linh động)**:
 Thông báo tư vấn gắn trên lịch trình, ví dụ khi giờ nghỉ trưa lệch khung quen thuộc, kèm gợi ý điều chỉnh tùy chọn mà không đánh vi phạm hay khóa lưu chuyến.
@@ -175,8 +179,12 @@ Cách người đi tới Hà Giang và trở về: đi xe khách tới điểm t
 _Avoid_: Transport, phương tiện.
 
 **System-scheduled clock (giờ do hệ thống xếp)**:
-Giờ khởi hành, giờ lên xe khách và giờ về mà hệ thống tự xếp từ ngày đi, nơi xuất phát và cách lên Hà Giang, sao cho chuyến đi hợp lý. Người đi không phải nhập; muốn khác thì sửa sau khi lưu.
+Giờ khởi hành, giờ lên xe khách và giờ về mà hệ thống tự xếp từ ngày đi, nơi xuất phát và cách lên Hà Giang, sao cho chuyến đi hợp lý. Người đi không bị hỏi giờ. Giờ do hệ thống xếp không bao giờ để người đi tự lái xe qua nửa đêm.
 _Avoid_: Giờ khởi hành người dùng nhập, required departure clock.
+
+**Traveler-chosen clock (giờ người đi chọn)**:
+Giờ đi hoặc giờ về mà người đi tự nói, dùng thay cho giờ do hệ thống xếp. Với xe khách, đó là giờ chuyến xe dự kiến gần giờ người đi muốn; với xe riêng, đó là giờ rời đi. Rủi ro do giờ này gây ra (đi trước bình minh, lái xe qua nửa đêm) chỉ là lưu ý, không chặn lưu chuyến. Người đi có thể bỏ giờ đã chọn để hệ thống tự xếp lại.
+_Avoid_: Departure preference, override.
 
 **Evening plan (tối nay)**:
 Phần cuối của một ngày có nghỉ đêm: khu vực nghỉ đêm, chỗ nghỉ đã chọn hoặc gợi ý chỗ nghỉ, và vài nơi ăn uống hay vui chơi buổi tối gần đó. Tối nay chỉ là gợi ý chưa kiểm tra: không chiếm giờ trong timeline và không ảnh hưởng kết quả kiểm tra hay bảng chi phí ước tính.

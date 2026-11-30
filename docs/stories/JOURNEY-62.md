@@ -2,7 +2,7 @@
 
 Status: IMPLEMENTED (2026-11-30). Chưa commit.
 
-Nguồn: [ADR-62](../decisions.md), [reference-itineraries-spec.md](../specs/reference-itineraries-spec.md) §Vòng 2, R5.
+Nguồn: [ADR-63](../decisions.md), [reference-itineraries-spec.md](../specs/reference-itineraries-spec.md) §Vòng 2, R5.
 
 ## Phạm vi
 

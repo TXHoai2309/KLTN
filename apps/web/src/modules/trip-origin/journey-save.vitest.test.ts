@@ -55,7 +55,7 @@ describe("fresh authoritative journey Save", () => {
       const payload = input(); change(payload);
       await expect(saveTrip(new Headers(), payload, "invalid-save", test.deps, now)).rejects.toMatchObject({ code: "TRIP_VALIDATION_FAILED" });
     }
-    // ADR-62: a saved journey has no desired return clock, so no late-return advisory is attached.
+    // ADR-63: a saved journey has no desired return clock, so no late-return advisory is attached.
     const lateReturnPayload = input();
     const lateSaved = await saveTrip(new Headers(), lateReturnPayload, "late-return-advisory-save", test.deps, now);
     expect(lateSaved).toMatchObject({

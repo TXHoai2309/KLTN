@@ -133,14 +133,15 @@ export async function computeCoachHubDepartMinute(input: {
   transport: TripTransport;
   provider: RouteProvider;
   timeoutMs?: number;
+  /** ADR-65: hub arrival of the coach the traveler chose; defaults to the 04:30 sleeper coach. */
+  coachArriveMinute?: number;
 }): Promise<number> {
   const timeoutMs = input.timeoutMs ?? DEFAULT_ROUTE_TIMEOUT_MS;
-  const day1TargetStart = input.day1TargetStart ?? PLANNING_WINDOW.startMinute;
-  const earliestAfterCoach = day1TargetStart <= 315
-    ? SYSTEM_SCHEDULED_DEFAULTS.coachOutboundArriveMinute
-    : SYSTEM_SCHEDULED_DEFAULTS.coachOutboundArriveMinute + 15;
+  const coachArrive = input.coachArriveMinute ?? SYSTEM_SCHEDULED_DEFAULTS.coachOutboundArriveMinute;
+  const day1TargetStart = Math.max(input.day1TargetStart ?? PLANNING_WINDOW.startMinute, input.coachArriveMinute ?? 0);
+  const earliestAfterCoach = day1TargetStart <= 315 ? coachArrive : coachArrive + 15;
   let hubDepartMinute = day1TargetStart <= 315
-    ? SYSTEM_SCHEDULED_DEFAULTS.coachOutboundArriveMinute
+    ? coachArrive
     : Math.max(earliestAfterCoach, day1TargetStart - 60);
 
   if (input.firstStop) {
@@ -160,6 +161,23 @@ export async function computeCoachHubDepartMinute(input: {
   return hubDepartMinute;
 }
 
+/**
+ * ADR-65: the outbound coach for a traveler clock. From 18:00 it is a night coach arriving on Day 1 morning; earlier it is
+ * a day coach leaving on Day 1 and arriving the same day. Coach clocks are estimates (no timetable in the repository).
+ */
+export function coachOutboundFor(chosenDepartMinute: number | null | undefined): { departMinute: number; arriveMinute: number; overnight: boolean } {
+  const departMinute = chosenDepartMinute ?? SYSTEM_SCHEDULED_DEFAULTS.coachOutboundDepartMinute;
+  const overnight = departMinute >= 18 * 60;
+  const arrive = departMinute + SYSTEM_SCHEDULED_DEFAULTS.coachOutboundDurationMinutes;
+  return { departMinute, arriveMinute: overnight ? arrive % 1440 : Math.min(arrive, 1439), overnight };
+}
+
+/** ADR-65: the return coach at the traveler's clock; before 12:00 it is the next morning's coach. */
+export function chosenReturnCoach(departMinute: number): { departMinute: number; nextMorning: boolean; label: string } {
+  const nextMorning = departMinute < 12 * 60;
+  return { departMinute, nextMorning, label: nextMorning ? `Sáng hôm sau (${minuteToHHMM(departMinute)})` : `${departMinute >= 18 * 60 ? "Tối" : "Chiều"} ${minuteToHHMM(departMinute)}` };
+}
+
 /** Builds estimated sleeper-coach AccessLeg + return schedule from TP Hà Giang hub arrival time. */
 export function buildCoachReturnAndAccessLeg(input: {
   homeOrigin: OriginSelection;
@@ -168,8 +186,14 @@ export function buildCoachReturnAndAccessLeg(input: {
   sightseeingDays: number;
   arrivalAtHubMinute: number | null;
   travelers?: number;
+  /** ADR-65: coach clocks the traveler chose (estimated); unset keeps the system schedule. */
+  chosenOutboundDepartMinute?: number | null;
+  chosenReturnDepartMinute?: number | null;
 }): { coach: CoachLegSummary; accessLeg: ReturnType<typeof buildAccessLeg> } {
-  const returnSelection = selectReturnCoachDeparture(input.arrivalAtHubMinute);
+  const returnSelection = input.chosenReturnDepartMinute != null
+    ? chosenReturnCoach(input.chosenReturnDepartMinute)
+    : selectReturnCoachDeparture(input.arrivalAtHubMinute);
+  const outbound = coachOutboundFor(input.chosenOutboundDepartMinute);
   const lastSightseeingDate = addIsoDays(input.startDate, Math.max(0, input.sightseeingDays - 1));
   const returnDepartDate = returnSelection.departMinute != null
     ? returnSelection.nextMorning ? addIsoDays(lastSightseeingDate, 1) : lastSightseeingDate
@@ -192,7 +216,7 @@ export function buildCoachReturnAndAccessLeg(input: {
           mode: "SLEEPER_BUS",
           from: input.homeOrigin.label,
           to: hubInfo.name,
-          departTime: minuteToHHMM(SYSTEM_SCHEDULED_DEFAULTS.coachOutboundDepartMinute),
+          departTime: minuteToHHMM(outbound.departMinute),
           durationMinutes: SYSTEM_SCHEDULED_DEFAULTS.coachOutboundDurationMinutes,
           priceVndPerPerson: 0,
         },
@@ -218,10 +242,10 @@ export function buildCoachReturnAndAccessLeg(input: {
       hubLabel: hubInfo.name,
       isSampleHaNoi: Boolean(input.isSampleOrigin) || sameAccessPlace(input.homeOrigin.label, "Hà Nội"),
       outbound: {
-        departDate: addIsoDays(input.startDate, -1),
-        departMinute: SYSTEM_SCHEDULED_DEFAULTS.coachOutboundDepartMinute,
+        departDate: outbound.overnight ? addIsoDays(input.startDate, -1) : input.startDate,
+        departMinute: outbound.departMinute,
         arriveDate: input.startDate,
-        arriveMinute: SYSTEM_SCHEDULED_DEFAULTS.coachOutboundArriveMinute,
+        arriveMinute: outbound.arriveMinute,
         durationMinutes: SYSTEM_SCHEDULED_DEFAULTS.coachOutboundDurationMinutes,
         isEstimate: true,
       },
@@ -285,7 +309,7 @@ export async function computeOwnVehicleOutboundPlan(input: {
 }
 
 /**
- * ADR-63 deterministic system scheduler:
+ * ADR-64 deterministic system scheduler:
  * - COACH: estimated overnight coach to TP Hà Giang hub (does NOT enter Validator); validated itinerary begins & ends at HA_GIANG_CITY.
  * - OWN_VEHICLE: measures driving + rest from home to Day 1 stop 1; prepends an OUTBOUND_ONLY day (06:00) if > 240 min and appends a RETURN_ONLY day (07:00) if same-day return would reach >= 24:00.
  */

@@ -187,7 +187,7 @@ describe("Tripsage required-information gate & ADR-44 assumed draft", () => {
     expect(fed).toContain("originConfirmation");
   });
 
-  it("fills missing first-cluster fields with ADR-44/ADR-63 server assumptions (coach from Hà Nội to TP Hà Giang hub) and marks them assumed", async () => {
+  it("fills missing first-cluster fields with ADR-44/ADR-64 server assumptions (coach from Hà Nội to TP Hà Giang hub) and marks them assumed", async () => {
     const model = scripted([propose([["a", "b"]]), { text: "Đây là bản nháp giả định." }]);
     const sse = await run(model, {}, null, { durationDays: 1 });
     const itinerary = plannerResultSchema.parse(parts(sse).find(p => p.type === "data-itinerary")!.data);

@@ -48,7 +48,7 @@ describe("reference itinerary contract", () => {
   ])("rejects %s", (_label, change) => {
     expect(referenceItineraryInputSchema.safeParse({ ...valid, ...change }).success).toBe(false);
   });
-  it("copy input needs a real date, supported transport, wayToHaGiang, and rejects user clock overrides (ADR-63 T1)", () => {
+  it("copy input needs a real date, supported transport, wayToHaGiang, and rejects user clock overrides (ADR-64 T1)", () => {
     expect(referenceCopyInputSchema.safeParse({ startDate: "2027-02-30", transport: "CAR" }).success).toBe(false);
     expect(referenceCopyInputSchema.safeParse({ startDate: "2027-01-03", transport: "BUS" }).success).toBe(false);
     const parsed = referenceCopyInputSchema.parse({ startDate: "2027-01-03", transport: "CAR" });
@@ -104,7 +104,7 @@ describe("planning a reference without AI", () => {
   });
 });
 
-describe("ADR-63 system-scheduled way to Hà Giang (COACH & OWN_VEHICLE)", () => {
+describe("ADR-64 system-scheduled way to Hà Giang (COACH & OWN_VEHICLE)", () => {
   const metric = (seconds: number, meters = seconds * 12) => ({
     status: "VERIFIED" as const, reason: null, durationSeconds: seconds, distanceMeters: meters, provider: "GOOGLE_MAPS" as const,
   });

@@ -17,7 +17,7 @@ export const WAY_TO_HA_GIANG_LABELS: Record<WayToHaGiang, string> = {
   OWN_VEHICLE: "Tự đi xe từ nhà",
 };
 
-/** Named internal defaults for system-scheduled journeys (ADR-63); never shown as user knobs. */
+/** Named internal defaults for system-scheduled journeys (ADR-64); never shown as user knobs. */
 export const SYSTEM_SCHEDULED_DEFAULTS = {
   coachOutboundDepartMinute: 21 * 60,
   coachOutboundArriveMinute: 4 * 60 + 30,
@@ -64,14 +64,22 @@ export function haNoiDefaultOrigin(): OriginSelection {
   };
 }
 
+/** ADR-65: which journey clocks the traveler chose. */
+export const TRAVELER_CLOCK_KINDS = ["DEPARTURE", "RETURN"] as const;
+export type TravelerClockKind = (typeof TRAVELER_CLOCK_KINDS)[number];
 const clock = z.number().int().min(0).max(1439).nullable().default(null);
 const tripJourneyObjectSchema = z.object({
   origin: originSelectionSchema.nullable().default(null),
   departureMinute: clock,
   returnDepartureMinute: clock,
   wayToHaGiang: z.enum(WAY_TO_HA_GIANG).optional(),
+  /**
+   * ADR-65: clocks the traveler stated instead of the system-scheduled ones. Late driving they cause is a warning,
+   * not a Validator violation; system-scheduled clocks never plan driving past midnight.
+   */
+  travelerClocks: z.array(z.enum(TRAVELER_CLOCK_KINDS)).max(2).optional(),
 }).strict();
-/** ADR-62 removed the desired return clock. Saved trips and conversations may still carry `returnDeadlineMinute`; it is dropped on read. */
+/** ADR-63 removed the desired return clock. Saved trips and conversations may still carry `returnDeadlineMinute`; it is dropped on read. */
 function dropRetiredJourneyFields(value: unknown): unknown {
   if (value === null || typeof value !== "object" || Array.isArray(value) || !("returnDeadlineMinute" in value)) return value;
   const { returnDeadlineMinute: _retired, ...rest } = value as Record<string, unknown>;

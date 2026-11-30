@@ -76,7 +76,7 @@ describe("public sample timeline (R4)", () => {
   });
 });
 
-describe("suggested trip timeline cards (R8/R9 + ADR-63)", () => {
+describe("suggested trip timeline cards (R8/R9 + ADR-64)", () => {
   it("shows clocks, DayTimeline stop cards, coach access cards, the day note and the night's town", async () => {
     const { deps } = depsFor({ ...row({ sampleStartDate: "2026-12-06", transport: "MOTORCYCLE" }), id: "ref-3" });
     const sample = (await getReferenceSampleTimeline("cuc-bac-lung-cu-2-ngay", deps))!;
@@ -153,7 +153,7 @@ describe("suggested trips tab (R3/R10)", () => {
     expect(suggestedListHref({ theme: "FAMOUS", days: "2-3" })).toBe("/trips?tab=suggested&theme=FAMOUS&days=2-3");
   });
 
-  it("ADR-63 T1: SuggestedWorkspace renders Cách lên Hà Giang (COACH default) without clock inputs or travel-day toggles", async () => {
+  it("ADR-64 T1: SuggestedWorkspace renders Cách lên Hà Giang (COACH default) without clock inputs or travel-day toggles", async () => {
     const { deps } = depsFor({ ...row({ sampleStartDate: "2026-12-06", transport: "MOTORCYCLE" }), id: "ref-ws" });
     const sample = (await getReferenceSampleTimeline("cuc-bac-lung-cu-2-ngay", deps))!;
     const html = renderToStaticMarkup(createElement(SuggestedWorkspace, {

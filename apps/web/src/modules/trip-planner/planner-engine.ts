@@ -67,7 +67,7 @@ export const dayEndMinute = (requirement: Pick<TripRequirementInput, "pace" | "d
 export type DayWindow = { startMinute: number; endMinute: number };
 /** The one place a day's visit window is resolved; schedulers, day balancing and checks read it, never the constant. */
 export function dayWindow(requirement: Pick<TripRequirementInput, "pace" | "dayRhythm">, dayIndex: number): DayWindow {
-  // ADR-61: a per-day override wins; Day 1 also honours ADR-60's start clock; otherwise 08:00 to the trip's day end.
+  // ADR-62: a per-day override wins; Day 1 also honours ADR-60's start clock; otherwise 08:00 to the trip's day end.
   const override = requirement.dayRhythm?.days?.find(item => item.day === dayIndex + 1);
   const firstDay = dayIndex === 0 ? requirement.dayRhythm?.firstDayStartMinute : undefined;
   const startMinute = override?.startMinute ?? (firstDay !== undefined && firstDay < PLANNING_WINDOW.startMinute ? firstDay : PLANNING_WINDOW.startMinute);

@@ -20,7 +20,7 @@ describe("Assistant V2 Origin Planning (Ticket 07)", () => {
     departureMinute: 390,
   };
 
-  it("renders AssistantOriginModal with title, wayToHaGiang selector, picker, and no clock inputs (ADR-63)", () => {
+  it("renders AssistantOriginModal with title, wayToHaGiang selector, picker, and no clock inputs (ADR-64)", () => {
     const html = renderToStaticMarkup(
       createElement(AssistantOriginModal, {
         isOpen: true,
@@ -36,7 +36,7 @@ describe("Assistant V2 Origin Planning (Ticket 07)", () => {
     expect(html).toContain("Xe khách tới TP Hà Giang");
     expect(html).toContain("Tự đi xe từ nhà");
     expect(html).not.toContain("Giờ khởi hành ngày đầu");
-    expect(html).not.toContain("Hạn trở về"); // ADR-62
+    expect(html).not.toContain("Hạn trở về"); // ADR-63
     expect(html).toContain("Áp dụng cho Trợ lý");
     expect(html).toContain("Bến xe Mỹ Đình");
   });

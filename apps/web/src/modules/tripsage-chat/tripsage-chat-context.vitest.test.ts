@@ -27,7 +27,7 @@ describe("tripInfoSchema", () => {
   });
 });
 
-describe("second-cluster defaults without user clocks (ADR-63)", () => {
+describe("second-cluster defaults without user clocks (ADR-64)", () => {
   it("fills interests, pace, and travelers without defaulting a user departure clock", () => {
     expect(withTripInfoDefaults({ transport: "CAR" })).toEqual({
       info: { transport: "CAR", interests: ["NATURE", "ADVENTURE"], pace: "PACKED", travelers: 2 },
@@ -87,7 +87,7 @@ describe("buildTripsageChatBody", () => {
   });
 });
 
-describe("resolveEffectiveJourney ADR-63 and legacy readability", () => {
+describe("resolveEffectiveJourney ADR-64 and legacy readability", () => {
   const origin = { label: "Hà Nội", latitude: 21, longitude: 105, source: "MANUAL" as const, confirmed: true };
   it("leaves clocks null for new journeys unless legacy explicit clocks exist", () => {
     expect(resolveEffectiveJourney({ origin, departureMinute: null, returnDepartureMinute: null }, null)).toMatchObject({

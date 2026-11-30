@@ -2,7 +2,7 @@
 
 Status: DONE (2026-11-30). Đạt trên dev server (chưa thử luồng bấm lưu khi đăng nhập vì không có tài khoản test trên Dev; giữ nguyên test chạy qua Vitest).
 
-Nguồn: [system-scheduled-journey-spec.md](../specs/system-scheduled-journey-spec.md); [ADR-63](../decisions.md).
+Nguồn: [system-scheduled-journey-spec.md](../specs/system-scheduled-journey-spec.md); [ADR-64](../decisions.md).
 
 ## Phạm vi
 

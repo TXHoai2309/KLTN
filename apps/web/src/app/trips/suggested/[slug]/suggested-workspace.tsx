@@ -90,7 +90,7 @@ function sampleView(sample: ReferenceSampleTimeline | null): View | null {
 }
 
 /**
- * Spec R4/R9 + ADR-63: Left column shows the scheduled DayTimeline (with coach/origin access legs);
+ * Spec R4/R9 + ADR-64: Left column shows the scheduled DayTimeline (with coach/origin access legs);
  * Right column stays clean and compact: Start date, Hà Giang vehicle, Way to Hà Giang (COACH default / OWN_VEHICLE),
  * and collapsible Origin map picker — zero clock inputs and zero manual travel-day checkboxes.
  */

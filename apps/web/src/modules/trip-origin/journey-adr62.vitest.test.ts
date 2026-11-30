@@ -3,7 +3,7 @@ import { savedJourneySchema } from "./journey-saved-contract";
 import { missingJourneyFields, tripJourneySchema } from "./trip-origin-contract";
 import { COMPLETE_JOURNEY_FIXTURE } from "./trip-origin-fixtures";
 
-describe("ADR-62: desired return clock removed", () => {
+describe("ADR-63: desired return clock removed", () => {
   it("still reads saved journeys that carry the retired field, and drops it", () => {
     const legacy = { ...COMPLETE_JOURNEY_FIXTURE, returnDeadlineMinute: 1080 };
     const parsed = tripJourneySchema.parse(legacy);

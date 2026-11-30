@@ -841,18 +841,26 @@ export function ItineraryDayDepartureCard({ fromLabel, destinationLabel, startMi
     />
   );
 }
+/** Start of a final day that is only the drive home; null for any other day. */
+export function travelOnlyReturnStartMinute(legs: JourneyPlan["legs"] | null | undefined, day: number, dayCount: number, stopCount: number): number | null {
+  if (day !== dayCount || dayCount < 2 || stopCount > 0) return null;
+  return legs?.find(l => l.day === day && l.kind === "RETURN")?.startMinute ?? null;
+}
 /** Start minute of the day's first drive: the TRANSFER leg that reaches the day's first stop. */
 export function dayDepartureMinute(legs: JourneyPlan["legs"] | null | undefined, day: number, firstStopId: string | null | undefined): number | null {
   if (!firstStopId) return null;
   const leg = legs?.find(l => l.day === day && l.kind === "TRANSFER" && l.to.kind === "ATTRACTION" && l.to.destinationId === firstStopId);
   return leg?.startMinute ?? null;
 }
-/** ADR-62: shows only the expected arrival clock; there is no desired return clock to compare against. */
-export function ItineraryOriginReturnCard({ originLabel, fromLabel, endMinute, returnLeg }: { originLabel: string; fromLabel?: string | null; endMinute: number | null; returnLeg?: BoundaryLeg }) {
+/**
+ * ADR-63: no desired return clock to compare against (no "về muộn" note). ADR-61: `startMinute` shows when the drive
+ * home starts; it is omitted when the day's departure marker already shows it.
+ */
+export function ItineraryOriginReturnCard({ originLabel, fromLabel, endMinute, returnLeg, startMinute, travelOnlyDay = false }: { originLabel: string; fromLabel?: string | null; endMinute: number | null; returnLeg?: BoundaryLeg; startMinute?: number | null; travelOnlyDay?: boolean }) {
   const routeText = fromLabel?.trim() ? `${fromLabel.trim()} → ${originLabel}` : originLabel;
   return (
     <BoundaryStop
-      time={`Về đến nơi: ${journeyClock(endMinute)}`}
+      time={`${startMinute == null ? "" : `${travelOnlyDay ? "Xuất phát về" : "Rời điểm cuối"}: ${journeyClock(startMinute)} · `}Về đến nơi: ${journeyClock(endMinute)}`}
       title="Hoàn thành · Điểm kết thúc hành trình"
       originLabel={routeText}
       leg={returnLeg}

@@ -57,7 +57,7 @@ describe("one-day authoritative origin routing/scheduling", () => {
     expect(onTime.checks.find(check => check.key === "TRAVEL_TIME")?.status).toBe("PASS");
     expect(onTime.journeyPlan?.totals).toEqual({ drivingSeconds: 7200, restMinutes: 0, distanceMeters: 2000 });
     expect(onTime.days[0]?.travelSeconds).toBe(7200);
-    // ADR-62: về muộn không chặn lưu và không còn lưu ý giờ muốn về.
+    // ADR-63: về muộn không chặn lưu và không còn lưu ý giờ muốn về.
     const late = await service(provider(60 * 60, 61 * 60)).propose("owner", "deadline-missed", { ...base, journey });
     expect(late.checks.find(check => check.key === "TRAVEL_TIME")).toMatchObject({ status: "PASS" });
     expect(late.eligibleForFinalConfirmation).toBe(true);

@@ -6532,12 +6532,19 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
 - **Known issues:** Khi có ngày khóa, thứ tự các ngày còn lại do AI đặt (máy chủ không sắp lại). Luồng chỉnh chuyến đã lưu (`trip-edit`) vẫn giữ câu lưu ý cũ về hạn về.
 - **Next step:** Chạy lại đúng kịch bản 79120404 trên bản deploy.
 
+## 2026-11-30 — Giờ bắt đầu về ngày cuối: hiển thị, đổi qua chat và tư vấn (ADR-61)
+
+- **Scope:** thẻ ngày cuối hiện giờ bắt đầu chạy về (trợ lý và trang chuyến đã lưu); `recordTripInfo` nhận `returnDepartureMinute`; giờ về mặc định đi theo giờ ngày 1; máy chủ trả `returnTiming` và cảnh báo xuất phát trước bình minh để AI tư vấn; sửa chỉ dẫn cũ dùng nhầm `departureMinute` cho ngày cuối.
+- **Tests:** `check-types` đạt. Test mới `tripsage-departure-advice.vitest.test.ts` (11 test). Cập nhật 1 kỳ vọng trong `tripsage-overnight` theo ADR-61.
+- **Known issues:** chưa thử chat thật nên chưa biết AI diễn đạt phần tư vấn thế nào. Lỗi CSS có sẵn ở `tripsage-cost-card`. Cảnh báo chạy xe quá lâu: để sau theo yêu cầu owner.
+- **DB/migration:** không đổi.
+
 ## 2026-11-30 — Lịch trình tham khảo theo chủ đề (ticket 01–12)
 
 - **Branch:** `feat/reference-itineraries` (tách từ `docs/reference-itineraries`); chưa commit, chưa push.
-- **Story/task:** [reference-itineraries-spec.md](specs/reference-itineraries-spec.md), ticket [.scratch/reference-itineraries](../.scratch/reference-itineraries/README.md); ADR-61.
+- **Story/task:** [reference-itineraries-spec.md](specs/reference-itineraries-spec.md), ticket [.scratch/reference-itineraries](../.scratch/reference-itineraries/README.md); ADR-62.
 - **Completed:**
-  - 01–02: `dayWindow()` thay hằng số khung giờ; khung giờ theo ngày 05:00–21:00 (`dayRhythm.days[]`, `recordTripInfo.dayWindows`); ADR-61.
+  - 01–02: `dayWindow()` thay hằng số khung giờ; khung giờ theo ngày 05:00–21:00 (`dayRhythm.days[]`, `recordTripInfo.dayWindows`); ADR-62.
   - 03–05: `Destination.bestMonths`, `isMountainPass` (migration `20261130120000`), form Admin, dòng "Đẹp nhất" trên trang điểm đến; `planningAdvisories` (ngoài mùa, qua đèo sau hoàng hôn) trên trang chuyến và bảng thời tiết; ghi chú CCCD/giấy phép vùng biên.
   - 06–07: module `reference-itinerary` (migration `20261130130000`), API Admin (CRUD, kiểm tra, xuất bản có cổng Validator, ẩn, xóa mềm), trang Admin `/admin/reference-itineraries`, trang công khai `/itineraries` và `/itineraries/[slug]`, mục "Lịch tham khảo" trên thanh điều hướng. Lịch dựng không cần AI; đọc thời gian di chuyển đã lưu trước, chỉ định tuyến trực tiếp khi thiếu.
   - 08: xem trước theo ngày đi chạy đúng; **lưu bị chặn** (xem Known issues). `saveTrip` nhận thêm `sourceReference` (ghi `sourceReferenceItineraryId` trong cùng giao dịch).
@@ -6551,7 +6558,7 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
   - Tài khoản `test_admin@kltn.test` không có trên Dev: giao diện Admin lịch tham khảo chưa thử trên trình duyệt.
   - Bắc Mê không có lịch: Căng Bắc Mê chưa có giờ mở cửa. Bài Gầu Tào, Pu Péo chưa gắn điểm đến; tài liệu RAG chưa tải.
   - Chưa có integration test Postgres cho module mới (máy không có Postgres dùng một lần).
-- **Decisions:** ADR-61; ngoại lệ Q21 (điểm mới hiển thị ngay) cho đợt dữ liệu này.
+- **Decisions:** ADR-62; ngoại lệ Q21 (điểm mới hiển thị ngay) cho đợt dữ liệu này.
 - **Next step:** Chủ dự án chọn hướng cho ticket 08; rà và commit; khi lên prod chạy theo thứ tự: `prisma migrate deploy` → `analysis/20-destination-data-2026-11-30.sql` → `populate-destination-travel-time.mts` → `seed-reference-itineraries.mts --publish --allow-production` → `seed-culture-articles.mts --write --allow-production`.
 
 ## 2026-11-30 — Lịch tham khảo: ticket 08 (nơi xuất phát) và kiểm thử đầu-cuối
@@ -6565,13 +6572,13 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
 ## 2026-11-30 — Chuyến đi gợi ý: chốt giao diện vòng 2
 
 - **Branch:** `feat/reference-itineraries`; chưa commit, chưa sửa code.
-- **Completed:** Chốt với chủ dự án 10 quyết định giao diện (spec §Vòng 2, R1–R10): đưa lịch tham khảo vào tab "Chuyến đi gợi ý" của `/trips`, trang chi tiết dựng timeline đầy đủ theo ngày mẫu, bộ lọc dropdown, ô chọn giờ 24 giờ, bỏ "Giờ muốn về". Ghi ADR-62, cập nhật `GLOSSARY.md` (Suggested trip; Desired return clock đã loại bỏ), tạo story UI-TIME-01, JOURNEY-62, REF-04.
+- **Completed:** Chốt với chủ dự án 10 quyết định giao diện (spec §Vòng 2, R1–R10): đưa lịch tham khảo vào tab "Chuyến đi gợi ý" của `/trips`, trang chi tiết dựng timeline đầy đủ theo ngày mẫu, bộ lọc dropdown, ô chọn giờ 24 giờ, bỏ "Giờ muốn về". Ghi ADR-63, cập nhật `GLOSSARY.md` (Suggested trip; Desired return clock đã loại bỏ), tạo story UI-TIME-01, JOURNEY-62, REF-04.
 - **Next step:** Làm theo thứ tự UI-TIME-01 → JOURNEY-62 → REF-04 khi chủ dự án bảo bắt đầu.
 
 ## 2026-11-30 — UI-TIME-01, JOURNEY-62, REF-04
 
 - **Branch:** `feat/reference-itineraries`; chưa commit.
-- **Completed:** Ô chọn giờ 24 giờ `TimeField` (`packages/ui`). Bỏ "Giờ muốn về" theo ADR-62 (hợp đồng, form, trợ lý, màn chỉnh chuyến, cảnh báo về muộn; dữ liệu cũ vẫn đọc được). Chuyến đi gợi ý chuyển vào tab của `/trips`, trang chi tiết `/trips/suggested/[slug]` có timeline đầy đủ theo ngày mẫu, đường dẫn `/itineraries*` chuyển hướng 308. Chi tiết trong từng story.
+- **Completed:** Ô chọn giờ 24 giờ `TimeField` (`packages/ui`). Bỏ "Giờ muốn về" theo ADR-63 (hợp đồng, form, trợ lý, màn chỉnh chuyến, cảnh báo về muộn; dữ liệu cũ vẫn đọc được). Chuyến đi gợi ý chuyển vào tab của `/trips`, trang chi tiết `/trips/suggested/[slug]` có timeline đầy đủ theo ngày mẫu, đường dẫn `/itineraries*` chuyển hướng 308. Chi tiết trong từng story.
 - **Validation performed:** `tsc --noEmit` (`apps/web`, `packages/ui`) sạch; vitest `src`: 5040 đạt, 1 lỗi có từ trước (`tripsage-cost-card`); `git diff --check` sạch; kiểm tra trên dev bằng guest, ảnh 1440px và 390px.
 - **Known issues:** Luồng đã đăng nhập ở trang chi tiết (tự tính lại, lưu chuyến) chưa thử trên trình duyệt. Dev không có ảnh điểm đến nên thẻ dùng ảnh mặc định. Chạy vitest trên Windows phải từ đường dẫn `D:\...` (chữ hoa).
 - **Next step:** Chủ dự án thử luồng đã đăng nhập; rà và commit.
@@ -6624,7 +6631,7 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
 
 - **Đã làm:**
   - Chạy kiểm thử toàn bộ 12 lịch trong [seed-reference-itineraries.mts](../apps/web/scripts/seed-reference-itineraries.mts) theo T8 (`wayToHaGiang = "COACH"`, điểm xuất phát `Hà Nội`, `--routes=google`) trên DB Development (`ep-purple-pond-b3xujb8o`).
-  - Lượt rà đầu chỉ đạt 2/12 vì quy trình ADR-63 tính đủ chặng từ hub TP Hà Giang, khởi hành `07:30` từ thị trấn nghỉ đêm, buffer cảnh đẹp, nghỉ trưa 60p và nghỉ dọc đường (`driveWithRest`), làm 10/12 lịch tràn giờ đóng cửa `17:00` hoặc trần cuối ngày. Không thêm, bớt hay đổi điểm ghé nào; chỉ rút `plannedDurationMinutes` (luôn `>= minimumDurationMinutes`) ở một số điểm đông trong `SEEDS`.
+  - Lượt rà đầu chỉ đạt 2/12 vì quy trình ADR-64 tính đủ chặng từ hub TP Hà Giang, khởi hành `07:30` từ thị trấn nghỉ đêm, buffer cảnh đẹp, nghỉ trưa 60p và nghỉ dọc đường (`driveWithRest`), làm 10/12 lịch tràn giờ đóng cửa `17:00` hoặc trần cuối ngày. Không thêm, bớt hay đổi điểm ghé nào; chỉ rút `plannedDurationMinutes` (luôn `>= minimumDurationMinutes`) ở một số điểm đông trong `SEEDS`.
   - Xóa câu `"Ngày cuối kết thúc sớm để còn chặng về."` (`LAST_DAY`), viết lại ghi chú ngày cuối khớp từng lịch (9 lịch kịp xe khách tối `19:00`–`21:30`; 3 lịch về muộn sau `21:00` gồm `cho-phien-meo-vac-pa-vi-2-ngay`, `diem-noi-tieng-2-ngay`, `cuc-bac-lung-cu-2-ngay` nghỉ lại TP Hà Giang để đi chuyến `Sáng hôm sau (07:00)`).
   - Chạy `seed-reference-itineraries.mts --routes=google --publish --show` trên Dev: **12/12 `PASS VISIBLE`**.
   - Ghi tài liệu phân tích [23-reference-itineraries-coach-2026-11-30.md](analysis/23-reference-itineraries-coach-2026-11-30.md); cập nhật [DATA-03](stories/DATA-03.md) sang `DONE`.

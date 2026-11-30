@@ -66,6 +66,7 @@ import {
   breakfastText,
   nightRestText,
   dayDepartureMinute,
+  travelOnlyReturnStartMinute,
   ItineraryDayDepartureCard,
   ItineraryOriginDepartureCard,
   ItineraryOriginReturnCard,
@@ -1774,11 +1775,12 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                   || previousOvernightArea
                   || null;
 
+                const returnOnlyStart = travelOnlyReturnStartMinute(trip.journey?.plan?.legs, day.dayIndex, trip.days.length, day.visits.length);
+
                 const timelineDay: DayTimelineDay = {
                   dayIndex: day.dayIndex,
                   localDate: day.localDate,
                   routeLabel,
-                  transport: trip.transport,
                   totalDistanceMeters: dayHasAnyStopLeg && dayAllLegsVerified && dayVerifiedDistance > 0 ? dayVerifiedDistance : null,
                   totalTravelSeconds: dayHasAnyStopLeg && dayAllLegsVerified && dayVerifiedDistance > 0 ? dayVerifiedSeconds : null,
                   sunSlot: <DaySun day={day.dayIndex} />,
@@ -1803,11 +1805,11 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                         })}
                         hasAccessLeg={hasAccessLeg}
                       />
-                    ) : day.dayIndex > 1 && previousOvernightArea && day.visits.length > 0 ? (
+                    ) : day.dayIndex > 1 && previousOvernightArea && (day.visits.length > 0 || returnOnlyStart !== null) ? (
                       <ItineraryDayDepartureCard
                         fromLabel={previousOvernightArea}
                         destinationLabel={firstDayStopName}
-                        startMinute={dayDepartureMinute(trip.journey?.plan?.legs, day.dayIndex, day.visits[0]?.destination.id)}
+                        startMinute={returnOnlyStart ?? dayDepartureMinute(trip.journey?.plan?.legs, day.dayIndex, day.visits[0]?.destination.id)}
                       />
                     ) : undefined,
                   breakfast:
@@ -1826,6 +1828,8 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                         originLabel={cleanOriginLabel ?? trip.journey.journey.origin.label}
                         fromLabel={lastDayStopName}
                         endMinute={returnPlanLeg?.endMinute ?? null}
+                        startMinute={returnOnlyStart !== null && previousOvernightArea ? null : returnPlanLeg?.startMinute ?? null}
+                        travelOnlyDay={returnOnlyStart !== null}
                         returnLeg={
                           returnPlanLeg
                             ? {

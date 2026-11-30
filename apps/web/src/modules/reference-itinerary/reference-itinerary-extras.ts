@@ -17,14 +17,14 @@ export type ReferenceAdvisories = {
   /** Sunrise and sunset at each sightseeing day's first stop (local, no provider). */
   sunTimes: { day: number; sunriseMinute: number | null; sunsetMinute: number | null }[];
   sun: ReferenceSunNote[];
-  /** ADR-63 T3 / S11: departure before dawn warning when own-vehicle or hub leg leaves before sunrise. */
+  /** ADR-64 T3 / S11: departure before dawn warning when own-vehicle or hub leg leaves before sunrise. */
   preSunriseDepartures?: PreSunriseDepartureWarning[];
 };
 
 type Facts = ReferenceItineraryDto["days"][number]["stops"][number]["facts"];
 const factsById = (dto: ReferenceItineraryDto) => new Map<string, Facts>(dto.days.flatMap(day => day.stops.map(stop => [stop.destinationId, stop.facts] as const)));
 
-/** Spec S7 + ADR-63: season, mountain-pass, sun and pre-sunrise notes for scheduled dates. Notes only; never block a plan. */
+/** Spec S7 + ADR-64: season, mountain-pass, sun and pre-sunrise notes for scheduled dates. Notes only; never block a plan. */
 export function referenceAdvisories(dto: ReferenceItineraryDto, plan: Pick<ReferencePlan, "days"> & Partial<Pick<ReferencePlan, "requirement">>): ReferenceAdvisories {
   const facts = factsById(dto);
   const rows = new Map([...facts].map(([id, item]) => [id, { id, ...item }] as const));
@@ -79,7 +79,7 @@ export function referenceAdvisories(dto: ReferenceItineraryDto, plan: Pick<Refer
   };
 }
 
-/** Spec S5 + ADR-63 T5: inputs of the shared cost function that depend on the schedule, not on the group size. */
+/** Spec S5 + ADR-64 T5: inputs of the shared cost function that depend on the schedule, not on the group size. */
 export type ReferenceCostBasis = {
   transport: "MOTORCYCLE" | "CAR";
   /** First sightseeing day; travel days before it are counted through `tripStartDate`. */
@@ -90,7 +90,7 @@ export type ReferenceCostBasis = {
   /** Routed distance inside Hà Giang (for coach) or whole origin-loop-origin trip (for own vehicle); null when unknown. */
   distanceKm: number | null;
   stopTickets: { name: string; perPersonVnd: number }[];
-  /** ADR-63: when traveling by coach, carry the estimated coach corridor so group cost counts round-trip tickets or marks missing. */
+  /** ADR-64: when traveling by coach, carry the estimated coach corridor so group cost counts round-trip tickets or marks missing. */
   coachAccess?: AccessLegPart | null;
 };
 
@@ -141,7 +141,7 @@ export function scaleReferenceAccessLeg(leg: AccessLegPart, travelers: number): 
 }
 
 /**
- * REF-06 (S8) + ADR-63: what a saved suggested trip carries, in the AI trip's own shapes. The cost becomes the `COST` pin
+ * REF-06 (S8) + ADR-64: what a saved suggested trip carries, in the AI trip's own shapes. The cost becomes the `COST` pin
  * (ADR-47/58), optional coach leg becomes an owner-only `ACCESS` pin (ADR-42/47), lunch places become `MEAL` pins on `dN-lunch`,
  * places worth a stop and evening places become nearby suggestions. Lodging is never chosen.
  */

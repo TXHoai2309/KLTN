@@ -371,7 +371,7 @@ describe("streamAiTripEdit (D1 / B8)", () => {
       evaluated.advisories,
     );
 
-    // ADR-62: a late return arrival no longer adds an advisory.
+    // ADR-63: a late return arrival no longer adds an advisory.
     expect(mergedValidation.advisories?.some((a) => a.reasonCode === "RETURN_DEADLINE_MISSED") ?? false).toBe(false);
     expect(evaluated.journeySummary?.estimatedReturnArrivalMinute).toBeGreaterThan(1080);
     expect(evaluated.nextJourneySnapshot?.plan?.legs.some((leg) => leg.kind === "RETURN")).toBe(true);

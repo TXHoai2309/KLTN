@@ -36,7 +36,7 @@ function makeProvider(outboundSec: number, returnSec = outboundSec): RouteProvid
   };
 }
 
-describe("ADR-63 trip-origin contract & backward compatibility", () => {
+describe("ADR-64 trip-origin contract & backward compatibility", () => {
   it("reads old saved journeys lacking wayToHaGiang and defaults resolved way to COACH for new UIs", () => {
     const legacy = tripJourneySchema.parse(COMPLETE_JOURNEY_FIXTURE);
     expect(legacy).toEqual(COMPLETE_JOURNEY_FIXTURE);
@@ -53,7 +53,7 @@ describe("ADR-63 trip-origin contract & backward compatibility", () => {
   });
 });
 
-describe("ADR-63 coach return selection boundaries", () => {
+describe("ADR-64 coach return selection boundaries", () => {
   it("picks 19:00 earliest evening coach when arriving well before 18:00", () => {
     expect(selectReturnCoachDeparture(17 * 60)).toEqual({ departMinute: 19 * 60, nextMorning: false, label: "Tối 19:00" });
     expect(selectReturnCoachDeparture(18 * 60)).toEqual({ departMinute: 19 * 60, nextMorning: false, label: "Tối 19:00" });
@@ -78,7 +78,7 @@ describe("ADR-63 coach return selection boundaries", () => {
   });
 });
 
-describe("ADR-63 planSystemScheduledJourney", () => {
+describe("ADR-64 planSystemScheduledJourney", () => {
   it("schedules COACH from HA_GIANG_CITY hub without exceeding coach arrival prep window", async () => {
     const plan = await planSystemScheduledJourney({
       startDate: "2027-01-10",

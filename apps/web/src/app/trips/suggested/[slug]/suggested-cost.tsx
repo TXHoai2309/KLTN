@@ -13,7 +13,7 @@ import {
 import type { ReferenceCostBasis } from "@/modules/reference-itinerary/reference-itinerary-extras";
 
 /**
- * Spec S5 + ADR-63 T5: "Chi phí ước tính" for a suggested trip. Anyone (guests too) can adjust the group size 1–99;
+ * Spec S5 + ADR-64 T5: "Chi phí ước tính" for a suggested trip. Anyone (guests too) can adjust the group size 1–99;
  * coach tickets and Hà Giang fuel are computed on the same contract as saved trips.
  */
 export function SuggestedCost({

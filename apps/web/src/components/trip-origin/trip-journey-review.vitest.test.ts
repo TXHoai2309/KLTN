@@ -147,7 +147,7 @@ describe("Trip Journey Review & Editor components", () => {
       expect(html).toContain("Hà Nội");
       expect(html).toContain("Đã xác nhận");
       expect(html).toContain("06:00");
-      expect(html).not.toContain("Hạn về"); // ADR-62
+      expect(html).not.toContain("Hạn về"); // ADR-63
       expect(html).not.toContain("Lưu ý: Chưa hoàn thành đủ thông tin");
     });
 
@@ -208,7 +208,7 @@ describe("Trip Journey Review & Editor components", () => {
       );
 
       expect(html).toContain("Giờ khởi hành ngày đầu");
-      expect(html).not.toContain("Hạn trở về"); // ADR-62
+      expect(html).not.toContain("Hạn trở về"); // ADR-63
       expect(html).toContain('value=""');
       expect(html).not.toContain('value="08:00"');
       expect(html).toContain("Thông tin chặng đi/về cần hoàn thiện");
@@ -229,7 +229,7 @@ describe("Trip Journey Review & Editor components", () => {
       // UI-TIME-01: 24-hour TimeField (hour and minute selects), no native time input.
       expect(html).not.toContain('type="time"');
       expect(html).toMatch(/<option value="07" selected="">07<\/option>/);
-      expect(html).not.toContain("Hạn trở về"); // ADR-62
+      expect(html).not.toContain("Hạn trở về"); // ADR-63
     });
   });
 

@@ -191,7 +191,7 @@ describe("chat request tripInfo context", () => {
     expect(result.requirement).toMatchObject({ transport: "CAR", startDate: "2026-11-02", interests: ["NATURE"], durationDays: 1 });
   });
 
-  it("assumes fixed hub Hà Nội via sleeper coach to TP Hà Giang hub and blocks final confirmation when tripInfo is complete but journey is missing (ADR-44/ADR-63)", async () => {
+  it("assumes fixed hub Hà Nội via sleeper coach to TP Hà Giang hub and blocks final confirmation when tripInfo is complete but journey is missing (ADR-44/ADR-64)", async () => {
     const model = scripted([propose({ selection: { days: [["a"]] } }), { text: "Mình đang giả định xuất phát từ Hà Nội." }]);
     const { response } = await call({ tripInfo: REQUIREMENT }, model, null);
     const sse = await response.text();

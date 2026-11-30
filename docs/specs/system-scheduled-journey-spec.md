@@ -1,6 +1,6 @@
-# Spec: Hệ thống tự xếp giờ đi và về (ADR-63)
+# Spec: Hệ thống tự xếp giờ đi và về (ADR-64)
 
-Trạng thái: **đã chốt, chưa làm** (2026-11-30, nhánh `feat/reference-itineraries`). Nguồn quyết định: buổi hỏi đáp với chủ dự án ngày 2026-11-30, khi chủ dự án xem khung "Dùng làm chuyến của tôi". Tóm tắt quyết định: [reference-itineraries-spec.md](reference-itineraries-spec.md) §Vòng 4 (T1–T6), [ADR-63](../decisions.md).
+Trạng thái: **đã chốt, chưa làm** (2026-11-30, nhánh `feat/reference-itineraries`). Nguồn quyết định: buổi hỏi đáp với chủ dự án ngày 2026-11-30, khi chủ dự án xem khung "Dùng làm chuyến của tôi". Tóm tắt quyết định: [reference-itineraries-spec.md](reference-itineraries-spec.md) §Vòng 4 (T1–T6), [ADR-64](../decisions.md).
 Thuật ngữ: "Cách lên Hà Giang", "Giờ do hệ thống xếp" trong [GLOSSARY.md](../../GLOSSARY.md); cùng với Trip hub (điểm tập kết), Access leg (chặng tiếp cận), Travel day (ngày đi / ngày về).
 Story: [JOURNEY-63A](../stories/JOURNEY-63A.md) (gồm T7, T9) → [DATA-03](../stories/DATA-03.md) (T8) → [JOURNEY-63B](../stories/JOURNEY-63B.md) → [JOURNEY-63C](../stories/JOURNEY-63C.md).
 

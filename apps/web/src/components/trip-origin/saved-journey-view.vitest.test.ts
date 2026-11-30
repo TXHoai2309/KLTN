@@ -135,7 +135,7 @@ describe("Saved Journey & Privacy UI (Tickets 06, 08, 09)", () => {
       expect(html).toContain("105.79550");
       expect(html).toContain("Khởi hành Ngày 1:");
       expect(html).toContain("06:30");
-      expect(html).not.toContain("Hạn về"); // ADR-62
+      expect(html).not.toContain("Hạn về"); // ADR-63
       expect(html).toContain("19:00");
       expect(html).toContain("Nghỉ ven đường: <strong>+60 phút</strong>");
       expect(html).toContain("560 km");

@@ -1460,7 +1460,24 @@ Conversation `79120404-e19d-4904-9117-2d64cd2681ff` reached v7 without honoring 
 - No Prisma migration: `dayRhythm` is part of the requirement JSON and the new field is optional.
 - Regression test: `tripsage-79120404-locked-days.vitest.test.ts`.
 
-## ADR-61 — Per-day planning window, 05:00–21:00 (2026-11-30)
+## ADR-61 — Departure clocks: apply the traveler's choice, then advise; show when the drive home starts (2026-11-30)
+
+- **Status:** Accepted by the owner (2026-11-30, "áp dụng rồi tư vấn, và giữ 7h theo giờ đi ngày"). Extends ADR-60 §3.
+- **Context:** On a final day that is only the drive home, the plan started it at the Day 1 clock but showed only the arrival. The chat had no field for that clock, and a requested Day 1 clock was applied without telling the traveler what it meant.
+- **Decision:**
+  1. A requested departure clock is applied to the draft first; the traveler is not asked to confirm beforehand. The draft is still saved only when the traveler saves it.
+  2. `recordTripInfo` takes `returnDepartureMinute`. Unset, the travel-only drive home keeps following the Day 1 clock (default 07:00). A clock already on the journey counts as chosen only when it differs from the journey's Day 1 clock.
+  3. After planning, the server computes with fixed rules: a pre-sunrise warning for the Day 1 departure and the travel-only return (same wording as the saved-trip assistant, S11), and `returnTiming` (start, arrival, wanted arrival, latest start that still arrives on time, sunrise). The assistant advises with these numbers only and offers choices, including keeping the traveler's clock.
+  4. These notes are advisory: no Validator check or Save eligibility changes. This adds no new threshold.
+  5. When the final day still has visits, the drive home starts after the last visit; the assistant says the return clock cannot be set directly.
+  6. The advice on a clock the traveler just asked to change is an exception to ADR-60's one-line late note.
+  7. The final day shows when the drive home starts: a departure marker on a travel-only day, otherwise "Rời điểm cuối" on the return card.
+- **Alternatives:** Ask before applying (rejected by the owner: an extra turn and pending state). Start the travel-only day at 07:30 like other mornings (rejected: keep the Day 1 clock).
+- **Consequences:** No migration; the new trip-info field is optional. The server numbers are deterministic, but the assistant's wording is not guaranteed; the pre-sunrise warning also appears with the plan's warnings. A recorded return clock cannot be reset to "follow Day 1"; the traveler states the clock they want instead.
+- Tests: `tripsage-departure-advice.vitest.test.ts`.
+- **Later:** ADR-65 keeps §1–3 and §7 for clocks the traveler states; the wanted arrival clock it compared against was removed by ADR-63, and by default ADR-64 schedules both clocks.
+
+## ADR-62 — Per-day planning window, 05:00–21:00 (2026-11-30)
 
 - **Status:** Accepted by the owner (2026-11-30, Q17/Q22 of [reference-itineraries-spec.md](specs/reference-itineraries-spec.md): "nới giờ ra cx dc, chứ k nên làm lách, phải xử lý tận gốc"). Amends ADR-55 §3 and ADR-60 §2.
 - **Date:** 2026-11-30
@@ -1487,20 +1504,20 @@ The planner placed every visit inside a fixed 08:00–18:00 window and clamped a
 - No Prisma migration: windows live in the requirement JSON and are optional; saved trips stay valid.
 - Tests: `planner-day-window.vitest.test.ts`; ADR-55/ADR-60 regressions unchanged.
 
-## ADR-62 — Remove the desired return clock (2026-11-30)
+## ADR-63 — Remove the desired return clock (2026-11-30)
 
 - **Status:** Accepted by the owner (2026-11-30, grilling round for the suggested-trip UI: "bỏ hạn trở về ngày cuối đi"). Amends ADR-55, ADR-57 (D1) and ADR-60 §3.
 - **Date:** 2026-11-30
 
 ### Context
 
-`journey.returnDeadlineMinute` was required in every journey form under the label "Hạn trở về ngày cuối", although ADR-60 had already reduced it to an advisory "về muộn" note with a default of 18:00. Travelers read it as a hard deadline, it duplicated the last day's planning window (ADR-61), and it added a required field to the form.
+`journey.returnDeadlineMinute` was required in every journey form under the label "Hạn trở về ngày cuối", although ADR-60 had already reduced it to an advisory "về muộn" note with a default of 18:00. Travelers read it as a hard deadline, it duplicated the last day's planning window (ADR-62), and it added a required field to the form.
 
 ### Decision
 
 1. Remove the desired return clock from the journey contract, every journey form, the assistant (`recordTripInfo`, `DEFAULT_RETURN_DEADLINE_MINUTE`) and the edit workspace. It is no longer a missing journey field.
 2. The return card shows only the expected arrival clock. No "về muộn" advisory remains.
-3. Driving past midnight stays a Validator violation. The last day's window (ADR-61) still bounds only its visits, never the return leg.
+3. Driving past midnight stays a Validator violation. The last day's window (ADR-62) still bounds only its visits, never the return leg.
 4. Saved trips and conversations that carry the old value stay readable; the value is ignored on read.
 
 ### Alternatives
@@ -1513,9 +1530,9 @@ The planner placed every visit inside a fixed 08:00–18:00 window and clamped a
 - No Prisma migration: the value lives in requirement/journey JSON.
 - Tests that assert the deadline field, its missing label or the late-return advisory must be updated.
 
-## ADR-63 — The system schedules departure and return clocks; the traveler picks only the way to Hà Giang (2026-11-30)
+## ADR-64 — The system schedules departure and return clocks; the traveler picks only the way to Hà Giang (2026-11-30)
 
-- **Status:** Accepted by the owner (2026-11-30, grilling round on the suggested-trip copy panel: "người dùng đã cho biết đi mấy ngày rồi thì hệ thống phải tự sắp xếp", "ntya biết h nào khởi hành thì cần ứng dụng làm gì"). Amends ADR-60 §2, ADR-62 and the Origin/Return rule that every saved trip carries traveler-confirmed clocks.
+- **Status:** Accepted by the owner (2026-11-30, grilling round on the suggested-trip copy panel: "người dùng đã cho biết đi mấy ngày rồi thì hệ thống phải tự sắp xếp", "ntya biết h nào khởi hành thì cần ứng dụng làm gì"). Amends ADR-60 §2, ADR-63 and the Origin/Return rule that every saved trip carries traveler-confirmed clocks.
 - **Date:** 2026-11-30
 
 ### Context
@@ -1542,3 +1559,17 @@ Every journey form required a departure clock (`journey.departureMinute`) and, w
 - `missingJourneyFields` no longer lists the clocks for flows that schedule them; saved trips and conversations that carry a traveler clock stay readable.
 - There is no coach timetable in the repository: coach clocks are assumptions shown as "giờ xe dự kiến, kiểm tra với nhà xe", and fares come from the price reference table.
 - Stories: JOURNEY-63A (suggested trips, incl. the sample-date timeline with an assumed Hà Nội coach and the Admin "return coach" row), DATA-03 (review the 12 suggested trips under that assumption), JOURNEY-63B (assistant), JOURNEY-63C (edit modal).
+
+## ADR-65 — Traveler-chosen clocks: the system schedules by default, the traveler may override (2026-11-30)
+
+- **Status:** Accepted by the owner (2026-11-30, grilling Q15–Q21: "hệ thống sẽ linh hoạt theo", "khách nói thì vẫn được lưu, chỉ hiện cảnh báo", "xe khách 21h đêm vẫn có"). Reconciles ADR-61 with ADR-64.
+- **Context:** ADR-61 (on `master`) applied a departure or return clock the traveler asked for and advised on it. ADR-64 (on the reference-itinerary branch) stopped asking for clocks and scheduled them from the way to Hà Giang. Merging both needed one rule for a traveler who says "mình đi lúc 5h" or "đi xe sáng 7h30".
+- **Decision:**
+  1. The assistant never asks for a clock; with no stated clock every clock is system-scheduled (ADR-64).
+  2. A clock the traveler states is a **traveler-chosen clock** and replaces the system one. Own vehicle: the Day 1 departure from the origin, or the start of the drive home on a travel-only final day. Coach: the estimated coach nearest the stated clock — from 18:00 a night coach arriving on Day 1 morning, earlier a day coach leaving and arriving on Day 1 (7 h 30); a return clock before 12:00 is the next morning's coach. Coach clocks remain estimates ("kiểm tra với nhà xe").
+  3. The assistant applies the clock, re-plans with the same selection, then advises with the server's numbers (ADR-61 §3), offering to keep the clock.
+  4. Late driving caused by a traveler-chosen clock is a warning (`TRAVELER_CLOCK_LATE_DRIVING`), not a Validator violation: Day 1 legs for a chosen departure, the return leg for a chosen return. Save eligibility is unchanged by it. A system-scheduled clock still never plans self-driving past midnight, and a night coach is never checked against midnight (estimated access leg, ADR-64 §2). Visits outside opening hours stay violations.
+  5. "Để hệ thống tự xếp" clears the traveler-chosen clocks (`resetClocks`); a recorded clock is always stored with a way to Hà Giang so it is never read as a legacy clock.
+  6. Scope: the chat assistant only. Reference itineraries and the saved-trip origin modal keep system-scheduled clocks; saved trips still allow per-visit edits.
+- **Alternatives:** Ignore stated clocks (rejected by the owner: the system must adapt). Keep late driving a violation for traveler clocks (rejected: the traveler accepts the risk). Apply stated coach clocks only to own vehicles (rejected: day coaches exist).
+- **Consequences:** The journey carries `travelerClocks` (`DEPARTURE`, `RETURN`) in its JSON; no migration. Edits of a saved trip in `/trips/[id]/edit` still check late driving as a violation (not changed by this ADR). Tests: `tripsage-departure-advice.vitest.test.ts`.

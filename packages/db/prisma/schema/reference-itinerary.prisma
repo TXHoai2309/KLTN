@@ -51,7 +51,7 @@ model ReferenceItineraryDay {
   /// One of the planner's overnight towns; null on the last day.
   overnightTown String?                  @db.VarChar(100)
   note          String?                  @db.VarChar(1000)
-  /// ADR-61 window for this day (minutes, 05:00–21:00); null keeps the default.
+  /// ADR-62 window for this day (minutes, 05:00–21:00); null keeps the default.
   startMinute   Int?
   endMinute     Int?
   stops         ReferenceItineraryStop[]

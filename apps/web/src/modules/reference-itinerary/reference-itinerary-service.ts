@@ -316,7 +316,7 @@ export async function previewReferenceCopy(headers: Headers, slug: string, body:
   }, deps.plan));
 }
 
-// ---------- Public sample timeline (spec R4 + ADR-63 T7) ----------
+// ---------- Public sample timeline (spec R4 + ADR-64 T7) ----------
 
 const SAMPLE_TTL_MS = 6 * 60 * 60_000;
 const SAMPLE_CACHE_LIMIT = 64;
@@ -345,7 +345,7 @@ export function sampleOptionsOf(dto: Pick<ReferenceItineraryDto, "publishedValid
 }
 
 /**
- * Spec R4 + ADR-63 T7: anyone can see the itinerary scheduled on its sample date assuming sleeper coach from Hà Nội.
+ * Spec R4 + ADR-64 T7: anyone can see the itinerary scheduled on its sample date assuming sleeper coach from Hà Nội.
  * Writes nothing and needs no sign-in. Cached per itinerary revision so page views do not re-route every leg.
  * Returns null when planning fails; the page then shows the written stop order without clocks.
  */
@@ -375,7 +375,7 @@ export async function getReferenceSampleTimeline(slug: string, deps: Pick<Refere
   return value;
 }
 
-/** Save the copy as the traveler's own trip through the regular Save, recording the source reference (Q13 + ADR-63). */
+/** Save the copy as the traveler's own trip through the regular Save, recording the source reference (Q13 + ADR-64). */
 export async function copyReferenceToTrip(headers: Headers, slug: string, body: unknown, key: string, deps: ReferenceItineraryDependencies) {
   await requireActor(headers, deps, "traveler");
   if (!deps.tripSave) throw new AppError("TRIP_SAVE_UNAVAILABLE", "Chưa lưu được chuyến lúc này. Vui lòng thử lại.", 503);

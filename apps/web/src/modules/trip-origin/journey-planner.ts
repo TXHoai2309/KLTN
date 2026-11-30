@@ -95,6 +95,8 @@ function softNightPenalty(
 
 // Owner decision 2026-11-30: the desired return clock never shapes the plan, it only adds a "về muộn" advisory.
 // Driving past midnight stays out of scope (Validator: OVERNIGHT_DRIVING_UNSUPPORTED).
+/** ADR-65: advisory code for late driving caused by a traveler-chosen clock (never a Validator violation). */
+export const TRAVELER_CLOCK_LATE_DRIVING_CODE = "TRAVELER_CLOCK_LATE_DRIVING";
 function returnExcessCost(end: number): number {
   return end >= 1440 ? 100 : 0;
 }
@@ -478,12 +480,18 @@ export function scheduleJourneyEvidence(requirement: TripRequirementInput, selec
   if (missingJourneyFields(requirement.journey, returnOnly).length) add("JOURNEY_INPUT_MISSING", "Cần xác nhận nơi xuất phát và giờ đi/về để kiểm tra toàn hành trình.");
   for (const leg of legs) {
     if (leg.route.status !== "VERIFIED") add("JOURNEY_ROUTE_UNKNOWN", "Chưa có đủ dữ liệu định tuyến cho chặng bắt buộc.", leg.day);
-    if (leg.endMinute !== null && leg.endMinute >= 1440) { violation = true; add("OVERNIGHT_DRIVING_UNSUPPORTED", "Chặng di chuyển kéo sang ngày tiếp theo, ngoài phạm vi hỗ trợ.", leg.day); }
+    if (leg.endMinute !== null && leg.endMinute >= 1440) {
+      // ADR-65: on a clock the traveler chose, late driving is their call: warn, never block. System clocks stay a violation.
+      const chosen = requirement.journey?.travelerClocks ?? [];
+      if ((chosen.includes("DEPARTURE") && leg.day === 1) || (chosen.includes("RETURN") && leg.kind === "RETURN")) {
+        warnings.push({ code: TRAVELER_CLOCK_LATE_DRIVING_CODE, day: leg.day, destinationId: null, message: `Với giờ bạn chọn, chặng ${leg.kind === "RETURN" ? "về" : "di chuyển"} Ngày ${leg.day} kéo qua nửa đêm (lái xe ban đêm, nhất là đường đèo). Nên cân nhắc đi sớm hơn hoặc nghỉ lại một đêm.` });
+      } else { violation = true; add("OVERNIGHT_DRIVING_UNSUPPORTED", "Chặng di chuyển kéo sang ngày tiếp theo, ngoài phạm vi hỗ trợ.", leg.day); }
+    }
   }
   const timingCheck = validateJourneyTiming(requirement, days, journeyPlan);
   findings.push(...timingCheck.issues);
   if (timingCheck.status === "VIOLATION") violation = true;
-  // ADR-62: the desired return clock is gone; the return card only shows the arrival clock. Past-midnight driving stays a violation above.
+  // ADR-63: the desired return clock is gone; the return card only shows the arrival clock. Past-midnight driving stays a violation above.
   if (!stops.length) { violation = true; add("NO_SIGHTSEEING_TIME", "Phương án chưa có lượt tham quan; cần điều chỉnh nhu cầu."); }
   const check: PlannerCheck = { key: "TRAVEL_TIME", status: violation ? "VIOLATION" : findings.length ? "INSUFFICIENT_DATA" : "PASS", issues: findings };
   return { days, journeyPlan, check, travelOnlyDays, warnings };

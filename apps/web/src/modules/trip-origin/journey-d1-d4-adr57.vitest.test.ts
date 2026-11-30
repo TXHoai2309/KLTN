@@ -39,7 +39,7 @@ function makePlanner(candidates: PlannerCandidate[], opts: { coordSeconds?: numb
 }
 
 describe("ADR-57 (D1 & D4): return deadline advisory & flexible mandatory lunch", () => {
-  it("D1 (ADR-62): a late return arrival neither blocks confirmation nor adds a return-clock warning", async () => {
+  it("D1 (ADR-63): a late return arrival neither blocks confirmation nor adds a return-clock warning", async () => {
     const stop: PlannerCandidate = candidate("dong-van-stop", {
       area: "Đồng Văn",
       latitude: 23.278,

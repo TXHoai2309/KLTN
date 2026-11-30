@@ -15,7 +15,7 @@ import {
   type OwnVehicleLegSummary,
 } from "../trip-origin/system-scheduled-journey";
 
-/** A reference day as stored: fixed stop order, optional ADR-61 window, optional per-stop duration. */
+/** A reference day as stored: fixed stop order, optional ADR-62 window, optional per-stop duration. */
 export type ReferencePlanDay = {
   dayIndex: number;
   startMinute: number | null;
@@ -26,13 +26,13 @@ export type ReferencePlanSource = { durationDays: number; pace: "RELAXED" | "MOD
 export type ReferencePlanOptions = {
   startDate: string;
   transport: "MOTORCYCLE" | "CAR";
-  /** ADR-63: "COACH" (default) or "OWN_VEHICLE". When set (with or without origin), runs the system scheduler. */
+  /** ADR-64: "COACH" (default) or "OWN_VEHICLE". When set (with or without origin), runs the system scheduler. */
   wayToHaGiang?: WayToHaGiang;
   /** Traveler's confirmed home origin; when omitted with wayToHaGiang "COACH", assumes sample origin Hà Nội. */
   origin?: OriginSelection | null;
   isSampleOrigin?: boolean;
   travelers?: number;
-  /** Legacy compatibility for older callers/tests without ADR-63 mode/origin. */
+  /** Legacy compatibility for older callers/tests without ADR-64 mode/origin. */
   journey?: TripJourney;
 };
 export type ReferencePlanDependencies = {
@@ -92,7 +92,7 @@ export function referenceRequirement(source: ReferencePlanSource, options: Refer
 }
 
 /**
- * Q8/Q19 + ADR-63: schedule the reference as written (no AI, no re-ordering, no fill), calculate system clocks
+ * Q8/Q19 + ADR-64: schedule the reference as written (no AI, no re-ordering, no fill), calculate system clocks
  * & access/travel legs when `wayToHaGiang` or `origin` is given, and run the Validator.
  */
 export async function planReferenceItinerary(source: ReferencePlanSource, options: ReferencePlanOptions, deps: ReferencePlanDependencies): Promise<ReferencePlan> {
@@ -186,7 +186,7 @@ export type ReferenceDaySummary = {
   endMinute: number | null;
   /** Minutes between the last departure and 17:00 (0 when the day runs past it); null without a clock. */
   idleBefore17Minutes: number | null;
-  /** ADR-63 T9: populated on the final day when using system-scheduled Hà Nội coach check. */
+  /** ADR-64 T9: populated on the final day when using system-scheduled Hà Nội coach check. */
   returnCoachLabel?: string | null;
 };
 

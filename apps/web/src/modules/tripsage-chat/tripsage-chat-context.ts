@@ -33,7 +33,7 @@ export type OvernightAreaConstraint = z.infer<typeof overnightAreaConstraintSche
 
 const clock = z.number().int().min(0).max(1439);
 
-/** Default departure (07:00) applied when the traveler has not set it (ADR-43). ADR-62 removed the return clock default. */
+/** Default departure (07:00) applied when the traveler has not set it (ADR-43). ADR-63 removed the return clock default. */
 export const DEFAULT_DEPARTURE_MINUTE = 420;
 
 /** Normalizes capitalization of proper nouns inside reviewed RAG document source titles (C3 / P6). */
@@ -60,14 +60,22 @@ export const tripInfoSchema = z.object({
   dayEndMinute: z.number().int().min(900).max(1080).optional(),
   /** Earliest Day 1 visit when the traveler wants to rest after arriving (e.g. "chiều mới đi"), 06:00-17:00. */
   firstDayStartMinute: z.number().int().min(DAY_WINDOW_EARLIEST_MINUTE).max(1020).optional(),
-  /** ADR-61: per-day visit windows the traveler asked for (e.g. Day 2 from 05:00 to watch clouds), 05:00-21:00. */
+  /** ADR-62: per-day visit windows the traveler asked for (e.g. Day 2 from 05:00 to watch clouds), 05:00-21:00. */
   dayWindows: z.array(dayWindowOverrideSchema).max(30).optional(),
-  /** Departure clock recorded in legacy conversations (minutes 0-1439). Retired by ADR-63; kept only for backward readability. */
+  /**
+   * ADR-65: Day 1 departure clock the traveler stated (coach: the coach leaves home; own vehicle: leaving the origin).
+   * Unset means the system schedules it (ADR-64). Without `wayToHaGiang` it is read as a legacy clock (old conversations).
+   */
   departureMinute: clock.optional(),
-  /** Retired by ADR-62. Accepted only so saved conversations still parse; never read or recorded. */
+  /** Retired by ADR-63. Accepted only so saved conversations still parse; never read or recorded. */
   returnDeadlineMinute: clock.optional(),
-  /** ADR-63: "COACH" (default, sleeper coach to TP Hà Giang) or "OWN_VEHICLE" (self-drive from origin). */
+  /** ADR-64: "COACH" (default, sleeper coach to TP Hà Giang) or "OWN_VEHICLE" (self-drive from origin). */
   wayToHaGiang: z.enum(WAY_TO_HA_GIANG).optional(),
+  /**
+   * ADR-61/ADR-65: return clock the traveler stated (coach: the coach home leaves TP Hà Giang; own vehicle: the drive home
+   * starts on a travel-only final day). Unset means the system schedules it.
+   */
+  returnDepartureMinute: clock.optional(),
   /** Required stops (ADR-43 §2, Glossary: Required stop): up to 4 destination IDs from `listDestinations`. */
   mustIncludeDestinationIds: z.array(z.string().trim().min(1).max(128)).max(4).optional(),
   /** Where the traveler lives (free text city name, ticket 04); never coordinates. */
@@ -86,7 +94,7 @@ export const tripInfoSchema = z.object({
 export type TripsageTripInfo = z.infer<typeof tripInfoSchema>;
 export type { AssumableField };
 
-/** Second-cluster defaults the server applies without asking (ADR-42 §5, ADR-63 removes clock defaults). */
+/** Second-cluster defaults the server applies without asking (ADR-42 §5, ADR-64 removes clock defaults). */
 export const TRIP_INFO_DEFAULTS: {
   interests: TripInterest[];
   pace: TripPace;
@@ -103,7 +111,7 @@ export function withTripInfoDefaults(info: TripsageTripInfo) {
   return { info: { ...TRIP_INFO_DEFAULTS, ...info }, defaulted };
 }
 
-/** Merges ADR-63 `wayToHaGiang` into a journey while keeping legacy user clocks readable for old conversations. */
+/** Merges ADR-64 `wayToHaGiang` into a journey while keeping legacy user clocks readable for old conversations. */
 export function resolveEffectiveJourney(journey: TripJourney | null | undefined, tripInfo: TripsageTripInfo | null | undefined): TripJourney | null {
   if (!journey) return null;
   const wayToHaGiang = tripInfo?.wayToHaGiang ?? journey.wayToHaGiang;
@@ -128,6 +136,7 @@ export function changesItinerary(previous: TripsageTripInfo | null, next: Tripsa
   const overnightKey = (items?: readonly { afterDay: number; area: string }[]) =>
     (items ?? []).map(item => `${item.afterDay}:${item.area}`).join("|");
   if (overnightKey(previous.overnightAreas) !== overnightKey(next.overnightAreas)) return true;
+  if ((previous.returnDepartureMinute ?? null) !== (next.returnDepartureMinute ?? null)) return true;
   return (previous.departureMinute ?? null) !== (next.departureMinute ?? null);
 }
 

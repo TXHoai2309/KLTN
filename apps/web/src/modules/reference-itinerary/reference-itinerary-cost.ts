@@ -2,7 +2,7 @@ import { computeTieredTripCost, MAX_COST_TRAVELERS, type CostPart } from "../tri
 import { scaleReferenceAccessLeg, type ReferenceCostBasis } from "./reference-itinerary-extras";
 
 /**
- * Spec S5 + ADR-63 T5: a suggested trip's estimate uses the AI trip's cost function with fixed tiers (no tier picker):
+ * Spec S5 + ADR-64 T5: a suggested trip's estimate uses the AI trip's cost function with fixed tiers (no tier picker):
  * everyday meals, a private homestay room for two, the group's own Hà Giang vehicle (no hire), and round-trip coach
  * tickets when `wayToHaGiang === "COACH"`. Client-safe; the save (REF-06) runs the same code.
  */

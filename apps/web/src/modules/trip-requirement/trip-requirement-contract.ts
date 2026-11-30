@@ -283,7 +283,7 @@ const mobilityConstraintsSchema = z
  * Optional per-trip scheduling preferences (ADR-42 §3): a longer lunch and an earlier latest visit end only make a
  * schedule more conservative, so the Constraint Validator and the Save re-check are unchanged. Not stored on Save.
  */
-/** ADR-61: a day's visit window may open from 05:00 and close by 21:00. */
+/** ADR-62: a day's visit window may open from 05:00 and close by 21:00. */
 export const DAY_WINDOW_EARLIEST_MINUTE = 300;
 export const DAY_WINDOW_LATEST_MINUTE = 1260;
 const windowMinute = z.number().int().min(DAY_WINDOW_EARLIEST_MINUTE).max(DAY_WINDOW_LATEST_MINUTE);
@@ -302,9 +302,9 @@ export const dayRhythmSchema = z
   .object({
     lunchMinutes: z.number().int().min(60).max(120),
     dayEndMinute: z.number().int().min(900).max(1080),
-    /** Earliest Day 1 visit (e.g. 840 = 14:00, or 300 = 05:00 for sunrise, ADR-61); the outbound leg itself is unchanged. */
+    /** Earliest Day 1 visit (e.g. 840 = 14:00, or 300 = 05:00 for sunrise, ADR-62); the outbound leg itself is unchanged. */
     firstDayStartMinute: z.number().int().min(DAY_WINDOW_EARLIEST_MINUTE).max(1020).optional(),
-    /** ADR-61: per-day visit windows; a day without an entry keeps the trip default (08:00 to `dayEndMinute`). */
+    /** ADR-62: per-day visit windows; a day without an entry keeps the trip default (08:00 to `dayEndMinute`). */
     days: z.array(dayWindowOverrideSchema).max(30)
       .refine(list => new Set(list.map(item => item.day)).size === list.length, "Mỗi ngày chỉ có một khung giờ.")
       .optional(),

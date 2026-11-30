@@ -5,7 +5,7 @@ Spec: [docs/specs/reference-itineraries-spec.md](../../docs/specs/reference-itin
 | # | Ticket | Bị chặn bởi |
 |---|---|---|
 | 01 | [Tách khung giờ lập lịch](issues/01-day-window-prefactor.md) | — |
-| 02 | [Khung giờ theo từng ngày (ADR-61)](issues/02-per-day-window.md) | 01 |
+| 02 | [Khung giờ theo từng ngày (ADR-62)](issues/02-per-day-window.md) | 01 |
 | 03 | [Tháng đẹp và cờ đường đèo](issues/03-destination-season-pass-fields.md) | — |
 | 04 | [Lưu ý ngoài mùa đẹp](issues/04-season-advisory.md) | 03 |
 | 05 | [Lưu ý đổ đèo khi tối, ghi chú vùng biên](issues/05-mountain-pass-advisory.md) | 03 |
@@ -26,7 +26,7 @@ Seam kiểm thử: (1) bộ lập lịch và Validator; (2) service lịch tham 
 | # | Trạng thái | Ghi chú |
 |---|---|---|
 | 01 | Xong | `dayWindow()` là nguồn duy nhất; test cũ không đổi. |
-| 02 | Xong | ADR-61; `dayRhythm.days[]`, `recordTripInfo.dayWindows`; form `/trips/new` và màn chỉnh chuyến không có ô nhập riêng (form giao cho Trợ lý theo ADR-59; chuyến đã lưu vốn nhận giờ tự do). |
+| 02 | Xong | ADR-62; `dayRhythm.days[]`, `recordTripInfo.dayWindows`; form `/trips/new` và màn chỉnh chuyến không có ô nhập riêng (form giao cho Trợ lý theo ADR-59; chuyến đã lưu vốn nhận giờ tự do). |
 | 03 | Xong | Migration `20261130120000`; form Admin, trang điểm đến (dòng "Đẹp nhất"). Trang editorial chưa hiện tháng đẹp. |
 | 04–05 | Xong | `planningAdvisories` tách khỏi lưu ý thời tiết; hiện trên trang chuyến, bảng thời tiết của Trợ lý; ghi chú vùng biên tĩnh. |
 | 06 | Xong, đã thử API và giao diện | Đăng nhập Admin, danh sách, kiểm tra chạy đúng; đã chụp danh sách và trang tạo lịch (máy tính, điện thoại). |

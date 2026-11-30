@@ -20,6 +20,7 @@ import { scenicBufferMinutes } from "@/modules/trip-planner/planner-engine";
 import { ItineraryMap } from "@/components/trip-planner/itinerary-map";
 import {
   dayDepartureMinute,
+  travelOnlyReturnStartMinute,
   ItineraryDayDepartureCard,
   ItineraryOriginDepartureCard,
   ItineraryOriginReturnCard,
@@ -622,6 +623,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
     const originNode = proposal.requirement.journey?.origin;
     const firstStopName = cleanPlaceDisplayName(stops[0]?.name ?? "") || stops[0]?.name || null;
     const lastStopName = cleanPlaceDisplayName(stops.at(-1)?.name ?? "") || stops.at(-1)?.name || previousOvernightArea || null;
+    const returnOnlyStart = travelOnlyReturnStartMinute(proposal.journeyPlan?.legs, activePlannerDay.day, totalDays, activePlannerDay.stops.length);
     const departureCard =
       activePlannerDay.day === 1 && originNode ? (
         <ItineraryOriginDepartureCard
@@ -636,11 +638,11 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
           })}
           hasAccessLeg={hasAccessLeg}
         />
-      ) : activePlannerDay.day > 1 && previousOvernightArea && activePlannerDay.stops.length > 0 ? (
+      ) : activePlannerDay.day > 1 && previousOvernightArea && (activePlannerDay.stops.length > 0 || returnOnlyStart !== null) ? (
         <ItineraryDayDepartureCard
           fromLabel={previousOvernightArea}
           destinationLabel={firstStopName}
-          startMinute={dayDepartureMinute(proposal.journeyPlan?.legs, activePlannerDay.day, activePlannerDay.stops[0]?.destination.id)}
+          startMinute={returnOnlyStart ?? dayDepartureMinute(proposal.journeyPlan?.legs, activePlannerDay.day, activePlannerDay.stops[0]?.destination.id)}
         />
       ) : undefined;
     const returnCard =
@@ -649,6 +651,8 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
           originLabel={cleanOriginLabel || originNode.label}
           fromLabel={lastStopName}
           endMinute={returnLeg?.endMinute ?? null}
+          startMinute={returnOnlyStart !== null && previousOvernightArea ? null : returnLeg?.startMinute ?? null}
+          travelOnlyDay={returnOnlyStart !== null}
           returnLeg={returnLeg ? { route: returnLeg.route, restMinutes: returnLeg.restMinutes } : undefined}
         />
       ) : undefined;

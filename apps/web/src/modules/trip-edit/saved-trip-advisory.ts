@@ -1,3 +1,4 @@
+import { preSunriseSafetyText } from "./pre-sunrise-text";
 import { z } from "zod";
 
 import { cleanTravelerProse } from "../../lib/traveler-display-clean";
@@ -369,17 +370,13 @@ export function buildPreSunriseDepartureWarnings(input: {
     const depText = minuteClockLabel(departMinute);
     const sunText = formatMinute(sun.sunriseMinute);
     const legLabel = kind === "RETURN" ? `chặng về Ngày ${dayIndex}` : `Ngày ${dayIndex}`;
-    const vehicleNote =
-      candidate.transport === "MOTORCYCLE"
-        ? "đặc biệt nguy hiểm khi đi xe máy trên đường đèo"
-        : "cần thận trọng khi lái xe qua đèo dốc";
     warnings.push({
       dayIndex,
       kind,
       departureTime: depText,
       sunriseTime: sunText,
       transport: candidate.transport,
-      message: `Lưu ý an toàn (${legLabel}): xuất phát lúc ${depText} là trước bình minh (~${sunText}), trời còn tối, đường đèo dễ có sương mù và tầm nhìn hạn chế — ${vehicleNote}.`,
+      message: preSunriseSafetyText({ legLabel, departureTime: depText, sunriseTime: sunText, transport: candidate.transport }),
     });
   };
 

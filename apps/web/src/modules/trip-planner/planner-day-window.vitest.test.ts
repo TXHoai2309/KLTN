@@ -4,14 +4,14 @@ import { dayWindow, earliestDepartureMinute, morningDepartureMinute, schedulePla
 import { validatePlannerDays } from "./planner-validator";
 import { candidate, requirement } from "./__fixtures__/planner-fixtures";
 
-// ADR-61: per-day visit windows (05:00–21:00), default 08:00 to the trip's day end.
+// ADR-62: per-day visit windows (05:00–21:00), default 08:00 to the trip's day end.
 const rhythm = (days: { day: number; startMinute?: number; endMinute?: number }[]) => ({ lunchMinutes: 60, dayEndMinute: 1080, days });
 const opens = (opensAtMinute: number, closesAtMinute: number) => ({
   openingDays: (["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"] as const)
     .map(dayOfWeek => ({ dayOfWeek, status: "OPEN" as const, intervals: [{ opensAtMinute, closesAtMinute }] })),
 });
 
-describe("ADR-61 day windows", () => {
+describe("ADR-62 day windows", () => {
   it("keeps 08:00 to the trip day end when no window is set", () => {
     expect(dayWindow(requirement, 0)).toEqual({ startMinute: 480, endMinute: 1080 });
     expect(dayWindow({ ...requirement, pace: "RELAXED" }, 1)).toEqual({ startMinute: 480, endMinute: 1020 });

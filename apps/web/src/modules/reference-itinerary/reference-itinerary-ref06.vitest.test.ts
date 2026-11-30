@@ -7,7 +7,7 @@ import { readPinnedItems, shareablePins } from "../trip-save/trip-pin-contract";
 import { tripSaveRequestSchema } from "../trip-save/trip-save-contract";
 import type { ReferenceSuggestionItem } from "./reference-itinerary-suggestions";
 
-// TEST ONLY: synthetic places and itinerary rows (REF-06, spec S8 + ADR-63).
+// TEST ONLY: synthetic places and itinerary rows (REF-06, spec S8 + ADR-64).
 const saveTrip = vi.hoisted(() => vi.fn(async (..._args: unknown[]) => ({ status: "SUCCESS", data: { tripId: "trip-1" } })));
 vi.mock("../trip-save/trip-save-service", () => ({ saveTrip }));
 // Fake route provider that always passes coordinates so system scheduler runs deterministically.
@@ -71,7 +71,7 @@ const deps = (fuel: number) => ({
 });
 const body = { startDate: "2026-12-10", transport: "CAR", wayToHaGiang: "OWN_VEHICLE" as const, origin: COMPLETE_JOURNEY_FIXTURE.origin!, travelers: 30 };
 
-describe("REF-06 + ADR-63: saving a suggested trip carries its cost, access leg (when coach) and suggestions", () => {
+describe("REF-06 + ADR-64: saving a suggested trip carries its cost, access leg (when coach) and suggestions", () => {
   it("pins the cost for the real group and date, pins lunch places and keeps nearby and evening places, never lodging", async () => {
     saveTrip.mockClear();
     await copyReferenceToTrip(new Headers(), "cuc-bac-lung-cu-2-ngay", body, "key-1", deps(20_000));
