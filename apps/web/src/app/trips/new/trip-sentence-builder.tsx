@@ -266,7 +266,7 @@ export default function TripSentenceBuilder({
             <div className="trip-config-row-text">
               <span className="trip-config-row-label">CÁ NHÂN HÓA CHUYẾN ĐI</span>
               <span className="trip-config-row-subtitle">
-                Sở thích, người đồng hành, nhịp độ và lưu ý
+                Sở thích, người đồng hành và nhịp độ
               </span>
               {hasPersonalization ? (
                 <div className="trip-config-personalization-meta">

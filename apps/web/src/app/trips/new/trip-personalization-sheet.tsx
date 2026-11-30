@@ -139,7 +139,7 @@ export default function TripPersonalizationSheet({
               Cá nhân hóa chuyến đi
             </h2>
             <p className="trip-sheet-subtitle">
-              Sở thích, người đồng hành, nhịp độ và lưu ý an toàn
+              Sở thích, người đồng hành và nhịp độ
             </p>
           </div>
           <button
