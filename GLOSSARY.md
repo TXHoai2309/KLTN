@@ -106,6 +106,10 @@ _Avoid_: Departure time, outbound arrival.
 Giờ người đi muốn về tới nơi vào ngày cuối. Giờ này không giới hạn lịch ngày cuối; nếu dự kiến về muộn hơn thì lịch chỉ ghi một lưu ý về muộn.
 _Avoid_: Return deadline, hard limit.
 
+**Return start clock (giờ bắt đầu về)**:
+Giờ bắt đầu chạy về ở ngày cuối. Ngày cuối chỉ di chuyển: người đi chọn được, chưa chọn thì bằng giờ khởi hành ngày 1. Ngày cuối còn điểm tham quan: là lúc rời điểm cuối.
+_Avoid_: Desired return clock, departure time.
+
 **Advisory notice (lưu ý linh động)**:
 Thông báo tư vấn gắn trên lịch trình khi giờ về dự kiến muộn hơn khung giờ mong muốn hoặc giờ nghỉ trưa lệch khung quen thuộc, kèm gợi ý điều chỉnh tùy chọn mà không đánh vi phạm hay khóa lưu chuyến.
 _Avoid_: Validation violation, save blocker.

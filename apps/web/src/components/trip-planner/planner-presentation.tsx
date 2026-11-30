@@ -835,17 +835,23 @@ export function ItineraryDayDepartureCard({ fromLabel, startMinute }: { fromLabe
     />
   );
 }
+/** Start of a final day that is only the drive home; null for any other day. */
+export function travelOnlyReturnStartMinute(legs: JourneyPlan["legs"] | null | undefined, day: number, dayCount: number, stopCount: number): number | null {
+  if (day !== dayCount || dayCount < 2 || stopCount > 0) return null;
+  return legs?.find(l => l.day === day && l.kind === "RETURN")?.startMinute ?? null;
+}
 /** Start minute of the day's first drive: the TRANSFER leg that reaches the day's first stop. */
 export function dayDepartureMinute(legs: JourneyPlan["legs"] | null | undefined, day: number, firstStopId: string | null | undefined): number | null {
   if (!firstStopId) return null;
   const leg = legs?.find(l => l.day === day && l.kind === "TRANSFER" && l.to.kind === "ATTRACTION" && l.to.destinationId === firstStopId);
   return leg?.startMinute ?? null;
 }
-export function ItineraryOriginReturnCard({ originLabel, endMinute, returnDeadlineMinute, returnLeg }: { originLabel: string; endMinute: number | null; returnDeadlineMinute: number | null; returnLeg?: BoundaryLeg }) {
+/** `startMinute` is omitted when the day's departure marker already shows when the drive home starts. */
+export function ItineraryOriginReturnCard({ originLabel, endMinute, returnDeadlineMinute, returnLeg, startMinute, travelOnlyDay = false }: { originLabel: string; endMinute: number | null; returnDeadlineMinute: number | null; returnLeg?: BoundaryLeg; startMinute?: number | null; travelOnlyDay?: boolean }) {
   const lateBeyondWish = endMinute != null && returnDeadlineMinute != null && endMinute > returnDeadlineMinute;
   return (
     <BoundaryStop
-      time={`Về đến nơi: ${journeyClock(endMinute)}`}
+      time={`${startMinute == null ? "" : `${travelOnlyDay ? "Xuất phát về" : "Rời điểm cuối"}: ${journeyClock(startMinute)} · `}Về đến nơi: ${journeyClock(endMinute)}`}
       title="Hoàn thành · Điểm kết thúc hành trình"
       originLabel={originLabel}
       leg={returnLeg}

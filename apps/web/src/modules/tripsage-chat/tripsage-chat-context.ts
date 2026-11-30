@@ -63,6 +63,8 @@ export const tripInfoSchema = z.object({
   /** Departure and final-day return deadline clocks recorded in chat (ADR-43, minutes of the day 0-1439). */
   departureMinute: clock.optional(),
   returnDeadlineMinute: clock.optional(),
+  /** Start clock of the final day when it is only the drive home; unset follows the Day 1 departure. */
+  returnDepartureMinute: clock.optional(),
   /** Required stops (ADR-43 §2, Glossary: Required stop): up to 4 destination IDs from `listDestinations`. */
   mustIncludeDestinationIds: z.array(z.string().trim().min(1).max(128)).max(4).optional(),
   /** Where the traveler lives (free text city name, ticket 04); never coordinates. */
@@ -106,10 +108,14 @@ export function withTripInfoDefaults(info: TripsageTripInfo) {
 export function resolveEffectiveJourney(journey: TripJourney | null | undefined, tripInfo: TripsageTripInfo | null | undefined): TripJourney | null {
   if (!journey) return null;
   const departureMinute = tripInfo?.departureMinute ?? journey.departureMinute ?? DEFAULT_DEPARTURE_MINUTE;
+  // A stored return clock equal to the journey's own Day 1 clock is the filled-in default, so it keeps following Day 1.
+  const chosenReturnMinute = journey.returnDepartureMinute != null && journey.returnDepartureMinute !== journey.departureMinute
+    ? journey.returnDepartureMinute
+    : null;
   return {
     ...journey,
     // A final day with no visit is only the drive home; it leaves at the same clock as day 1 unless the traveler says otherwise.
-    returnDepartureMinute: journey.returnDepartureMinute ?? departureMinute,
+    returnDepartureMinute: tripInfo?.returnDepartureMinute ?? chosenReturnMinute ?? departureMinute,
     departureMinute,
     returnDeadlineMinute: tripInfo?.returnDeadlineMinute ?? journey.returnDeadlineMinute ?? DEFAULT_RETURN_DEADLINE_MINUTE,
   };
@@ -123,6 +129,7 @@ export function changesItinerary(previous: TripsageTripInfo | null, next: Tripsa
   const overnightKey = (items?: readonly { afterDay: number; area: string }[]) =>
     (items ?? []).map(item => `${item.afterDay}:${item.area}`).join("|");
   if (overnightKey(previous.overnightAreas) !== overnightKey(next.overnightAreas)) return true;
+  if (previous.returnDepartureMinute !== next.returnDepartureMinute) return true;
   return (previous.departureMinute ?? DEFAULT_DEPARTURE_MINUTE) !== (next.departureMinute ?? DEFAULT_DEPARTURE_MINUTE)
     || (previous.returnDeadlineMinute ?? DEFAULT_RETURN_DEADLINE_MINUTE) !== (next.returnDeadlineMinute ?? DEFAULT_RETURN_DEADLINE_MINUTE);
 }

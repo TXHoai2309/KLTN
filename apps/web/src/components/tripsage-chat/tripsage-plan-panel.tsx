@@ -20,6 +20,7 @@ import { scenicBufferMinutes } from "@/modules/trip-planner/planner-engine";
 import { ItineraryMap } from "@/components/trip-planner/itinerary-map";
 import {
   dayDepartureMinute,
+  travelOnlyReturnStartMinute,
   ItineraryDayDepartureCard,
   ItineraryOriginDepartureCard,
   ItineraryOriginReturnCard,
@@ -620,6 +621,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
     const outboundLeg = proposal.journeyPlan?.legs.find((l) => l.kind === "OUTBOUND");
     const returnLeg = proposal.journeyPlan?.legs.find((l) => l.kind === "RETURN");
     const originNode = proposal.requirement.journey?.origin;
+    const returnOnlyStart = travelOnlyReturnStartMinute(proposal.journeyPlan?.legs, activePlannerDay.day, totalDays, activePlannerDay.stops.length);
     const departureCard =
       activePlannerDay.day === 1 && originNode ? (
         <ItineraryOriginDepartureCard
@@ -633,10 +635,10 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
           })}
           hasAccessLeg={hasAccessLeg}
         />
-      ) : activePlannerDay.day > 1 && previousOvernightArea && activePlannerDay.stops.length > 0 ? (
+      ) : activePlannerDay.day > 1 && previousOvernightArea && (activePlannerDay.stops.length > 0 || returnOnlyStart !== null) ? (
         <ItineraryDayDepartureCard
           fromLabel={previousOvernightArea}
-          startMinute={dayDepartureMinute(proposal.journeyPlan?.legs, activePlannerDay.day, activePlannerDay.stops[0]?.destination.id)}
+          startMinute={returnOnlyStart ?? dayDepartureMinute(proposal.journeyPlan?.legs, activePlannerDay.day, activePlannerDay.stops[0]?.destination.id)}
         />
       ) : undefined;
     const returnCard =
@@ -644,6 +646,8 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
         <ItineraryOriginReturnCard
           originLabel={cleanOriginLabel || originNode.label}
           endMinute={returnLeg?.endMinute ?? null}
+          startMinute={returnOnlyStart !== null && previousOvernightArea ? null : returnLeg?.startMinute ?? null}
+          travelOnlyDay={returnOnlyStart !== null}
           returnDeadlineMinute={proposal.requirement.journey?.returnDeadlineMinute ?? null}
           returnLeg={returnLeg ? { route: returnLeg.route, restMinutes: returnLeg.restMinutes } : undefined}
         />

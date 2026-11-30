@@ -1459,3 +1459,19 @@ Conversation `79120404-e19d-4904-9117-2d64cd2681ff` reached v7 without honoring 
 - With locks, route order on unlocked days is the AI's (guided by `routeOrder` and the current plan).
 - No Prisma migration: `dayRhythm` is part of the requirement JSON and the new field is optional.
 - Regression test: `tripsage-79120404-locked-days.vitest.test.ts`.
+
+## ADR-61 — Departure clocks: apply the traveler's choice, then advise; show when the drive home starts (2026-11-30)
+
+- **Status:** Accepted by the owner (2026-11-30, "áp dụng rồi tư vấn, và giữ 7h theo giờ đi ngày"). Extends ADR-60 §3.
+- **Context:** On a final day that is only the drive home, the plan started it at the Day 1 clock but showed only the arrival. The chat had no field for that clock, and a requested Day 1 clock was applied without telling the traveler what it meant.
+- **Decision:**
+  1. A requested departure clock is applied to the draft first; the traveler is not asked to confirm beforehand. The draft is still saved only when the traveler saves it.
+  2. `recordTripInfo` takes `returnDepartureMinute`. Unset, the travel-only drive home keeps following the Day 1 clock (default 07:00). A clock already on the journey counts as chosen only when it differs from the journey's Day 1 clock.
+  3. After planning, the server computes with fixed rules: a pre-sunrise warning for the Day 1 departure and the travel-only return (same wording as the saved-trip assistant, S11), and `returnTiming` (start, arrival, wanted arrival, latest start that still arrives on time, sunrise). The assistant advises with these numbers only and offers choices, including keeping the traveler's clock.
+  4. These notes are advisory: no Validator check or Save eligibility changes. This adds no new threshold.
+  5. When the final day still has visits, the drive home starts after the last visit; the assistant says the return clock cannot be set directly.
+  6. The advice on a clock the traveler just asked to change is an exception to ADR-60's one-line late note.
+  7. The final day shows when the drive home starts: a departure marker on a travel-only day, otherwise "Rời điểm cuối" on the return card.
+- **Alternatives:** Ask before applying (rejected by the owner: an extra turn and pending state). Start the travel-only day at 07:30 like other mornings (rejected: keep the Day 1 clock).
+- **Consequences:** No migration; the new trip-info field is optional. The server numbers are deterministic, but the assistant's wording is not guaranteed; the pre-sunrise warning also appears with the plan's warnings. A recorded return clock cannot be reset to "follow Day 1"; the traveler states the clock they want instead.
+- Tests: `tripsage-departure-advice.vitest.test.ts`.

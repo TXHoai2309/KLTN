@@ -248,7 +248,8 @@ describe("D2 (B1, B2, Q6) — traveler-only overnightAreas, constrained fill, an
     expect(res.ok).toBe(true);
     expect(res.tripInfo.overnightAreas).toBeUndefined();
     expect(res.overnightAreasIgnored).toEqual([{ afterDay: 3, area: "TP Hà Giang" }]);
-    expect(res.note).toContain("departureMinute");
+    // ADR-61: the final day's own clock is returnDepartureMinute; departureMinute is the Day 1 departure.
+    expect(res.note).toContain("returnDepartureMinute");
     expect(emittedTripInfos.at(-1)?.overnightAreas).toBeUndefined();
   });
 

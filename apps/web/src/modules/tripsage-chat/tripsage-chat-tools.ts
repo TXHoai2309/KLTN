@@ -1,3 +1,4 @@
+import { buildDepartureAdvice } from "./tripsage-departure-advice";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 import { AppError } from "../../server/http/app-error";
@@ -407,13 +408,14 @@ const recordInputSchema = tripInfoSchema.omit({ assumedFields: true }).extend({
   dayEndMinute: tripInfoSchema.shape.dayEndMinute.describe("Giờ muộn nhất kết thúc tham quan mỗi ngày, phút trong ngày, 900-1080 (15:00-18:00)."),
   departureMinute: tripInfoSchema.shape.departureMinute.describe("Giờ khởi hành ngày đầu người dùng muốn, phút trong ngày 0-1439 (ví dụ 360 = 06:00, mặc định 420 = 07:00)."),
   firstDayStartMinute: tripInfoSchema.shape.firstDayStartMinute.describe("Giờ sớm nhất bắt đầu tham quan NGÀY 1, phút trong ngày 360-1020, khi người dùng muốn nghỉ sau chặng đi dài (ví dụ 'chiều mới đi' = 840 = 14:00). Chặng đi không đổi; chỉ điểm tham quan đầu tiên lùi lại."),
+  returnDepartureMinute: tripInfoSchema.shape.returnDepartureMinute.describe("Giờ bắt đầu chạy về ngày cuối, phút trong ngày 0-1439, khi người dùng nêu (ví dụ 'hôm về đi lúc 6h' = 360). Chỉ có tác dụng khi ngày cuối chỉ chạy xe về; chưa nêu thì bằng giờ khởi hành ngày 1."),
   returnDeadlineMinute: tripInfoSchema.shape.returnDeadlineMinute.describe("Giờ người dùng muốn về tới nơi ngày cuối, phút trong ngày 0-1439 (mặc định 1080 = 18:00). Chỉ dùng để ghi lưu ý về muộn; không giới hạn lịch ngày cuối."),
   mustIncludeDestinationIds: tripInfoSchema.shape.mustIncludeDestinationIds.describe("Danh sách id điểm bắt buộc phải có trong lịch (tối đa 4, chỉ dùng id lấy từ listDestinations; gửi [] để bỏ điểm bắt buộc)."),
   homeCity: tripInfoSchema.shape.homeCity.describe("Thành phố người dùng đang sống (chỉ tên), ví dụ TP Hồ Chí Minh."),
   mealSuggestionsDeclined: tripInfoSchema.shape.mealSuggestionsDeclined.describe("Ghi true khi người dùng từ chối gợi ý tìm quán ăn để không hỏi lại trong chuyến này."),
   lodgingKind: tripInfoSchema.shape.lodgingKind.describe("Loại chỗ ở người dùng thích (HOTEL khách sạn, HOMESTAY, GUESTHOUSE nhà nghỉ bình dân, ANY không quan trọng)."),
   flightDeclined: tripInfoSchema.shape.flightDeclined.describe("Ghi true khi người dùng từ chối đi máy bay ra Hà Nội để không tra vé máy bay cho chuyến này."),
-  overnightAreas: tripInfoSchema.shape.overnightAreas.describe("CHỈ ghi khi người dùng trực tiếp nói rõ muốn nghỉ/ngủ đêm ngày N ở khu vực X hoặc bấm chip nghỉ đêm (ví dụ [{ afterDay: 2, area: 'Đồng Văn' }]); TUYỆT ĐỐI KHÔNG tự đặt để rút ngắn chặng về (hãy dùng departureMinute hoặc bớt/đổi điểm ngày cuối); gửi [] để bỏ."),
+  overnightAreas: tripInfoSchema.shape.overnightAreas.describe("CHỈ ghi khi người dùng trực tiếp nói rõ muốn nghỉ/ngủ đêm ngày N ở khu vực X hoặc bấm chip nghỉ đêm (ví dụ [{ afterDay: 2, area: 'Đồng Văn' }]); TUYỆT ĐỐI KHÔNG tự đặt để rút ngắn chặng về (hãy dùng returnDepartureMinute hoặc bớt/đổi điểm ngày cuối); gửi [] để bỏ."),
 }).strict();
 
 const UNAVAILABLE_TEXT = "Chưa lập được lịch trình lúc này. Hãy thử lại sau.";
@@ -803,7 +805,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       tripInfo = nextTripInfo;
       context.emitTripInfo?.(tripInfo);
       const effectiveJourney = resolveEffectiveJourney(currentJourney, tripInfo);
-      if (effectiveJourney?.origin?.confirmed && (input.departureMinute !== undefined || input.returnDeadlineMinute !== undefined)) {
+      if (effectiveJourney?.origin?.confirmed && (input.departureMinute !== undefined || input.returnDepartureMinute !== undefined || input.returnDeadlineMinute !== undefined)) {
         currentJourney = effectiveJourney;
         context.emitJourney?.(effectiveJourney);
       }
@@ -820,7 +822,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         await syncCostIfTracked();
       }
       const overnightIgnoredNote = rejectedOvernightAreas.length > 0
-        ? `Đã bỏ yêu cầu nghỉ đêm không do người dùng nêu (${rejectedOvernightAreas.map(r => `đêm ${r.afterDay}: ${r.area}`).join(", ")}). Để ngày cuối đi/về sớm hơn, hãy chỉnh departureMinute, bớt/đổi điểm ngày cuối hoặc dời điểm xa sang ngày trước — không tự đặt overnightAreas.`
+        ? `Đã bỏ yêu cầu nghỉ đêm không do người dùng nêu (${rejectedOvernightAreas.map(r => `đêm ${r.afterDay}: ${r.area}`).join(", ")}). Để ngày cuối đi/về sớm hơn, hãy chỉnh returnDepartureMinute (ngày cuối chỉ chạy xe), bớt/đổi điểm ngày cuối hoặc dời điểm xa sang ngày trước — không tự đặt overnightAreas.`
         : undefined;
       return {
         ok: true as const,
@@ -1818,6 +1820,8 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           ...all.filter(c => overrides[c.id] && c.minimumDurationMinutes && overrides[c.id]! < c.minimumDurationMinutes).map(c => ({ code: "USER_SHORT_VISIT", day: null, destinationId: c.id, message: `Bạn chọn ở ${cleanPlaceDisplayName(c.name) || c.name} ${overrides[c.id]} phút, ngắn hơn mức gợi ý tối thiểu ${c.minimumDurationMinutes} phút.` })),
         ];
         if (flexNotes.length) rawResult = { ...rawResult, warnings: [...flexNotes, ...rawResult.warnings].slice(0, 80) };
+        const departureAdvice = buildDepartureAdvice(rawResult);
+        if (departureAdvice.warnings.length) rawResult = { ...rawResult, warnings: [...departureAdvice.warnings, ...rawResult.warnings].slice(0, 80) };
         if (latestAccessLeg && candidateTripInfo.startDate && candidateTripInfo.durationDays && !candidateTripInfo.tripStartDate && !candidateTripInfo.tripEndDate) {
           const span = computeCostDateSpan({
             startDate: candidateTripInfo.startDate,
@@ -1964,12 +1968,14 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           ...(missingRequiredIds.length > 0 ? { unscheduledRequiredStops: missingRequiredIds.map(cleanStopName) } : {}),
           ...(flexApplied ? { flexApplied: flexMessage } : {}),
           ...(returnAdvisory ? { returnAdvisory: returnAdvisory.message } : {}),
+          ...(departureAdvice.returnTiming ? { returnTiming: departureAdvice.returnTiming } : {}),
+          ...(departureAdvice.warnings.length ? { departureWarnings: departureAdvice.warnings.map(warning => warning.message) } : {}),
           // Without the reasons the model re-proposes blindly; tell it which day broke which rule so one repair is enough.
           ...(result.checks.some(check => check.status === "VIOLATION") ? {
             problems: result.checks.filter(check => check.status === "VIOLATION").flatMap(check => check.issues.slice(0, 6).map(issue => ({ check: check.key, day: issue.day ?? null, code: issue.code, message: issue.message }))),
             repairHint: "Có vi phạm. Đọc problems rồi chỉnh đúng ngày bị nêu (máy chủ đã thử bớt điểm kém nổi bật nhất; nếu vẫn chưa đạt thì thay điểm xa nhất của ngày đó bằng điểm gần tuyến hơn) và gọi proposeItinerary lại một lần; đừng đổi các ngày không bị nêu. Nếu vẫn không đạt, nói thẳng với người dùng nguyên nhân và đề xuất điều chỉnh.",
           } : {}),
-          note: `Lịch đầy đủ đã hiển thị cho người dùng. Chỉ nhận xét ngắn; trạng thái khác PASS nghĩa là chưa được xác nhận. ${keepDaySplit ? "Máy chủ giữ nguyên cách chia ngày bạn gửi (có ngày đã khóa) và chỉ tính giờ, kiểm tra" : "Máy chủ đã sắp thứ tự và chia ngày theo tuyến đường"}; giới thiệu đúng thứ tự trong lịch.${lockedDayNote}${survivingAddedStops.length ? ` Máy chủ đã thêm ${survivingAddedStops.map(cleanStopName).join(", ")} để lấp thời gian trống.` : ""}${relaxSpreadNote}${missingRequiredNote}${unmetOvernightNote}${returnAdvisory ? ` LƯU Ý GIỜ VỀ (chỉ để báo, không giới hạn lịch): ${returnAdvisory.message} Nêu đúng 1 câu lưu ý về muộn; KHÔNG hỏi người dùng có giữ lịch hay không và KHÔNG đề xuất đổi lịch vì giờ về.` : ""}${blockingAssumed.length > 0 ? ` Đây là bản nháp giả định (${assumedFields.join(", ")}): viết đúng một dòng nêu các giả định đang dùng, hỏi ĐÚNG MỘT câu về giả định quan trọng nhất (nơi xuất phát hoặc ngày đi), đưa giả định còn lại vào suggestReplies; lịch chưa lưu được cho tới khi xác nhận nơi xuất phát và ngày đi.` : context.features?.has("hotels") && result.days.length > 1 ? " Ngày đi và nơi xuất phát đã xác nhận: hãy gọi song song trong cùng một bước searchHotels (stays gồm các khu nghỉ đêm, gộp đêm liên tiếp cùng điểm cuối ngày) cùng estimateCosts / planAccessLeg (nếu không phụ thuộc nhau) để panel cập nhật nhanh." : " Có thể gọi song song các công cụ độc lập như searchPlaces (chỗ nghỉ) và estimateCosts trong cùng một bước."}${external.length ? " Có địa điểm ngoài danh mục (Google Maps): chưa được kiểm tra, thời gian ở lại chỉ là ước tính, lịch này chưa thể lưu." : ""}` };
+          note: `Lịch đầy đủ đã hiển thị cho người dùng. Chỉ nhận xét ngắn; trạng thái khác PASS nghĩa là chưa được xác nhận. ${keepDaySplit ? "Máy chủ giữ nguyên cách chia ngày bạn gửi (có ngày đã khóa) và chỉ tính giờ, kiểm tra" : "Máy chủ đã sắp thứ tự và chia ngày theo tuyến đường"}; giới thiệu đúng thứ tự trong lịch.${lockedDayNote}${survivingAddedStops.length ? ` Máy chủ đã thêm ${survivingAddedStops.map(cleanStopName).join(", ")} để lấp thời gian trống.` : ""}${relaxSpreadNote}${missingRequiredNote}${unmetOvernightNote}${returnAdvisory ? ` LƯU Ý GIỜ VỀ (chỉ để báo, không giới hạn lịch): ${returnAdvisory.message} Nêu đúng 1 câu lưu ý về muộn; KHÔNG hỏi người dùng có giữ lịch hay không và KHÔNG đề xuất đổi lịch vì giờ về (ngoại lệ: người dùng vừa yêu cầu đổi giờ đi hoặc giờ về thì tư vấn theo quy tắc 'Tư vấn giờ đi và giờ về').` : ""}${departureAdvice.warnings.length ? " CÓ GIỜ XUẤT PHÁT TRƯỚC BÌNH MINH: nêu rủi ro trong departureWarnings và đưa lựa chọn đổi giờ kèm lựa chọn giữ nguyên." : ""}${blockingAssumed.length > 0 ? ` Đây là bản nháp giả định (${assumedFields.join(", ")}): viết đúng một dòng nêu các giả định đang dùng, hỏi ĐÚNG MỘT câu về giả định quan trọng nhất (nơi xuất phát hoặc ngày đi), đưa giả định còn lại vào suggestReplies; lịch chưa lưu được cho tới khi xác nhận nơi xuất phát và ngày đi.` : context.features?.has("hotels") && result.days.length > 1 ? " Ngày đi và nơi xuất phát đã xác nhận: hãy gọi song song trong cùng một bước searchHotels (stays gồm các khu nghỉ đêm, gộp đêm liên tiếp cùng điểm cuối ngày) cùng estimateCosts / planAccessLeg (nếu không phụ thuộc nhau) để panel cập nhật nhanh." : " Có thể gọi song song các công cụ độc lập như searchPlaces (chỗ nghỉ) và estimateCosts trong cùng một bước."}${external.length ? " Có địa điểm ngoài danh mục (Google Maps): chưa được kiểm tra, thời gian ở lại chỉ là ước tính, lịch này chưa thể lưu." : ""}` };
       } catch (error) {
         // A plan the server rejected for its input (wrong day count, unknown id) is a correction, not one of the turn's tries.
         if (error instanceof AppError && error.code === "INVALID_AI_PLAN") {

@@ -6531,3 +6531,10 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
 - **Tests:** `npx tsc --noEmit` sạch ở `src`; `npx vitest run` — `4969 passed | 1 failed` (lỗi CSS có sẵn ở `tripsage-cost-card.vitest.test.ts`). Test mới `tripsage-79120404-locked-days.vitest.test.ts` (2 test).
 - **Known issues:** Khi có ngày khóa, thứ tự các ngày còn lại do AI đặt (máy chủ không sắp lại). Luồng chỉnh chuyến đã lưu (`trip-edit`) vẫn giữ câu lưu ý cũ về hạn về.
 - **Next step:** Chạy lại đúng kịch bản 79120404 trên bản deploy.
+
+## 2026-11-30 — Giờ bắt đầu về ngày cuối: hiển thị, đổi qua chat và tư vấn (ADR-61)
+
+- **Scope:** thẻ ngày cuối hiện giờ bắt đầu chạy về (trợ lý và trang chuyến đã lưu); `recordTripInfo` nhận `returnDepartureMinute`; giờ về mặc định đi theo giờ ngày 1; máy chủ trả `returnTiming` và cảnh báo xuất phát trước bình minh để AI tư vấn; sửa chỉ dẫn cũ dùng nhầm `departureMinute` cho ngày cuối.
+- **Tests:** `check-types` đạt. Test mới `tripsage-departure-advice.vitest.test.ts` (11 test). Cập nhật 1 kỳ vọng trong `tripsage-overnight` theo ADR-61.
+- **Known issues:** chưa thử chat thật nên chưa biết AI diễn đạt phần tư vấn thế nào. Lỗi CSS có sẵn ở `tripsage-cost-card`. Cảnh báo chạy xe quá lâu: để sau theo yêu cầu owner.
+- **DB/migration:** không đổi.

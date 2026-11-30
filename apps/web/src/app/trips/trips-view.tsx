@@ -62,6 +62,7 @@ import {
   breakfastText,
   nightRestText,
   dayDepartureMinute,
+  travelOnlyReturnStartMinute,
   ItineraryDayDepartureCard,
   ItineraryOriginDepartureCard,
   ItineraryOriginReturnCard,
@@ -1722,6 +1723,8 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                 const outboundPlanLeg = trip.journey?.plan?.legs.find((l) => l.kind === "OUTBOUND");
                 const returnPlanLeg = trip.journey?.plan?.legs.find((l) => l.kind === "RETURN");
 
+                const returnOnlyStart = travelOnlyReturnStartMinute(trip.journey?.plan?.legs, day.dayIndex, trip.days.length, day.visits.length);
+
                 const timelineDay: DayTimelineDay = {
                   dayIndex: day.dayIndex,
                   localDate: day.localDate,
@@ -1749,10 +1752,10 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                         })}
                         hasAccessLeg={hasAccessLeg}
                       />
-                    ) : day.dayIndex > 1 && previousOvernightArea && day.visits.length > 0 ? (
+                    ) : day.dayIndex > 1 && previousOvernightArea && (day.visits.length > 0 || returnOnlyStart !== null) ? (
                       <ItineraryDayDepartureCard
                         fromLabel={previousOvernightArea}
-                        startMinute={dayDepartureMinute(trip.journey?.plan?.legs, day.dayIndex, day.visits[0]?.destination.id)}
+                        startMinute={returnOnlyStart ?? dayDepartureMinute(trip.journey?.plan?.legs, day.dayIndex, day.visits[0]?.destination.id)}
                       />
                     ) : undefined,
                   breakfast:
@@ -1770,6 +1773,8 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                       <ItineraryOriginReturnCard
                         originLabel={cleanOriginLabel ?? trip.journey.journey.origin.label}
                         endMinute={returnPlanLeg?.endMinute ?? null}
+                        startMinute={returnOnlyStart !== null && previousOvernightArea ? null : returnPlanLeg?.startMinute ?? null}
+                        travelOnlyDay={returnOnlyStart !== null}
                         returnDeadlineMinute={trip.journey.journey.returnDeadlineMinute ?? null}
                         returnLeg={
                           returnPlanLeg
