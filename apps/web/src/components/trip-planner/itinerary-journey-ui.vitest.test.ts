@@ -162,7 +162,7 @@ describe("Itinerary Journey UI (Tickets 03, 04, 05)", () => {
       expect(html).toContain("Bến xe Mỹ Đình, Hà Nội");
       expect(html).toContain("Điểm kết thúc hành trình");
       expect(html).toContain("Về đến nơi: 20:15");
-      expect(html).toContain("Hạn về: 21:00");
+      expect(html).not.toContain("Hạn về");
       expect(html).toContain("Hoàn thành");
     });
 

@@ -68,7 +68,7 @@ describe("ADR-57 (D1 & D4): return deadline advisory & flexible mandatory lunch"
       expect.arrayContaining([
         expect.objectContaining({
           code: "RETURN_DEADLINE_MISSED",
-          message: expect.stringContaining("18:00"),
+          message: expect.stringContaining("khá muộn"),
         }),
       ]),
     );

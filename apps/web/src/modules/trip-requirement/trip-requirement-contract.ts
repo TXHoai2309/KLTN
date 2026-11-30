@@ -287,6 +287,8 @@ export const dayRhythmSchema = z
   .object({
     lunchMinutes: z.number().int().min(60).max(120),
     dayEndMinute: z.number().int().min(900).max(1080),
+    /** Earliest Day 1 visit (e.g. 840 = 14:00) to rest after a long arrival; the outbound leg itself is unchanged. */
+    firstDayStartMinute: z.number().int().min(360).max(1020).optional(),
   })
   .strict();
 export type DayRhythm = z.infer<typeof dayRhythmSchema>;

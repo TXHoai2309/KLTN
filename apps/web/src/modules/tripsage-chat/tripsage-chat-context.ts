@@ -58,6 +58,8 @@ export const tripInfoSchema = z.object({
   /** Day rhythm (ADR-42 §3): lunch 60-120 min, latest visit end 15:00-18:00 (minutes of the day). */
   lunchMinutes: z.number().int().min(60).max(120).optional(),
   dayEndMinute: z.number().int().min(900).max(1080).optional(),
+  /** Earliest Day 1 visit when the traveler wants to rest after arriving (e.g. "chiều mới đi"), 06:00-17:00. */
+  firstDayStartMinute: z.number().int().min(360).max(1020).optional(),
   /** Departure and final-day return deadline clocks recorded in chat (ADR-43, minutes of the day 0-1439). */
   departureMinute: clock.optional(),
   returnDeadlineMinute: clock.optional(),

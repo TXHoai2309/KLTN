@@ -150,7 +150,7 @@ describe("Saved Journey & Privacy UI (Tickets 06, 08, 09)", () => {
 
       // Timeline has return card on Day 2
       expect(html).toContain("Về đến nơi: 18:30");
-      expect(html).toContain("Hạn về: 19:00");
+      expect(html).not.toContain("Hạn về: 19:00");
       expect(html).toContain("Điểm kết thúc hành trình");
     });
 

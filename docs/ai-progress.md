@@ -6524,3 +6524,10 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
 - Biểu mẫu `/trips/new` giao việc lập lịch cho Trợ lý AI khi chat khả dụng; nếu không thì dùng trang xem trước cũ (ADR-59). Ngừng thu thập hạn chế đi lại trên biểu mẫu.
 - Kiểm: typecheck đạt; Vitest 4977 đạt, 237 bỏ qua, 1 lỗi CSS có sẵn (`tripsage-cost-card`, lỗi cả khi không có thay đổi). `npm run build` và `git diff --check` đạt. Không đổi schema, không migration. Nhánh `master`.
 - Chưa làm: thử trình duyệt với tài khoản thật; sửa swimlane P02-A, DFD1, DFD2 và báo cáo.
+
+## 2026-11-30 — Khóa ngày theo yêu cầu, giờ bắt đầu Ngày 1, bỏ giới hạn giờ về (ADR-60, ca 79120404)
+
+- **Scope:** `proposeItinerary` nhận `lockedDays` (giữ nguyên cách chia ngày, không lấp điểm, không chia lại); `firstDayStartMinute` qua `recordTripInfo` → `dayRhythm`; giờ về mong muốn chỉ còn là lưu ý "về muộn", không còn tính vào cách chia ngày, AI không hỏi lại; thẻ về bỏ "Hạn về".
+- **Tests:** `npx tsc --noEmit` sạch ở `src`; `npx vitest run` — `4969 passed | 1 failed` (lỗi CSS có sẵn ở `tripsage-cost-card.vitest.test.ts`). Test mới `tripsage-79120404-locked-days.vitest.test.ts` (2 test).
+- **Known issues:** Khi có ngày khóa, thứ tự các ngày còn lại do AI đặt (máy chủ không sắp lại). Luồng chỉnh chuyến đã lưu (`trip-edit`) vẫn giữ câu lưu ý cũ về hạn về.
+- **Next step:** Chạy lại đúng kịch bản 79120404 trên bản deploy.

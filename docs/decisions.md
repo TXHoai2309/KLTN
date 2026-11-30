@@ -1432,3 +1432,30 @@ Partially supersede `ADR-47` **for cost estimates (`kind: "COST"`) only** (fligh
   5. `/trips/new` stops collecting mobility constraints (form, AI fill, old drafts). The data model, Validator and saved-trip display are unchanged. This narrows the Product Spec intake list for this form only.
 - **Alternatives:** Hand an already generated proposal to the chat (rejected: two copies, and the chat re-plans without some form inputs). Teach the chat and Save checks to carry mobility constraints (rejected for now: more change for a check that can only report insufficient data).
 - **Consequences:** The assistant chooses stops for this entry point, so results can differ between runs and cost an AI call. A searched origin is not restored after a reload, as in the existing chat. No migration.
+
+## ADR-60 — Traveler-locked days, Day 1 start clock, return clock as advisory only (2026-11-30)
+
+- **Status:** Accepted by the owner (2026-11-30, "dc rồi làm đi, bỏ cho tôi cái giờ về là 18H đi, ngày về k để giới hạn"). Amends ADR-55 §1 and §5 and ADR-57 (D1).
+- **Date:** 2026-11-30
+
+### Context
+
+Conversation `79120404-e19d-4904-9117-2d64cd2681ff` reached v7 without honoring "ngày 1 chỉ Núi Cấm, chiều mới đi; ngày 5 thêm 1–2 điểm". The AI understood the request, but `proposeItinerary` re-split every whole-plan proposal (ADR-55 §1), filled Day 1's free morning (ADR-55 §5), had no Day 1 start clock, and the desired return clock still weighed against last-day stops.
+
+### Decision
+
+1. **Locked days.** `proposeItinerary` takes `lockedDays`: the days whose content the traveler stated. With any locked day the server keeps the AI's whole day split: no `arrangeTripRoute` re-split or fill, no boundary repartition (also not in the overtime repair's last step), and required stops are never pushed into a locked day. Overtime repair still runs and protects locked-day stops. The tool result reports how each locked day came out.
+2. **Day 1 start clock.** `firstDayStartMinute` (06:00–17:00) is recorded with `recordTripInfo` and carried as `dayRhythm.firstDayStartMinute`. Day 1 visits start at `max(outbound arrival, firstDayStartMinute)`; the outbound leg and its end clock are unchanged, so the Validator's leg checks are unchanged.
+3. **Return clock is advisory only.** The desired return clock (default 18:00) no longer adds any cost to day balancing and the assistant no longer asks whether to keep a late plan; it states a one-line "về muộn" note. The return card shows only the arrival clock. Driving past midnight stays a Validator violation.
+
+### Alternatives
+
+- Lock only the named days and re-arrange the rest: deferred; `arrangeTripRoute` orders one chain for the whole trip and would need a segment mode.
+- Shift the outbound leg's end to the Day 1 clock: rejected, the Validator checks leg end = start + driving + rest exactly.
+
+### Consequences
+
+- Without `lockedDays`, ADR-55 behavior is unchanged.
+- With locks, route order on unlocked days is the AI's (guided by `routeOrder` and the current plan).
+- No Prisma migration: `dayRhythm` is part of the requirement JSON and the new field is optional.
+- Regression test: `tripsage-79120404-locked-days.vitest.test.ts`.

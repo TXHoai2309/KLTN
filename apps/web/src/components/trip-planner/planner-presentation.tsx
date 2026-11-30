@@ -845,14 +845,14 @@ export function ItineraryOriginReturnCard({ originLabel, endMinute, returnDeadli
   const lateBeyondWish = endMinute != null && returnDeadlineMinute != null && endMinute > returnDeadlineMinute;
   return (
     <BoundaryStop
-      time={`Về đến nơi: ${journeyClock(endMinute)} · Hạn về: ${journeyClock(returnDeadlineMinute)}`}
+      time={`Về đến nơi: ${journeyClock(endMinute)}`}
       title="Hoàn thành · Điểm kết thúc hành trình"
       originLabel={originLabel}
       leg={returnLeg}
     >
       {lateBeyondWish && (
         <p className="planner-boundary-note">
-          Lưu ý: dự kiến về trễ hơn khung giờ mong muốn (chuyến vẫn lưu được bình thường; bạn có thể đi sớm hơn ngày cuối hoặc bớt điểm cuối nếu muốn).
+          Lưu ý: về muộn. Nên nghỉ đủ dọc đường và tránh chạy xe đèo khi trời tối.
         </p>
       )}
     </BoundaryStop>

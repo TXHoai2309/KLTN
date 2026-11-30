@@ -128,6 +128,8 @@ export async function repairOvertimeItinerary(input: {
   deadlineMs?: number;
   onProgress?: (detail: string) => void;
   scheduler?: typeof scheduleSelection;
+  /** Traveler-locked days: the last-resort boundary repartition would move their stops, so it is skipped. */
+  keepDaySplit?: boolean;
 }): Promise<OvertimeRepairOutcome> {
   const runScheduler = input.scheduler ?? scheduleSelection;
   const violationChecks = (r: PlannerResult) => r.checks.filter(check => check.status === "VIOLATION").length;
@@ -274,7 +276,7 @@ export async function repairOvertimeItinerary(input: {
       rawResult = compactAttempt;
       compactApplied = true;
     }
-    if (violationChecks(rawResult) > 0 && input.scheduleOpts) {
+    if (violationChecks(rawResult) > 0 && input.scheduleOpts && !input.keepDaySplit) {
       const repartitioned = await runScheduler(flexNeeds, { days: currentDays }, currentChosen, input.routes, input.now, undefined, undefined, { allowBoundaryRepartition: true }).catch(() => null);
       if (repartitioned && isBetter(repartitioned, rawResult)) {
         rawResult = repartitioned;
@@ -373,7 +375,8 @@ export function missingTripInfo(input: { transport?: string | null; durationDays
 }
 
 const proposeInputSchema = z.object({
-  selection: planningSelectionSchema.optional().describe("days[i] là danh sách id điểm đến (lấy từ listDestinations, hoặc scheduleId từ searchPlaces của cùng lượt) của ngày i+1; số ngày phải đúng bằng số ngày đã ghi; tối đa 8 điểm mỗi ngày. Máy chủ tự sắp thứ tự và chia lại ngày theo tuyến đường; cách chia ngày của bạn chỉ là gợi ý."),
+  selection: planningSelectionSchema.optional().describe("days[i] là danh sách id điểm đến (lấy từ listDestinations, hoặc scheduleId từ searchPlaces của cùng lượt) của ngày i+1; số ngày phải đúng bằng số ngày đã ghi; tối đa 8 điểm mỗi ngày. Máy chủ tự sắp thứ tự và chia lại ngày theo tuyến đường; cách chia ngày của bạn chỉ là gợi ý, trừ khi gửi lockedDays."),
+  lockedDays: z.array(z.number().int().min(1).max(14)).max(14).optional().describe("Số thứ tự các ngày người dùng đã nói rõ nội dung (ví dụ 'ngày 1 chỉ Núi Cấm' → [1]). Khi có: máy chủ giữ đúng các điểm bạn đặt cho MỌI ngày (không chia lại, không tự thêm điểm), chỉ tính giờ và kiểm tra. Khi đó hãy giữ các ngày còn lại theo lịch hiện tại và theo routeOrder."),
   visitMinutes: z.record(z.string().min(1).max(160), z.number().int().min(15).max(600)).optional().describe("CHỈ khi người dùng tự nói muốn ở một điểm bao lâu: id điểm → số phút (ví dụ 30). Được phép ngắn hơn gợi ý; hệ thống sẽ ghi chú điều đó."),
 }).strict();
 
@@ -403,7 +406,8 @@ const recordInputSchema = tripInfoSchema.omit({ assumedFields: true }).extend({
   lunchMinutes: tripInfoSchema.shape.lunchMinutes.describe("Độ dài nghỉ trưa người dùng muốn, 60-120 phút."),
   dayEndMinute: tripInfoSchema.shape.dayEndMinute.describe("Giờ muộn nhất kết thúc tham quan mỗi ngày, phút trong ngày, 900-1080 (15:00-18:00)."),
   departureMinute: tripInfoSchema.shape.departureMinute.describe("Giờ khởi hành ngày đầu người dùng muốn, phút trong ngày 0-1439 (ví dụ 360 = 06:00, mặc định 420 = 07:00)."),
-  returnDeadlineMinute: tripInfoSchema.shape.returnDeadlineMinute.describe("Hạn về ngày cuối người dùng muốn, phút trong ngày 0-1439 (mặc định 1080 = 18:00)."),
+  firstDayStartMinute: tripInfoSchema.shape.firstDayStartMinute.describe("Giờ sớm nhất bắt đầu tham quan NGÀY 1, phút trong ngày 360-1020, khi người dùng muốn nghỉ sau chặng đi dài (ví dụ 'chiều mới đi' = 840 = 14:00). Chặng đi không đổi; chỉ điểm tham quan đầu tiên lùi lại."),
+  returnDeadlineMinute: tripInfoSchema.shape.returnDeadlineMinute.describe("Giờ người dùng muốn về tới nơi ngày cuối, phút trong ngày 0-1439 (mặc định 1080 = 18:00). Chỉ dùng để ghi lưu ý về muộn; không giới hạn lịch ngày cuối."),
   mustIncludeDestinationIds: tripInfoSchema.shape.mustIncludeDestinationIds.describe("Danh sách id điểm bắt buộc phải có trong lịch (tối đa 4, chỉ dùng id lấy từ listDestinations; gửi [] để bỏ điểm bắt buộc)."),
   homeCity: tripInfoSchema.shape.homeCity.describe("Thành phố người dùng đang sống (chỉ tên), ví dụ TP Hồ Chí Minh."),
   mealSuggestionsDeclined: tripInfoSchema.shape.mealSuggestionsDeclined.describe("Ghi true khi người dùng từ chối gợi ý tìm quán ăn để không hỏi lại trong chuyến này."),
@@ -1525,7 +1529,13 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       try {
         if (!input.selection) throw new AppError("INVALID_AI_PLAN", "Thiếu danh sách điểm đến theo ngày. Hãy gọi listDestinations rồi chọn điểm.", 422);
         if (input.selection.days.length !== effective.durationDays) throw new AppError("INVALID_AI_PLAN", `Lịch phải có đúng ${effective.durationDays} ngày như đã ghi. Muốn đổi số ngày thì hỏi người dùng rồi ghi bằng recordTripInfo.`, 422);
-        const dayRhythm = effective.lunchMinutes !== undefined || effective.dayEndMinute !== undefined ? { lunchMinutes: effective.lunchMinutes ?? 60, dayEndMinute: effective.dayEndMinute ?? 1080 } : undefined;
+        const dayRhythm = effective.lunchMinutes !== undefined || effective.dayEndMinute !== undefined || effective.firstDayStartMinute !== undefined
+          ? {
+              lunchMinutes: effective.lunchMinutes ?? 60,
+              dayEndMinute: effective.dayEndMinute ?? (effective.pace === "RELAXED" ? 1020 : 1080),
+              ...(effective.firstDayStartMinute !== undefined ? { firstDayStartMinute: effective.firstDayStartMinute } : {}),
+            }
+          : undefined;
         const requirement = tripRequirementInputSchema.parse({ startDate: effective.startDate ?? null, durationDays: effective.durationDays, transport: effective.transport, interests: effective.interests, pace: effective.pace, journey: effectiveJourney, ...(dayRhythm ? { dayRhythm } : {}) });
         context.emitPlanProgress?.({ step: "SELECT", state: "running" });
         const base = await candidates();
@@ -1535,6 +1545,9 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         }
         context.emitPlanProgress?.({ step: "SELECT", state: "done" });
         const rawResolvedDays = input.selection.days.map(day => day.map(resolveCatalogRef));
+        // Traveler-locked days (e.g. "ngày 1 chỉ Núi Cấm"): the AI's whole day split is kept; no re-split, no fill.
+        const lockedDays = new Set((input.lockedDays ?? []).filter(day => day >= 1 && day <= input.selection!.days.length));
+        const keepDaySplit = lockedDays.size > 0;
         const usableById = new Map(usableBase.map(c => [c.id, c]));
         // Point 1: deterministically arrange stops so each requested overnight day ends in/near its target area.
         const arrangedDays = effectiveOvernightAreas.length > 0
@@ -1556,7 +1569,9 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           // The route arranger re-orders the whole chain, so the seed day only matters as a starting point.
           const days = resolvedSelection.days.map(day => [...day]);
           for (const id of unselectedRequired) {
-            const target = days.reduce((best, day, idx) => (idx > 0 && day.length < days[best]!.length ? idx : best), days.length > 1 ? 1 : 0);
+            const open = days.map((_, idx) => idx).filter(idx => !lockedDays.has(idx + 1));
+            if (open.length === 0) continue;
+            const target = open.reduce((best, idx) => (idx > 0 && days[idx]!.length < days[best]!.length ? idx : best), open.find(idx => idx > 0) ?? open[0]!);
             days[target]!.push(id);
           }
           resolvedSelection = { days };
@@ -1712,7 +1727,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           ? await context.planning.travelLookup(requirement.transport, chosen).catch(() => null)
           : null;
         let addedStops: string[] = [];
-        if (!reshuffleOfShown && pickedIds.length > 0 && pickedIds.every(id => chosenById.has(id))) {
+        if (!reshuffleOfShown && !keepDaySplit && pickedIds.length > 0 && pickedIds.every(id => chosenById.has(id))) {
           const arranged = await arrangeTripRoute({
             requirement,
             days: resolvedSelection.days.map(day => day.map(id => chosenById.get(id)!)),
@@ -1737,9 +1752,9 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         // Point 1: when explicit overnight constraints exist, disable boundary repartitioning first so planJourney
         // cannot shift the requested overnight stop out of its day (e.g. L4 Day 2 Đồng Văn).
         const scheduleOpts =
-          effectiveOvernightAreas.length > 0 || journeyPreferences
+          effectiveOvernightAreas.length > 0 || journeyPreferences || keepDaySplit
             ? {
-                ...(effectiveOvernightAreas.length > 0 ? { allowBoundaryRepartition: false } : {}),
+                ...(effectiveOvernightAreas.length > 0 || keepDaySplit ? { allowBoundaryRepartition: false } : {}),
                 ...(journeyPreferences ? { journeyPreferences } : {}),
               }
             : undefined;
@@ -1771,7 +1786,10 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             scheduleOpts,
             addedStopIds: addedSet,
             requiredIds: new Set(requiredDestinationIds),
-            protectedOvernightIds: protectedOvernightEnds,
+            protectedOvernightIds: keepDaySplit
+              ? new Set([...protectedOvernightEnds, ...resolvedSelection.days.filter((_, idx) => lockedDays.has(idx + 1)).flat()])
+              : protectedOvernightEnds,
+            keepDaySplit,
             overrides,
             onProgress: detail => context.emitPlanProgress?.({ step: "VALIDATE", state: "running", detail }),
           });
@@ -1859,8 +1877,6 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           );
         } else if (result.checks.some(check => check.status === "VIOLATION")) {
           context.emitQuickReplies?.(statedDate?.tentative ? ["Đổi ngày", "Bớt điểm", "Đi thong thả hơn", "Giữ bản nháp này"] : ["Bớt điểm", "Đi thong thả hơn", "Giữ bản nháp này"]);
-        } else if (returnAdvisory) {
-          context.emitQuickReplies?.(["Giữ lịch này", "Đi sớm hơn ngày cuối", "Bớt điểm ngày cuối"]);
         } else if (statedDate?.tentative) {
           context.emitQuickReplies?.(["Đổi ngày", "Xem bảng chi phí", "Đổi nhịp đi"]);
         }
@@ -1917,6 +1933,16 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         const unmetOvernightNote = overnightCheck.unmet.length > 0
           ? ` QUAN TRỌNG — CHƯA XẾP ĐƯỢC NGHỈ ĐÊM THEO YÊU CẦU: ${overnightCheck.unmet.map(u => u.explanation).join(" ")} Hãy giải thích lý do cụ thể này cho người dùng và đặt câu hỏi kết xoay quanh đúng vấn đề nghỉ đêm kèm các nút giải quyết ${JSON.stringify(overnightCheck.unmet[0]!.chips)} (TUYỆT ĐỐI KHÔNG chuyển sang hỏi vé xe hay quán ăn).`
           : "";
+        // H4: tell the model exactly how each locked day came out, so it reports facts instead of guessing.
+        const lockedDayReport = [...lockedDays].sort((a, b) => a - b).map(day => {
+          const wanted = resolvedSelection.days[day - 1] ?? [];
+          const got = result.days.find(d => d.day === day)?.stops.map(stop => stop.destination.id) ?? [];
+          const missing = wanted.filter(id => !got.includes(id));
+          return missing.length === 0
+            ? `Ngày ${day} giữ đúng yêu cầu (${got.map(cleanStopName).join(", ") || "không có điểm"}).`
+            : `Ngày ${day} chưa giữ được ${missing.map(cleanStopName).join(", ")} vì không vừa thời gian trong ngày.`;
+        });
+        const lockedDayNote = lockedDayReport.length ? ` CÁC NGÀY ĐÃ KHÓA THEO YÊU CẦU: ${lockedDayReport.join(" ")} Nói đúng kết quả này.` : "";
         const relaxSpreadNote = relaxSignals.relaxAddDayMode
           ? " CHẾ ĐỘ GIÃN LỊCH ĐÃ BẬT (S14): máy chủ đã giãn lịch, giữ số điểm hiện có (không lấp thêm điểm mới, chỉ bổ sung điểm bắt buộc nếu trước đó bị rơi), chia lại đều sang số ngày mới và kéo đêm cuối về gần TP Hà Giang để về sớm hơn. Trong câu trả lời PHẢI nói rõ đã giãn lịch, giữ số điểm, về sớm hơn và TUYỆT ĐỐI KHÔNG gợi ý thêm điểm tham quan mới."
           : "";
@@ -1943,7 +1969,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             problems: result.checks.filter(check => check.status === "VIOLATION").flatMap(check => check.issues.slice(0, 6).map(issue => ({ check: check.key, day: issue.day ?? null, code: issue.code, message: issue.message }))),
             repairHint: "Có vi phạm. Đọc problems rồi chỉnh đúng ngày bị nêu (máy chủ đã thử bớt điểm kém nổi bật nhất; nếu vẫn chưa đạt thì thay điểm xa nhất của ngày đó bằng điểm gần tuyến hơn) và gọi proposeItinerary lại một lần; đừng đổi các ngày không bị nêu. Nếu vẫn không đạt, nói thẳng với người dùng nguyên nhân và đề xuất điều chỉnh.",
           } : {}),
-          note: `Lịch đầy đủ đã hiển thị cho người dùng. Chỉ nhận xét ngắn; trạng thái khác PASS nghĩa là chưa được xác nhận. Máy chủ đã sắp thứ tự và chia ngày theo tuyến đường; giới thiệu đúng thứ tự trong lịch.${survivingAddedStops.length ? ` Máy chủ đã thêm ${survivingAddedStops.map(cleanStopName).join(", ")} để lấp thời gian trống.` : ""}${relaxSpreadNote}${missingRequiredNote}${unmetOvernightNote}${returnAdvisory ? ` QUAN TRỌNG — LƯU Ý GIỜ VỀ (KHÔNG CHẶN LƯU): ${returnAdvisory.message} Hãy nêu ngắn gọn 1 câu về giờ về dự kiến so với giờ mong muốn, khẳng định CHUYẾN VẪN LƯU ĐƯỢC (tuyệt đối KHÔNG gạ thêm ngày hay nhận là AI lên sai lịch), rồi mời chọn giữ lịch hoặc chỉnh nhẹ.` : ""}${blockingAssumed.length > 0 ? ` Đây là bản nháp giả định (${assumedFields.join(", ")}): viết đúng một dòng nêu các giả định đang dùng, hỏi ĐÚNG MỘT câu về giả định quan trọng nhất (nơi xuất phát hoặc ngày đi), đưa giả định còn lại vào suggestReplies; lịch chưa lưu được cho tới khi xác nhận nơi xuất phát và ngày đi.` : context.features?.has("hotels") && result.days.length > 1 ? " Ngày đi và nơi xuất phát đã xác nhận: hãy gọi song song trong cùng một bước searchHotels (stays gồm các khu nghỉ đêm, gộp đêm liên tiếp cùng điểm cuối ngày) cùng estimateCosts / planAccessLeg (nếu không phụ thuộc nhau) để panel cập nhật nhanh." : " Có thể gọi song song các công cụ độc lập như searchPlaces (chỗ nghỉ) và estimateCosts trong cùng một bước."}${external.length ? " Có địa điểm ngoài danh mục (Google Maps): chưa được kiểm tra, thời gian ở lại chỉ là ước tính, lịch này chưa thể lưu." : ""}` };
+          note: `Lịch đầy đủ đã hiển thị cho người dùng. Chỉ nhận xét ngắn; trạng thái khác PASS nghĩa là chưa được xác nhận. ${keepDaySplit ? "Máy chủ giữ nguyên cách chia ngày bạn gửi (có ngày đã khóa) và chỉ tính giờ, kiểm tra" : "Máy chủ đã sắp thứ tự và chia ngày theo tuyến đường"}; giới thiệu đúng thứ tự trong lịch.${lockedDayNote}${survivingAddedStops.length ? ` Máy chủ đã thêm ${survivingAddedStops.map(cleanStopName).join(", ")} để lấp thời gian trống.` : ""}${relaxSpreadNote}${missingRequiredNote}${unmetOvernightNote}${returnAdvisory ? ` LƯU Ý GIỜ VỀ (chỉ để báo, không giới hạn lịch): ${returnAdvisory.message} Nêu đúng 1 câu lưu ý về muộn; KHÔNG hỏi người dùng có giữ lịch hay không và KHÔNG đề xuất đổi lịch vì giờ về.` : ""}${blockingAssumed.length > 0 ? ` Đây là bản nháp giả định (${assumedFields.join(", ")}): viết đúng một dòng nêu các giả định đang dùng, hỏi ĐÚNG MỘT câu về giả định quan trọng nhất (nơi xuất phát hoặc ngày đi), đưa giả định còn lại vào suggestReplies; lịch chưa lưu được cho tới khi xác nhận nơi xuất phát và ngày đi.` : context.features?.has("hotels") && result.days.length > 1 ? " Ngày đi và nơi xuất phát đã xác nhận: hãy gọi song song trong cùng một bước searchHotels (stays gồm các khu nghỉ đêm, gộp đêm liên tiếp cùng điểm cuối ngày) cùng estimateCosts / planAccessLeg (nếu không phụ thuộc nhau) để panel cập nhật nhanh." : " Có thể gọi song song các công cụ độc lập như searchPlaces (chỗ nghỉ) và estimateCosts trong cùng một bước."}${external.length ? " Có địa điểm ngoài danh mục (Google Maps): chưa được kiểm tra, thời gian ở lại chỉ là ước tính, lịch này chưa thể lưu." : ""}` };
       } catch (error) {
         // A plan the server rejected for its input (wrong day count, unknown id) is a correction, not one of the turn's tries.
         if (error instanceof AppError && error.code === "INVALID_AI_PLAN") {

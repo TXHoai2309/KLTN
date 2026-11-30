@@ -94,6 +94,18 @@ _Avoid_: Fixed time block, scheduled visit, validation blocker.
 Mốc mở đầu timeline của mỗi ngày: rời từ đâu (nơi xuất phát, điểm tập kết hoặc khu vực nghỉ đêm tối trước) và khoảng mấy giờ, trước chặng tới điểm tham quan đầu tiên. Ở các ngày giữa, giờ xuất phát là giờ ước tính lùi từ giờ tới điểm đầu tiên, không phải mốc bị khóa.
 _Avoid_: First attraction, day route header, fixed start time.
 
+**Locked day (ngày đã khóa)**:
+Ngày mà người đi đã nói rõ nội dung (ví dụ "ngày 1 chỉ Núi Cấm"). Ngày đã khóa giữ đúng các điểm người đi nêu: không bị chia lại theo tuyến và không được tự thêm điểm vào chỗ trống.
+_Avoid_: Required stop, overnight area constraint.
+
+**Day 1 start clock (giờ bắt đầu tham quan Ngày 1)**:
+Giờ sớm nhất người đi muốn bắt đầu tham quan trong Ngày 1, để nghỉ sau chặng đi dài. Chặng đi không đổi; chỉ điểm tham quan đầu tiên lùi lại.
+_Avoid_: Departure time, outbound arrival.
+
+**Desired return clock (giờ muốn về)**:
+Giờ người đi muốn về tới nơi vào ngày cuối. Giờ này không giới hạn lịch ngày cuối; nếu dự kiến về muộn hơn thì lịch chỉ ghi một lưu ý về muộn.
+_Avoid_: Return deadline, hard limit.
+
 **Advisory notice (lưu ý linh động)**:
 Thông báo tư vấn gắn trên lịch trình khi giờ về dự kiến muộn hơn khung giờ mong muốn hoặc giờ nghỉ trưa lệch khung quen thuộc, kèm gợi ý điều chỉnh tùy chọn mà không đánh vi phạm hay khóa lưu chuyến.
 _Avoid_: Validation violation, save blocker.

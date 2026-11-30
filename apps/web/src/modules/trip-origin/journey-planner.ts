@@ -93,16 +93,14 @@ function softNightPenalty(
   return { cost, load };
 }
 
-function returnExcessCost(
-  end: number,
-  returnDeadlineMinute: number | null | undefined,
-  relaxMode: boolean,
-): number {
-  if (end >= 1440) return 100;
-  if (returnDeadlineMinute != null && end > returnDeadlineMinute) {
-    return relaxMode ? 5 + Math.min(25, Math.ceil((end - returnDeadlineMinute) / 30)) : 5;
-  }
-  return 0;
+// Owner decision 2026-11-30: the desired return clock never shapes the plan, it only adds a "về muộn" advisory.
+// Driving past midnight stays out of scope (Validator: OVERNIGHT_DRIVING_UNSUPPORTED).
+function returnExcessCost(end: number): number {
+  return end >= 1440 ? 100 : 0;
+}
+/** Day 1 visits start no earlier than the traveler's rest-after-arrival clock; the outbound leg is unchanged. */
+export function firstDayVisitStart(requirement: Pick<TripRequirementInput, "dayRhythm">, arrival: number): number {
+  return Math.max(arrival, requirement.dayRhythm?.firstDayStartMinute ?? 0);
 }
 
 function journeyPreferenceScore(
@@ -121,7 +119,7 @@ function journeyPreferenceScore(
   if (preferences.relaxSpreadAndPullReturn) {
     const returnLeg = plan.legs.find(leg => leg.kind === "RETURN");
     if (returnLeg?.endMinute != null && returnLeg.endMinute < 1440) {
-      total += returnExcessCost(returnLeg.endMinute, requirement.journey?.returnDeadlineMinute, true);
+      total += returnExcessCost(returnLeg.endMinute);
     }
   }
   return total;
@@ -280,7 +278,7 @@ function balanceJourneyDays(requirement: TripRequirementInput, stops: readonly P
   const farOrigin = isFarOrigin(requirement);
   const relaxMode = Boolean(preferences?.relaxSpreadAndPullReturn);
   const returnMinutes = (start: number, driven: number) => start + Math.ceil(returning.durationSeconds! / 60) + driveWithRest(returning.durationSeconds!, driven, restProfileOf(requirement)).restMinutes;
-  const returnCost = (end: number) => returnExcessCost(end, journey.returnDeadlineMinute, relaxMode);
+  const returnCost = (end: number) => returnExcessCost(end);
   const costOfDay = (dayIndex: number, offset: number, count: number) => {
     const isLast = dayIndex === dayCount - 1;
     if (!count) {
@@ -304,7 +302,7 @@ function balanceJourneyDays(requirement: TripRequirementInput, stops: readonly P
         restBefore.set(stop.id, 0);
         if (dayIndex === 0) {
           const drive = driveWithRest(outbound.durationSeconds!, 0, restProfileOf(requirement));
-          start = journey.departureMinute! + Math.ceil(outbound.durationSeconds! / 60) + drive.restMinutes;
+          start = firstDayVisitStart(requirement, journey.departureMinute! + Math.ceil(outbound.durationSeconds! / 60) + drive.restMinutes);
           driven = drive.accumulatedSeconds;
         }
       } else {
@@ -427,7 +425,7 @@ export function scheduleJourneyEvidence(requirement: TripRequirementInput, selec
     }
   }
   const outboundArrival = departure === null || outbound.status !== "VERIFIED" ? null : departure + Math.ceil(outbound.durationSeconds! / 60) + (rests.get(first?.id ?? "") ?? 0);
-  starts.set(1, outboundArrival);
+  starts.set(1, outboundArrival === null ? null : firstDayVisitStart(requirement, outboundArrival));
   const days = schedulePlannerDays(requirement, selected, transfer, { starts, restBefore, fixedArrivals });
   if (returnOnly) accumulated = 0;
   const returnRest = returning.status === "VERIFIED" && accumulated !== null ? driveWithRest(returning.durationSeconds!, accumulated, restProfileOf(requirement)).restMinutes : null;
@@ -436,7 +434,7 @@ export function scheduleJourneyEvidence(requirement: TripRequirementInput, selec
   const returnEnd = returnStart === null || returning.status !== "VERIFIED" || returnRest === null ? null : returnStart + Math.ceil(returning.durationSeconds! / 60) + returnRest;
   const legs: JourneyPlan["legs"] = [];
   if (first) legs.push({ kind: "OUTBOUND", day: 1, from: { kind: "ORIGIN" }, to: { kind: "ATTRACTION", destinationId: first.id }, route: outbound,
-    startMinute: departure, endMinute: starts.get(1) ?? null, restMinutes: rests.get(first.id) ?? null });
+    startMinute: departure, endMinute: outboundArrival, restMinutes: rests.get(first.id) ?? null });
   for (const [index, current] of stops.entries()) {
     if (index === 0) continue;
     const previous = stops[index - 1]!;
@@ -492,7 +490,7 @@ export function scheduleJourneyEvidence(requirement: TripRequirementInput, selec
       code: "RETURN_DEADLINE_MISSED",
       day: requirement.durationDays,
       destinationId: null,
-      message: `Lưu ý: dự kiến về tới nơi lúc ${formatClock(returnEnd)}, muộn hơn khung giờ mong muốn ${formatClock(requirement.journey.returnDeadlineMinute)} (chuyến vẫn đủ điều kiện lưu; bạn có thể giữ lịch này hoặc chỉnh giờ đi/bớt điểm cuối nếu muốn).`,
+      message: `Lưu ý: dự kiến về tới nơi khoảng ${formatClock(returnEnd)}, khá muộn. Nên nghỉ đủ dọc đường và tránh chạy xe đèo khi trời tối.`,
     });
   }
   if (!stops.length) { violation = true; add("NO_SIGHTSEEING_TIME", "Phương án chưa có lượt tham quan; cần điều chỉnh nhu cầu."); }
