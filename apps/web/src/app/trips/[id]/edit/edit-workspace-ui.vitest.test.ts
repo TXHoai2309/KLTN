@@ -732,7 +732,7 @@ describe("Ticket 01 workspace rendering and map adapter", () => {
     expect(extHtml).toContain("Trợ lý chuyến đi");
   });
 
-  it("Saved-trip assistant Ticket 05: renders Kiến thức mở rộng badge, real RAG citations, weather/progress answers without changing Edit draft", () => {
+  it("Saved-trip assistant Ticket 05: hides the Kiến thức mở rộng label but keeps its text, real RAG citations, weather/progress answers without changing Edit draft", () => {
     const htmlQa = renderToStaticMarkup(createElement(AiEditBar, {
       open: true,
       onToggleOpen: () => {},
@@ -784,7 +784,8 @@ describe("Ticket 01 workspace rendering and map adapter", () => {
       onDismissApplied: () => {},
     }));
 
-    expect(htmlQa).toContain("Kiến thức mở rộng");
+    expect(htmlQa).not.toContain("Kiến thức mở rộng");
+    expect(htmlQa).toContain("Nên ghé buổi sáng để ánh sáng đẹp.");
     expect(htmlQa).toContain("Nguồn tham khảo đã duyệt:");
     expect(htmlQa).toContain("Cẩm nang di sản Đồng Văn");
     expect(htmlQa).toContain("Trang 12");

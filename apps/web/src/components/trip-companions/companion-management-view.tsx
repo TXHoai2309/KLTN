@@ -263,7 +263,7 @@ function CompanionManagementForm({ management: initialManagement }: CompanionMan
               <h1 id="manage-hero-title" className="companion-hero-title">
                 Quản lý bài tuyển bạn đồng hành
               </h1>
-              <p className="companion-hero-subtitle text-emerald-100/80 text-sm max-w-2xl m-0">
+              <p className="companion-hero-subtitle text-sm max-w-2xl m-0">
                 Chỉnh sửa thông tin tuyển, số chỗ tìm thêm, và điều khiển trạng thái hiển thị của bài đăng.
               </p>
             </div>
@@ -289,14 +289,14 @@ function CompanionManagementForm({ management: initialManagement }: CompanionMan
 
           {/* Notice distinguishing companion publication from original trip edit */}
           <div className="companion-action-notice companion-hero-notice mt-1" role="note">
-            <Info size={16} className="text-emerald-300 shrink-0" aria-hidden="true" />
-            <p className="m-0 text-xs sm:text-sm text-emerald-50">
+            <Info size={16} className="shrink-0" aria-hidden="true" />
+            <p className="m-0 text-xs sm:text-sm">
               <strong>Lưu ý:</strong> Màn hình này quản lý bài đăng tìm bạn đồng hành. Các thông tin về ngày khởi hành (
               {management.trip.startDate} – {management.trip.endDate}), phương tiện, điểm đến và lịch trình chi tiết được
               quản lý trực tiếp tại{" "}
               <Link
                 href={`/trips/${management.tripId}/edit` as Route}
-                className="underline font-semibold text-emerald-200 hover:text-white transition-colors"
+                className="underline font-semibold"
               >
                 Chỉnh sửa lịch trình gốc của chuyến đi
               </Link>

@@ -281,7 +281,9 @@ function renderLabeledLine(text: string): ReactNode {
  * without parsing raw HTML or modifying factual values.
  */
 function FormattedAdvisoryProse({ text }: { text: string }) {
-  const normalized = (cleanTravelerProse(text) || text).replace(/\r\n/g, "\n").trim();
+  // The same hidden label can also arrive inside the text itself.
+  const unlabeled = text.replace(/(?:\*\*)?\[?Kiến thức mở rộng\]?:?(?:\*\*)?:?[ \t]*/gu, "");
+  const normalized = (cleanTravelerProse(unlabeled) || unlabeled).replace(/\r\n/g, "\n").trim();
   if (!normalized) return null;
 
   // Insert visual breaks before known summary labels only when backend sent single-line joined prose.
@@ -354,9 +356,7 @@ function AdviceTextWithKnowledge({
     <div className={styles.aiKnowledgeList}>
       {knowledgeParts.map((part, idx) => (
         <div key={`kp-${idx}`} className={styles.aiKnowledgePartWrap}>
-          {part.mode === "EXPANDED" && (
-            <span className={styles.aiExpandedBadge}>Kiến thức mở rộng</span>
-          )}
+          {/* Owner request 2026-11-30: the "Kiến thức mở rộng" badge is hidden; `part.mode` is still recorded. */}
           <FormattedAdvisoryProse text={part.text} />
         </div>
       ))}

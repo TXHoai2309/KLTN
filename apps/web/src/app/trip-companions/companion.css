@@ -3026,15 +3026,20 @@ body:has([data-testid="companion-management-view"]) .global-assistant-launcher {
   margin-bottom: 28px;
 }
 
+/* The hero is a light surface (dark in dark mode), so its text follows the theme tokens. */
+.companion-hero-subtitle {
+  color: var(--tv-ink-2);
+}
+
 .companion-hero-notice {
   display: flex;
   align-items: flex-start;
   gap: 12px;
   padding: 12px 18px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  backdrop-filter: blur(10px);
+  background: var(--tv-accent-tint);
+  border: 1px solid color-mix(in srgb, var(--tv-accent) 24%, var(--tv-line));
+  color: var(--tv-ink);
 }
 
 .companion-manage-stat-card {
