@@ -1,6 +1,6 @@
 # Spec: Lịch trình tham khảo theo chủ đề, khung giờ theo ngày và lưu ý theo mùa/đường đèo
 
-Trạng thái: **chờ chủ dự án duyệt bản ghi** (các quyết định Q1–Q24 đã chốt qua phỏng vấn ngày 2026-11-30; chưa triển khai). ADR đề xuất: ADR-61 (cuối file).
+Trạng thái: **đang triển khai** (2026-11-30, nhánh `feat/reference-itineraries`, chưa commit). Q1–Q24 đã chốt; ADR-61 đã ghi vào `docs/decisions.md`. Ticket 08 bị chặn ở bước lưu (cần nơi xuất phát), xem README ticket.
 Nguồn ý tưởng: 4 tài liệu Hà Giang chủ dự án cung cấp (tổng hợp tour Hà Giang Loop trên Scribd, bài Thiên Thanh Travel, thuyết minh Phố cổ Đồng Văn, chương tổng quan Hà Giang trên Studocu). Các tài liệu này **chỉ là manh mối**, không dùng làm nguồn trích dẫn hay tài liệu RAG.
 Ticket: [.scratch/reference-itineraries](../../.scratch/reference-itineraries/README.md) (12 lát dọc, `ready-for-agent`).
 Liên quan: ADR-55 (tuyến và giờ), ADR-58 (chi phí), ADR-59/60 (tạo chuyến qua trợ lý, khóa ngày, giờ bắt đầu Ngày 1), product-spec §Admin.
@@ -76,3 +76,55 @@ Thứ tự: WIN-01 và DATA-01 làm trước (lịch săn mây cần cả hai). 
 - **Quyết định:** mỗi ngày có `startMinute`/`endMinute` trong khoảng 05:00–21:00, mặc định 08:00–18:00. `firstDayStartMinute` của ADR-60 thành giá trị của Ngày 1, giữ tương thích ngược. Bộ lập lịch, bộ sửa quá giờ và Validator dùng khung của từng ngày. Giờ mở cửa và các lưu ý mặt trời giữ nguyên.
 - **Phương án bị loại:** ghi săn mây thành ghi chú ngoài lịch (chủ dự án từ chối vì là cách lách); nới khung cố định cho mọi chuyến (làm thay đổi lịch của người không cần).
 - **Hệ quả:** chuyến đã lưu vẫn hợp lệ nhờ mặc định. Không cần migration vì giờ nằm trong JSON requirement. Cần test hồi quy cho ADR-55 và ADR-60.
+
+## Vòng 2: giao diện chuyến đi gợi ý (2026-11-30)
+
+Chủ dự án chốt sau khi xem trang `/itineraries` trên trình duyệt. Thay thế các phần giao diện của REF-02/REF-03 ở trên; dữ liệu, cổng xuất bản và luật kiểm tra giữ nguyên.
+
+| # | Quyết định |
+|---|---|
+| R1 | Bỏ mục "Lịch tham khảo" khỏi header. Thêm tab thứ ba **"Chuyến đi gợi ý"** trong `/trips` (`?tab=suggested`). Guest xem được tab này (giữ Q4); tab "Hành trình của tôi" vẫn bắt đăng nhập. |
+| R2 | Chi tiết ở `/trips/suggested/[slug]`. `/itineraries` và `/itineraries/[slug]` chuyển hướng vĩnh viễn sang địa chỉ mới. |
+| R3 | Bộ lọc là một hàng 3 dropdown (Chủ đề, Số ngày, Phương tiện), mỗi cái chọn một giá trị, mặc định "Tất cả", có "Xóa lọc". |
+| R4 | Trang chi tiết hai cột: timeline đầy đủ bên trái, khung "Dùng làm chuyến của tôi" cố định bên phải (xuống dưới trên điện thoại). Timeline dựng ngay khi mở theo ngày mẫu và phương tiện của `publishedValidation`, ghi "Giờ minh họa theo ngày mẫu dd/mm", và tính lại khi người dùng đổi ngày, phương tiện hoặc nơi xuất phát. Preview của ngày mẫu được cache ở server. |
+| R5 | Bỏ "Giờ muốn về" (`returnDeadlineMinute`) khỏi toàn hệ thống. Xem ADR-62. |
+| R6 | Ô chọn giờ là `TimeField` 24 giờ (Giờ : Phút, phút nhảy 5) trong `packages/ui`, dùng cho các form của người dùng. Màn Admin giờ mở cửa để sau. |
+| R7 | Giao diện dùng tên **"Chuyến đi gợi ý"**; code giữ `ReferenceItinerary`. |
+| R8 | Thẻ ngày dùng lại thành phần của chuyến AI: dòng tóm tắt lộ trình, từng điểm có giờ đến, thời gian tham quan, thời gian di chuyển, ảnh nhỏ, link điểm đến, lưu ý của Validator tại điểm; ghi chú ngày; thẻ nghỉ đêm. Không hiện thời tiết và chi phí. |
+| R9 | Chưa chọn nơi xuất phát thì chỉ hiện các ngày của lịch. Khi có nơi xuất phát và ngày đi/về, timeline thêm thẻ ngày di chuyển, thẻ xuất phát và thẻ về. Bỏ danh sách xem trước ở cuối khung bên phải. |
+| R10 | Thẻ danh sách dùng khung của "Hành trình của tôi": ảnh bìa từ điểm đầu tiên có ảnh, tiêu đề, tối đa 2 nhãn, "N ngày · M điểm · nhịp · phương tiện", nơi nghỉ đêm, tóm tắt cắt 2 dòng. |
+
+Story: [UI-TIME-01](../stories/UI-TIME-01.md) → [JOURNEY-62](../stories/JOURNEY-62.md) → [REF-04](../stories/REF-04.md). Cả ba đã làm (2026-11-30, chưa commit).
+
+## Vòng 3: đầy đủ như chuyến AI và dàn đều ngày (2026-11-30)
+
+Chủ dự án chốt sau khi xem trang chi tiết đã thiết kế lại. Số liệu đo trên Dev: phần lớn các ngày của 12 lịch kết thúc trong khoảng 10:00–13:00 (Du Già ngày 3, Hoàng Su Phì ngày 2–3, Chiêu Lầu Thi chỉ 1 điểm/ngày).
+
+| # | Quyết định |
+|---|---|
+| S1 | Font chung của site là Be Vietnam Pro; chữ menu header đạt tương phản 4,5:1; link nhảy tới mục không bị header che. Bỏ dải lộ trình ở trang chi tiết. |
+| S2 | Dàn đều ngày bằng cách **sửa dữ liệu lịch**, không để máy chủ tự lấp chỗ trống (giữ Q7/Q8). Ngày ngắn có chủ ý (săn mây, chợ phiên, nghỉ ngơi) ghi lý do trong ghi chú ngày. |
+| S3 | Được thêm điểm đến mới có nguồn ở vùng còn thiếu (như đợt dữ liệu 19/20, hiện ngay theo Q21); lịch vẫn không đủ điểm thì rút ngắn số ngày. |
+| S4 | Không có ngưỡng giờ kết thúc. Màn Kiểm tra/Xuất bản của Admin hiện bảng tóm tắt từng ngày theo ngày mẫu: số điểm, giờ bắt đầu, giờ kết thúc, thời gian trống trước 17:00. |
+| S5 | Trang chi tiết có **chi phí ước tính**: nhập số người 1–99 (cả khách xem; trần chỉ chặn lỗi gõ), hiện trung bình mỗi người và tổng nhóm, tính có chia xe/phòng như chuyến AI; mức mặc định ăn phổ thông, ngủ homestay, ghi rõ trong khối, không có ô chọn mức. |
+| S9 | Hàm chi phí dùng chung nâng giới hạn số người từ 20 lên 99. Ô tô tính 1 xe 16 chỗ cho mỗi 14 người cho **cả tiền xăng và tiền thuê** (trước đây xăng luôn tính 1 xe); xe máy 2 người một xe, phòng 2 người một phòng. Chuyến AI đổi theo. |
+| S6 | **Gợi ý ăn trưa/tối và địa điểm nên ghé** lấy từ Google Places một lần cho mỗi phiên bản lịch, giữ 7 ngày, hiện bằng thẻ gợi ý của chuyến AI với nhãn "gợi ý, chưa kiểm tra". |
+| S7 | **Lưu ý** mùa, đèo khi tối, mặt trời luôn hiện; **thời tiết** chỉ hiện khi người dùng chọn ngày đi thật trong khoảng có dự báo. |
+| S8 | "Lưu thành chuyến" mang theo bảng chi phí (theo ngày đi, số người, nơi xuất phát thật) dưới dạng mục đã ghim và các gợi ý ăn uống, địa điểm nên ghé. Chỗ nghỉ người dùng tự chọn sau. |
+
+Story: [UI-SITE-01](../stories/UI-SITE-01.md) → [DATA-02](../stories/DATA-02.md) → [REF-05](../stories/REF-05.md) → [REF-06](../stories/REF-06.md). Cả bốn đã làm (2026-11-30, chưa commit); việc còn mở ghi trong từng story.
+
+## Vòng 4: hệ thống tự xếp giờ đi và về (2026-11-30)
+
+Chủ dự án chốt khi xem khung "Dùng làm chuyến của tôi": người dùng không phải nhập giờ, ứng dụng tự xếp. Xem [ADR-63](../decisions.md).
+
+| # | Quyết định |
+|---|---|
+| T1 | Người dùng chỉ nhập ngày đi, nơi xuất phát, **cách lên Hà Giang** (xe khách tới TP Hà Giang, hoặc tự đi xe từ nhà) và xe đi trong Hà Giang. Bỏ ô giờ khởi hành, giờ bắt đầu về, "Bắt đầu tham quan ngày 1" và hai ô tích ngày đi/ngày về. |
+| T2 | Xe khách: hệ thống chọn chuyến đêm để sáng sớm Ngày 1 tới TP Hà Giang, và chuyến về sau khi lái về tới TP Hà Giang ngày cuối. Không kịp chuyến tối thì tự đặt chuyến sáng hôm sau và ghi trên lịch. Giờ xe là giờ dự kiến. |
+| T3 | Tự đi xe: hệ thống tự tính giờ khởi hành và có cần ngày đi/ngày về hay không, theo quãng đường. Không lái qua nửa đêm; đi trước bình minh có lưu ý. |
+| T4 | Giờ do hệ thống xếp hiện trên bản xem trước; bấm Lưu là chấp nhận; sửa được sau khi lưu. |
+| T5 | Chi phí: xe khách cộng vé hai chiều; tự đi tính xăng. Không tính thuê xe. |
+| T6 | Làm theo thứ tự: trang chuyến đi gợi ý, rồi trợ lý (thôi hỏi giờ khởi hành), rồi modal sửa chuyến. |
+
+Spec chi tiết: [system-scheduled-journey-spec.md](system-scheduled-journey-spec.md). Story: [JOURNEY-63A](../stories/JOURNEY-63A.md) → [JOURNEY-63B](../stories/JOURNEY-63B.md) → [JOURNEY-63C](../stories/JOURNEY-63C.md).

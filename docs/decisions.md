@@ -1459,3 +1459,86 @@ Conversation `79120404-e19d-4904-9117-2d64cd2681ff` reached v7 without honoring 
 - With locks, route order on unlocked days is the AI's (guided by `routeOrder` and the current plan).
 - No Prisma migration: `dayRhythm` is part of the requirement JSON and the new field is optional.
 - Regression test: `tripsage-79120404-locked-days.vitest.test.ts`.
+
+## ADR-61 — Per-day planning window, 05:00–21:00 (2026-11-30)
+
+- **Status:** Accepted by the owner (2026-11-30, Q17/Q22 of [reference-itineraries-spec.md](specs/reference-itineraries-spec.md): "nới giờ ra cx dc, chứ k nên làm lách, phải xử lý tận gốc"). Amends ADR-55 §3 and ADR-60 §2.
+- **Date:** 2026-11-30
+
+### Context
+
+The planner placed every visit inside a fixed 08:00–18:00 window and clamped arrivals to 08:00, so ADR-60's Day 1 start before 08:00 had no effect and a sunrise or cloud-watching stop could not be planned.
+
+### Decision
+
+1. **One resolver.** `dayWindow(requirement, dayIndex)` is the only source of a day's visit window. The scheduler, day balancing, route fitting, planner checks and journey legs read it.
+2. **Per-day windows.** `dayRhythm.days[]` holds `{ day, startMinute?, endMinute? }` within 05:00–21:00 (start before end, one entry per day). A day without an entry keeps 08:00 to the trip's `dayEndMinute`. ADR-60's `firstDayStartMinute` now accepts 05:00 and opens Day 1 early when it is before 08:00.
+3. **Departures follow the window.** The next-day departure is `min(07:30, start − 30 min)` and the earliest departure `min(06:00, start − 2 h)`, so defaults are unchanged.
+4. **Opening hours still decide.** A visit never starts before the place opens; sun advisories are unchanged.
+5. **Assistant.** `recordTripInfo.dayWindows` records windows the traveler states ("ngày 2 dậy 5h săn mây"); the assistant never sets one unasked.
+
+### Alternatives
+
+- Keep the window and write the sunrise stop as a day note: rejected by the owner as a workaround.
+- Widen the default window for every trip: rejected, it changes plans for travelers who did not ask.
+
+### Consequences
+
+- No Prisma migration: windows live in the requirement JSON and are optional; saved trips stay valid.
+- Tests: `planner-day-window.vitest.test.ts`; ADR-55/ADR-60 regressions unchanged.
+
+## ADR-62 — Remove the desired return clock (2026-11-30)
+
+- **Status:** Accepted by the owner (2026-11-30, grilling round for the suggested-trip UI: "bỏ hạn trở về ngày cuối đi"). Amends ADR-55, ADR-57 (D1) and ADR-60 §3.
+- **Date:** 2026-11-30
+
+### Context
+
+`journey.returnDeadlineMinute` was required in every journey form under the label "Hạn trở về ngày cuối", although ADR-60 had already reduced it to an advisory "về muộn" note with a default of 18:00. Travelers read it as a hard deadline, it duplicated the last day's planning window (ADR-61), and it added a required field to the form.
+
+### Decision
+
+1. Remove the desired return clock from the journey contract, every journey form, the assistant (`recordTripInfo`, `DEFAULT_RETURN_DEADLINE_MINUTE`) and the edit workspace. It is no longer a missing journey field.
+2. The return card shows only the expected arrival clock. No "về muộn" advisory remains.
+3. Driving past midnight stays a Validator violation. The last day's window (ADR-61) still bounds only its visits, never the return leg.
+4. Saved trips and conversations that carry the old value stay readable; the value is ignored on read.
+
+### Alternatives
+
+- Keep it and only relabel it "Giờ muốn về": rejected by the owner as redundant.
+- Make the last day's window end bound the return leg: rejected, it would restore the limit ADR-60 removed.
+
+### Consequences
+
+- No Prisma migration: the value lives in requirement/journey JSON.
+- Tests that assert the deadline field, its missing label or the late-return advisory must be updated.
+
+## ADR-63 — The system schedules departure and return clocks; the traveler picks only the way to Hà Giang (2026-11-30)
+
+- **Status:** Accepted by the owner (2026-11-30, grilling round on the suggested-trip copy panel: "người dùng đã cho biết đi mấy ngày rồi thì hệ thống phải tự sắp xếp", "ntya biết h nào khởi hành thì cần ứng dụng làm gì"). Amends ADR-60 §2, ADR-62 and the Origin/Return rule that every saved trip carries traveler-confirmed clocks.
+- **Date:** 2026-11-30
+
+### Context
+
+Every journey form required a departure clock (`journey.departureMinute`) and, with a return day, a return clock (`returnDepartureMinute`); the suggested-trip panel also asked for a Day 1 start clock and two travel-day checkboxes. The owner rejected this: a traveler who has given the dates and where they start from expects the app to work out when to leave and come back. Most travelers from Hà Nội take a (night) coach to TP Hà Giang; others ride their own vehicle, sometimes leaving very early.
+
+### Decision
+
+1. The traveler gives the start date, the origin, the **way to Hà Giang** (coach to the TP Hà Giang hub, or own vehicle from the origin) and the vehicle used in Hà Giang. No clock is asked.
+2. **Coach:** the system picks a night coach that reaches TP Hà Giang early on Day 1 and a coach home that leaves after the last day's drive back to TP Hà Giang. If no evening coach can be reached, it books the next morning's coach and says so on the timeline. The coach leg stays an estimated access leg (not Validator input); the drive back to the hub is a checked leg.
+3. **Own vehicle:** the system computes the departure clock and whether a travel day is needed before or after the itinerary, from the routed distance. It never plans driving past midnight (still a Validator violation); leaving before sunrise carries the existing advisory.
+4. Computed clocks are **system-scheduled clocks**: shown on the preview, accepted by saving, checked by the Validator like any other, and editable after saving.
+5. The estimated cost adds the round-trip coach fare for the coach option; fuel for the own-vehicle option. No vehicle hire is added.
+6. Order of work: the suggested-trip page first, then the assistant (stops asking for a departure time), then the saved-trip edit modal.
+
+### Alternatives
+
+- Keep the clocks as optional inputs with defaults: rejected, the owner wants no clock questions at all.
+- Let the traveler choose to add travel days or a later coach: rejected, the app must make those calls.
+- Model night self-driving from Hà Nội: rejected for own vehicles past midnight (safety, existing Validator rule); the night option is the coach.
+
+### Consequences
+
+- `missingJourneyFields` no longer lists the clocks for flows that schedule them; saved trips and conversations that carry a traveler clock stay readable.
+- There is no coach timetable in the repository: coach clocks are assumptions shown as "giờ xe dự kiến, kiểm tra với nhà xe", and fares come from the price reference table.
+- Stories: JOURNEY-63A (suggested trips, incl. the sample-date timeline with an assumed Hà Nội coach and the Admin "return coach" row), DATA-03 (review the 12 suggested trips under that assumption), JOURNEY-63B (assistant), JOURNEY-63C (edit modal).

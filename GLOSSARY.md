@@ -42,6 +42,10 @@ _Avoid_: Travel Q&A, editing an already-saved trip.
 A proposed arrangement of destination visits that the traveler can review and revise before confirming an official saved trip. A proposal is not proof that the itinerary satisfies its constraints.
 _Avoid_: Saved trip, confirmed itinerary.
 
+**Suggested trip (chuyến đi gợi ý)**:
+Một lịch mẫu theo chủ đề do nhóm biên soạn, gồm thứ tự điểm ghé và nơi nghỉ đêm của từng ngày nhưng không có ngày đi cố định. Ai cũng xem được; người dùng đã đăng nhập có thể sao chép nó thành chuyến đi của mình bằng cách chọn ngày đi và phương tiện.
+_Avoid_: Lịch tham khảo, itinerary proposal, saved trip.
+
 **Needs recap (bản tổng hợp nhu cầu)**:
 A summary of the traveler's stated trip preferences and constraints for them to check and correct before an itinerary is proposed.
 _Avoid_: Itinerary proposal, saved trip.
@@ -103,11 +107,11 @@ Giờ sớm nhất người đi muốn bắt đầu tham quan trong Ngày 1, đ�
 _Avoid_: Departure time, outbound arrival.
 
 **Desired return clock (giờ muốn về)**:
-Giờ người đi muốn về tới nơi vào ngày cuối. Giờ này không giới hạn lịch ngày cuối; nếu dự kiến về muộn hơn thì lịch chỉ ghi một lưu ý về muộn.
-_Avoid_: Return deadline, hard limit.
+Đã loại bỏ (ADR-62). Hệ thống không còn hỏi hay dùng giờ muốn về; ngày cuối chỉ cho biết giờ dự kiến về tới nơi.
+_Avoid_: Return deadline, hạn trở về.
 
 **Advisory notice (lưu ý linh động)**:
-Thông báo tư vấn gắn trên lịch trình khi giờ về dự kiến muộn hơn khung giờ mong muốn hoặc giờ nghỉ trưa lệch khung quen thuộc, kèm gợi ý điều chỉnh tùy chọn mà không đánh vi phạm hay khóa lưu chuyến.
+Thông báo tư vấn gắn trên lịch trình, ví dụ khi giờ nghỉ trưa lệch khung quen thuộc, kèm gợi ý điều chỉnh tùy chọn mà không đánh vi phạm hay khóa lưu chuyến.
 _Avoid_: Validation violation, save blocker.
 
 **Roadside rest allowance (thời gian nghỉ dọc đường dự kiến)**:
@@ -165,6 +169,14 @@ _Avoid_: Pinned access leg, any access leg card.
 **Travel day (ngày đi / ngày về)**:
 Ngày người đi di chuyển từ nhà tới điểm tập kết, hoặc từ điểm tập kết về nhà, theo chặng tiếp cận. Ngày đi và ngày về đứng trước và sau các ngày của chuyến đi nhưng không được tính vào số ngày chuyến đi. Ngày đi kết thúc bằng nghỉ đêm tại điểm tập kết; thời gian còn lại sau khi tới là thời gian tự do, không được xếp điểm tham quan.
 _Avoid_: Day 1, trip day.
+
+**Way to Hà Giang (cách lên Hà Giang)**:
+Cách người đi tới Hà Giang và trở về: đi xe khách tới điểm tập kết TP Hà Giang, hoặc tự đi xe của mình từ nơi xuất phát. Khác với phương tiện đi trong Hà Giang (xe máy hay ô tô).
+_Avoid_: Transport, phương tiện.
+
+**System-scheduled clock (giờ do hệ thống xếp)**:
+Giờ khởi hành, giờ lên xe khách và giờ về mà hệ thống tự xếp từ ngày đi, nơi xuất phát và cách lên Hà Giang, sao cho chuyến đi hợp lý. Người đi không phải nhập; muốn khác thì sửa sau khi lưu.
+_Avoid_: Giờ khởi hành người dùng nhập, required departure clock.
 
 **Evening plan (tối nay)**:
 Phần cuối của một ngày có nghỉ đêm: khu vực nghỉ đêm, chỗ nghỉ đã chọn hoặc gợi ý chỗ nghỉ, và vài nơi ăn uống hay vui chơi buổi tối gần đó. Tối nay chỉ là gợi ý chưa kiểm tra: không chiếm giờ trong timeline và không ảnh hưởng kết quả kiểm tra hay bảng chi phí ước tính.

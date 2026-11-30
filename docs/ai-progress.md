@@ -6531,3 +6531,125 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
 - **Tests:** `npx tsc --noEmit` sạch ở `src`; `npx vitest run` — `4969 passed | 1 failed` (lỗi CSS có sẵn ở `tripsage-cost-card.vitest.test.ts`). Test mới `tripsage-79120404-locked-days.vitest.test.ts` (2 test).
 - **Known issues:** Khi có ngày khóa, thứ tự các ngày còn lại do AI đặt (máy chủ không sắp lại). Luồng chỉnh chuyến đã lưu (`trip-edit`) vẫn giữ câu lưu ý cũ về hạn về.
 - **Next step:** Chạy lại đúng kịch bản 79120404 trên bản deploy.
+
+## 2026-11-30 — Lịch trình tham khảo theo chủ đề (ticket 01–12)
+
+- **Branch:** `feat/reference-itineraries` (tách từ `docs/reference-itineraries`); chưa commit, chưa push.
+- **Story/task:** [reference-itineraries-spec.md](specs/reference-itineraries-spec.md), ticket [.scratch/reference-itineraries](../.scratch/reference-itineraries/README.md); ADR-61.
+- **Completed:**
+  - 01–02: `dayWindow()` thay hằng số khung giờ; khung giờ theo ngày 05:00–21:00 (`dayRhythm.days[]`, `recordTripInfo.dayWindows`); ADR-61.
+  - 03–05: `Destination.bestMonths`, `isMountainPass` (migration `20261130120000`), form Admin, dòng "Đẹp nhất" trên trang điểm đến; `planningAdvisories` (ngoài mùa, qua đèo sau hoàng hôn) trên trang chuyến và bảng thời tiết; ghi chú CCCD/giấy phép vùng biên.
+  - 06–07: module `reference-itinerary` (migration `20261130130000`), API Admin (CRUD, kiểm tra, xuất bản có cổng Validator, ẩn, xóa mềm), trang Admin `/admin/reference-itineraries`, trang công khai `/itineraries` và `/itineraries/[slug]`, mục "Lịch tham khảo" trên thanh điều hướng. Lịch dựng không cần AI; đọc thời gian di chuyển đã lưu trước, chỉ định tuyến trực tiếp khi thiếu.
+  - 08: xem trước theo ngày đi chạy đúng; **lưu bị chặn** (xem Known issues). `saveTrip` nhận thêm `sourceReference` (ghi `sourceReferenceItineraryId` trong cùng giao dịch).
+  - 09–11 (Dev): file `analysis/20-destination-data-2026-11-30.sql`; 18 điểm từ prod chèn vào Dev (chỉ chèn, prod chỉ đọc); nạp 2.128 cặp thời gian di chuyển; 12 lịch tham khảo qua cổng và đang hiện (`scripts/seed-reference-itineraries.mts`); 8 bài văn hóa từ nguồn báo chí (`analysis/21-culture-articles-2026-11-30.md`) nạp ẩn (`scripts/seed-culture-articles.mts`).
+- **DB/migration changes:** Chỉ Dev (`ep-purple-pond-b3xujb8o`): migration `20261130120000_destination_best_months_mountain_pass`, `20261130130000_reference_itinerary`; dữ liệu như trên. **Không chạy gì trên Production.** Dev còn 3 migration của nhánh đã revert (`20261129133950`, `…135520`, `…142105`) không có trong repo.
+- **Validation performed:** `tsc --noEmit` sạch (trừ `.next/types` cũ); `vitest run src`: 5020 passed, 237 skipped, 1 failed có sẵn (`tripsage-cost-card` Bug 3 CSS); test mới: `planner-day-window`, `destination-season-pass`, `planning-advisories`, `reference-itinerary` (18). Trình duyệt (Dev server 3010): danh sách, lọc, chi tiết, Guest, chặn trang Admin với tài khoản khách, xem trước báo lỗi đúng vào thứ Hai và qua kiểm tra vào thứ Bảy. `git diff --check`: chỉ còn dòng trống cuối migration `20261130130000` (giữ nguyên vì file đã áp, đổi sẽ lệch checksum). `next build` hết bộ nhớ (`Fatal process out of memory: Zone`) khi chạy song song dev server: chưa kiểm được.
+- **Deployment/smoke result:** Không deploy. Dev server 3010 được khởi động lại để nạp Prisma client mới.
+- **Known issues:**
+  - Ticket 08: `saveTrip` yêu cầu nơi xuất phát và giờ đi/về (`TRIP_JOURNEY_REQUIRED`), nên "Lưu thành chuyến" chưa lưu được. Cần chủ dự án chọn hướng.
+  - Stadia báo hết hạn mức (HTTP 429) sau lần nạp 2.128 cặp: 148 cặp của Phố cổ Phố Bảng (tọa độ đã sửa) chưa nạp; định tuyến trực tiếp lúc lưu chuyến sẽ thiếu dữ liệu cho tới khi có hạn mức.
+  - Tài khoản `test_admin@kltn.test` không có trên Dev: giao diện Admin lịch tham khảo chưa thử trên trình duyệt.
+  - Bắc Mê không có lịch: Căng Bắc Mê chưa có giờ mở cửa. Bài Gầu Tào, Pu Péo chưa gắn điểm đến; tài liệu RAG chưa tải.
+  - Chưa có integration test Postgres cho module mới (máy không có Postgres dùng một lần).
+- **Decisions:** ADR-61; ngoại lệ Q21 (điểm mới hiển thị ngay) cho đợt dữ liệu này.
+- **Next step:** Chủ dự án chọn hướng cho ticket 08; rà và commit; khi lên prod chạy theo thứ tự: `prisma migrate deploy` → `analysis/20-destination-data-2026-11-30.sql` → `populate-destination-travel-time.mts` → `seed-reference-itineraries.mts --publish --allow-production` → `seed-culture-articles.mts --write --allow-production`.
+
+## 2026-11-30 — Lịch tham khảo: ticket 08 (nơi xuất phát) và kiểm thử đầu-cuối
+
+- **Branch:** `feat/reference-itineraries`; chưa commit.
+- **Completed:** Khung "Dùng làm chuyến của tôi" thêm `TripJourneyEditor` và 2 ô ngày đi/ngày về; ngày về hỏi thêm giờ bắt đầu về. `planReferenceItinerary` dùng `planJourney` khi có nơi xuất phát (không chia lại ngày), trả chặng đi/về cho bản xem trước. Lưu bắt buộc đủ thông tin đi/về (cùng quy tắc Origin/Return). Thời gian di chuyển đã lưu chỉ dùng khi nhà cung cấp định tuyến đang bật là Stadia, để xem trước và lúc lưu dùng cùng bằng chứng.
+- **Validation performed:** `tsc --noEmit` sạch; 810 test (reference-itinerary, trip-save, trip-planner, trip-weather, destination) qua, 4 test mới cho hành trình. Đầu-cuối trên `localhost:3010` với tài khoản Admin của chủ dự án và Google routing: Admin danh sách/kiểm tra đạt; xem trước Hà Nội → lịch `cung-duong-hanh-phuc-3-ngay` (ngày 14–18/12/2026, ô tô) đạt; lưu `SUCCESS` (chuyến `cmx2ygekc00011w9wfdzb2393` trên Dev, 5 ngày, 11 điểm, có nguồn lịch tham khảo); gửi lại cùng khóa trả cùng chuyến.
+- **Known issues:** Lần lưu đầu bị `TRIP_VALIDATION_FAILED` vì xem trước dùng thời gian Stadia đã lưu còn lúc lưu dùng Google; đã sửa. Giao diện khung sao chép và trang Admin chưa chụp lại trên trình duyệt sau lần sửa cuối (công cụ trình duyệt bị ngắt). `next build` chưa chạy lại.
+- **Bổ sung (2026-11-30, chiều):** `next build` (đã tắt dev server để đủ bộ nhớ, `NODE_ENV=production`): biên dịch và TypeScript đạt; chỉ còn 2 lỗi prerender có từ trước ở `/auth-context-demo` và `/_global-error` (ghi nhận từ 2026-11-25). Chụp màn hình bằng Edge ẩn qua DevTools với tài khoản Admin của chủ dự án: khung sao chép (máy tính, điện thoại 390 px), danh sách và trang tạo lịch Admin; không tràn ngang. Sửa 2 lỗi giao diện Admin phát hiện khi chụp: trang dùng `af-page` (lưới có cột sidebar) làm tiêu đề và danh sách tách đôi; chip phương tiện bị kéo cao.
+
+## 2026-11-30 — Chuyến đi gợi ý: chốt giao diện vòng 2
+
+- **Branch:** `feat/reference-itineraries`; chưa commit, chưa sửa code.
+- **Completed:** Chốt với chủ dự án 10 quyết định giao diện (spec §Vòng 2, R1–R10): đưa lịch tham khảo vào tab "Chuyến đi gợi ý" của `/trips`, trang chi tiết dựng timeline đầy đủ theo ngày mẫu, bộ lọc dropdown, ô chọn giờ 24 giờ, bỏ "Giờ muốn về". Ghi ADR-62, cập nhật `GLOSSARY.md` (Suggested trip; Desired return clock đã loại bỏ), tạo story UI-TIME-01, JOURNEY-62, REF-04.
+- **Next step:** Làm theo thứ tự UI-TIME-01 → JOURNEY-62 → REF-04 khi chủ dự án bảo bắt đầu.
+
+## 2026-11-30 — UI-TIME-01, JOURNEY-62, REF-04
+
+- **Branch:** `feat/reference-itineraries`; chưa commit.
+- **Completed:** Ô chọn giờ 24 giờ `TimeField` (`packages/ui`). Bỏ "Giờ muốn về" theo ADR-62 (hợp đồng, form, trợ lý, màn chỉnh chuyến, cảnh báo về muộn; dữ liệu cũ vẫn đọc được). Chuyến đi gợi ý chuyển vào tab của `/trips`, trang chi tiết `/trips/suggested/[slug]` có timeline đầy đủ theo ngày mẫu, đường dẫn `/itineraries*` chuyển hướng 308. Chi tiết trong từng story.
+- **Validation performed:** `tsc --noEmit` (`apps/web`, `packages/ui`) sạch; vitest `src`: 5040 đạt, 1 lỗi có từ trước (`tripsage-cost-card`); `git diff --check` sạch; kiểm tra trên dev bằng guest, ảnh 1440px và 390px.
+- **Known issues:** Luồng đã đăng nhập ở trang chi tiết (tự tính lại, lưu chuyến) chưa thử trên trình duyệt. Dev không có ảnh điểm đến nên thẻ dùng ảnh mặc định. Chạy vitest trên Windows phải từ đường dẫn `D:\...` (chữ hoa).
+- **Next step:** Chủ dự án thử luồng đã đăng nhập; rà và commit.
+
+## 2026-11-30 — Chuyến đi gợi ý: thiết kế lại trang chi tiết, chốt vòng 3
+
+- **Branch:** `feat/reference-itineraries`; chưa commit.
+- **Completed:** Thiết kế lại trang `/trips/suggested/[slug]` (xem REF-04 §Thiết kế lại). Chốt với chủ dự án vòng 3 (spec S1–S8): font và header của site, dàn đều ngày bằng sửa dữ liệu, chi phí ước tính 1–10 người, gợi ý ăn uống và địa điểm nên ghé, lưu ý, mang theo khi lưu. Tạo story UI-SITE-01, DATA-02, REF-05, REF-06.
+- **Validation performed:** Đo trên Dev 12 lịch: phần lớn các ngày kết thúc 10:00–13:00.
+- **Next step:** Làm theo thứ tự UI-SITE-01 → DATA-02 → REF-05 → REF-06 khi chủ dự án bảo bắt đầu.
+
+## 2026-11-30 — UI-SITE-01: font Be Vietnam Pro, header, bỏ dải lộ trình
+
+- **Branch:** `feat/reference-itineraries`; chưa commit.
+- **Completed:** `--font-sans` dùng Be Vietnam Pro (bỏ "Inter Variable" không tải); chữ menu header `--tv-ink-2`, nền header đầu trang đục 92%; `scroll-padding-top` theo chiều cao header; bỏ dải lộ trình ở `/trips/suggested/[slug]`. Chi tiết: [UI-SITE-01](stories/UI-SITE-01.md).
+- **Validation performed:** đo bằng Edge headless (DevTools) trên 5 trang, 1440px và 390px: font đã tải, tương phản menu 5,70:1 (mục chọn 7,71:1), không tràn ngang, ảnh trước/sau trang chủ không đổi bố cục. `tsc --noEmit` (`apps/web`, `packages/ui`) sạch; 18 test liên quan đạt; `git diff --check` sạch.
+- **Known issues:** chế độ tối chưa chụp.
+
+## 2026-11-30 — DATA-02: dàn đều ngày cho 12 chuyến đi gợi ý
+
+- **Branch:** `feat/reference-itineraries`; chưa commit.
+- **Completed:** 2 điểm đến mới có nguồn (Bản Phùng, thôn Tha; file phân tích 22); sửa dữ liệu 12 lịch, ngày ngắn có lý do; Hoàng Su Phì rút còn 2 ngày; bảng tóm tắt từng ngày ở màn Kiểm tra/Xuất bản của Admin; script seed có `--routes=google`, `--only`. Chi tiết: [DATA-02](stories/DATA-02.md).
+- **DB/migration changes:** không có migration. Chỉ Dev: `analysis/22-destination-data-2026-11-30.sql`, `seed-reference-itineraries.mts --routes=google --publish` (12/12 PASS, slug `ruong-bac-thang-hoang-su-phi-3-ngay` xóa mềm). Không chạy gì trên Production.
+- **Validation performed:** `tsc --noEmit` sạch; vitest reference-itinerary/suggested/admin 37 test đạt; kiểm trên `localhost:3010` (danh sách 12 lịch, 2 trang chi tiết).
+- **Known issues:** Stadia `429 Over account quota`: chưa nạp thời gian di chuyển Stadia cho điểm mới. Bảng Admin chưa xem trên trình duyệt.
+
+## 2026-11-30 — REF-05: chi phí, gợi ý và lưu ý ở trang chuyến đi gợi ý
+
+- **Branch:** `feat/reference-itineraries`; chưa commit.
+- **Completed:** hàm chi phí dùng chung 1–99 người, ô tô 1 xe/14 người cho cả xăng và thuê (S9, chuyến AI đổi theo); khối "Chi phí ước tính" có ô số người (S5); gợi ý Google Places lưu 7 ngày ở bảng `reference_itinerary_suggestion_cache` (S6); lưu ý mùa, đèo, bình minh/hoàng hôn luôn hiện, thời tiết khi ngày thật nằm trong 16 ngày dự báo (S7). Chi tiết: [REF-05](stories/REF-05.md).
+- **DB/migration changes:** migration `20261130150000_reference_itinerary_suggestion_cache`, áp bằng `prisma migrate deploy` trên Dev. Không chạy gì trên Production.
+- **Validation performed:** `tsc --noEmit` sạch; test mới đạt; Places thật trên Dev: lần đầu 19 lượt gọi, lần sau 0; khóa không lộ. Ảnh 1440px/390px trên `localhost:3010`.
+- **Known issues:** `next build` hết bộ nhớ khi dev server chạy; dev server cần khởi động lại để nạp Prisma client mới; điều khoản Google về lưu nội dung Places cần chủ dự án đối chiếu.
+
+## 2026-11-30 — REF-06: mang chi phí và gợi ý theo khi lưu chuyến
+
+- **Branch:** `feat/reference-itineraries`; chưa commit.
+- **Completed:** lưu chuyến từ lịch gợi ý ghim chi phí (`COST`) theo ngày đi, số người, nơi xuất phát thật; ghim quán trưa (`MEAL`), lưu địa điểm nên ghé và quán tối (`nearbySuggestions`) từ cache server; `saveTrip` có `idempotencyInput` để gửi lại cùng khóa không tạo thêm chuyến. Chi tiết: [REF-06](stories/REF-06.md).
+- **Validation performed:** `tsc --noEmit` sạch; 4 test mới đạt. Toàn bộ `vitest run src` sau cả bốn story: 5053 đạt, 237 bỏ qua, 5 lỗi: lỗi CSS có sẵn ở `tripsage-cost-card` và 4 test `trips-view` bị rò mock khi chạy song song (đã ghi nhận 2026-11-26; chạy riêng đạt 12/12). `git diff --check` sạch.
+- **Known issues:** chưa lưu thật trên trình duyệt (không có tài khoản đăng nhập, dev server cần khởi động lại).
+
+## 2026-11-30 — JOURNEY-63A: hệ thống tự xếp giờ đi/về & thiết kế lại trang chuyến đi gợi ý
+
+- **Branch:** `feat/reference-itineraries`; chưa commit.
+- **Completed:** Triển khai `WAY_TO_HA_GIANG` (`COACH` mặc định / `OWN_VEHICLE`) và `SYSTEM_SCHEDULED_DEFAULTS` ([system-scheduled-journey.ts](../apps/web/src/modules/trip-origin/system-scheduled-journey.ts), [system-scheduled-contract.ts](../apps/web/src/modules/trip-origin/system-scheduled-contract.ts)); bỏ ô nhập giờ và hai ô thêm ngày đi/về khỏi trang `/trips/suggested/[slug]` và `referenceCopyInputSchema`; mẫu công khai & Admin chạy giả định xe khách từ Hà Nội (`T7`, `T9`), chi phí cộng vé hai chiều hoặc báo `"chưa tính"` ngoài Hà Nội (`T5`), lưu chuyến REF-06 mang theo pin `ACCESS` & `COST`; thiết kế lại giao diện `/trips/suggested/[slug]` theo hệ `--tv-*` + `DayTimeline` + ảnh hero. Chi tiết: [JOURNEY-63A](stories/JOURNEY-63A.md).
+- **Validation performed:** `npx tsc --noEmit` (`apps/web`) sạch; `167` test đạt across `21` file (`trip-origin`, `reference-itinerary`, `suggested-trips`, `15` test Postgres integration skip); `inspect.mjs --app` + ảnh chụp 1440/768/390px trên `http://localhost:3010/trips/suggested/ban-lang-quan-ba-2-ngay` (`HTTP 200`); `git diff --check` sạch.
+- **Known issues:** chưa bấm lưu khi đăng nhập thật trên Dev; Admin summary table mới kiểm qua render/code, chưa mở trực tiếp bằng tài khoản admin trên Dev.
+
+### Rà 12 lịch mẫu với xe khách từ Hà Nội (`DATA-03`) — 2026-11-30
+
+- **Đã làm:**
+  - Chạy kiểm thử toàn bộ 12 lịch trong [seed-reference-itineraries.mts](../apps/web/scripts/seed-reference-itineraries.mts) theo T8 (`wayToHaGiang = "COACH"`, điểm xuất phát `Hà Nội`, `--routes=google`) trên DB Development (`ep-purple-pond-b3xujb8o`).
+  - Lượt rà đầu chỉ đạt 2/12 vì quy trình ADR-63 tính đủ chặng từ hub TP Hà Giang, khởi hành `07:30` từ thị trấn nghỉ đêm, buffer cảnh đẹp, nghỉ trưa 60p và nghỉ dọc đường (`driveWithRest`), làm 10/12 lịch tràn giờ đóng cửa `17:00` hoặc trần cuối ngày. Không thêm, bớt hay đổi điểm ghé nào; chỉ rút `plannedDurationMinutes` (luôn `>= minimumDurationMinutes`) ở một số điểm đông trong `SEEDS`.
+  - Xóa câu `"Ngày cuối kết thúc sớm để còn chặng về."` (`LAST_DAY`), viết lại ghi chú ngày cuối khớp từng lịch (9 lịch kịp xe khách tối `19:00`–`21:30`; 3 lịch về muộn sau `21:00` gồm `cho-phien-meo-vac-pa-vi-2-ngay`, `diem-noi-tieng-2-ngay`, `cuc-bac-lung-cu-2-ngay` nghỉ lại TP Hà Giang để đi chuyến `Sáng hôm sau (07:00)`).
+  - Chạy `seed-reference-itineraries.mts --routes=google --publish --show` trên Dev: **12/12 `PASS VISIBLE`**.
+  - Ghi tài liệu phân tích [23-reference-itineraries-coach-2026-11-30.md](analysis/23-reference-itineraries-coach-2026-11-30.md); cập nhật [DATA-03](stories/DATA-03.md) sang `DONE`.
+- **Checks:** `npx tsc --noEmit` đạt; `vitest` `src/modules/reference-itinerary/` 3 file / 34 test đạt; `git diff --check` đạt; Dev server `http://localhost:3010/trips?tab=suggested` và 3 lịch mẫu kiểm HTTP 200 khớp nội dung mới.
+- **Chưa thử / Tồn đọng:** chưa chạy `--routes=stadia` (hết hạn mức 429) và chưa chạy trên Production.
+
+## 2026-11-30 — JOURNEY-63B: trợ lý AI thôi hỏi giờ khởi hành & dùng lịch do hệ thống xếp
+
+- **Branch:** `feat/reference-itineraries`; chưa commit.
+- **Completed:** Bỏ hỏi giờ khởi hành/giờ về trong trợ lý AI (`missingTripInfo`, `recordTripInfo`, `tripsage-chat-service`, `assistant-origin-modal`, `travel-planning-session`), hỗ trợ `wayToHaGiang` (`COACH` mặc định với hub TP Hà Giang + chặng xe khách ước tính, hoặc `OWN_VEHICLE` tự chạy + tự tách `RETURN_ONLY` `07:00` khi vượt nửa đêm), giữ hội thoại cũ có giờ người dùng nhập vẫn đọc được (`resolveEffectiveJourney`), và sửa `readConversationState` / `isProposalOutdated` để nút lưu hoạt động xuyên nhiều lượt; thêm `tripsage-journey-63b.vitest.test.ts` (5 test) và cập nhật các test ADR-55/57/60. Chi tiết: [JOURNEY-63B](stories/JOURNEY-63B.md).
+- **Validation performed:** `npx tsc --noEmit` (`apps/web`) sạch; `vitest` across `trip-origin`, `tripsage-chat`, `components/assistant`, `assistant-agent-v2`, `components/tripsage-chat`: `154` file đạt (`1329` test đạt, gồm `5/5` test `63B`), `2` file Postgres skip (`15` test), `1` lỗi CSS có sẵn từ trước ở `tripsage-cost-card` (Bug 3 `--tv-ink-3`); `git diff --check` sạch.
+- **Known issues:** `localhost:3010/assistant` chưa kiểm tra lại trực tiếp vì dev server vừa dừng sau server restart; chưa có tài khoản đăng nhập thật trên Dev.
+
+## 2026-11-30 — JOURNEY-63C: bỏ ô giờ trong modal sửa nơi xuất phát của chuyến đã lưu
+
+- **Branch:** `feat/reference-itineraries`; chưa commit.
+- **Completed:** Cập nhật [trip-journey-edit-modal.tsx](../apps/web/src/components/trip-origin/trip-journey-edit-modal.tsx) dùng `<TripJourneyEditor systemScheduled>` (`COACH` / `OWN_VEHICLE`, bỏ ô nhập giờ) và hiển thị giờ hệ thống xếp trong khung xem trước; thêm `assertOriginReady` ([trip-origin-service.ts](../apps/web/src/modules/trip-origin/trip-origin-service.ts)) và nhánh tự tính giờ trong `previewJourneyEdit` ([journey-edit-service.ts](../apps/web/src/modules/trip-origin/journey-edit-service.ts)) khi `departureMinute == null` mà vẫn giữ nhánh cũ cho `COMPLETE_JOURNEY_FIXTURE` / dữ liệu cũ; cập nhật nhãn `"Đổi nơi xuất phát"` và dòng `"Cách lên Hà Giang"` trong [trips-view.tsx](../apps/web/src/app/trips/trips-view.tsx), giữ nguyên chỉnh giờ từng điểm ở `/trips/[id]/edit`. Chi tiết: [JOURNEY-63C](stories/JOURNEY-63C.md).
+- **Validation performed:** `npx tsc --noEmit` (`apps/web`) sạch; `vitest` across `trip-origin`, `components/trip-origin`, `app/trips`, `trip-journey-edit-client`, `trip-edit`: `76` file đạt (`498` test đạt), `4` file integration/live bỏ qua (`17` test skip), `0` thất bại; `git diff --check` sạch.
+- **Known issues:** luồng mở modal và bấm áp dụng trên `/trips/[id]` thật chưa thử bằng tài khoản đăng nhập trên Dev; Postgres integration test (`10` test trong `journey-save.postgres.integration.vitest.test.ts`) được bỏ qua vì không có DB container tạm.
+
+## 2026-11-30 — Ticket 11 (lịch tham khảo): tài liệu RAG văn hóa từ nguồn gốc
+
+- **Branch:** `feat/reference-itineraries`; chưa commit.
+- **Completed:** Soạn 4 tài liệu RAG từ 18 bài báo gốc (Nhân Dân, VietnamPlus, VOV, VnExpress, VietNamNet, Việt Nam News, Báo Văn hóa) cộng Nghị quyết 202/2025/QH15: lễ hội và tín ngưỡng, các dân tộc (Mông, Lô Lô, Pu Péo, Giáy, Cờ Lao), nghề thủ công (dệt lanh, làm hương, làm khèn), ẩm thực. Bản `.md` ở `docs/fixtures/rag-{le-hoi-tin-nguong,cac-dan-toc,nghe-thu-cong,am-thuc}.md`, bản `.docx` ở `outputs/`, script tạo `apps/web/scripts/build-culture-rag-docs.py`. Mỗi mục có `Nguồn: [S#]` và mục "TÀI LIỆU THAM KHẢO" theo parser `explicit-section-sources-v2`.
+- **Dev:** tải 4 file qua `/admin/rag/upload`, lập chỉ mục xong (INDEXED; 11, 8, 6, 7 đoạn, embeddings đủ). Chưa cấp quyền hỏi đáp công khai: chờ Admin duyệt. Danh sách nguồn và trạng thái: [24-culture-sources-status-2026-11-30.md](analysis/24-culture-sources-status-2026-11-30.md).
+- **Cấu hình:** bản ghi `runtime_config` scope `LOCAL` service `OPENAI` (lưu 28/10) không giải mã được vì máy thiếu `RUNTIME_CONFIG_ENCRYPTION_KEY`, khiến lập chỉ mục báo `CREDENTIALS_UNAVAILABLE`. Đã xóa bản ghi này trên DB Dev theo đồng ý của owner; LOCAL giờ dùng `OPENAI_API_KEY` trong `.env`. Preview/Production không đổi.
+- **Validation performed:** chạy tạm 4 file DOCX qua `validateRagFile`, `extractDocument`, `chunkDocument`, `deriveOriginalSources`: mọi đoạn nội dung đều gắn mã nguồn (test tạm đã xóa).
+- **Known issues:** thiếu nội dung đan gùi (bài VnExpress tìm được nói về người Raglai ở Bình Thuận); bài Gầu Tào và Pu Péo chưa gắn điểm đến; `apps/web/.env` đang có 2 dòng `OPENAI_API_KEY`.
