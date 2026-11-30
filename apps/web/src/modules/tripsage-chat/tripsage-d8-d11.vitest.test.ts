@@ -97,7 +97,6 @@ describe("D9: same-category diversity penalty and consecutive scenic photo-stop 
         day: {
           dayIndex: 1,
           localDate: "2026-12-21",
-          transport: "MOTORCYCLE",
           stops: [
             {
               id: "s1",

@@ -1330,7 +1330,6 @@ function CompanionGroupContent({
                     dayIndex: day.dayIndex,
                     localDate: day.localDate,
                     routeLabel,
-                    transport: currentGroup.introduction.transport === "CAR" ? "CAR" : "MOTORCYCLE",
                     totalDistanceMeters: groupTotalDistance && groupTotalDistance > 0 ? groupTotalDistance : null,
                     totalTravelSeconds: groupTotalSeconds && groupTotalSeconds > 0 ? groupTotalSeconds : null,
                     emptyMessage: "Chưa có điểm dừng nào được lên lịch cho ngày này.",

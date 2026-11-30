@@ -1726,7 +1726,6 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                   dayIndex: day.dayIndex,
                   localDate: day.localDate,
                   routeLabel,
-                  transport: trip.transport,
                   totalDistanceMeters: dayHasAnyStopLeg && dayAllLegsVerified && dayVerifiedDistance > 0 ? dayVerifiedDistance : null,
                   totalTravelSeconds: dayHasAnyStopLeg && dayAllLegsVerified && dayVerifiedDistance > 0 ? dayVerifiedSeconds : null,
                   sunSlot: <DaySun day={day.dayIndex} />,

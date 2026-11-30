@@ -167,7 +167,6 @@ describe("D12 & D13 display enhancements", () => {
     const day: DayTimelineDay = {
       dayIndex: 1,
       localDate: "2026-12-20",
-      transport: "MOTORCYCLE",
       totalDistanceMeters: 87_000,
       totalTravelSeconds: 12_600,
       stops: [
