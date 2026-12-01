@@ -18,7 +18,7 @@ import type { FavoriteItem, FavoriteList } from "@/modules/favorite/favorite-con
 
 type Group = keyof FavoriteList;
 type Removed = (id: string, outcome: MutationOutcome<{favoriteId:string}>) => void;
-const groups = [{id:"destinations",label:"Điểm đến"},{id:"trips",label:"Hành trình"}] as const;
+const groups = [{id:"destinations",label:"Điểm đến"},{id:"cultureContents",label:"Văn hóa"},{id:"trips",label:"Hành trình"}] as const;
 const dateLabel = (value: string) => `${value.slice(8,10)}/${value.slice(5,7)}/${value.slice(0,4)}`;
 const tripStatusLabels = { UPCOMING: "Sắp tới", ONGOING: "Đang diễn ra", COMPLETED: "Đã hoàn thành" };
 const tripDefaultImages: Record<number, string> = {
@@ -202,7 +202,7 @@ export default function FavoritesView({loadingOnly=false}: {loadingOnly?:boolean
   return <main className="favorites-page" lang="vi">
     <div className="favorites-header">
       <h1>Yêu thích</h1>
-      <p className="favorites-subheading">Lưu giữ các điểm đến và hành trình Hà Giang mà bạn quan tâm để dễ dàng theo dõi và lên kế hoạch.</p>
+      <p className="favorites-subheading">Lưu giữ các điểm đến, bài văn hóa và hành trình Hà Giang mà bạn quan tâm để dễ dàng theo dõi và lên kế hoạch.</p>
     </div>
     {groups.length > 1 && (
       <div className="favorite-groups" role="group" aria-label="Nhóm yêu thích">

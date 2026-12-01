@@ -29,7 +29,8 @@ describe("US-34 owned Trip Favorite list", () => {
  });
  it("renders functional groups even while global Culture presentation is disabled", () => {
   const html = renderToStaticMarkup(createElement(FavoritesView, { loadingOnly: true }));
-  for (const label of ["Điểm đến", "Hành trình"]) expect(html).toContain(label);
+  for (const label of ["Điểm đến", "Văn hóa", "Hành trình"]) expect(html).toContain(label);
+  expect(html).toContain('id="favorite-cultureContents"');
   expect(html).toContain('id="favorite-trips"');
  });
  it("Trip card opens original Trip and exposes date, vehicle, effective status and relation removal", () => {
