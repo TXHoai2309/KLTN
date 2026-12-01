@@ -1,8 +1,8 @@
 import { it, expect } from "vitest";
 import { readFile } from "node:fs/promises";
 import { mvpFeatures } from "@/lib/mvp-features";
-it("Culture presentation defaults OFF outside the explicitly restored Favorites groups", async () => {
-  expect(mvpFeatures.culture).toBe(false);
+it("Culture presentation is ON (owner decision 2026-12-01) and still gated by the single mvpFeatures flag", async () => {
+  expect(mvpFeatures.culture).toBe(true);
   for (const path of [
     "../../components/header.tsx",
     "../../components/user-menu.tsx",
