@@ -9,6 +9,7 @@ import type { PublicCulturePage } from "@/modules/culture/public-culture-list";
 import { cleanDocumentSourceTitle, cleanPlaceDisplayName, cleanTravelerDisplay } from "@/lib/traveler-display-clean";
 import { buildExploreReturnTo } from "@/modules/destination/destination-detail-navigation";
 import { destinationDetailHref } from "@/modules/map/map-model";
+import { destinationThumbnail } from "@/modules/destination/destination-image-url";
 import { culturePageHref } from "./public-section";
 
 export default function CultureResults({ data, error }: { data?: PublicCulturePage; error?: string }) {
@@ -36,7 +37,7 @@ export default function CultureResults({ data, error }: { data?: PublicCulturePa
           {data.items.map((item, index) => <li className="explore-culture-card" key={item.id} style={{ "--card-index": index } as React.CSSProperties}>
             {item.coverImage
               // eslint-disable-next-line @next/next/no-img-element -- remote CMS image with unknown size
-              ? <Link className="explore-culture-cover" href={`/culture/${encodeURIComponent(item.id)}` as Route} tabIndex={-1} aria-hidden="true"><img src={item.coverImage.url} alt="" loading="lazy" /></Link>
+              ? <Link className="explore-culture-cover" href={`/culture/${encodeURIComponent(item.id)}` as Route} tabIndex={-1} aria-hidden="true"><img src={destinationThumbnail(item.coverImage.url)} alt="" loading="lazy" /></Link>
               : <div className="explore-culture-art" aria-hidden="true"><BookOpen size={25} strokeWidth={1.6} /><span>TƯ LIỆU VĂN HÓA</span><i /><i /><i /></div>}
             <div className="explore-culture-card-body"><h3><Link className="explore-culture-title-link" href={`/culture/${encodeURIComponent(item.id)}` as Route}>{cleanPlaceDisplayName(item.title)}</Link></h3><p className="explore-culture-excerpt">{cleanTravelerDisplay(item.excerpt)}</p>
               <Link className="explore-culture-read" href={`/culture/${encodeURIComponent(item.id)}` as Route}>Đọc nội dung <ChevronRight aria-hidden="true" size={15} /></Link>

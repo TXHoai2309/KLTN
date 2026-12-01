@@ -11,6 +11,7 @@ import FavoriteButton from "@/components/favorite-button";
 import { db } from "@/services";
 import { getCultureArticle, type CultureArticle } from "@/modules/culture/culture-article";
 import { destinationDetailHref } from "@/modules/map/map-model";
+import { cloudinaryLimitWidth, destinationThumbnail } from "@/modules/destination/destination-image-url";
 import { cleanDocumentSourceTitle, cleanPlaceDisplayName } from "@/lib/traveler-display-clean";
 import CultureHero from "./culture-hero";
 import "./culture-article.css";
@@ -54,7 +55,7 @@ export default async function CultureDetailPage({ params }: { params: Promise<{ 
   const figures = inline.map(image => (
     <figure key={image.url} className="ca-figure">
       {/* eslint-disable-next-line @next/next/no-img-element -- remote CMS image with unknown size */}
-      <img src={image.url} alt={image.alt} loading="lazy" />
+      <img src={cloudinaryLimitWidth(image.url, 1520)} alt={image.alt} loading="lazy" />
       {image.caption || image.author ? (
         <figcaption className="ca-caption">
           {image.caption}
@@ -76,7 +77,7 @@ export default async function CultureDetailPage({ params }: { params: Promise<{ 
       </nav>
 
       <article className="ed ca-article">
-        <CultureHero image={cover ? { url: cover.url, alt: cover.alt, caption: cover.caption } : null}>
+        <CultureHero image={cover ? { url: cloudinaryLimitWidth(cover.url, 1600), alt: cover.alt, caption: cover.caption } : null}>
           {labels.length > 0 ? (
             <ul className="ca-labels" aria-label="Phân loại">
               {labels.map(label => <li key={label}>{label}</li>)}
@@ -105,7 +106,7 @@ export default async function CultureDetailPage({ params }: { params: Promise<{ 
                     <Link className="ca-place" href={destinationDetailHref(place.id)}>
                       {place.imageUrl ? (
                         // eslint-disable-next-line @next/next/no-img-element -- remote CMS image with unknown size
-                        <img src={place.imageUrl} alt={place.imageAlt ?? ""} loading="lazy" />
+                        <img src={destinationThumbnail(place.imageUrl)} alt={place.imageAlt ?? ""} loading="lazy" />
                       ) : (
                         <span className="ca-place-fallback" aria-hidden="true"><MapPin size={22} /></span>
                       )}
