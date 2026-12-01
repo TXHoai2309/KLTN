@@ -48,6 +48,8 @@ export async function loadDestinationTravelTimeLookup(
   db: Database,
   destinations: readonly RevisionableDestination[],
   transport: TripTransport,
+  /** Only rows from this routing provider (e.g. "GOOGLE_MAPS"); omitted reads every provider. */
+  provider?: string,
 ): Promise<TravelTimeCacheBundle> {
   const delegate = (db as unknown as {
     destinationTravelTime?: {
@@ -76,6 +78,7 @@ export async function loadDestinationTravelTimeLookup(
     .findMany({
       where: {
         transport,
+        ...(provider ? { provider } : {}),
         fromDestinationId: { in: ids },
         toDestinationId: { in: ids },
       },

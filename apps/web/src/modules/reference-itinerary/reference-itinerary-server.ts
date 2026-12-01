@@ -20,11 +20,12 @@ export const referenceItineraryDependencies: ReferenceItineraryDependencies = {
   plan: {
     candidates: ids => retrievePlannerCandidates(db, ids, registry.excludedIds),
     routes: routing.routes,
-    // Stored legs are Stadia results. Save re-checks with the active provider, so stored legs are only used when that
-    // provider is Stadia; otherwise the preview and the save would judge the same plan with different evidence.
+    // Save re-checks with the active provider, so only stored legs from that same provider are used; otherwise the
+    // preview and the save would judge the same plan with different evidence.
     travelLookup: async (transport, list) => {
       const active = await mapSettings().catch(() => null);
-      return active?.provider === "STADIA" ? loadDestinationTravelTimeLookup(db, list, transport) : null;
+      if (!active) return null;
+      return loadDestinationTravelTimeLookup(db, list, transport, active.provider === "STADIA" ? "STADIA_MAPS" : "GOOGLE_MAPS");
     },
   },
   tripSave: createTripSaveDependencies(routing),
