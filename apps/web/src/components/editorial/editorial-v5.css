@@ -43,7 +43,7 @@ article.ed h3 { color: var(--ed-ink); font-family: var(--ed-sans); font-weight: 
 .ed-prose ul, .ed-prose .emg-list { padding-left: 1.25em; display: grid; gap: 8px; }
 .ed-prose li::marker { color: var(--ed-accent); }
 .ed-prose a, .ed-sources a, .ed-toc a { color: var(--ed-accent); text-underline-offset: 3px; }
-.ed-prose--featured { font-family: var(--ed-serif); font-size: 1.3125rem; line-height: 1.6; padding-left: 20px; border-left: 3px solid var(--ed-accent); }
+.ed-prose--featured { font-family: var(--ed-serif); font-size: 1.1875rem; line-height: 1.68; padding-left: 20px; border-left: 3px solid var(--ed-accent); color: var(--ed-ink); }
 .ed-lead-heading { font-size: 1.1875rem; margin-bottom: 8px; }
 .ed-note { color: var(--ed-ink-2); font-size: .9375rem; line-height: 1.6; margin-bottom: 16px; }
 
@@ -67,16 +67,15 @@ article.ed h3 { color: var(--ed-ink); font-family: var(--ed-sans); font-weight: 
 .ed-hero--cover .ed-hero-meta { justify-content: center; }
 .ed-hero--cover .ed-hero-visual img { aspect-ratio: 16 / 9; }
 
-/* Split: title on a tinted panel beside the photograph; also used for small originals. */
-.ed-hero--split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: center; gap: 0; background: var(--ed-tint); border-radius: calc(var(--ed-radius) + 4px); overflow: hidden; }
-.ed-hero--split .ed-hero-text { padding: 36px; }
-.ed-hero--split .ed-hero-visual { align-self: stretch; display: grid; place-items: center; padding: 16px 16px 16px 0; }
+/* Split: stacked editorial header + full-width photograph (avoids cramped 2-column split inside 760px). */
+.ed-hero--split { display: grid; grid-template-columns: 1fr; gap: 24px; background: transparent; border-radius: 0; overflow: visible; }
+.ed-hero--split .ed-hero-text { padding: 0; }
+.ed-hero--split .ed-hero-visual { padding: 0; }
 .ed-hero--split .ed-hero-visual .emg-photo { width: 100%; }
-.ed-hero--split .ed-hero-visual img { aspect-ratio: 4 / 3; }
-/* A small original keeps its own shape (no upscaling blur) and sits centred in its half. */
+.ed-hero--split .ed-hero-visual img { aspect-ratio: 16 / 9; max-height: 480px; width: 100%; object-fit: cover; border-radius: var(--ed-radius); }
 .ed-hero--split .ed-hero-visual[data-resolution="limited"] .emg-photo { margin-inline: auto; }
-.ed-hero--split .ed-hero-visual[data-resolution="limited"] img { aspect-ratio: var(--emg-source-ratio); }
-.ed-hero--text { background: var(--ed-tint); border-radius: calc(var(--ed-radius) + 4px); padding: 48px; }
+.ed-hero--split .ed-hero-visual[data-resolution="limited"] img { aspect-ratio: 16 / 9; max-height: 440px; }
+.ed-hero--text { background: transparent; border-radius: 0; padding: 0 0 24px; border-bottom: 1px solid var(--ed-line); }
 
 /* ---------- Body: the same frame as the opening; both edges line up for every block ---------- */
 .ed-body { width: min(100% - 2 * var(--ed-gutter), var(--ed-wide)); margin: var(--ed-gap) auto 0; }
@@ -109,12 +108,13 @@ article.ed .ed-section > * + h3, article.ed .ed-pair-text > * + h3 { margin-top:
 .ed-figure--panorama img { aspect-ratio: 2 / 1; }
 .ed-figure > .ed-prose { margin-bottom: 24px; }
 
-/* Text paired with one photograph, alternating sides */
-.ed-pair { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 32px; align-items: center; }
-.ed-pair--image-left { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+/* Text paired with one photograph: balanced vertical editorial flow (zero lopsided voids in 760px column). */
+.ed-pair { display: grid; grid-template-columns: 1fr; gap: 24px; align-items: start; }
+.ed-pair--image-left { grid-template-columns: 1fr; }
 .ed-pair--image-left .ed-pair-image { order: -1; }
-.ed-pair-image img { aspect-ratio: 4 / 5; object-fit: cover; }
-.ed-pair-image [data-resolution="limited"] img { aspect-ratio: var(--emg-source-ratio); }
+.ed-pair-image .emg-photo { width: 100%; }
+.ed-pair-image img { width: 100%; aspect-ratio: 16 / 10; max-height: 460px; object-fit: cover; border-radius: var(--ed-radius); }
+.ed-pair-image [data-resolution="limited"] img { aspect-ratio: 16 / 10; max-height: 420px; }
 
 /* Galleries: one tile shape for every count */
 .ed-gallery { display: grid; gap: 12px; grid-template-columns: repeat(var(--ed-cols, 2), minmax(0, 1fr)); }
@@ -152,8 +152,7 @@ article.ed .ed-sources h2 { font-family: var(--ed-sans); font-size: 1rem; font-w
 /* ---------- Tablet ---------- */
 @container (max-width: 900px) {
   .ed { --ed-gap: 48px; }
-  .ed-hero--split .ed-hero-text { padding: 36px; }
-  .ed-pair { gap: 32px; }
+  .ed-pair { gap: 20px; }
 }
 
 /* ---------- Phone: everything stacks in one column ---------- */
@@ -162,14 +161,9 @@ article.ed .ed-sources h2 { font-family: var(--ed-sans); font-size: 1rem; font-w
   article.ed h2 { font-size: 1.375rem; }
   .ed-intro .ed-prose { font-size: 1.0625rem; }
   .ed-hero--panorama { gap: 20px; }
-  .ed-hero--panorama .ed-hero-visual img, .ed-hero--cover .ed-hero-visual img { aspect-ratio: 4 / 3; }
-  .ed-hero--cover { gap: 20px; }
-  .ed-hero--split { grid-template-columns: 1fr; }
-  .ed-hero--split .ed-hero-visual { order: -1; padding: 0; }
-  .ed-hero--split .ed-hero-visual img { border-radius: 0; }
-  .ed-hero--split .ed-hero-text, .ed-hero--text { padding: 24px; }
-  .ed-pair { grid-template-columns: 1fr; gap: 20px; }
-  .ed-pair .ed-pair-image { order: -1; }
+  .ed-hero--panorama .ed-hero-visual img, .ed-hero--cover .ed-hero-visual img, .ed-hero--split .ed-hero-visual img { aspect-ratio: 4 / 3; }
+  .ed-hero--cover, .ed-hero--split { gap: 18px; }
+  .ed-pair { grid-template-columns: 1fr; gap: 18px; }
   .ed-pair-image img { aspect-ratio: 3 / 2; }
   .ed-gallery { --ed-cols: 2; gap: 8px; }
   .ed-gallery[data-count="1"] { --ed-cols: 1; }

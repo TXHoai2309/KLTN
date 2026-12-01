@@ -105,7 +105,7 @@ export default async function CultureDetailPage({ params }: { params: Promise<{ 
           {article.destinations.length > 0 ? (
             <section className="ca-section" aria-labelledby="ca-places">
               <h2 id="ca-places">Địa danh liên quan</h2>
-              <ul className="ca-places">
+              <ul className="ca-places" data-count={article.destinations.length}>
                 {article.destinations.map(place => (
                   <li key={place.id}>
                     <Link className="ca-place" href={destinationDetailHref(place.id)}>
@@ -118,6 +118,7 @@ export default async function CultureDetailPage({ params }: { params: Promise<{ 
                       <span className="ca-place-text">
                         <small>{place.area} · {capitalize(place.category)}</small>
                         <strong>{cleanPlaceDisplayName(place.name) || place.name}</strong>
+                        <span className="ca-place-more">Xem điểm đến <ArrowRight aria-hidden="true" size={14} /></span>
                       </span>
                     </Link>
                   </li>
@@ -129,11 +130,11 @@ export default async function CultureDetailPage({ params }: { params: Promise<{ 
           {article.itineraries.length > 0 ? (
             <section className="ca-section" aria-labelledby="ca-trips">
               <h2 id="ca-trips">Lịch tham khảo đi qua đây</h2>
-              <ul className="ca-trips">
+              <ul className="ca-trips" data-count={article.itineraries.length}>
                 {article.itineraries.map(trip => (
                   <li key={trip.slug}>
                     <Link className="ca-trip" href={`/trips/suggested/${encodeURIComponent(trip.slug)}` as Route}>
-                      <span className="ca-trip-days"><CalendarDays aria-hidden="true" size={15} /> {trip.durationDays} ngày</span>
+                      <span className="ca-trip-days"><CalendarDays aria-hidden="true" size={14} /> {trip.durationDays} ngày</span>
                       <strong>{trip.title}</strong>
                       <span className="ca-trip-summary">{trip.summary}</span>
                       <span className="ca-trip-more">Xem lịch <ArrowRight aria-hidden="true" size={14} /></span>
