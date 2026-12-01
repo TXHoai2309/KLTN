@@ -1351,3 +1351,9 @@
   background: none;
   box-shadow: none;
 }
+
+/* Culture cards open their detail page (owner request 2026-12-01). */
+.explore-culture-title-link { color: inherit; text-decoration: none; }
+.explore-culture-title-link:hover, .explore-culture-title-link:focus-visible { color: var(--explore-green); text-decoration: underline; text-underline-offset: 3px; }
+.explore-culture-read { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--explore-green); text-decoration: none; }
+.explore-culture-read:hover, .explore-culture-read:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
