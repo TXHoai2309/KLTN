@@ -1,5 +1,4 @@
 "use client";
-import { mvpFeatures } from "@/lib/mvp-features";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BrandLogo } from "./brand-logo";
@@ -12,7 +11,6 @@ import {
   Sparkles,
   Heart,
   CalendarDays,
-  BookOpen,
   Users,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -165,7 +163,7 @@ export default function Header() {
   const links: HeaderNavLink[] = [
     { to: "/", label: "Trang chủ", icon: Home },
     { to: "/explore", label: "Khám phá", icon: Compass },
-    ...(mvpFeatures.culture ? [{ to: "/culture", label: "Văn hóa", icon: BookOpen }] : []),
+    // Owner decision 2026-12-01: culture lives inside Khám phá ("Nội dung văn hóa"), not as its own menu item.
     { to: "/assistant", label: "Trợ lý AI", icon: Sparkles, isAi: true },
     { to: "/trips", label: "Chuyến đi của tôi", icon: CalendarDays, protected: true, intent: "trips" },
     { to: "/favorites", label: "Yêu thích", icon: Heart, protected: true, intent: "favorites" },

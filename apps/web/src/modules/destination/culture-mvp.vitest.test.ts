@@ -4,7 +4,7 @@ import { mvpFeatures } from "@/lib/mvp-features";
 it("Culture presentation is ON (owner decision 2026-12-01) and still gated by the single mvpFeatures flag", async () => {
   expect(mvpFeatures.culture).toBe(true);
   for (const path of [
-    "../../components/header.tsx",
+    // header.tsx: culture is no longer a top-level menu item (owner 2026-12-01); it lives inside Khám phá.
     "../../components/user-menu.tsx",
     "../../app/page.tsx",
     "../../app/explore/page.tsx",

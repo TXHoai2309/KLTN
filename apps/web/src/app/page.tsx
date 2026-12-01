@@ -315,7 +315,7 @@ export default async function Home() {
                   <li><Link href="/explore">Điểm đến Hà Giang</Link></li>
                   <li><Link href="#home-explore-title">Bản đồ Hà Giang</Link></li>
                   <li><ProtectedLink href="/favorites" intent="favorites">Điểm đến yêu thích</ProtectedLink></li>
-                  {mvpFeatures.culture && <li><Link href={"/culture" as Route}>Văn hóa &amp; Bản sắc</Link></li>}
+                  {mvpFeatures.culture && <li><Link href={"/explore#explore-culture-title" as Route}>Văn hóa &amp; Bản sắc</Link></li>}
                 </ul>
               </div>
 
