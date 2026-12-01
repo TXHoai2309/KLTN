@@ -134,11 +134,14 @@ function SuggestedAccessLinksRow({
   returnDate?: string | null;
 }) {
   const segments = direction === "outbound" ? coach.accessLeg.outbound : coach.accessLeg.return;
+  const busDate = direction === "outbound" ? coach.outbound.departDate : coach.return.departDate;
   const links = buildAccessLegBookingLinks({
     segments,
     homeCity: coach.homeLabel,
-    departDate,
-    returnDate,
+    departDate: coach.outbound.departDate ?? departDate,
+    returnDate: returnDate ?? coach.return.departDate,
+    busDate,
+    direction,
     travelers: coach.accessLeg.travelers,
   });
   if (links.length === 0) return null;

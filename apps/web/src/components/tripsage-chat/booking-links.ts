@@ -127,22 +127,53 @@ export function travelokaFlightSearchUrl(input: {
   return `https://www.traveloka.com/vi-vn/flight/fullsearch?ap=${input.from}.${input.to}&dt=${ddmmyyyy(input.departDate)}.${ret}&ps=${Math.max(1, input.adults ?? 1)}.0.0&sc=ECONOMY`;
 }
 
-export const DSVN_TRAIN_BOOKING_URL = "https://dsvn.vn";
+export const DSVN_TRAIN_BOOKING_URL = "https://dsvn.vn/#/timve";
 
-export function vexereBusUrl(from?: string | null, to?: string | null): string {
-  const isHaNoiHaGiang =
-    from && to && (
-      (sameAccessPlace(from, "Hà Nội") && sameAccessPlace(to, "TP Hà Giang"))
-      || (sameAccessPlace(from, "TP Hà Giang") && sameAccessPlace(to, "Hà Nội"))
-    );
-  return isHaNoiHaGiang
-    ? "https://vexere.com/vi-VN/ve-xe-khach-tu-ha-noi-di-ha-giang.html"
-    : "https://vexere.com/vi-VN";
+const VEXERE_PROVINCES: readonly { slug: string; id: number; patterns: readonly string[] }[] = [
+  { slug: "ha-noi", id: 124, patterns: ["ha noi", "my dinh", "giap bat", "nuoc ngam", "noi bai"] },
+  { slug: "ha-giang", id: 122, patterns: ["ha giang"] },
+  { slug: "thai-binh", id: 154, patterns: ["thai binh"] },
+  { slug: "hai-phong", id: 127, patterns: ["hai phong", "cat bi"] },
+  { slug: "quang-ninh", id: 149, patterns: ["quang ninh", "ha long", "cam pha", "mong cai", "van don"] },
+];
+
+function resolveVexereProvince(label: string | null | undefined): { slug: string; id: number } | null {
+  if (!label) return null;
+  const folded = label
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[\p{M}\p{Cf}]/gu, "")
+    .replace(/đ/gu, "d")
+    .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+  if (!folded) return null;
+  for (const item of VEXERE_PROVINCES) {
+    if (item.patterns.some(p => folded.includes(p))) return { slug: item.slug, id: item.id };
+  }
+  return null;
+}
+
+export function vexereBusUrl(from?: string | null, to?: string | null, departDate?: string | null): string {
+  const fromProv = resolveVexereProvince(from);
+  const toProv = resolveVexereProvince(to);
+  if (fromProv && toProv && fromProv.id !== toProv.id) {
+    const base = `https://vexere.com/vi-VN/ve-xe-khach-tu-${fromProv.slug}-di-${toProv.slug}-${fromProv.id}t${toProv.id}1.html`;
+    if (departDate && ISO_DATE_RE.test(departDate)) {
+      const dd = departDate.slice(8, 10);
+      const mm = departDate.slice(5, 7);
+      const yyyy = departDate.slice(0, 4);
+      return `${base}?date=${dd}-${mm}-${yyyy}&lt=1`;
+    }
+    return base;
+  }
+  return "https://vexere.com/vi-VN";
 }
 
 function resolveFlightPair(
   segments: readonly AccessLegPart["outbound"][number][],
   homeCity?: string | null,
+  preferRoundTripOutbound = false,
 ): { from: string; to: string } | null {
   const flightSeg = segments.find(s => s.mode === "FLIGHT");
   if (!flightSeg) return null;
@@ -155,6 +186,10 @@ function resolveFlightPair(
     ?? airportCodeFromLabel(flightSeg.to)
     ?? (sameAccessPlace(flightSeg.from, "Hà Nội") ? airportCodeFromLabel(homeCity) : DESTINATION_AIRPORT_HAN);
   if (fromCode && toCode && fromCode !== toCode) {
+    // When opening a round-trip search from the return-leg card (HAN -> home), keep outbound->return order (home -> HAN).
+    if (preferRoundTripOutbound && fromCode === DESTINATION_AIRPORT_HAN && toCode !== DESTINATION_AIRPORT_HAN) {
+      return { from: toCode, to: DESTINATION_AIRPORT_HAN };
+    }
     return { from: fromCode, to: toCode };
   }
   const homeCode = airportCodeFromLabel(homeCity);
@@ -173,6 +208,9 @@ export function buildAccessLegBookingLinks(input: {
   homeCity?: string | null;
   departDate?: string | null;
   returnDate?: string | null;
+  /** Optional explicit bus travel date (e.g. evening before Day 1 on outbound, or Day N on return). */
+  busDate?: string | null;
+  direction?: "outbound" | "return";
   travelers?: number;
 }): ExternalBookingLink[] {
   const links: ExternalBookingLink[] = [];
@@ -183,15 +221,24 @@ export function buildAccessLegBookingLinks(input: {
     links.push(link);
   };
 
-  const flightPair = resolveFlightPair(input.segments, input.homeCity);
+  const hasRoundTripDates = Boolean(
+    input.departDate
+    && input.returnDate
+    && ISO_DATE_RE.test(input.departDate)
+    && ISO_DATE_RE.test(input.returnDate)
+    && input.returnDate >= input.departDate,
+  );
+  const flightPair = resolveFlightPair(input.segments, input.homeCity, hasRoundTripDates);
   if (flightPair) {
+    const flightDepart = !hasRoundTripDates && input.direction === "return" ? input.returnDate : input.departDate;
+    const flightReturn = hasRoundTripDates ? input.returnDate : null;
     add({
       label: "Google Flights",
       href: googleFlightsSearchUrl({
         from: flightPair.from,
         to: flightPair.to,
-        departDate: input.departDate,
-        returnDate: input.returnDate,
+        departDate: flightDepart,
+        returnDate: flightReturn,
       }),
       primary: true,
     });
@@ -200,8 +247,8 @@ export function buildAccessLegBookingLinks(input: {
       href: skyscannerFlightSearchUrl({
         from: flightPair.from,
         to: flightPair.to,
-        departDate: input.departDate,
-        returnDate: input.returnDate,
+        departDate: flightDepart,
+        returnDate: flightReturn,
         adults: input.travelers,
       }),
     });
@@ -210,8 +257,8 @@ export function buildAccessLegBookingLinks(input: {
       href: travelokaFlightSearchUrl({
         from: flightPair.from,
         to: flightPair.to,
-        departDate: input.departDate,
-        returnDate: input.returnDate,
+        departDate: flightDepart,
+        returnDate: flightReturn,
         adults: input.travelers,
       }),
     });
@@ -227,9 +274,13 @@ export function buildAccessLegBookingLinks(input: {
 
   const busSeg = input.segments.find(s => s.mode === "SLEEPER_BUS" || s.mode === "SHUTTLE");
   if (busSeg) {
+    const resolvedBusDate =
+      input.busDate
+      ?? (input.direction === "return" ? input.returnDate : input.departDate)
+      ?? null;
     add({
       label: "Vexere",
-      href: vexereBusUrl(busSeg.from, busSeg.to),
+      href: vexereBusUrl(busSeg.from, busSeg.to, resolvedBusDate),
       primary: links.length === 0,
     });
   }

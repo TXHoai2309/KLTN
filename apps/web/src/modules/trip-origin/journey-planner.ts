@@ -53,6 +53,8 @@ export type JourneyBalancePreferences = {
   relaxSpreadAndPullReturn?: boolean;
   /** 0-based day indices explicitly constrained by traveler-stated overnight areas (ADR-53); never penalized by S6/S14. */
   explicitOvernightDays?: ReadonlySet<number>;
+  /** Inner sightseeing slice already wrapped by explicit transit-only Day 1 / Day N — never turn inner days empty. */
+  forbidEmptyBoundaryDays?: boolean;
 };
 
 const FAR_ORIGIN_THRESHOLD_KM = 80;
@@ -224,11 +226,13 @@ export async function planJourney(requirement: TripRequirementInput, selected: r
     if (!days.at(-1)!.length || !days.at(-2)!.length || days.at(-1)!.length + days.at(-2)!.length > cap) return null;
     return [...days.slice(0, -2), [...days.at(-2)!, ...days.at(-1)!], []];
   };
-  const outboundDays = moveFirst(partitions[0]!);
-  const returnDays = moveLast(partitions[0]!);
-  if (outboundDays) partitions.push(outboundDays);
-  if (returnDays) partitions.push(returnDays);
-  if (outboundDays) { const both = moveLast(outboundDays); if (both) partitions.push(both); }
+  if (!preferences?.forbidEmptyBoundaryDays) {
+    const outboundDays = moveFirst(partitions[0]!);
+    const returnDays = moveLast(partitions[0]!);
+    if (outboundDays) partitions.push(outboundDays);
+    if (returnDays) partitions.push(returnDays);
+    if (outboundDays) { const both = moveLast(outboundDays); if (both) partitions.push(both); }
+  }
   const balanced = requirement.journey?.departureMinute != null ? balanceJourneyDays(requirement, stops, transfer, outbound, returning, cap, preferences) : [];
   if (balanced.length) partitions.push(balanced);
   const score = (result: ReturnType<typeof scheduleJourneyEvidence>) => {
@@ -284,6 +288,7 @@ function balanceJourneyDays(requirement: TripRequirementInput, stops: readonly P
   const costOfDay = (dayIndex: number, offset: number, count: number) => {
     const isLast = dayIndex === dayCount - 1;
     if (!count) {
+      if (preferences?.forbidEmptyBoundaryDays) return { cost: 100, load: 0 };
       if (dayIndex === 0 && offset === 0) {
         const arrival = journey.departureMinute! + Math.ceil(outbound.durationSeconds! / 60) + driveWithRest(outbound.durationSeconds!, 0, restProfileOf(requirement)).restMinutes;
         const skipIdle = Boolean(preferences?.gentleFamily && farOrigin && dayCount >= 3 && !preferences.explicitOvernightDays?.has(0));

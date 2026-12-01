@@ -1806,6 +1806,7 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                           only="outbound"
                           departDate={trip.startDate}
                           returnDate={trip.endDate}
+                          day1IsTravelOnly={trip.days[0]?.visits.length === 0}
                           inlineHeadingLevel={3}
                         />
                       </div>

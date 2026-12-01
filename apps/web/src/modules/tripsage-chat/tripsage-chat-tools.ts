@@ -395,7 +395,7 @@ export function missingTripInfo(input: { transport?: string | null; durationDays
 }
 
 const proposeInputSchema = z.object({
-  selection: planningSelectionSchema.optional().describe("days[i] là danh sách id điểm đến (lấy từ listDestinations, hoặc scheduleId từ searchPlaces của cùng lượt) của ngày i+1; số ngày phải đúng bằng số ngày đã ghi; tối đa 8 điểm mỗi ngày. Máy chủ tự sắp thứ tự và chia lại ngày theo tuyến đường; cách chia ngày của bạn chỉ là gợi ý, trừ khi gửi lockedDays."),
+  selection: planningSelectionSchema.optional().describe("days[i] là danh sách id điểm đến (lấy từ listDestinations, hoặc scheduleId từ searchPlaces của cùng lượt) của ngày i+1; số ngày phải đúng bằng số ngày đã ghi; tối đa 8 điểm mỗi ngày. Máy chủ tự sắp thứ tự và chia lại ngày theo tuyến đường; cách chia ngày của bạn chỉ là gợi ý, trừ khi gửi lockedDays hoặc đặt days[0]=[] / days[N-1]=[] làm ngày di chuyển từ xa (máy chủ sẽ tự giữ trống ngày di chuyển đầu/cuối và cân bằng các ngày tham quan ở giữa)."),
   lockedDays: z.array(z.number().int().min(1).max(14)).max(14).optional().describe("Số thứ tự các ngày người dùng đã nói rõ nội dung (ví dụ 'ngày 1 chỉ Núi Cấm' → [1]). Khi có: máy chủ giữ đúng các điểm bạn đặt cho MỌI ngày (không chia lại, không tự thêm điểm), chỉ tính giờ và kiểm tra. Khi đó hãy giữ các ngày còn lại theo lịch hiện tại và theo routeOrder."),
   visitMinutes: z.record(z.string().min(1).max(160), z.number().int().min(15).max(600)).optional().describe("CHỈ khi người dùng tự nói muốn ở một điểm bao lâu: id điểm → số phút (ví dụ 30). Được phép ngắn hơn gợi ý; hệ thống sẽ ghi chú điều đó."),
 }).strict();
@@ -851,7 +851,16 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       }
       if (nextTripInfo.tripStartDate && nextTripInfo.tripEndDate && nextTripInfo.startDate && nextTripInfo.durationDays) {
         const sightEnd = addCalendarDaysIso(nextTripInfo.startDate, nextTripInfo.durationDays - 1);
-        if (nextTripInfo.startDate < nextTripInfo.tripStartDate || sightEnd > nextTripInfo.tripEndDate) {
+        const explicitWholeBounds = input.tripStartDate != null || input.tripEndDate != null;
+        if (!explicitWholeBounds) {
+          // When durationDays or startDate changed without new explicit whole-trip bounds, sync stale bounds instead of failing.
+          if (nextTripInfo.startDate < nextTripInfo.tripStartDate) {
+            nextTripInfo.tripStartDate = nextTripInfo.startDate;
+          }
+          if (sightEnd > nextTripInfo.tripEndDate) {
+            nextTripInfo.tripEndDate = sightEnd;
+          }
+        } else if (nextTripInfo.startDate < nextTripInfo.tripStartDate || sightEnd > nextTripInfo.tripEndDate) {
           return { ok: false as const, code: "DATES_OUTSIDE_WHOLE_TRIP", message: "Khoảng ngày tham quan ở Hà Giang phải nằm trong khoảng ngày đi–về của cả chuyến." };
         }
       }
@@ -1677,6 +1686,23 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         const effectiveWay: WayToHaGiang = candidateTripInfo.wayToHaGiang ?? candidateJourney.wayToHaGiang ?? (explicitlySelfDrive ? "OWN_VEHICLE" : "COACH");
         const isHubWay = isHubTransferWay(effectiveWay);
         const alreadyAtHgHub = Boolean(homeOrigin && isNearHaGiangHub(homeOrigin));
+        const hasRemoteTransitContext =
+          Boolean(latestAccessLeg)
+          || effectiveWay === "FLIGHT_COACH"
+          || effectiveWay === "TRAIN_COACH"
+          || (isHubWay && Boolean(effective.homeCity && !sameAccessPlace(effective.homeCity, "TP Hà Giang")));
+        const hasLeadingEmptyTransitDay =
+          rawResolvedDays.length >= 3
+          && rawResolvedDays[0]!.length === 0
+          && hasRemoteTransitContext;
+        const hasTrailingEmptyTransitDay =
+          rawResolvedDays.length >= 3
+          && rawResolvedDays.at(-1)!.length === 0
+          && hasRemoteTransitContext;
+        const transitEmptyDays = new Set<number>([
+          ...(hasLeadingEmptyTransitDay ? [1] : []),
+          ...(hasTrailingEmptyTransitDay ? [rawResolvedDays.length] : []),
+        ]);
         const day1TargetStart = dayWindows?.find(d => d.day === 1)?.startMinute ?? effective.firstDayStartMinute ?? null;
         const initialFirstStopId = resolvedSelection.days.flat()[0];
         const initialFirstStop = initialFirstStopId ? usableById.get(initialFirstStopId) : undefined;
@@ -1704,10 +1730,15 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         const computeSystemJourneyForStop = async (firstStop: { latitude: number; longitude: number } | undefined): Promise<TripJourney | null> => {
           if (!homeOrigin?.confirmed) return effectiveJourney;
           const checkedOrigin = isHubWay && !alreadyAtHgHub ? haGiangCityHubOrigin() : homeOrigin;
-          const ownReturn = effectiveWay === "OWN_VEHICLE" ? chosenReturn : null;
+          const ownReturn =
+            effectiveWay === "OWN_VEHICLE"
+              ? chosenReturn
+              : hasTrailingEmptyTransitDay
+                ? (chosenReturn ?? SYSTEM_SCHEDULED_DEFAULTS.ownVehicleReturnDayDepartMinute)
+                : null;
           const travelerClocks = [
             ...(chosenDeparture !== null && (effectiveWay === "OWN_VEHICLE" || alreadyAtHgHub) ? ["DEPARTURE" as const] : []),
-            ...(ownReturn !== null ? ["RETURN" as const] : []),
+            ...(chosenReturn !== null && ownReturn !== null ? ["RETURN" as const] : []),
           ];
           const dep = isHubWay
             ? alreadyAtHgHub && chosenDeparture !== null
@@ -1755,7 +1786,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           // The route arranger re-orders the whole chain, so the seed day only matters as a starting point.
           const days = resolvedSelection.days.map(day => [...day]);
           for (const id of unselectedRequired) {
-            const open = days.map((_, idx) => idx).filter(idx => !lockedDays.has(idx + 1));
+            const open = days.map((_, idx) => idx).filter(idx => !lockedDays.has(idx + 1) && !transitEmptyDays.has(idx + 1));
             if (open.length === 0) continue;
             const target = open.reduce((best, idx) => (idx > 0 && days[idx]!.length < days[best]!.length ? idx : best), open.find(idx => idx > 0) ?? open[0]!);
             days[target]!.push(id);
@@ -1914,22 +1945,49 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           : null;
         let addedStops: string[] = [];
         if (!reshuffleOfShown && !keepDaySplit && pickedIds.length > 0 && pickedIds.every(id => chosenById.has(id))) {
+          const leadOffset = hasLeadingEmptyTransitDay ? 1 : 0;
+          const tailOffset = hasTrailingEmptyTransitDay ? 1 : 0;
+          const innerRawDays = resolvedSelection.days.slice(leadOffset, resolvedSelection.days.length - tailOffset);
+          const innerRequirement =
+            leadOffset > 0 || tailOffset > 0
+              ? {
+                  ...requirement,
+                  ...(requirement.startDate ? { startDate: addCalendarDaysIso(requirement.startDate, leadOffset) } : {}),
+                  durationDays: innerRawDays.length,
+                }
+              : requirement;
+          const innerLockedDayEndIndices = new Set<number>();
+          for (const idx of lockedDayEndIndices) {
+            const shifted = idx - leadOffset;
+            if (shifted >= 0 && shifted < innerRawDays.length - 1) innerLockedDayEndIndices.add(shifted);
+          }
+          const innerJourneyPreferences: JourneyBalancePreferences | undefined =
+            leadOffset > 0 || tailOffset > 0
+              ? { ...(journeyPreferences ?? {}), forbidEmptyBoundaryDays: true }
+              : journeyPreferences;
           const arranged = await arrangeTripRoute({
-            requirement,
-            days: resolvedSelection.days.map(day => day.map(id => chosenById.get(id)!)),
+            requirement: innerRequirement,
+            days: innerRawDays.map(day => day.map(id => chosenById.get(id)!)),
             pool: chosen.filter(isUsablePlanningCandidate),
             // A place the traveler just removed is never added back unless they expanded durationDays to recover dropped stops.
             excludedIds: durationIncreased ? new Set<string>() : new Set(shownIds.filter(id => !pickedIds.includes(id))),
             prioritizeIds: requiredDestinationIds.length > 0 ? new Set(requiredDestinationIds) : undefined,
-            lockedDayEndIndices: lockedDayEndIndices.size > 0 ? lockedDayEndIndices : undefined,
-            journeyPreferences,
+            lockedDayEndIndices: innerLockedDayEndIndices.size > 0 ? innerLockedDayEndIndices : undefined,
+            journeyPreferences: innerJourneyPreferences,
             fill: relaxSignals.relaxAddDayMode ? false : (durationIncreased || shownIds.length === 0 || pickedIds.length >= shownIds.length),
             travelLookup: travelCache?.lookup,
             windingFactor: travelCache?.windingFactor,
             coordinateRoute: context.planning.routes.coordinateRoute,
           }).catch(() => null);
           if (arranged) {
-            resolvedSelection = { days: arranged.days.map(day => day.map(c => c.id)) };
+            const innerArrangedIds = arranged.days.map(day => day.map(c => c.id));
+            resolvedSelection = {
+              days: [
+                ...(hasLeadingEmptyTransitDay ? [[]] : []),
+                ...innerArrangedIds,
+                ...(hasTrailingEmptyTransitDay ? [[]] : []),
+              ],
+            };
             addedStops = arranged.added.map(c => c.id);
             if (arranged.stretched.size) chosen = chosen.map(c => arranged.stretched.has(c.id) && overrides[c.id] === undefined ? { ...c, suggestedDurationMinutes: arranged.stretched.get(c.id)! } : c);
           }
@@ -1944,12 +2002,13 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         }
         const activeNeeds = { ...needs, requirement };
         const violations = (r: PlannerResult) => r.checks.filter(check => check.status === "VIOLATION").length;
-        // Point 1: when explicit overnight constraints exist, disable boundary repartitioning first so planJourney
-        // cannot shift the requested overnight stop out of its day (e.g. L4 Day 2 Đồng Văn).
+        // Point 1 + ADR-66: when explicit overnight constraints, locked days, or empty transit boundary days exist,
+        // disable boundary repartitioning so planJourney never pulls stops onto an outbound/return transit day.
+        const preserveBoundaries = effectiveOvernightAreas.length > 0 || keepDaySplit || transitEmptyDays.size > 0;
         const scheduleOpts =
-          effectiveOvernightAreas.length > 0 || journeyPreferences || keepDaySplit
+          preserveBoundaries || journeyPreferences
             ? {
-                ...(effectiveOvernightAreas.length > 0 || keepDaySplit ? { allowBoundaryRepartition: false } : {}),
+                ...(preserveBoundaries ? { allowBoundaryRepartition: false } : {}),
                 ...(journeyPreferences ? { journeyPreferences } : {}),
               }
             : undefined;

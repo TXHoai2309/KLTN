@@ -1018,13 +1018,13 @@ export function DayTimeline({
                   onClick={onSelectDestination ? () => onSelectDestination(stop.destinationId) : undefined}
                 >
                   <span className="dt-timeline-node my-trips-timeline-node" aria-hidden="true" />
-                  <div className="dt-visit-time">
-                    <strong>{minuteLabel(stop.startMinute)}</strong>
+                  <div className={`dt-visit-time${stop.startMinute === null ? " dt-visit-time--unscheduled" : ""}`}>
+                    <strong>{stop.startMinute === null ? "Chưa xếp giờ" : minuteLabel(stop.startMinute)}</strong>
                     {stop.durationMinutes !== null && <span>{stop.durationMinutes} phút</span>}
                   </div>
 
                   <div className="dt-visit-main-col">
-                    <article className={`dt-visit-card${isSelected ? " is-active-selection" : ""}`}>
+                    <article className={`dt-visit-card${isSelected ? " is-active-selection" : ""}${stop.startMinute === null ? " dt-visit-card--unscheduled" : ""}`}>
                     <div className="dt-visit-media" role="img" aria-label={cleanName}>
                       <StopPhoto image={stop.image} fallback={fallback} />
                       <div className="dt-visit-photo-gradient" aria-hidden="true" />
@@ -1067,14 +1067,18 @@ export function DayTimeline({
                             <span>{cleanArea}</span>
                           </p>
                         )}
-                        {stop.startMinute !== null && stop.durationMinutes !== null && (
+                        {stop.startMinute !== null && stop.durationMinutes !== null ? (
                           <p className="dt-visit-meta-item">
                             <Clock3 size={14} aria-hidden="true" />
                             <span>
                               {minuteLabel(stop.startMinute)} – {minuteLabel(endMinute)} ({stop.durationMinutes} phút)
                             </span>
                           </p>
-                        )}
+                        ) : stop.startMinute === null ? (
+                          <p className="dt-visit-unscheduled-note" role="note">
+                            Chưa xếp được giờ — điểm này vượt khung giờ ngày hoặc giờ đóng cửa (cần bớt hoặc chuyển sang ngày khác).
+                          </p>
+                        ) : null}
                       </div>
 
                       {cleanDescription && (

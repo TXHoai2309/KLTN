@@ -854,6 +854,31 @@
   font-variant-numeric: tabular-nums;
 }
 
+.tripsage-access-day-note {
+  margin: 2px 0 6px;
+  font-size: var(--tv-text-xs);
+  color: var(--tv-ink-2);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.dt-visit-time--unscheduled strong {
+  color: var(--tv-warn-ink);
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.dt-visit-card--unscheduled {
+  border-left: 3px solid var(--tv-warn-ink);
+}
+
+.dt-visit-unscheduled-note {
+  margin: 4px 0 0;
+  color: var(--tv-warn-ink);
+  font-size: var(--tv-text-xs);
+  line-height: 1.4;
+}
+
 .tripsage-access-advisory {
   margin: 4px 0 0;
   padding: 6px 10px;

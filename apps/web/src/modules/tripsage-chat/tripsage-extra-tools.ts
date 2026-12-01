@@ -278,6 +278,31 @@ export function createTripsageExtraTools(context: TripsageExtraToolContext) {
         };
       }
       const isRoundTrip = outcome.roundTrip ?? Boolean(input.returnDate);
+      const parseLocalClockMinute = (isoDateTime: string): number | null => {
+        const match = /T(\d{2}):(\d{2})/u.exec(isoDateTime);
+        if (!match) return null;
+        return Number(match[1]) * 60 + Number(match[2]);
+      };
+      const departMinutes = outcome.offers
+        .map(o => o.itineraries[0]?.segments[0]?.departAt)
+        .filter((v): v is string => Boolean(v))
+        .map(parseLocalClockMinute)
+        .filter((m): m is number => m !== null);
+      const earliestDepartMinute = departMinutes.length > 0 ? Math.min(...departMinutes) : null;
+      const allOffersLateEvening = earliestDepartMinute !== null && earliestDepartMinute >= 17 * 60;
+      const earliestClockText =
+        earliestDepartMinute !== null
+          ? `${String(Math.floor(earliestDepartMinute / 60)).padStart(2, "0")}:${String(earliestDepartMinute % 60).padStart(2, "0")}`
+          : null;
+      const prevDateIso = (() => {
+        const [y, m, d] = input.departureDate.split("-").map(Number) as [number, number, number];
+        const prev = new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+        return prev >= today ? prev : null;
+      })();
+      const shortViDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+      const lateFlightNote = allOffersLateEvening && earliestClockText
+        ? ` LƯU Ý GIỜ BAY: ${outcome.offers.length} chuyến giá thấp nhất ngày ${shortViDate(input.departureDate)} đều khởi hành muộn (từ ${earliestClockText} trở đi, tới Hà Nội gần hết ngày); các khung giờ bay sáng/trưa thường vẫn có chuyến nhưng giá cao hơn (xem trên Google Flights). KHÔNG nói ${earliestClockText} là chuyến sớm nhất trong ngày.${prevDateIso ? ` Nếu khách bay muộn gần hết ngày ${shortViDate(input.departureDate)}, hãy gợi ý thêm phương án linh động: bay tối hôm trước (${shortViDate(prevDateIso)}) sau giờ làm nếu sắp xếp được để sáng ${shortViDate(input.departureDate)} bắt đầu tham quan Hà Giang luôn, hoặc giữ bay ${shortViDate(input.departureDate)} (Ngày 1 là ngày di chuyển) và bắt đầu tham quan từ sáng hôm sau.` : ""}`
+        : "";
       if (outcome.offers.length) {
         seenFlightKeys.add(key);
         const cheapest = outcome.offers[0]!;
@@ -316,9 +341,10 @@ export function createTripsageExtraTools(context: TripsageExtraToolContext) {
         originAirportName,
         destinationAirport: DESTINATION_AIRPORT_HAN,
         roundTrip: isRoundTrip,
+        ...(allOffersLateEvening ? { allOffersLateEvening: true as const } : {}),
         ...(outcome.typicalPriceRange ? { typicalPriceRange: outcome.typicalPriceRange } : {}),
         offers: outcome.offers,
-        note: `${priceNote()}${isRoundTrip ? " Vé khứ hồi chỉ gồm tổng giá khứ hồi và chi tiết chiều đi; chiều về xem trên Google Flights." : ""}`,
+        note: `${priceNote()}${isRoundTrip ? " Vé khứ hồi chỉ gồm tổng giá khứ hồi và chi tiết chiều đi; chiều về xem trên Google Flights." : ""}${lateFlightNote}`,
       };
     },
   });

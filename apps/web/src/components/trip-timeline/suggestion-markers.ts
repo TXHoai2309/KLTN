@@ -160,9 +160,12 @@ export function buildDaySuggestionMarkers(input: {
   const markers: TimelineSuggestionMarker[] = [];
 
   let lastStopEndMinute: number | null = null;
-  for (const stop of input.orderedStops) {
-    if (stop.startMinute !== null) {
-      lastStopEndMinute = stop.startMinute + (stop.durationMinutes ?? 0);
+  const hasUnscheduledStop = input.orderedStops.some((stop) => stop.startMinute === null);
+  if (!hasUnscheduledStop) {
+    for (const stop of input.orderedStops) {
+      if (stop.startMinute !== null) {
+        lastStopEndMinute = stop.startMinute + (stop.durationMinutes ?? 0);
+      }
     }
   }
 

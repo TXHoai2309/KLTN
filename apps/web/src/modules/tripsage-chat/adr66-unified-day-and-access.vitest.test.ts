@@ -23,8 +23,12 @@ import type { FlightLookup } from "./tripsage-serpapi-flights";
 import { createTripsageExtraTools } from "./tripsage-extra-tools";
 import { sanitizeStoredParts } from "./assistant-conversation-contract";
 import { createTripsageChatTools } from "./tripsage-chat-tools";
-import { buildAccessLegBookingLinks } from "../../components/tripsage-chat/booking-links";
+import { buildAccessLegBookingLinks, vexereBusUrl } from "../../components/tripsage-chat/booking-links";
 import { TripsageAccessLegCard } from "../../components/tripsage-chat/tripsage-access-leg-card";
+import { DayTimeline } from "../../components/trip-timeline/day-timeline";
+import { buildDaySuggestionMarkers } from "../../components/trip-timeline/suggestion-markers";
+import { fixtureRoutes, planningCandidate } from "../../test/planning-fixtures";
+import type { PlannerResult } from "../trip-planner/planner-contract";
 
 const THAI_BINH: OriginSelection = {
   label: "Thái Bình",
@@ -414,5 +418,226 @@ describe("ADR-66: unified Day 1..N, flexible late return, province routing, airp
     expect(html).toContain("Google Flights");
     expect(html).toContain("Vexere");
     expect(html).toContain("Liên kết tham khảo ngoài · không bán vé");
+  });
+
+  it("shows explicit prior-evening date text without adding a day and prefills Vexere / flight search URLs", () => {
+    expect(vexereBusUrl("Hà Nội (bến xe Mỹ Đình)", "TP Hà Giang (bến xe phía Nam)", "2026-12-04")).toBe(
+      "https://vexere.com/vi-VN/ve-xe-khach-tu-ha-noi-di-ha-giang-124t1221.html?date=04-12-2026&lt=1",
+    );
+    expect(vexereBusUrl("TP Hà Giang (bến xe phía Nam)", "Hà Nội (bến xe Mỹ Đình)", "2026-12-10")).toBe(
+      "https://vexere.com/vi-VN/ve-xe-khach-tu-ha-giang-di-ha-noi-122t1241.html?date=10-12-2026&lt=1",
+    );
+    expect(vexereBusUrl("Thái Bình", "TP Hà Giang", "2026-12-04")).toBe(
+      "https://vexere.com/vi-VN/ve-xe-khach-tu-thai-binh-di-ha-giang-154t1221.html?date=04-12-2026&lt=1",
+    );
+
+    const { accessLeg } = buildCoachReturnAndAccessLeg({
+      homeOrigin: haNoiDefaultOrigin(),
+      startDate: "2026-12-05",
+      sightseeingDays: 4,
+      arrivalAtHubMinute: 17 * 60 + 30,
+      travelers: 2,
+      wayToHaGiang: "COACH",
+      roadDistanceKm: 287,
+      roadDurationMinutes: 450,
+    });
+
+    const outboundHtml = renderToStaticMarkup(
+      createElement(TripsageAccessLegCard, {
+        leg: accessLeg,
+        only: "outbound",
+        departDate: "2026-12-05",
+        returnDate: "2026-12-08",
+        day1IsTravelOnly: false,
+      }),
+    );
+    expect(outboundHtml).toContain("Di chuyển tối hôm trước (04/12)");
+    expect(outboundHtml).toContain("sáng Ngày 1 (05/12)");
+    expect(outboundHtml).toContain("không thêm ngày vào lịch");
+    expect(outboundHtml).toContain("ve-xe-khach-tu-ha-noi-di-ha-giang-124t1221.html?date=04-12-2026&amp;lt=1");
+
+    // Multi-modal return card keeps round-trip flight links oriented SGN -> HAN (never backwards HAN -> SGN)
+    const { accessLeg: flightLeg } = buildCoachReturnAndAccessLeg({
+      homeOrigin: HCMC,
+      startDate: "2026-12-05",
+      sightseeingDays: 6,
+      arrivalAtHubMinute: 16 * 60,
+      travelers: 2,
+      wayToHaGiang: "FLIGHT_COACH",
+    });
+    const returnLinks = buildAccessLegBookingLinks({
+      segments: flightLeg.return,
+      homeCity: HCMC.label,
+      departDate: "2026-12-05",
+      returnDate: "2026-12-10",
+      direction: "return",
+      travelers: 2,
+    });
+    expect(returnLinks.find(l => l.label === "Google Flights")?.href).toContain("Flights%20from%20SGN%20to%20HAN%20on%202026-12-05%20through%202026-12-10");
+    expect(returnLinks.find(l => l.label === "Vexere")?.href).toContain("ve-xe-khach-tu-ha-giang-di-ha-noi-122t1241.html?date=10-12-2026&lt=1");
+  });
+
+  it("renders 'Chưa xếp giờ' explanation instead of '--:--' on unscheduled stops and hides misleading check-in clock", () => {
+    const stops = [
+      { id: "s1", destinationId: "d1", order: 1, name: "Phố cổ Đồng Văn", startMinute: 900, durationMinutes: 85 },
+      { id: "s2", destinationId: "d2", order: 2, name: "Cột cờ Lũng Cú", startMinute: null, durationMinutes: 120 },
+    ];
+    const markers = buildDaySuggestionMarkers({
+      dayIndex: 2,
+      orderedStops: stops,
+      eveningPlan: { nightIndex: 2, overnightArea: "Lũng Cú", eveningPlaces: [] },
+      overnightStayArea: "Lũng Cú",
+      estimatedCheckinTravelMinutes: 0,
+    });
+    const checkin = markers.find(m => m.kind === "CHECKIN");
+    expect(checkin?.minute).toBeNull();
+    expect(checkin?.timeText).toBeNull();
+
+    const html = renderToStaticMarkup(
+      createElement(DayTimeline, {
+        day: {
+          dayIndex: 2,
+          localDate: "2026-12-06",
+          stops,
+          eveningPlan: { nightIndex: 2, overnightArea: "Lũng Cú", eveningPlaces: [] },
+          overnightStayArea: "Lũng Cú",
+          estimatedCheckinTravelMinutes: 0,
+        },
+      }),
+    );
+    expect(html).toContain("Chưa xếp giờ");
+    expect(html).toContain("Chưa xếp được giờ — điểm này vượt khung giờ ngày hoặc giờ đóng cửa");
+    expect(html).not.toContain("--:--");
+    expect(html).not.toContain("~16:25");
+  });
+
+  it("preserves empty Day 1 & Day 6 transit days in proposeItinerary and emits late-flight prior-evening advice in searchFlights", async () => {
+    const mockLookup: FlightLookup = vi.fn(async () => ({
+      status: "RESULTS" as const,
+      roundTrip: true,
+      offers: [
+        {
+          price: { total: "6790804", currency: "VND" },
+          totalDurationMinutes: 130,
+          itineraries: [
+            {
+              connections: 0,
+              segments: [
+                {
+                  from: "SGN",
+                  to: "HAN",
+                  departAt: "2026-12-05T19:15:00",
+                  arriveAt: "2026-12-05T21:25:00",
+                  airline: "Vietjet",
+                  flight: "VJ168",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }));
+
+    const extraTools = createTripsageExtraTools({
+      features: new Set(["flights"]),
+      flights: () => mockLookup,
+      confirmedOrigin: () => haGiangCityHubOrigin(),
+      homeCity: () => "TP Hồ Chí Minh",
+      now: () => new Date("2026-12-01T08:00:00Z"),
+    });
+    const flightRes = (await extraTools.searchFlights!.execute!(
+      { departureDate: "2026-12-05", returnDate: "2026-12-10", adults: 2, originAirport: null, nonStop: null },
+      { toolCallId: "t-late-flight", messages: [], context: {} },
+    )) as { ok: boolean; allOffersLateEvening?: boolean; note?: string };
+    expect(flightRes.ok).toBe(true);
+    expect(flightRes.allOffersLateEvening).toBe(true);
+    expect(flightRes.note).toContain("04/12");
+    expect(flightRes.note).toContain("KHÔNG nói 19:15 là chuyến sớm nhất");
+
+    const cands = [
+      planningCandidate("c1", 60),
+      planningCandidate("c2", 60),
+      planningCandidate("c3", 60),
+      planningCandidate("c4", 60),
+    ];
+    const emittedPlans: PlannerResult[] = [];
+    const fullRoutes: RouteProvider = {
+      ...fixtureRoutes,
+      coordinateRoute: async () => ({
+        status: "VERIFIED",
+        reason: null,
+        durationSeconds: 1800,
+        distanceMeters: 20_000,
+        provider: "STADIA_MAPS",
+      }),
+    };
+    const chatTools = createTripsageChatTools({
+      planning: {
+        candidates: async () => cands,
+        routes: fullRoutes,
+        now: () => new Date("2026-12-01T08:00:00Z"),
+      },
+      journey: {
+        origin: haGiangCityHubOrigin(),
+        wayToHaGiang: "FLIGHT_COACH",
+        departureMinute: null,
+        returnDepartureMinute: null,
+      },
+      tripInfo: {
+        homeCity: "TP Hồ Chí Minh",
+        transport: "MOTORCYCLE",
+        startDate: "2026-12-05",
+        durationDays: 4,
+        tripStartDate: "2026-12-05",
+        tripEndDate: "2026-12-08",
+        wayToHaGiang: "FLIGHT_COACH",
+      },
+      emitItinerary: plan => emittedPlans.push(plan),
+    });
+
+    // Expanding durationDays 4 -> 6 without explicit conflicting tripEndDate must auto-sync stale bounds (no DATES_OUTSIDE_WHOLE_TRIP)
+    const recRes = await chatTools.recordTripInfo.execute!(
+      {
+        durationDays: 6,
+        homeCity: "TP Hồ Chí Minh",
+        transport: "MOTORCYCLE",
+        wayToHaGiang: "FLIGHT_COACH",
+        startDate: null,
+        tripStartDate: null,
+        tripEndDate: null,
+        interests: null,
+        pace: null,
+        travelers: null,
+        lunchMinutes: null,
+        dayEndMinute: null,
+        firstDayStartMinute: null,
+        departureMinute: null,
+        returnDepartureMinute: null,
+        resetClocks: null,
+        dayWindows: null,
+        mustIncludeDestinationIds: null,
+        mealSuggestionsDeclined: null,
+        lodgingKind: null,
+        flightDeclined: null,
+        overnightAreas: null,
+      },
+      { toolCallId: "t-expand", messages: [], context: {} },
+    );
+    expect(recRes).toMatchObject({ ok: true });
+
+    // Proposing 6 days with empty Day 1 & Day 6 (transit days) keeps Day 1 & Day 6 empty and passes all 5 checks
+    const propRes = (await chatTools.proposeItinerary.execute!(
+      { selection: { days: [[], ["c1"], ["c2"], ["c3"], ["c4"], []] } },
+      { toolCallId: "t-transit-days", messages: [], context: {} },
+    )) as { ok: boolean; status?: string };
+    expect(propRes.ok).toBe(true);
+    const plan = emittedPlans.at(-1)!;
+    expect(plan.days).toHaveLength(6);
+    expect(plan.days[0]!.stops).toHaveLength(0);
+    expect(plan.days[0]!.journeyDayKind).toBe("OUTBOUND_ONLY");
+    expect(plan.days[5]!.stops).toHaveLength(0);
+    expect(plan.days[5]!.journeyDayKind).toBe("RETURN_ONLY");
+    expect(plan.days.slice(1, 5).every(d => d.stops.length > 0)).toBe(true);
+    expect(plan.checks.every(c => c.status === "PASS")).toBe(true);
   });
 });

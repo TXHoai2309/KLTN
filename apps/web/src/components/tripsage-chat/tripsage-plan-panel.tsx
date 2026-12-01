@@ -603,8 +603,20 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
     const firstStopName = cleanPlaceDisplayName(stops[0]?.name ?? "") || stops[0]?.name || null;
     const lastStopName = cleanPlaceDisplayName(stops.at(-1)?.name ?? "") || stops.at(-1)?.name || previousOvernightArea || null;
     const returnOnlyStart = travelOnlyReturnStartMinute(proposal.journeyPlan?.legs, activePlannerDay.day, totalDays, activePlannerDay.stops.length);
+    const day1IsAccessTransitOnly = hasAccessLeg && (proposal.days[0]?.stops.length ?? 0) === 0;
+    const firstSightseeingDay = proposal.days.find((d) => d.stops.length > 0)?.day ?? 1;
+    const firstSightseeingDepartMinute = (() => {
+      const configured = proposal.requirement.journey?.departureMinute ?? null;
+      const firstArrival = activePlannerDay.stops[0]?.arrivalMinute ?? null;
+      if (firstArrival === null || outboundLeg?.route.status !== "VERIFIED" || outboundLeg.route.durationSeconds == null) {
+        return configured;
+      }
+      const totalOutbound = Math.ceil(outboundLeg.route.durationSeconds / 60) + (outboundLeg.restMinutes ?? 0);
+      if (configured !== null && configured + totalOutbound <= firstArrival) return configured;
+      return Math.max(300, Math.floor((firstArrival - totalOutbound) / 5) * 5);
+    })();
     const departureCard =
-      activePlannerDay.day === 1 && originNode ? (
+      activePlannerDay.day === 1 && originNode && !day1IsAccessTransitOnly ? (
         <ItineraryOriginDepartureCard
           originLabel={cleanOriginLabel || originNode.label}
           destinationLabel={firstStopName}
@@ -615,6 +627,15 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
             outboundDistanceMeters: outboundLeg?.route.distanceMeters,
             hasAccessLeg,
           })}
+          hasAccessLeg={hasAccessLeg}
+        />
+      ) : day1IsAccessTransitOnly && activePlannerDay.day === firstSightseeingDay && originNode && activePlannerDay.stops.length > 0 ? (
+        <ItineraryOriginDepartureCard
+          originLabel={cleanOriginLabel || originNode.label}
+          destinationLabel={firstStopName}
+          startMinute={firstSightseeingDepartMinute}
+          outboundLeg={outboundLeg ? { route: outboundLeg.route, restMinutes: outboundLeg.restMinutes } : undefined}
+          showArrivalPrep={false}
           hasAccessLeg={hasAccessLeg}
         />
       ) : activePlannerDay.day > 1 && previousOvernightArea && (activePlannerDay.stops.length > 0 || returnOnlyStart !== null) ? (
@@ -635,6 +656,12 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
           returnLeg={returnLeg ? { route: returnLeg.route, restMinutes: returnLeg.restMinutes } : undefined}
         />
       ) : undefined;
+    const emptyMessage =
+      activePlannerDay.stops.length === 0 && day1IsAccessTransitOnly && activePlannerDay.day === 1
+        ? `Ngày di chuyển tới ${cleanOriginLabel || "TP Hà Giang"} — bắt đầu tham quan từ sáng Ngày ${firstSightseeingDay}.`
+        : activePlannerDay.stops.length === 0 && activePlannerDay.day === totalDays && hasAccessLeg
+          ? "Ngày di chuyển trở về điểm xuất phát."
+          : undefined;
 
     return {
       dayIndex: activePlannerDay.day,
@@ -653,6 +680,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
       estimatedCheckinTravelMinutes,
       checkinRouteSummary,
       freeTimeSuggestions: freeNearby.length > 0 ? freeNearby : undefined,
+      ...(emptyMessage ? { emptyMessage } : {}),
     };
   }, [
     activePlannerDay,
@@ -925,6 +953,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
                         only="outbound"
                         departDate={firstDate || null}
                         returnDate={lastDate || null}
+                        day1IsTravelOnly={(proposal.days[0]?.stops.length ?? 0) === 0}
                         lastSightseeingEndMinute={lastSightseeingEndMinute}
                         returnDepartsSameDay={returnDepartsSameDay}
                       />

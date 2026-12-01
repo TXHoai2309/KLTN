@@ -17,6 +17,14 @@ const ICON: Record<keyof typeof ACCESS_MODE_LABELS, ReactNode> = {
   FLIGHT: <Plane size={14} aria-hidden="true" />, SLEEPER_BUS: <Bus size={14} aria-hidden="true" />, TRAIN: <TrainFront size={14} aria-hidden="true" />, SHUTTLE: <Van size={14} aria-hidden="true" />,
 };
 const formatDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+const shortDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/u;
+
+function shiftIsoDate(iso: string | null | undefined, deltaDays: number): string | null {
+  if (!iso || !ISO_DATE_RE.test(iso)) return null;
+  const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + deltaDays)).toISOString().slice(0, 10);
+}
 
 function AccessBookingLinksRow({ links }: { links: readonly ExternalBookingLink[] }) {
   if (links.length === 0) return null;
@@ -59,6 +67,9 @@ function Segments({
   minutes,
   headingLevel = 5,
   timeline = false,
+  departDate = null,
+  returnDate = null,
+  day1IsTravelOnly = false,
 }: {
   title: string;
   direction: "outbound" | "return";
@@ -67,10 +78,58 @@ function Segments({
   headingLevel?: 3 | 5;
   /** Travel-day tab: frame the segments with departure and arrival markers. */
   timeline?: boolean;
+  departDate?: string | null;
+  returnDate?: string | null;
+  day1IsTravelOnly?: boolean;
 }) {
   const schedule = buildAccessDirectionSchedule(segments, direction);
   const Heading = headingLevel === 3 ? "h3" : "h5";
   const headingMinutes = schedule.totalSpanMinutes ?? minutes;
+
+  const prevBeforeDay1 = shiftIsoDate(departDate, -1);
+  const nextAfterDay1 = shiftIsoDate(departDate, 1);
+  const afterReturn = shiftIsoDate(returnDate, 1);
+  const isPreDay1Overnight = direction === "outbound" && schedule.endsNextDay && !day1IsTravelOnly;
+  const isDay1OvernightToDay2 = direction === "outbound" && schedule.endsNextDay && day1IsTravelOnly;
+
+  let dayNote: string | null = null;
+  if (direction === "outbound" && departDate && ISO_DATE_RE.test(departDate)) {
+    if (isPreDay1Overnight && prevBeforeDay1) {
+      dayNote = schedule.startsWithFlight || segments.length > 1
+        ? `Di chuyển ngày hôm trước (${shortDate(prevBeforeDay1)}) ra Hà Nội, nối xe đêm → tới TP Hà Giang sáng Ngày 1 (${shortDate(departDate)}) · không thêm ngày vào lịch`
+        : `Di chuyển tối hôm trước (${shortDate(prevBeforeDay1)}) → tới TP Hà Giang sáng Ngày 1 (${shortDate(departDate)}) · không thêm ngày vào lịch`;
+    } else if (isDay1OvernightToDay2 && nextAfterDay1) {
+      dayNote = `Di chuyển trong Ngày 1 (${shortDate(departDate)}) → tới TP Hà Giang sáng Ngày 2 (${shortDate(nextAfterDay1)})`;
+    }
+  } else if (direction === "return" && returnDate && ISO_DATE_RE.test(returnDate) && schedule.endsNextDay && afterReturn) {
+    dayNote = `Khởi hành cuối Ngày cuối (${shortDate(returnDate)}) → dự kiến về tới nơi sáng hôm sau (${shortDate(afterReturn)}) · không thêm ngày vào lịch`;
+  }
+
+  let startTimeText = `Xuất phát: ${schedule.startClockLabel ?? "chưa có giờ"}`;
+  let endTimeText = `Đến nơi: ${schedule.endClockLabel ?? "chưa có giờ"}`;
+  if (schedule.startClockLabel && direction === "outbound" && departDate && ISO_DATE_RE.test(departDate)) {
+    if (isPreDay1Overnight && prevBeforeDay1) {
+      startTimeText = `Xuất phát: ${schedule.startClockLabel} (hôm trước, ${shortDate(prevBeforeDay1)})`;
+    } else {
+      startTimeText = `Xuất phát: ${schedule.startClockLabel} (Ngày 1, ${shortDate(departDate)})`;
+    }
+  } else if (schedule.startClockLabel && direction === "return" && returnDate && ISO_DATE_RE.test(returnDate)) {
+    startTimeText = `Xuất phát: ${schedule.startClockLabel} (Ngày cuối, ${shortDate(returnDate)})`;
+  }
+  if (schedule.endClockLabel && direction === "outbound" && departDate && ISO_DATE_RE.test(departDate)) {
+    if (isPreDay1Overnight) {
+      endTimeText = `Đến nơi: ${schedule.endClockLabel} · sáng Ngày 1 (${shortDate(departDate)})`;
+    } else if (isDay1OvernightToDay2 && nextAfterDay1) {
+      endTimeText = `Đến nơi: ${schedule.endClockLabel} · sáng Ngày 2 (${shortDate(nextAfterDay1)})`;
+    } else {
+      endTimeText = `Đến nơi: ${schedule.endClockLabel} (Ngày 1, ${shortDate(departDate)})`;
+    }
+  } else if (schedule.endClockLabel && direction === "return" && returnDate && ISO_DATE_RE.test(returnDate)) {
+    endTimeText = schedule.endsNextDay && afterReturn
+      ? `Đến nơi: ${schedule.endClockLabel} · hôm sau (${shortDate(afterReturn)})`
+      : `Đến nơi: ${schedule.endClockLabel} (Ngày cuối, ${shortDate(returnDate)})`;
+  }
+
   return (
     <div className="tripsage-access-direction">
       <Heading className="font-semibold">
@@ -79,10 +138,11 @@ function Segments({
           ? ` · khoảng ${formatDurationVi(headingMinutes)}${schedule.hasMissingDuration ? " (chưa đủ mọi đoạn)" : ""}`
           : ""}
       </Heading>
+      {dayNote && <p className="tripsage-access-day-note">{dayNote}</p>}
       {timeline ? (
         <ol className="planner-timeline tripsage-access-timeline">
           <BoundaryStop
-            time={`Xuất phát: ${schedule.startClockLabel ?? "chưa có giờ"}`}
+            time={startTimeText}
             title={direction === "outbound" ? "Khởi hành · Nơi xuất phát" : "Khởi hành · Điểm tập kết"}
             originLabel={segments[0]?.from ?? ""}
             leg={null}
@@ -95,7 +155,7 @@ function Segments({
             <div className="planner-stop-body"><ScheduleSteps schedule={schedule} /></div>
           </li>
           <BoundaryStop
-            time={`Đến nơi: ${schedule.endClockLabel ?? "chưa có giờ"}`}
+            time={endTimeText}
             title={direction === "outbound" ? "Tới điểm tập kết" : "Về tới nơi xuất phát"}
             originLabel={segments.at(-1)?.to ?? ""}
             leg={null}
@@ -175,6 +235,7 @@ export function TripsageAccessLegCard({
   returnDepartsSameDay,
   departDate = null,
   returnDate = null,
+  day1IsTravelOnly = false,
 }: {
   leg: AccessLegPart;
   only?: "outbound" | "return";
@@ -185,8 +246,14 @@ export function TripsageAccessLegCard({
   returnDepartsSameDay?: boolean;
   departDate?: string | null;
   returnDate?: string | null;
+  day1IsTravelOnly?: boolean;
 }) {
   const connectionWarnings = collectAccessLegWarnings(leg, { lastSightseeingEndMinute, returnDepartsSameDay });
+  const outboundSchedule = buildAccessDirectionSchedule(leg.outbound, "outbound");
+  const effectiveOutboundDate =
+    outboundSchedule.endsNextDay && !day1IsTravelOnly
+      ? (shiftIsoDate(departDate, -1) ?? departDate)
+      : departDate;
   if (only) {
     const dirSegments = only === "outbound" ? leg.outbound : leg.return;
     const dirWarnings = connectionWarnings.filter(w =>
@@ -195,8 +262,10 @@ export function TripsageAccessLegCard({
     const links = buildAccessLegBookingLinks({
       segments: dirSegments,
       homeCity: leg.homeCity,
-      departDate,
+      departDate: effectiveOutboundDate,
       returnDate,
+      busDate: only === "outbound" ? effectiveOutboundDate : returnDate,
+      direction: only,
       travelers: leg.travelers,
     });
     return (
@@ -206,8 +275,8 @@ export function TripsageAccessLegCard({
         aria-label={only === "outbound" ? "Chặng đi tới điểm tập kết" : "Chặng về nhà"}
       >
         {only === "outbound"
-          ? <Segments title={`Chặng đi · ${leg.homeCity} → ${leg.hubName}`} direction="outbound" segments={leg.outbound} minutes={leg.outboundMinutes} headingLevel={inlineHeadingLevel} timeline />
-          : <Segments title={`Chặng về · ${leg.hubName} → ${leg.homeCity}`} direction="return" segments={leg.return} minutes={leg.returnMinutes} headingLevel={inlineHeadingLevel} timeline />}
+          ? <Segments title={`Chặng đi · ${leg.homeCity} → ${leg.hubName}`} direction="outbound" segments={leg.outbound} minutes={leg.outboundMinutes} headingLevel={inlineHeadingLevel} timeline departDate={departDate} returnDate={returnDate} day1IsTravelOnly={day1IsTravelOnly} />
+          : <Segments title={`Chặng về · ${leg.hubName} → ${leg.homeCity}`} direction="return" segments={leg.return} minutes={leg.returnMinutes} headingLevel={inlineHeadingLevel} timeline departDate={departDate} returnDate={returnDate} day1IsTravelOnly={day1IsTravelOnly} />}
         {only === "return" && leg.lateReturnAdvisory && (
           <p className="tripsage-access-advisory" data-testid="late-return-advisory" role="note">
             {leg.lateReturnAdvisory}
@@ -228,8 +297,10 @@ export function TripsageAccessLegCard({
   const allLinks = buildAccessLegBookingLinks({
     segments: [...leg.outbound, ...leg.return],
     homeCity: leg.homeCity,
-    departDate,
+    departDate: effectiveOutboundDate,
     returnDate,
+    busDate: effectiveOutboundDate,
+    direction: "outbound",
     travelers: leg.travelers,
   });
   return (
@@ -246,8 +317,8 @@ export function TripsageAccessLegCard({
           pins && <PinButton item={{ kind: "ACCESS", leg }} control={pins} label="chặng tiếp cận" />
         )}
       </div>
-      <Segments title="Chiều đi (đầu Ngày 1)" direction="outbound" segments={leg.outbound} minutes={leg.outboundMinutes} />
-      <Segments title="Chiều về (cuối Ngày cuối)" direction="return" segments={leg.return} minutes={leg.returnMinutes} />
+      <Segments title="Chiều đi (đầu Ngày 1)" direction="outbound" segments={leg.outbound} minutes={leg.outboundMinutes} departDate={departDate} returnDate={returnDate} day1IsTravelOnly={day1IsTravelOnly} />
+      <Segments title="Chiều về (cuối Ngày cuối)" direction="return" segments={leg.return} minutes={leg.returnMinutes} departDate={departDate} returnDate={returnDate} day1IsTravelOnly={day1IsTravelOnly} />
       {leg.lateReturnAdvisory && (
         <p className="tripsage-access-advisory" data-testid="late-return-advisory" role="note">
           {leg.lateReturnAdvisory}
