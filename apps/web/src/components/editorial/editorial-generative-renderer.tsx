@@ -255,19 +255,12 @@ export default function EditorialGenerativeRenderer({
     }
   };
 
-  const toc = projection.toc;
   return (
     <article className="ed" lang="vi" data-generative-version="2">
       {heroSections.map(renderNode)}
       {summarySlot && <div className="ed-body"><div className="ed-wide">{summarySlot}</div></div>}
       {bodySections.length > 0 && (
         <div className="ed-body">
-          {toc.length >= 2 && (
-            <nav className="ed-toc" aria-label="Mục lục bài viết">
-              <p>Trong bài viết</p>
-              <ol>{toc.map(item => <li key={item.id}><a href={`#${item.id}`}>{item.title}</a></li>)}</ol>
-            </nav>
-          )}
           {bodySections.map(renderNode)}
         </div>
       )}

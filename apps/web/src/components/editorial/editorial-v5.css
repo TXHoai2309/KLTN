@@ -91,10 +91,13 @@ article.ed .ed-section > * + h3, article.ed .ed-pair-text > * + h3 { margin-top:
 
 .ed-intro .ed-prose { font-size: 1.1875rem; line-height: 1.7; }
 
-.ed-toc { padding: 20px 24px; background: var(--ed-tint); border-radius: var(--ed-radius); }
-.ed-toc p { font-size: .8125rem; font-weight: 600; color: var(--ed-ink-2); margin-bottom: 8px; }
-.ed-toc ol { padding-left: 1.25em; display: grid; gap: 4px 32px; font-size: .9375rem; line-height: 1.5; }
-@container (min-width: 720px) { .ed-toc ol { grid-template-columns: 1fr 1fr; } }
+/* Editorial jump bar: hairline-framed wrapping anchor links, no bulky tinted box or orphaned grid rows. */
+.ed-toc { padding: 14px 0; border-block: 1px solid var(--ed-line); background: transparent; border-radius: 0; }
+.ed-toc p { font-size: .75rem; font-weight: 600; color: var(--ed-ink-3); letter-spacing: .01em; margin: 0 0 10px; }
+.ed-toc ol { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; font-size: .875rem; line-height: 1.4; }
+.ed-toc li { margin: 0; }
+.ed-toc a { display: inline-flex; align-items: center; min-height: 32px; padding: 5px 12px; border: 1px solid var(--ed-line); border-radius: 999px; background: var(--ed-surface); color: var(--ed-ink); font-weight: 500; text-decoration: none; transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease; }
+.ed-toc a:hover, .ed-toc a:focus-visible { border-color: var(--ed-accent); color: var(--ed-accent); background: color-mix(in srgb, var(--ed-accent) 8%, var(--ed-surface)); text-decoration: none; }
 
 /* Photographs */
 /* Neutralise the legacy unscoped .emg-photo rules (16/10 crop, caption padding) shared with v1. */

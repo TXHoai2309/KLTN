@@ -3,17 +3,26 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { Route } from "next";
-import { Plus, List, Pencil, Eye, EyeOff, Route as RouteIcon } from "lucide-react";
+import { Plus, List, Pencil, Eye, EyeOff, Route as RouteIcon, LoaderCircle } from "lucide-react";
+import { toast } from "sonner";
+import { createIdempotencyKey, sendIdempotentMutation } from "@/lib/mutation-client";
 import { PACE_LABEL, THEME_LABEL, TRANSPORT_LABEL, type ReferenceItinerarySummaryDto } from "@/modules/reference-itinerary/reference-itinerary-contract";
 import { SectionHeading } from "../destinations/destination-ui";
 
 const updatedAt = (value: string) =>
   new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" }).format(new Date(value));
 
-export default function ReferenceItineraryList({ items }: { items: ReferenceItinerarySummaryDto[] }) {
+function defaultSampleStartDate(): string {
+  const next = new Date(Date.now() + 86_400_000);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(next);
+}
+
+export default function ReferenceItineraryList({ items: initialItems }: { items: ReferenceItinerarySummaryDto[] }) {
+  const [items, setItems] = useState<ReferenceItinerarySummaryDto[]>(initialItems);
   const [statusFilter, setStatusFilter] = useState<"all" | "VISIBLE" | "HIDDEN">("all");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+  const [pendingId, setPendingId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLocaleLowerCase("vi-VN");
@@ -26,6 +35,62 @@ export default function ReferenceItineraryList({ items }: { items: ReferenceItin
 
   const visibleCount = items.filter(i => i.visibility === "VISIBLE").length;
   const hiddenCount = items.length - visibleCount;
+
+  async function toggleVisibility(item: ReferenceItinerarySummaryDto) {
+    if (pendingId) return;
+    const hiding = item.visibility === "VISIBLE";
+    setPendingId(item.id);
+    try {
+      const url = hiding
+        ? `/api/admin/reference-itineraries/${encodeURIComponent(item.id)}/hide`
+        : `/api/admin/reference-itineraries/${encodeURIComponent(item.id)}/publish`;
+      const payload = hiding
+        ? {}
+        : { sampleStartDate: defaultSampleStartDate(), transport: item.transports[0] ?? "MOTORCYCLE" };
+      const outcome = await sendIdempotentMutation<{ visibility?: "VISIBLE" | "HIDDEN"; updatedAt?: string }>(url, {
+        idempotencyKey: createIdempotencyKey(),
+        init: { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
+      });
+      if (outcome.status === "SUCCESS") {
+        const nextVisibility = hiding ? "HIDDEN" : "VISIBLE";
+        const nextUpdatedAt = outcome.data?.updatedAt ?? new Date().toISOString();
+        setItems(current => current.map(entry => entry.id === item.id ? { ...entry, visibility: nextVisibility, updatedAt: nextUpdatedAt } : entry));
+        toast.success(hiding ? `Đã ẩn "${item.title}".` : `Đã bật hiển thị "${item.title}".`, { position: "bottom-right", id: `ri-vis-${item.id}` });
+      } else {
+        toast.error(outcome.error.message || "Không thể cập nhật trạng thái lịch trình. Hãy mở Chỉnh sửa để kiểm tra.", { position: "bottom-right", id: `ri-vis-${item.id}` });
+      }
+    } finally {
+      setPendingId(null);
+    }
+  }
+
+  function renderSwitch(item: ReferenceItinerarySummaryDto) {
+    const checked = item.visibility === "VISIBLE";
+    const busy = pendingId === item.id;
+    return (
+      <span className="destination-switch-status">
+        <button
+          type="button"
+          role="switch"
+          className="destination-visibility-switch"
+          aria-checked={checked}
+          aria-busy={busy}
+          disabled={Boolean(pendingId)}
+          aria-label={`${checked ? "Ẩn" : "Hiển thị"} ${item.title}`}
+          onClick={() => void toggleVisibility(item)}
+        >
+          <span className="destination-switch-track" aria-hidden="true">
+            <span className="destination-switch-thumb" />
+          </span>
+        </button>
+        {busy ? (
+          <LoaderCircle size={15} className="destination-spinner destination-switch-spinner" aria-hidden="true" />
+        ) : (
+          <span className="destination-switch-label">{checked ? "Đang hiện" : "Đang ẩn"}</span>
+        )}
+      </span>
+    );
+  }
 
   return (
     <main className="destination-page ri-list-page">
@@ -128,11 +193,7 @@ export default function ReferenceItineraryList({ items }: { items: ReferenceItin
                             )) : "—"}
                           </div>
                         </td>
-                        <td>
-                          <span className={`destination-badge ${item.visibility === "VISIBLE" ? "is-visible" : "is-hidden"}`}>
-                            {item.visibility === "VISIBLE" ? "Đang hiện" : "Đang ẩn"}
-                          </span>
-                        </td>
+                        <td>{renderSwitch(item)}</td>
                         <td className="destination-date">{updatedAt(item.updatedAt)}</td>
                         <td>
                           <div className="destination-row-actions">
@@ -152,9 +213,7 @@ export default function ReferenceItineraryList({ items }: { items: ReferenceItin
                   <article key={item.id} className="destination-mobile-card">
                     <div className="destination-mobile-title">
                       <h3>{item.title}</h3>
-                      <span className={`destination-badge ${item.visibility === "VISIBLE" ? "is-visible" : "is-hidden"}`}>
-                        {item.visibility === "VISIBLE" ? "Đang hiện" : "Đang ẩn"}
-                      </span>
+                      {renderSwitch(item)}
                     </div>
                     <dl>
                       <div><dt>Lịch trình</dt><dd>{item.durationDays} ngày · {item.stopCount} điểm · {item.transports.map(t => TRANSPORT_LABEL[t]).join(", ")}</dd></div>

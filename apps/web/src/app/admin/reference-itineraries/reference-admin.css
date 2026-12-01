@@ -49,10 +49,10 @@
 }
 
 /* Unified admin table layout for /admin/reference-itineraries */
-.ri-list-page .ri-table th:first-child { width: 25%; }
-.ri-list-page .ri-table th:nth-child(2) { width: 22%; }
-.ri-list-page .ri-table th:nth-child(3) { width: 19%; }
-.ri-list-page .ri-table th:nth-child(4) { width: 11%; }
+.ri-list-page .ri-table th:first-child { width: 24%; }
+.ri-list-page .ri-table th:nth-child(2) { width: 21%; }
+.ri-list-page .ri-table th:nth-child(3) { width: 17%; }
+.ri-list-page .ri-table th:nth-child(4) { width: 15%; }
 .ri-list-page .ri-table th:nth-child(5) { width: 12%; }
 .ri-list-page .ri-table th:nth-child(6) { width: 11%; }
 .ri-cell-meta { display: grid; gap: 2px; }
