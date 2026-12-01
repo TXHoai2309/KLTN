@@ -3,10 +3,12 @@ import AdminContentPreview from "@/components/admin/admin-content-preview";
 import { useUnsavedChanges } from "@/components/admin/use-unsaved-changes";
 import "./culture.css";
 import "@/components/admin/admin-form-shell.css";
-import ContentProfileEditor from "@/components/admin/content-profile-editor";
+import ContentProfileEditor, { TaxonomyPicker } from "@/components/admin/content-profile-editor";
+import { uploadCultureImageFile } from "@/lib/culture-image-client";
 
 import {
   cultureProfileSchema,
+  sourceSchema,
   type CultureProfile,
 } from "@/modules/content-profile/content-profile-contract";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -16,7 +18,6 @@ import { toast } from "sonner";
 import {
   BookOpen,
   Eye,
-  Link2,
   MapPin,
   ShieldCheck,
   Save,
@@ -24,7 +25,6 @@ import {
   LoaderCircle,
   AlertTriangle,
   Images,
-  Users,
   FilePenLine,
   ArrowLeft,
   ChevronRight,
@@ -74,16 +74,25 @@ import DestinationPicker from "./destination-picker";
 import { useCultureVisibility } from "./culture-visibility-action";
 
 /* ── Nav sections ─────────────────────────────────────────────────────────── */
+// Owner decision 2026-12-01: six sections. Geographic scope is no longer edited here (data kept); the community picker
+// sits in the basic section; the legacy single source is merged into the sources list (its first entry).
 const SECTION_DEFS: NavSection[] = [
   { id: "cf-basic", label: "Thông tin cơ bản", icon: BookOpen },
-  { id: "cf-geo", label: "Phạm vi địa lý", icon: MapPin },
-  { id: "cf-community", label: "Cộng đồng liên quan", icon: Users },
-  { id: "cf-content", label: "Nội dung biên soạn", icon: FilePenLine },
+  { id: "cf-content", label: "Nội dung", icon: FilePenLine },
   { id: "cf-media", label: "Hình ảnh", icon: Images },
   { id: "cf-destinations", label: "Điểm đến liên quan", icon: MapPin },
-  { id: "cf-sources", label: "Nguồn & quyền", icon: ShieldCheck },
-  { id: "cf-visibility", label: "Xuất bản", icon: Eye },
+  { id: "cf-sources", label: "Nguồn", icon: ShieldCheck },
+  { id: "cf-visibility", label: "Hiển thị", icon: Eye },
 ];
+
+type Sources = CultureProfile["sources"];
+/** The legacy single source (sourceTitle/sourceUrl) is shown as the first entry of the sources list. */
+function withLegacySource(sources: Sources, title: string, url: string): Sources {
+  if (!title.trim() && !url.trim()) return sources;
+  if (sources.some((s) => (url && s.url === url) || s.title === title)) return sources;
+  const parsed = sourceSchema.safeParse({ title: title.trim() || url.trim(), url: url.trim() || null });
+  return parsed.success ? [parsed.data, ...sources] : sources;
+}
 
 /* ── State helpers ────────────────────────────────────────────────────────── */
 const blank = () => ({
@@ -110,7 +119,9 @@ const serializeDraft = (
 /* ── Component ────────────────────────────────────────────────────────────── */
 export default function CultureForm({ id }: { id: string | null }) {
   const router = useRouter();
-  const [profilePending, setProfilePending] = useState(false);
+  const [editorPending, setEditorPending] = useState(false);
+  const [communityPending, setCommunityPending] = useState(false);
+  const profilePending = editorPending || communityPending;
   const [profile, setProfile] = useState<CultureProfile>(() =>
     cultureProfileSchema.parse({}),
   );
@@ -151,14 +162,9 @@ export default function CultureForm({ id }: { id: string | null }) {
         return (
           k === "title" ||
           k === "profile.category" ||
-          k === "profile.shortDescription"
+          k === "profile.shortDescription" ||
+          k.startsWith("profile.communityIds")
         );
-      if (sec.id === "cf-geo")
-        return (
-          k.startsWith("profile.areaIds") || k === "profile.geographicScope"
-        );
-      if (sec.id === "cf-community")
-        return k.startsWith("profile.communityIds");
       if (sec.id === "cf-destinations") return k.startsWith("destinationIds");
       if (sec.id === "cf-content") return k === "content";
       if (sec.id === "cf-sources")
@@ -202,7 +208,8 @@ export default function CultureForm({ id }: { id: string | null }) {
           sourceTitle: dto.sourceTitle ?? "",
           sourceUrl: dto.sourceUrl ?? "",
         };
-        const p = dto.profile ?? cultureProfileSchema.parse({});
+        const loaded = dto.profile ?? cultureProfileSchema.parse({});
+        const p = { ...loaded, sources: withLegacySource(loaded.sources, dto.sourceTitle ?? "", dto.sourceUrl ?? "") };
         initialDraft.current = serializeDraft(f, dto.destinations, p);
         setFields(f);
         setProfile(p);
@@ -283,8 +290,12 @@ export default function CultureForm({ id }: { id: string | null }) {
       if (unknown && attempt.current) {
         input = attempt.current.input;
       } else {
+        const main = profile.sources[0];
         const parsed = cultureInputSchema.safeParse({
           ...fields,
+          // The first source is the article's main source (shown on cards).
+          sourceTitle: main?.title ?? "",
+          sourceUrl: main?.url ?? "",
           profile,
           destinationIds: selected.map((d) => d.id),
         });
@@ -565,6 +576,19 @@ export default function CultureForm({ id }: { id: string | null }) {
                   Chọn loại hình phù hợp nhất. Để trống nếu không rõ phân loại.
                 </AdminHelper>
               </AdminField>
+
+              <AdminField>
+                <TaxonomyPicker
+                  type="COMMUNITY"
+                  label="Cộng đồng dân tộc"
+                  ids={profile.communityIds}
+                  onChange={(communityIds) => changeProfile({ ...profile, communityIds })}
+                  onPendingChange={setCommunityPending}
+                />
+                <AdminHelper>
+                  Dân tộc thực hành hoặc gắn với nội dung này (ví dụ Mông, Lô Lô). Hiện thành nhãn trên trang bài.
+                </AdminHelper>
+              </AdminField>
             </AdminCollapsibleSection>
 
             {/* ── 3–7. Profile sections: ContentProfileEditor renders its own cards */}
@@ -573,8 +597,11 @@ export default function CultureForm({ id }: { id: string | null }) {
               profile={profile}
               onChange={(p) => changeProfile(p as CultureProfile)}
               errors={errors}
-              onPendingChange={setProfilePending}
+              onPendingChange={setEditorPending}
               hideBasic
+              hideGeo
+              hideCommunity
+              onUploadImage={uploadCultureImageFile}
               sectionPrefix="cf"
               content={
                 <>
@@ -582,8 +609,8 @@ export default function CultureForm({ id }: { id: string | null }) {
                   <AdminCollapsibleSection
                     id="cf-content"
                     icon={FilePenLine}
-                    title="Nội dung biên soạn"
-                    description="Toàn văn hồ sơ văn hóa. Được hiển thị khi nội dung được xuất bản. Sử dụng cho AI cần quy trình và quyền duyệt riêng."
+                    title="Nội dung"
+                    description="Toàn văn bài văn hóa, hiển thị trên trang bài khi được công khai. Ảnh thứ 2 trở đi được chèn xen giữa các đoạn."
                     badge="required"
                     summary={
                       fields.content
@@ -641,66 +668,7 @@ export default function CultureForm({ id }: { id: string | null }) {
               }
             />
 
-            {/* Legacy source fields (edit mode + only if data exists) */}
-            {isEdit && (fields.sourceTitle || fields.sourceUrl) && (
-              <AdminCollapsibleSection
-                id="cf-legacy-sources"
-                icon={Link2}
-                title="Nguồn kế thừa (bản ghi cũ)"
-                description="Giữ thông tin nguồn từ phiên bản trước. Nguồn mới nên thêm vào mục Nguồn và quyền bên dưới."
-                badge="optional"
-                summary={fields.sourceTitle || fields.sourceUrl || "Nguồn cũ"}
-              >
-                <div className="af-grid-2">
-                  <AdminField
-                    error={errors.sourceTitle}
-                    errorId="err-sourceTitle"
-                  >
-                    <AdminLabel htmlFor="cf-sourceTitle" optional>
-                      Tên nguồn
-                    </AdminLabel>
-                    <input
-                      id="cf-sourceTitle"
-                      className="af-input"
-                      value={fields.sourceTitle}
-                      maxLength={300}
-                      placeholder="Ví dụ: Cổng thông tin du lịch Hà Giang"
-                      onChange={(e) =>
-                        changeField("sourceTitle", e.target.value)
-                      }
-                    />
-                  </AdminField>
-                  <AdminField error={errors.sourceUrl} errorId="err-sourceUrl">
-                    <AdminLabel htmlFor="cf-sourceUrl" optional>
-                      Liên kết nguồn
-                    </AdminLabel>
-                    <input
-                      id="cf-sourceUrl"
-                      className="af-input"
-                      value={fields.sourceUrl}
-                      maxLength={2000}
-                      placeholder="https://..."
-                      aria-invalid={Boolean(errors.sourceUrl)}
-                      aria-describedby={
-                        errors.sourceUrl ? "err-sourceUrl" : undefined
-                      }
-                      onChange={(e) => changeField("sourceUrl", e.target.value)}
-                    />
-                    {errors.sourceUrl && (
-                      <p
-                        id="err-sourceUrl"
-                        className="af-error"
-                        role="alert"
-                      >
-                        {errors.sourceUrl}
-                      </p>
-                    )}
-                  </AdminField>
-                </div>
-              </AdminCollapsibleSection>
-            )}
-
-            {/* ── 8. Xuất bản ──────────────────────────────────────────── */}
+            {/* ── 6. Hiển thị ──────────────────────────────────────────── */}
             <AdminCollapsibleSection
               id="cf-visibility"
               icon={Eye}

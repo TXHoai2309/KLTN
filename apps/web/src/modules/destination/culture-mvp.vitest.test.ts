@@ -17,7 +17,7 @@ it("Culture presentation is ON (owner decision 2026-12-01) and still gated by th
     );
   }
   for (const path of [
-    "../../app/culture/page.tsx",
+    // /culture itself always redirects to Khám phá (owner 2026-12-01); the article page keeps the flag guard.
     "../../app/culture/[slug]/page.tsx",
   ]) {
     expect(await readFile(new URL(path, import.meta.url), "utf8")).toContain(

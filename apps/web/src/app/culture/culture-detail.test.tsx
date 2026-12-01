@@ -11,45 +11,34 @@ async function source(path: string) {
   return readFile(new URL(path, import.meta.url), "utf8");
 }
 
-test("Culture detail uses Next 16 params, service data and dynamic metadata", async () => {
+test("Culture detail uses Next 16 params, the article loader and dynamic metadata", async () => {
   const page = await source("./[slug]/page.tsx");
 
   assert.match(page, /params: Promise<\{ slug: string \}>/);
-  assert.match(page, /const \[\{ slug \}, rawSearchParams\] = await Promise\.all/);
-  assert.match(page, /getPublicCulture\(slug, db\)/);
+  assert.match(page, /getCultureArticle\(slug, db\)/);
   assert.match(page, /export async function generateMetadata/);
   assert.match(page, /timeZone: "Asia\/Ho_Chi_Minh"/);
   assert.doesNotMatch(page, /dangerouslySetInnerHTML/);
 });
 
-test("Culture detail keeps unavailable data private and reserves future slots", async () => {
-  const [page, notFound, error, slots, sources, related, loading] = await Promise.all([
+test("Culture article (owner redesign 2026-12-01) keeps unavailable data private and its public slots", async () => {
+  const [page, notFound, error, loading] = await Promise.all([
     source("./[slug]/page.tsx"),
     source("./[slug]/not-found.tsx"),
     source("./[slug]/error.tsx"),
-    source("./[slug]/culture-detail-slots.tsx"),
-    source("./[slug]/culture-sources.tsx"),
-    source("./[slug]/related-destinations.tsx"),
     source("./[slug]/loading.tsx"),
   ]);
 
-  assert.match(page, /CULTURE_CONTENT_UNAVAILABLE/);
-  assert.match(page, /if \(isUnavailableCultureError\(error\)\) notFound\(\)/);
+  assert.match(page, /if \(!article\) notFound\(\)/);
   assert.match(notFound, /Nội dung không khả dụng/);
-  assert.match(notFound, /href="\/culture"/);
   assert.match(error, /Không thể tải nội dung văn hóa/);
   assert.match(error, /reset\(\)/);
-  assert.match(page, /sources=\{detail\.sources\}/);
-  assert.match(page, /destinations=\{detail\.destinations\}/);
-  assert.match(sources, /data-culture-slot="sources"/);
-  assert.match(sources, /Nội dung này chưa có nguồn tham khảo được công bố/);
-  assert.match(sources, /target="_blank"/);
-  assert.match(sources, /rel="noopener noreferrer"/);
-  assert.match(sources, /safeCultureSourceUrl/);
-  assert.match(related, /data-culture-slot="related-destinations"/);
-  assert.match(related, /destinations\.length === 0/);
-  assert.match(related, /destinations\/\$\{encodeURIComponent\(id\)\}/);
-  assert.match(slots, /data-culture-slot="favorite"/);
+  assert.match(page, /data-culture-slot="favorite"/);
+  assert.match(page, /targetType="culture"/);
+  assert.match(page, /destinationDetailHref\(place\.id\)/);
+  assert.match(page, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(page, /Lịch tham khảo đi qua đây/);
+  assert.match(page, /explore#explore-culture-title/);
   assert.match(loading, /aria-busy="true"/);
 });
 

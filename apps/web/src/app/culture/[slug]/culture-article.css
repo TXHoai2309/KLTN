@@ -1,0 +1,55 @@
+/*
+ * Culture article (owner redesign 2026-12-01). The frame, type and openings come from editorial-v5.css (`.ed`, `.ed-hero`,
+ * `.ed-body`, `.ed-prose`), so a culture article reads like a destination article. Only the pieces specific to culture
+ * (labels, inline figures, related places, suggested trips, sources) are styled here, on the same 8px rhythm.
+ */
+.ca-page { background: var(--tv-surface, var(--background)); padding: 24px 0 64px; }
+.ca-back-row { width: min(100% - 48px, 760px); margin: 0 auto 16px; }
+.ca-back { display: inline-flex; align-items: center; gap: 6px; color: var(--tv-ink-2); font-size: .9375rem; font-weight: 600; text-decoration: none; }
+.ca-back:hover, .ca-back:focus-visible { color: var(--tv-accent); text-decoration: underline; text-underline-offset: 3px; }
+
+.ca-labels { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ca-labels li { padding: 4px 12px; border-radius: 999px; background: color-mix(in srgb, var(--tv-accent) 12%, transparent); color: var(--tv-accent); font-size: .8125rem; font-weight: 650; line-height: 1.5; }
+.ed-hero-meta span { display: inline-flex; align-items: center; gap: 6px; }
+.ed-hero--panorama .ed-hero-visual img { max-height: 520px; }
+
+/* Inline photos between paragraphs: full reading width, rounded like the destination article. */
+.ca-prose .ca-figure { margin: 32px 0; }
+.ca-figure img { display: block; width: 100%; height: auto; max-height: 560px; object-fit: cover; border-radius: 12px; background: var(--tv-sunken); }
+.ca-caption { margin-top: 8px; color: var(--tv-ink-3); font-size: .875rem; line-height: 1.5; text-align: left; }
+.ca-prose h2 { font-family: var(--tv-font-title); font-weight: 600; font-size: 1.625rem; line-height: 1.3; margin-top: 40px; }
+.ca-prose h3 { font-weight: 600; font-size: 1.1875rem; margin-top: 32px; }
+.ca-prose blockquote { margin: 24px 0; padding-left: 20px; border-left: 3px solid var(--tv-accent); font-family: var(--tv-font-title); font-size: 1.1875rem; color: var(--tv-ink-2); }
+
+.ca-section { max-width: 760px; }
+.ca-section h2 { margin: 0 0 16px; }
+
+.ca-places { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.ca-place { display: grid; grid-template-rows: 140px auto; overflow: hidden; height: 100%; border: 1px solid var(--tv-line); border-radius: 12px; background: var(--card, var(--tv-surface)); color: inherit; text-decoration: none; transition: border-color 200ms ease, box-shadow 200ms ease, transform 200ms ease; }
+.ca-place:hover, .ca-place:focus-visible { transform: translateY(-2px); border-color: color-mix(in srgb, var(--tv-accent) 45%, var(--tv-line)); box-shadow: 0 12px 28px -8px rgba(20, 60, 41, .18); }
+.ca-place img, .ca-place-fallback { width: 100%; height: 140px; object-fit: cover; background: var(--tv-sunken); }
+.ca-place-fallback { display: grid; place-items: center; color: var(--tv-ink-3); }
+.ca-place-text { display: grid; gap: 4px; padding: 12px 16px 16px; }
+.ca-place-text small { color: var(--tv-ink-3); font-size: .8125rem; line-height: 1.4; }
+.ca-place-text strong { font-family: var(--tv-font-title); font-size: 1.0625rem; font-weight: 600; line-height: 1.35; }
+
+.ca-trips { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.ca-trip { display: grid; gap: 6px; padding: 16px 20px; border: 1px solid var(--tv-line); border-radius: 12px; color: inherit; text-decoration: none; transition: border-color 200ms ease, background 200ms ease; }
+.ca-trip:hover, .ca-trip:focus-visible { border-color: color-mix(in srgb, var(--tv-accent) 45%, var(--tv-line)); background: color-mix(in srgb, var(--tv-accent) 4%, transparent); }
+.ca-trip-days { display: inline-flex; align-items: center; gap: 6px; color: var(--tv-accent); font-size: .8125rem; font-weight: 650; }
+.ca-trip strong { font-size: 1.0625rem; line-height: 1.4; }
+.ca-trip-summary { color: var(--tv-ink-2); font-size: .9375rem; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ca-trip-more { display: inline-flex; align-items: center; gap: 4px; color: var(--tv-accent); font-size: .875rem; font-weight: 600; }
+
+.ca-sources ol { margin: 0; padding-left: 1.25em; display: grid; gap: 8px; color: var(--tv-ink-2); font-size: .9375rem; line-height: 1.6; }
+.ca-sources a { color: var(--tv-accent); text-underline-offset: 3px; overflow-wrap: anywhere; }
+.ca-end { margin: 0; }
+
+@media (max-width: 640px) {
+  .ca-page { padding-top: 16px; }
+  .ca-back-row { width: calc(100% - 32px); }
+  .ca-places { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .ca-place { grid-template-rows: 110px auto; }
+  .ca-place img, .ca-place-fallback { height: 110px; }
+}
+.ca-favorite { margin-top: 4px; }

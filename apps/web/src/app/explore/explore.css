@@ -1357,3 +1357,6 @@
 .explore-culture-title-link:hover, .explore-culture-title-link:focus-visible { color: var(--explore-green); text-decoration: underline; text-underline-offset: 3px; }
 .explore-culture-read { display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--explore-green); text-decoration: none; }
 .explore-culture-read:hover, .explore-culture-read:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.explore-culture-cover { display: block; min-height: 100%; overflow: hidden; background: var(--card); }
+.explore-culture-cover img { display: block; width: 100%; height: 100%; min-height: 175px; object-fit: cover; transition: transform 300ms ease; }
+.explore-culture-card:hover .explore-culture-cover img { transform: scale(1.03); }

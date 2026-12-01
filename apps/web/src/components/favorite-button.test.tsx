@@ -69,7 +69,7 @@ test("detail pages wire FavoriteButton only on public detail content", async () 
   assert.match(slots, /FavoriteButton/);
   assert.match(slots, /targetType="culture"/);
   assert.match(slots, /targetId=\{cultureId\}/);
-  assert.match(culturePage, /cultureId=\{detail\.id\}/);
+  assert.match(culturePage, /targetId=\{article\.id\}/);
   assert.match(destination, /targetType="destinations"/);
   assert.match(destination, /targetId=\{d\.id\}/);
 });

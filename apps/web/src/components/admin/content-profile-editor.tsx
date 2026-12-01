@@ -38,6 +38,8 @@ import {
   ArrowDown,
   Plus,
   Trash2,
+  Upload,
+  LoaderCircle,
 } from "lucide-react";
 import {
   AdminSectionHead,
@@ -1028,15 +1030,60 @@ function SourceEditor({
   );
 }
 
+export type MediaUploadResult = { ok: true; url: string } | { ok: false; message: string };
+
 function MediaEditor({
   value,
   onChange,
   sectionId,
+  onUpload,
 }: {
   sectionId?: string;
   value: ContentMediaInput[];
   onChange: (v: ContentMediaInput[]) => void;
+  /** When set, Admins can upload image files; the returned URL is added as a new image. */
+  onUpload?: (file: File) => Promise<MediaUploadResult>;
 }) {
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const uploadFiles = async (files: FileList | null) => {
+    if (!onUpload || !files?.length) return;
+    setUploading(true);
+    setUploadError("");
+    let next = [...value];
+    for (const file of [...files].slice(0, Math.max(0, 20 - next.length))) {
+      const result = await onUpload(file);
+      if (!result.ok) { setUploadError(`${file.name}: ${result.message}`); continue; }
+      if (next.some((m) => m.url === result.url)) continue;
+      next = [...next, { ...mediaSchema.parse({ url: result.url, alt: file.name.replace(/\.[^.]+$/u, "").slice(0, 300) || "Ảnh" }) }];
+      onChange(next);
+    }
+    setUploading(false);
+    if (fileInput.current) fileInput.current.value = "";
+  };
+  const uploadButton = onUpload ? (
+    <>
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/avif"
+        multiple
+        hidden
+        onChange={(e) => void uploadFiles(e.target.files)}
+      />
+      <button
+        type="button"
+        className="af-btn af-btn-primary"
+        disabled={uploading || value.length >= 20}
+        onClick={() => fileInput.current?.click()}
+        style={{ display: "inline-flex", gap: 6 }}
+      >
+        {uploading ? <LoaderCircle size={15} className="af-spinner" aria-hidden="true" /> : <Upload size={15} aria-hidden="true" />}
+        {uploading ? "Đang tải ảnh…" : "Tải ảnh lên"}
+      </button>
+    </>
+  ) : null;
   const [openIndices, setOpenIndices] = useState<Set<number>>(
     () => new Set(value.length > 0 ? [0] : []),
   );
@@ -1071,13 +1118,16 @@ function MediaEditor({
       id={sectionId || "media"}
       icon={Images}
       title="Hình ảnh"
-      description="Thêm URL ảnh, mô tả và bằng chứng quyền sử dụng; URL ảnh không chứng minh quyền sở hữu."
+      description={onUpload ? "Tải ảnh lên hoặc dán URL ảnh. Ảnh đầu tiên là ảnh bìa." : "Thêm URL ảnh, mô tả và bằng chứng quyền sử dụng; URL ảnh không chứng minh quyền sở hữu."}
       badge="optional"
       summary={`${value.length} ảnh${value.some((m) => m.isCover) ? " • Đã có ảnh đại diện" : ""}`}
     >
       <AdminHelper>
-        Nhập URL ảnh HTTPS và nguồn. Chưa hỗ trợ upload file nhị phân. Thứ tự các mục là thứ tự hiển thị thư viện; tối đa một ảnh đại diện.
+        {onUpload
+          ? "Ảnh tải lên từ máy hiện công khai ngay. Ảnh dán bằng URL chỉ hiện khi quyền sử dụng đã duyệt (kèm bằng chứng). Ảnh đầu tiên (hoặc ảnh được đặt làm đại diện) là ảnh bìa; thứ tự các mục là thứ tự hiển thị."
+          : "Nhập URL ảnh HTTPS và nguồn. Chưa hỗ trợ upload file nhị phân. Thứ tự các mục là thứ tự hiển thị thư viện; tối đa một ảnh đại diện."}
       </AdminHelper>
+      {uploadError && <p className="af-error" role="alert">{uploadError}</p>}
       {value.length === 0 ? (
         <div className="af-empty-card">
           <Images
@@ -1097,13 +1147,16 @@ function MediaEditor({
           >
             Thêm ảnh chất lượng cao kèm mô tả để hiển thị trên website.
           </p>
-          <button
-            type="button"
-            className="af-btn af-btn-primary"
-            onClick={addMedia}
-          >
-            <Plus size={15} aria-hidden="true" /> Thêm ảnh
-          </button>
+          <div style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+            {uploadButton}
+            <button
+              type="button"
+              className={onUpload ? "af-btn" : "af-btn af-btn-primary"}
+              onClick={addMedia}
+            >
+              <Plus size={15} aria-hidden="true" /> {onUpload ? "Dán URL ảnh" : "Thêm ảnh"}
+            </button>
+          </div>
         </div>
       ) : (
         <div className="af-media-list">
@@ -1338,15 +1391,18 @@ function MediaEditor({
               </div>
             );
           })}
-          <button
-            type="button"
-            className="af-btn"
-            disabled={value.length >= 20}
-            onClick={addMedia}
-            style={{ display: "inline-flex", gap: 6, marginTop: 8 }}
-          >
-            <Plus size={16} aria-hidden="true" /> Thêm ảnh
-          </button>
+          <div style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+            {uploadButton}
+            <button
+              type="button"
+              className="af-btn"
+              disabled={value.length >= 20}
+              onClick={addMedia}
+              style={{ display: "inline-flex", gap: 6 }}
+            >
+              <Plus size={16} aria-hidden="true" /> {onUpload ? "Dán URL ảnh" : "Thêm ảnh"}
+            </button>
+          </div>
         </div>
       )}
     </AdminCollapsibleSection>
@@ -1367,9 +1423,16 @@ export default function ContentProfileEditor({
   sectionPrefix,
   hideBasic = false,
   hideLocation = false,
+  hideGeo = false,
+  hideCommunity = false,
+  onUploadImage,
   leadingSections,
   locationSection,
 }: {
+  /** Culture form (owner 2026-12-01): no geographic-scope section; the community picker lives in the basic section. */
+  hideGeo?: boolean;
+  hideCommunity?: boolean;
+  onUploadImage?: (file: File) => Promise<MediaUploadResult>;
   leadingSections?: ReactNode;
   locationSection?: ReactNode;
   sectionPrefix?: string;
@@ -1483,7 +1546,7 @@ export default function ContentProfileEditor({
             )}
           </section>
         )}
-        <AdminCollapsibleSection
+        {!hideGeo && <AdminCollapsibleSection
           id={prefix + "-geo"}
           icon={MapPinned}
           title="Phạm vi địa lý"
@@ -1510,7 +1573,7 @@ export default function ContentProfileEditor({
             ids={profile.areaIds}
             onChange={(areaIds) => patch({ areaIds })}
           />
-        </AdminCollapsibleSection>
+        </AdminCollapsibleSection>}
         {destination ? (
           <>
             {locationSection}
@@ -1622,7 +1685,7 @@ export default function ContentProfileEditor({
               />
             </AdminCollapsibleSection>
           </>
-        ) : (
+        ) : hideCommunity ? null : (
           <AdminCollapsibleSection
             id={prefix + "-community"}
             icon={Users}
@@ -1648,6 +1711,7 @@ export default function ContentProfileEditor({
           sectionId={prefix + "-media"}
           value={profile.media}
           onChange={(media) => patch({ media })}
+          onUpload={onUploadImage}
         />
         {destination && (
           <AdminCollapsibleSection

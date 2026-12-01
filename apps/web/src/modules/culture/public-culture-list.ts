@@ -4,16 +4,23 @@ import type { Database, Prisma } from "@KLTN/db";
 import { visibleCultureWhere, publicCultureSelect } from "./culture-eligibility";
 import { publicCultureSummarySchema, cultureDestinationSchema, sourceUrlSchema } from "./culture-contract";
 import { visibleDestinationWhere } from "../destination/destination-eligibility";
+import { cultureMediaWhere, isCultureMediaUsable } from "./culture-image";
 import { AppError } from "@/server/http/app-error";
 import { apiSuccess } from "@/server/http/api-response";
 import { handleApiError } from "@/server/http/error-handler";
 
 export const publicCultureListSelect = {
   ...publicCultureSelect,
+  shortDescription: true,
+  media: { where: cultureMediaWhere, take: 5, orderBy: [{ isCover: "desc" }, { position: "asc" }, { id: "asc" }], select: { url: true, alt: true, websiteRights: true } },
   destinations: { where: { destination: visibleDestinationWhere }, take: 20,
     orderBy: { destinationId: "asc" }, select: { destination: { select: { id: true, name: true } } } },
 } satisfies Prisma.CultureContentSelect;
-export const publicCultureCardSchema = publicCultureSummarySchema.extend({ relatedDestinations: z.array(cultureDestinationSchema).max(20) }).strict();
+export const publicCultureCardSchema = publicCultureSummarySchema.extend({
+  relatedDestinations: z.array(cultureDestinationSchema).max(20),
+  /** Owner redesign 2026-12-01: the card shows the article's cover image when one is public. */
+  coverImage: z.object({ url: z.string().url(), alt: z.string() }).strict().nullable().default(null),
+}).strict();
 export const publicCulturePageSchema = z.object({ items: z.array(publicCultureCardSchema).max(25), page: z.number().int().min(1).max(10000), hasMore: z.boolean() }).strict();
 export type PublicCulturePage = z.infer<typeof publicCulturePageSchema>;
 
@@ -39,7 +46,9 @@ export async function listPublicCulture(page: number, database: Pick<Database, "
   const rows = await database.cultureContent.findMany({ where: visibleCultureWhere, select: publicCultureListSelect,
     orderBy: [{ title: "asc" }, { id: "asc" }], skip: (page - 1) * 25, take: 26 });
   return publicCulturePageSchema.parse({ page, hasMore: rows.length > 25, items: rows.slice(0, 25).map(row => ({
-    id: row.id, title: row.title, excerpt: cultureExcerpt(row.content), sourceTitle: row.sourceTitle,
+    // The card text is the short description; articles without one fall back to the start of the body.
+    id: row.id, title: row.title, excerpt: row.shortDescription?.trim().slice(0, 280) || cultureExcerpt(row.content), sourceTitle: row.sourceTitle,
+    coverImage: (cover => (cover ? { url: cover.url, alt: cover.alt } : null))((row.media ?? []).find(isCultureMediaUsable)),
     // Legacy malformed URLs cannot become executable public links.
     sourceUrl: sourceUrlSchema.safeParse(row.sourceUrl).success ? row.sourceUrl : null,
     relatedDestinations: row.destinations.map(link => link.destination),

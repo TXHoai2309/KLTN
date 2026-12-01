@@ -1,155 +1,169 @@
 import { mvpFeatures } from "@/lib/mvp-features";
-import { redirect } from "next/navigation";
-import "@/components/culture-content.css";
-import CultureContent from "@/components/culture-content";
-import PublishedContentProfile from "@/components/published-content-profile";
-import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
+import type { Metadata, Route } from "next";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
-import { notFound } from "next/navigation";
+import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, MapPin } from "lucide-react";
 
+import "@/components/culture-content.css";
+import "@/components/editorial/editorial-v5.css";
+import CultureContent from "@/components/culture-content";
+import FavoriteButton from "@/components/favorite-button";
 import { db } from "@/services";
-import { AppError } from "@/server/http/app-error";
-import { getPublicCulture } from "@/modules/culture/culture.service";
-import type { PublicCultureDetail } from "@/modules/culture/culture.types";
-
-import CultureDetailCover from "./culture-detail-cover";
-import CultureDetailSlots from "./culture-detail-slots";
-import "./culture-detail.css";
+import { getCultureArticle, type CultureArticle } from "@/modules/culture/culture-article";
+import { destinationDetailHref } from "@/modules/map/map-model";
+import { cleanDocumentSourceTitle, cleanPlaceDisplayName } from "@/lib/traveler-display-clean";
+import CultureHero from "./culture-hero";
+import "./culture-article.css";
 
 export const dynamic = "force-dynamic";
 
-type CultureSearchParams = Promise<
-  Record<string, string | string[] | undefined>
->;
-
-type CultureDetailPageProps = {
-  params: Promise<{ slug: string }>;
-  searchParams: CultureSearchParams;
-};
+const EXPLORE_CULTURE = "/explore#explore-culture-title" as Route;
 
 const unavailableMetadata: Metadata = {
   title: "Nội dung không khả dụng | Hà Giang Travel Assistant",
   description: "Nội dung văn hóa này hiện không khả dụng.",
 };
 
-function isUnavailableCultureError(error: unknown): boolean {
-  return (
-    error instanceof AppError && error.code === "CULTURE_CONTENT_UNAVAILABLE"
-  );
-}
-
-function firstSearchValue(value: string | string[] | undefined): string {
-  return Array.isArray(value) ? value[0] ?? "" : value ?? "";
-}
-
-function cultureBackHref(
-  rawSearchParams: Record<string, string | string[] | undefined>,
-): "/culture" | `/culture?${string}` {
-  const query = new URLSearchParams();
-  const q = firstSearchValue(rawSearchParams.q).trim();
-  const destination = firstSearchValue(rawSearchParams.destination).trim();
-  const page = firstSearchValue(rawSearchParams.page).trim();
-
-  if (q) query.set("q", q);
-  if (destination) query.set("destination", destination);
-  if (page) query.set("page", page);
-
-  const serialized = query.toString();
-  return serialized ? `/culture?${serialized}` : "/culture";
+async function loadArticle(slug: string): Promise<CultureArticle | null> {
+  if (!/^[a-z0-9_-]{1,64}$/iu.test(slug)) return null;
+  return getCultureArticle(slug, db);
 }
 
 function formatUpdatedAt(updatedAt: string): string {
-  return new Intl.DateTimeFormat("vi-VN", {
-    dateStyle: "long",
-    timeStyle: "short",
-    timeZone: "Asia/Ho_Chi_Minh",
-  }).format(new Date(updatedAt));
+  return new Intl.DateTimeFormat("vi-VN", { dateStyle: "long", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(updatedAt));
 }
 
-
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}): Promise<Metadata> {
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   if (!mvpFeatures.culture) return { title: "Khám phá Hà Giang | Hà Giang Travel Assistant", robots: { index: false } };
-  const { slug } = await params;
-
-  try {
-    const detail = await getPublicCulture(slug, db);
-    return {
-      title: `${detail.title} | Văn hóa Hà Giang`,
-      description: detail.summary || "Nội dung văn hóa Hà Giang.",
-    };
-  } catch (error) {
-    if (isUnavailableCultureError(error)) return unavailableMetadata;
-
-    // Metadata must not prevent the route error boundary from rendering its
-    // Vietnamese retry state when the data source has a technical failure.
-    return unavailableMetadata;
-  }
+  const article = await loadArticle((await params).slug).catch(() => null);
+  if (!article) return unavailableMetadata;
+  return {
+    title: `${article.title} | Văn hóa Hà Giang`,
+    description: article.shortDescription ?? "Câu chuyện văn hóa Hà Giang.",
+    ...(article.images[0] ? { openGraph: { images: [article.images[0].url] } } : {}),
+  };
 }
 
-export default async function CultureDetailPage({
-  params,
-  searchParams,
-}: CultureDetailPageProps) {
+/** Culture article (owner redesign 2026-12-01): the destination article's reading frame, no AI layout step. */
+export default async function CultureDetailPage({ params }: { params: Promise<{ slug: string }> }) {
   if (!mvpFeatures.culture) redirect("/explore");
-  const [{ slug }, rawSearchParams] = await Promise.all([
-    params,
-    searchParams,
-  ]);
-  const backHref = cultureBackHref(rawSearchParams);
+  const article = await loadArticle((await params).slug);
+  if (!article) notFound();
 
-  let detail: PublicCultureDetail;
-  try {
-    detail = await getPublicCulture(slug, db);
-  } catch (error) {
-    if (isUnavailableCultureError(error)) notFound();
-    throw error;
-  }
+  const [cover, ...inline] = article.images;
+  const figures = inline.map(image => (
+    <figure key={image.url} className="ca-figure">
+      {/* eslint-disable-next-line @next/next/no-img-element -- remote CMS image with unknown size */}
+      <img src={image.url} alt={image.alt} loading="lazy" />
+      {image.caption || image.author ? (
+        <figcaption className="ca-caption">
+          {image.caption}
+          {image.author ? <span>{image.caption ? " · " : ""}Ảnh: {image.author}</span> : null}
+        </figcaption>
+      ) : null}
+    </figure>
+  ));
+  const capitalize = (text: string) => text.charAt(0).toLocaleUpperCase("vi") + text.slice(1);
+  const labels = [article.category ? capitalize(article.category) : null, ...article.communities.map(name => `Người ${name}`)].filter((label): label is string => Boolean(label));
 
   return (
-    <main className="culture-detail-page" lang="vi">
-      <div className="culture-detail-shell">
-        <Link className="culture-detail-back" href={backHref}>
-          <ArrowLeft aria-hidden="true" />
-          <span>Về danh sách văn hóa</span>
+    <main className="ca-page" lang="vi">
+      <nav className="ca-back-row" aria-label="Điều hướng">
+        <Link className="ca-back" href={EXPLORE_CULTURE}>
+          <ArrowLeft aria-hidden="true" size={16} />
+          Văn hóa trong Khám phá
         </Link>
+      </nav>
 
-        <article className="culture-detail-article">
-          <CultureDetailCover
-            src={detail.coverImageUrl}
-            alt={detail.title}
-          />
-
-          <header className="culture-detail-header">
-            <p className="culture-detail-eyebrow">Văn hóa Hà Giang</p>
-            <h1>{detail.title}</h1>
-            {detail.summary ? (
-              <p className="culture-detail-summary">{detail.summary}</p>
-            ) : null}
-            <p className="culture-detail-updated">
-              Cập nhật lần cuối: {" "}
-              <time dateTime={detail.updatedAt}>
-                {formatUpdatedAt(detail.updatedAt)}
-              </time>
-            </p>
-          </header>
-
-          <div className="culture-detail-body" aria-label="Nội dung văn hóa">
-            <CultureContent content={detail.body} />
+      <article className="ed ca-article">
+        <CultureHero image={cover ? { url: cover.url, alt: cover.alt, caption: cover.caption } : null}>
+          {labels.length > 0 ? (
+            <ul className="ca-labels" aria-label="Phân loại">
+              {labels.map(label => <li key={label}>{label}</li>)}
+            </ul>
+          ) : null}
+          <h1>{article.title}</h1>
+          {article.shortDescription ? <p className="ed-deck">{article.shortDescription}</p> : null}
+          <p className="ed-hero-meta">
+            <span><BookOpen aria-hidden="true" size={15} /> Văn hóa Hà Giang</span>
+            <span>Cập nhật <time dateTime={article.updatedAt}>{formatUpdatedAt(article.updatedAt)}</time></span>
+          </p>
+          <div className="ca-favorite" data-culture-slot="favorite">
+            <FavoriteButton targetType="culture" targetId={article.id} />
           </div>
+        </CultureHero>
 
-          <PublishedContentProfile profile={detail.profile} />
-          <CultureDetailSlots
-            cultureId={detail.id}
-            sources={detail.sources}
-            destinations={detail.destinations}
-          />
-        </article>
-      </div>
+        <div className="ed-body">
+          <CultureContent className="ed-prose ca-prose" content={article.body} interleave={figures} />
+
+          {article.destinations.length > 0 ? (
+            <section className="ca-section" aria-labelledby="ca-places">
+              <h2 id="ca-places">Địa danh liên quan</h2>
+              <ul className="ca-places">
+                {article.destinations.map(place => (
+                  <li key={place.id}>
+                    <Link className="ca-place" href={destinationDetailHref(place.id)}>
+                      {place.imageUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- remote CMS image with unknown size
+                        <img src={place.imageUrl} alt={place.imageAlt ?? ""} loading="lazy" />
+                      ) : (
+                        <span className="ca-place-fallback" aria-hidden="true"><MapPin size={22} /></span>
+                      )}
+                      <span className="ca-place-text">
+                        <small>{place.area} · {capitalize(place.category)}</small>
+                        <strong>{cleanPlaceDisplayName(place.name) || place.name}</strong>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {article.itineraries.length > 0 ? (
+            <section className="ca-section" aria-labelledby="ca-trips">
+              <h2 id="ca-trips">Lịch tham khảo đi qua đây</h2>
+              <ul className="ca-trips">
+                {article.itineraries.map(trip => (
+                  <li key={trip.slug}>
+                    <Link className="ca-trip" href={`/trips/suggested/${encodeURIComponent(trip.slug)}` as Route}>
+                      <span className="ca-trip-days"><CalendarDays aria-hidden="true" size={15} /> {trip.durationDays} ngày</span>
+                      <strong>{trip.title}</strong>
+                      <span className="ca-trip-summary">{trip.summary}</span>
+                      <span className="ca-trip-more">Xem lịch <ArrowRight aria-hidden="true" size={14} /></span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {article.sources.length > 0 ? (
+            <section className="ca-section ca-sources" aria-labelledby="ca-sources">
+              <h2 id="ca-sources">Nguồn</h2>
+              <ol>
+                {article.sources.map(source => {
+                  const title = cleanDocumentSourceTitle(source.title) || source.title;
+                  const meta = [source.publisher, source.publishedOn].filter(Boolean).join(" · ");
+                  return (
+                    <li key={`${source.title}-${source.url ?? ""}`}>
+                      {source.url ? <a href={source.url} target="_blank" rel="noopener noreferrer">{title}</a> : title}
+                      {meta ? <span> · {meta}</span> : null}
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          ) : null}
+
+          <p className="ca-end">
+            <Link className="ca-back" href={EXPLORE_CULTURE}>
+              <ArrowLeft aria-hidden="true" size={16} />
+              Quay lại Khám phá
+            </Link>
+          </p>
+        </div>
+      </article>
     </main>
   );
 }

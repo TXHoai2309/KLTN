@@ -4,7 +4,18 @@ import {
   safeContentLink,
   type RichNode,
 } from "@/modules/culture/culture-rich-content";
-export default function CultureContent({ content }: { content: string }) {
+/** Places each extra block evenly between the article's top-level blocks (never before the first one). */
+export function interleaveBlocks(blocks: ReactNode[], extra: readonly ReactNode[]): ReactNode[] {
+  if (!extra.length || !blocks.length) return [...blocks, ...extra];
+  const after = new Map<number, ReactNode[]>();
+  extra.forEach((item, k) => {
+    const index = Math.max(0, Math.min(blocks.length - 1, Math.floor(((k + 1) * blocks.length) / (extra.length + 1)) - 1));
+    after.set(index, [...(after.get(index) ?? []), item]);
+  });
+  return blocks.flatMap((block, index) => [block, ...(after.get(index) ?? [])]);
+}
+
+export default function CultureContent({ content, interleave = [], className }: { content: string; interleave?: readonly ReactNode[]; className?: string }) {
   const doc = parseRichContent(content);
   function render(node: RichNode, key: number): ReactNode {
     const body = node.content?.map(render);
@@ -51,21 +62,16 @@ export default function CultureContent({ content }: { content: string }) {
         return null;
     }
   }
+  const blocks: ReactNode[] = doc
+    ? (doc.content ?? []).map((node, index) => render(node, index))
+    : content
+        .replace(/\r\n?/g, "\n")
+        .split(/\n{2,}/)
+        .filter(Boolean)
+        .map((paragraph, index) => <p key={index} style={{ whiteSpace: "pre-wrap" }}>{paragraph}</p>);
   return (
-    <div className="culture-rich-content">
-      {doc ? (
-        render(doc, 0)
-      ) : (
-        <div style={{ whiteSpace: "pre-wrap" }}>
-          {content
-            .replace(/\r\n?/g, "\n")
-            .split(/\n{2,}/)
-            .filter(Boolean)
-            .map((paragraph, index) => (
-              <p key={index}>{paragraph}</p>
-            ))}
-        </div>
-      )}
+    <div className={className ? `culture-rich-content ${className}` : "culture-rich-content"}>
+      {interleaveBlocks(blocks, interleave).map((block, index) => <Fragment key={`b${index}`}>{block}</Fragment>)}
     </div>
   );
 }
