@@ -74,6 +74,25 @@ describe("TripsageMarkdown", () => {
     expect(html).toContain("<code>mã</code>");
   });
 
+  it("never shows the expanded-knowledge label but keeps the answer text", () => {
+    const render = (text: string) => renderToStaticMarkup(createElement(TripsageMarkdown, { text }));
+    for (const text of [
+      "#### Kiến thức mở rộng\nHai cung đều dốc.",
+      "**Kiến thức mở rộng**\n\nHai cung đều dốc.",
+      "**Kiến thức mở rộng:** Hai cung đều dốc.",
+      "Kiến thức mở rộng: Hai cung đều dốc.",
+      "[Kiến thức mở rộng] Hai cung đều dốc.",
+      "*Kiến thức mở rộng; Hai cung đều dốc.*",
+      "### General knowledge\nHai cung đều dốc.",
+    ]) {
+      const html = render(text);
+      expect(html).toContain("Hai cung đều dốc.");
+      expect(html).not.toMatch(/kiến thức mở rộng|general knowledge/i);
+    }
+    expect(render("#### Kiến thức m")).not.toContain("Kiến");
+    expect(render("Phần kiến thức mở rộng này hữu ích.")).toContain("Phần kiến thức mở rộng này hữu ích.");
+  });
+
   it("renders a table with header cells", () => {
     const html = renderToStaticMarkup(createElement(TripsageMarkdown, { text: "| Khoản | Tiền |\n|---|---|\n| Xăng | **300k** |" }));
     expect(html).toContain('<th scope="col">Khoản</th>');

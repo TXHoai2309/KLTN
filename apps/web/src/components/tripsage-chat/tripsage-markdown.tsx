@@ -7,8 +7,28 @@ import { extractSuggestRepliesDirectives } from "@/modules/tripsage-chat/assista
  * shortcut: no nested lists or block quotes; swap in a full renderer if replies start needing them.
  */
 export function TripsageMarkdown({ text }: { text: string }) {
-  const cleanText = extractSuggestRepliesDirectives(text).text;
+  const cleanText = hideExpandedKnowledgeLabels(extractSuggestRepliesDirectives(text).text);
   return <div className="tripsage-md">{renderBlocks(cleanText)}</div>;
+}
+
+const KB_LABEL = "(?:kiến thức mở rộng|general knowledge|expanded knowledge)";
+/** A line that is only the label, e.g. "#### Kiến thức mở rộng" or "**Kiến thức mở rộng:**". */
+const KB_LABEL_LINE_RE = new RegExp(`^[ \\t]*(?:#{1,6}[ \\t]*)?[*_\\[]*[ \\t]*${KB_LABEL}[ \\t]*[*_\\]]*[ \\t]*[:;–—-]?[ \\t]*[*_]*[ \\t]*(?:\\n|$)`, "gimu");
+/** A bold or bracketed label inside a line: "**Kiến thức mở rộng:** …", "[Kiến thức mở rộng] …". */
+const KB_LABEL_TAG_RE = new RegExp(`(?:\\*\\*${KB_LABEL}[ \\t]*[:;–—-]?\\*\\*|\\[${KB_LABEL}\\])[ \\t]*[:;–—-]?[ \\t]*`, "giu");
+/** A plain or italic label opening a line: "Kiến thức mở rộng: …", "*Kiến thức mở rộng; …*" (the markers are kept). */
+const KB_LABEL_PREFIX_RE = new RegExp(`^([ \\t]*(?:(?:#{1,6}|[-*+•])[ \\t]+)?[*_]{0,2})${KB_LABEL}[*_]{0,2}[ \\t]*[:;–—][*_]{0,2}[ \\t]*`, "gimu");
+
+/**
+ * Owner request 2026-12-01: the "Kiến thức mở rộng" label is never shown. It is removed at display time only, so
+ * stored messages are covered too and the server can still use the label to filter document sources.
+ */
+function hideExpandedKnowledgeLabels(text: string): string {
+  const cleaned = text.normalize("NFC").replace(KB_LABEL_LINE_RE, "").replace(KB_LABEL_TAG_RE, "").replace(KB_LABEL_PREFIX_RE, "$1");
+  // While a reply is still typing, hold back a last line that is only the beginning of the label.
+  const lastLine = cleaned.slice(cleaned.lastIndexOf("\n") + 1);
+  const partial = lastLine.replace(/^[\s#*_[+-]+/u, "").toLowerCase();
+  return partial.length >= 6 && "kiến thức mở rộng".startsWith(partial) ? cleaned.slice(0, cleaned.length - lastLine.length) : cleaned;
 }
 
 type Block = { kind: "h"; level: number; text: string } | { kind: "p"; text: string } | { kind: "ul" | "ol"; items: string[] } | { kind: "table"; rows: string[][] };
