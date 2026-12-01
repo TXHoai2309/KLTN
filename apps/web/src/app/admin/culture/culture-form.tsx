@@ -601,6 +601,7 @@ export default function CultureForm({ id }: { id: string | null }) {
               hideBasic
               hideGeo
               hideCommunity
+              simpleSources
               onUploadImage={uploadCultureImageFile}
               sectionPrefix="cf"
               content={

@@ -90,7 +90,7 @@ export function CultureCategorySelect({
             requestAnimationFrame(() => inputRef.current?.focus());
           }
         }}
-        className={`af-combobox-trigger${open ? " is-focused" : ""}`}
+        className={`af-combobox-trigger${open ? " is-focused" : ""}${value && !disabled ? " has-clear" : ""}`}
         onClick={() => {
           setOpen((v) => !v);
           requestAnimationFrame(() => inputRef.current?.focus());
@@ -127,16 +127,16 @@ export function CultureCategorySelect({
           }}
         />
       </button>
-      {value && (
+      {/* Clear sits inside the field, left of the chevron (owner 2026-12-01); a sibling button, since buttons cannot nest. */}
+      {value && !disabled && (
         <button
           type="button"
-          className="af-btn"
-          disabled={disabled}
+          className="af-combobox-clear"
           onClick={() => select(null)}
-          aria-label="Xóa lựa chọn danh mục"
+          aria-label="Bỏ chọn danh mục"
+          title="Bỏ chọn"
         >
-          <X size={14} />
-          Bỏ chọn
+          <X size={15} aria-hidden="true" />
         </button>
       )}
 

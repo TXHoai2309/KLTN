@@ -34,7 +34,8 @@ export async function getCultureArticle(id: string, database: Database): Promise
       sourceTitle: true, sourceUrl: true,
       communities: { select: { name: true }, orderBy: { name: "asc" } },
       media: { where: cultureMediaWhere, orderBy: [{ isCover: "desc" }, { position: "asc" }, { id: "asc" }], select: { url: true, alt: true, caption: true, author: true, sourceUrl: true, websiteRights: true } },
-      sources: { where: { websiteRights: "APPROVED" }, orderBy: { position: "asc" }, select: { title: true, url: true, publisher: true, publishedOn: true } },
+      // A source is shown as a citation (name + link) only; the form keeps just those two fields (owner 2026-12-01).
+      sources: { orderBy: { position: "asc" }, select: { title: true, url: true, publisher: true, publishedOn: true } },
       destinations: {
         where: { destination: visibleDestinationWhere },
         orderBy: { destinationId: "asc" },
@@ -61,7 +62,7 @@ export async function getCultureArticle(id: string, database: Database): Promise
     select: { slug: true, title: true, summary: true, durationDays: true },
   });
 
-  // The main source (shown on cards) always appears; other sources only once their website rights are approved.
+  // The main source (shown on cards) first, then the other sources of the article.
   const main = row.sourceTitle || row.sourceUrl ? [{ title: row.sourceTitle || row.sourceUrl!, url: usableUrl(row.sourceUrl), publisher: null, publishedOn: null }] : [];
   const extra = row.sources
     .filter(s => !main.some(m => (m.url && m.url === s.url) || m.title === s.title))

@@ -78,3 +78,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) { .culture-picker-option { transition: none; } }
+
+/* The culture form now uses the shared Admin shell (.af-root), which does not define the --destination-* tokens the
+   picker was written with; without them the dropdown had no background and slid over the next section (2026-12-01). */
+.af-root .culture-picker {
+  --destination-surface: var(--af-surface); --destination-line: var(--af-line); --destination-ink: var(--af-ink);
+  --destination-muted: var(--af-muted); --destination-green: var(--af-green); --destination-tint: var(--af-tint);
+  --destination-error: var(--af-error);
+}
+.af-root .culture-picker-panel { z-index: 40; background: var(--af-surface); }
+.af-root .culture-picker-trigger input { flex: 1; width: 100%; min-width: 0; min-height: 42px; padding: 8px 0; border: 0; outline: 0; box-shadow: none; background: transparent; color: var(--af-ink); font: inherit; font-size: 14px; }
+.af-root .culture-picker-trigger input::placeholder { color: var(--af-muted); opacity: 1; }

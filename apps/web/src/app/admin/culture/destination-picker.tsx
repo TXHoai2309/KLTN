@@ -5,6 +5,7 @@ import { lookupDestinations } from "@/lib/culture-client";
 import { loadDestination } from "@/lib/destination-client";
 import type { CultureDto } from "@/modules/culture/culture-contract";
 import type { DestinationList } from "@/modules/destination/destination-contract";
+import { cleanAreaDisplayLabel } from "@/lib/traveler-display-clean";
 
 type Item = CultureDto["destinations"][number];
 type DestinationInfo = DestinationList["items"][number];
@@ -133,7 +134,7 @@ export default function DestinationPicker({ selected, onChange }: { selected: It
     <label className="destination-sr-only" htmlFor="culture-destination-search">Tìm điểm đến</label>
     <div className={`culture-picker-trigger${open ? " is-open" : ""}`}>
       <Search size={17} aria-hidden="true" />
-      <input ref={searchInput} id="culture-destination-search" role="combobox" aria-haspopup="listbox" aria-autocomplete="list" aria-controls={open ? "culture-destination-list" : undefined} aria-expanded={open} aria-activedescendant={activeIndex >= 0 ? `culture-destination-option-${activeIndex}` : undefined} value={query} placeholder="Tìm điểm đến..." maxLength={200} onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onChange={event => { setQuery(event.target.value); setPage(1); setActiveIndex(-1); setOpen(true); }} onKeyDown={onSearchKeyDown} />
+      <input ref={searchInput} id="culture-destination-search" role="combobox" aria-haspopup="listbox" aria-autocomplete="list" aria-controls={open ? "culture-destination-list" : undefined} aria-expanded={open} aria-activedescendant={activeIndex >= 0 ? `culture-destination-option-${activeIndex}` : undefined} value={query} placeholder="Tìm điểm đến..." maxLength={200} autoComplete="off" name="culture-destination-search" spellCheck={false} onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onChange={event => { setQuery(event.target.value); setPage(1); setActiveIndex(-1); setOpen(true); }} onKeyDown={onSearchKeyDown} />
       <button type="button" className="culture-picker-chevron" aria-label={open ? "Đóng danh sách điểm đến" : "Mở danh sách điểm đến"} aria-expanded={open} aria-controls={open ? "culture-destination-list" : undefined} onClick={() => setOpen(value => !value)}><ChevronDown size={17} aria-hidden="true" /></button>
     </div>
 
@@ -151,7 +152,7 @@ export default function DestinationPicker({ selected, onChange }: { selected: It
             const isSelected = selectedIds.has(item.id);
             return <div key={item.id} id={`culture-destination-option-${index}`} role="option" aria-selected={isSelected} className={`culture-picker-option${activeIndex === index ? " is-active" : ""}`} onMouseMove={() => setActiveIndex(index)} onMouseDown={event => event.preventDefault()} onClick={() => toggle(item)}>
               <span className="culture-picker-check" aria-hidden="true">{isSelected && <Check size={14} />}</span>
-              <span className="culture-picker-option-copy"><strong>{item.name}</strong><span>{metadata ? `${metadata.area} · ${metadata.category}` : "Thông tin bổ sung chưa tải được."}</span></span>
+              <span className="culture-picker-option-copy"><strong>{item.name}</strong><span>{metadata ? [cleanAreaDisplayLabel(metadata.area), metadata.category].filter(Boolean).join(" · ") : "Thông tin bổ sung chưa tải được."}</span></span>
               {metadata?.visibility === "HIDDEN" && <span className="culture-picker-hidden">Đang ẩn</span>}
               {isSelected && <span className="destination-sr-only">Đã chọn</span>}
             </div>;

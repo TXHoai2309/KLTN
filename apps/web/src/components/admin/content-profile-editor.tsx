@@ -40,10 +40,12 @@ import {
   Trash2,
   Upload,
   LoaderCircle,
+  Check,
+  ChevronDown,
+  X,
 } from "lucide-react";
 import {
   AdminSectionHead,
-  AdminChips,
   AdminCollapsibleSection,
   AdminHelper,
 } from "./admin-form-shell";
@@ -292,6 +294,16 @@ export function TaxonomyPicker({
     }
   };
 
+  const toggle = (id: string) => {
+    if (ids.includes(id)) onChange(ids.filter((v) => v !== id));
+    else if (ids.length < 30) onChange([...ids, id]);
+  };
+  const query = q.trim();
+  const exactMatch = allDisplayItems.some((item) => item.name.toLowerCase() === query.toLowerCase());
+  const canCreate = type !== "CULTURE" && query.length > 0 && !exactMatch && !loading;
+
+  // Token field (owner 2026-12-01): chosen items sit inside the field as removable tokens; the list marks them with a
+  // check; "Thêm …" appears only for a name that is not in the list yet. Browser autofill is off on this search box.
   return (
     <div className="af-field af-taxonomy-picker" ref={containerRef}>
       <div className="af-field-header" style={{ marginBottom: 6 }}>
@@ -301,44 +313,35 @@ export function TaxonomyPicker({
             Tùy chọn
           </span>
         </label>
-        <p className="af-helper" style={{ margin: 0, fontSize: 12 }}>
-          {entityConfig.desc}
-        </p>
       </div>
 
-      {/* Selected Chips */}
-      {ids.length > 0 && (
-        <AdminChips
-          items={ids.map((id) => ({
-            id,
-            label: names.current.get(id) ?? "Đang tải tên mục đã chọn…",
-          }))}
-          onRemove={(id) => onChange(ids.filter((v) => v !== id))}
-        />
-      )}
-
-      {/* Combobox Search Input */}
-      <div className="af-combobox" style={{ marginTop: ids.length > 0 ? 8 : 0 }}>
+      <div className="af-combobox">
         <div
-          className={`af-combobox-trigger${isOpen ? " is-focused" : ""}`}
+          className={`af-combobox-trigger af-token-field${isOpen ? " is-focused" : ""}`}
           onClick={() => {
             setIsOpen(true);
             inputRef.current?.focus();
           }}
         >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            aria-hidden="true"
-            style={{ color: "var(--af-muted)", flexShrink: 0 }}
-          >
-            <circle cx="11" cy="11" r="8" />
-            <path d="m21 21-4.3-4.3" />
-          </svg>
+          {ids.map((id) => {
+            const chosen = names.current.get(id) ?? "…";
+            return (
+              <span key={id} className="af-token">
+                <span className="af-token-label">{chosen}</span>
+                <button
+                  type="button"
+                  className="af-token-remove"
+                  aria-label={`Bỏ ${chosen}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onChange(ids.filter((v) => v !== id));
+                  }}
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              </span>
+            );
+          })}
           <input
             id={uid}
             ref={inputRef}
@@ -347,33 +350,40 @@ export function TaxonomyPicker({
             onChange={(e) => {
               setQ(e.target.value);
               setIsOpen(true);
+              setActiveIndex(-1);
             }}
             onFocus={() => setIsOpen(true)}
-            onKeyDown={handleKeyDown}
+            onKeyDown={(e) => {
+              if (e.key === "Backspace" && !q && ids.length > 0) {
+                e.preventDefault();
+                onChange(ids.slice(0, -1));
+                return;
+              }
+              if (e.key === "Enter" && activeIndex < 0 && canCreate) {
+                e.preventDefault();
+                setName(query);
+                setIsCreateOpen(true);
+                return;
+              }
+              handleKeyDown(e);
+            }}
             maxLength={200}
             role="combobox"
+            autoComplete="off"
+            name={`${uid}-search`}
+            spellCheck={false}
             aria-expanded={isOpen}
             aria-autocomplete="list"
             aria-controls={`${uid}-listbox`}
-            placeholder={entityConfig.placeholder}
+            placeholder={ids.length ? "Thêm…" : entityConfig.placeholder}
           />
-          {loading && (
-            <span
-              className="af-spinner"
-              style={{
-                width: 14,
-                height: 14,
-                display: "inline-block",
-                border: "2px solid var(--af-muted)",
-                borderTopColor: "transparent",
-                borderRadius: "50%",
-              }}
-              aria-label="Đang tìm kiếm..."
-            />
+          {loading ? (
+            <LoaderCircle size={15} className="af-spinner" aria-label="Đang tìm kiếm" style={{ color: "var(--af-muted)", flexShrink: 0 }} />
+          ) : (
+            <ChevronDown size={16} aria-hidden="true" style={{ color: "var(--af-muted)", flexShrink: 0, transform: isOpen ? "rotate(180deg)" : undefined, transition: "transform 0.15s" }} />
           )}
         </div>
 
-        {/* Dropdown Results Panel */}
         {isOpen && (
           <div
             id={`${uid}-listbox`}
@@ -402,106 +412,58 @@ export function TaxonomyPicker({
               </div>
             )}
 
-            {!loading && !error && allDisplayItems.length === 0 && (
-              <div className="af-combobox-empty">
-                <p style={{ margin: "0 0 6px" }}>{entityConfig.empty}</p>
-                {type !== "CULTURE" && (
-                  <button
-                    type="button"
-                    className="af-btn af-btn-dashed"
-                    style={{ minHeight: 32, fontSize: 12, padding: "4px 10px" }}
-                    onClick={() => {
-                      setIsCreateOpen(true);
-                      setName(q);
-                    }}
-                  >
-                    + Tạo mục &quot;{q || "mới"}&quot; vào danh mục
-                  </button>
-                )}
-              </div>
+            {!loading && !error && allDisplayItems.length === 0 && !canCreate && (
+              <div className="af-combobox-empty">{entityConfig.empty}</div>
             )}
 
             {allDisplayItems.map((item, idx) => {
               const isSelected = ids.includes(item.id);
               const isOverLimit = !isSelected && ids.length >= 30;
               const isRegion = "kind" in item && item.kind === "REGION";
-
               return (
-                <label
+                <div
                   key={item.id}
                   role="option"
                   aria-selected={isSelected}
-                  className={`af-combobox-option${idx === activeIndex ? " is-active" : ""}`}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                    opacity: isOverLimit ? 0.5 : 1,
-                  }}
+                  aria-disabled={isOverLimit}
+                  className={`af-combobox-option${idx === activeIndex ? " is-active" : ""}${isSelected ? " is-selected" : ""}`}
+                  style={{ opacity: isOverLimit ? 0.5 : 1 }}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseMove={() => setActiveIndex(idx)}
+                  onClick={() => !isOverLimit && toggle(item.id)}
                 >
-                  <input
-                    type="checkbox"
-                    disabled={isOverLimit}
-                    checked={isSelected}
-                    aria-label={`${item.name}${isRegion ? " (Vùng văn hóa)" : ""}`}
-                    onChange={(e) =>
-                      onChange(
-                        e.target.checked
-                          ? [...ids, item.id]
-                          : ids.filter((id) => id !== item.id),
-                      )
-                    }
-                  />
-                  <span style={{ flex: 1, minWidth: 0, fontSize: 13.5 }}>
-                    {item.name}
-                    {isRegion && (
-                      <span
-                        style={{
-                          marginLeft: 6,
-                          fontSize: 11,
-                          color: "var(--af-muted)",
-                          background: "var(--af-tint)",
-                          padding: "1px 6px",
-                          borderRadius: 4,
-                        }}
-                      >
-                        Vùng văn hóa
-                      </span>
-                    )}
+                  <span className="af-combobox-check" aria-hidden="true">
+                    {isSelected ? <Check size={15} /> : <span style={{ display: "inline-block", width: 15 }} />}
                   </span>
-                </label>
+                  <span style={{ flex: 1, minWidth: 0 }}>{item.name}</span>
+                  {isRegion && <span className="af-option-note">Vùng văn hóa</span>}
+                </div>
               );
             })}
+
+            {canCreate && (
+              <div
+                role="option"
+                aria-selected={false}
+                className="af-combobox-option af-combobox-create"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  setName(query);
+                  setIsCreateOpen(true);
+                }}
+              >
+                <Plus size={15} aria-hidden="true" />
+                <span>Thêm &quot;{query}&quot; vào danh mục</span>
+              </div>
+            )}
           </div>
         )}
       </div>
 
-      {/* Helper text & Create action bar */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: 8,
-          marginTop: 6,
-        }}
-      >
-        <p className="af-helper" style={{ margin: 0 }}>
-          Đã chọn {ids.length}/30 mục. Có thể bỏ chọn bất kỳ lúc nào.
-        </p>
-
-        {type !== "CULTURE" && (
-          <button
-            type="button"
-            className="af-btn af-btn-dashed"
-            style={{ minHeight: 32, fontSize: 12, padding: "4px 10px" }}
-            onClick={() => setIsCreateOpen(true)}
-          >
-            Tạo mục mới nếu chưa có trong danh sách
-          </button>
-        )}
-      </div>
+      <p className="af-helper" style={{ margin: "6px 0 0" }}>
+        {entityConfig.desc}
+        {ids.length >= 30 ? " Đã chọn tối đa 30 mục." : ""}
+      </p>
 
       {/* ── Safe Create Modal Dialog ───────────────────────────────────────── */}
       {type !== "CULTURE" && (
@@ -745,6 +707,88 @@ function Rights({
         <option value="REJECTED">Không được phép</option>
       </select>
     </div>
+  );
+}
+
+/**
+ * Culture form (owner 2026-12-01): a source is just its name and link, one row each, the first being the article's main
+ * source. Other source fields keep their stored values; they are no longer edited here.
+ */
+function SimpleSourceEditor({
+  value,
+  onChange,
+  sectionId,
+}: {
+  sectionId?: string;
+  value: ContentSourceInput[];
+  onChange: (v: ContentSourceInput[]) => void;
+}) {
+  const change = (index: number, patch: Partial<ContentSourceInput>) =>
+    onChange(value.map((s, i) => (i === index ? { ...s, ...patch } : s)));
+  const add = () => onChange([...value, { ...sourceSchema.parse({ title: "Nguồn mới" }), title: "" }]);
+  return (
+    <AdminCollapsibleSection
+      id={sectionId || "sources"}
+      icon={ShieldCheck}
+      title="Nguồn"
+      description="Tên và đường dẫn bài gốc. Nguồn đầu tiên là nguồn chính hiện trên thẻ bài."
+      badge="optional"
+      summary={value.length ? `${value.length} nguồn · ${value[0]?.title || "chưa đặt tên"}` : "Chưa có nguồn"}
+    >
+      {value.length > 0 && (
+        <div className="af-source-rows">
+          <div className="af-source-row af-source-row-head" aria-hidden="true">
+            <span>Tên nguồn</span>
+            <span>Đường dẫn (URL)</span>
+            <span />
+          </div>
+          {value.map((s, i) => (
+            <div key={i} className="af-source-row">
+              <input
+                className="af-input"
+                aria-label={`Tên nguồn ${i + 1}`}
+                value={s.title}
+                maxLength={300}
+                autoComplete="off"
+                placeholder="Ví dụ: Nhân Dân – Khâu Vai lãng mạn chợ tình"
+                aria-invalid={!s.title.trim()}
+                onChange={(e) => change(i, { title: e.target.value })}
+              />
+              <input
+                className="af-input"
+                type="url"
+                inputMode="url"
+                aria-label={`URL nguồn ${i + 1}`}
+                value={s.url ?? ""}
+                maxLength={2000}
+                autoComplete="off"
+                placeholder="https://…"
+                onChange={(e) => change(i, { url: e.target.value.trim() ? e.target.value : null })}
+              />
+              <button
+                type="button"
+                className="af-source-remove"
+                aria-label={`Bỏ nguồn ${s.title || i + 1}`}
+                title="Bỏ nguồn"
+                onClick={() => onChange(value.filter((_, j) => j !== i))}
+              >
+                <X size={16} aria-hidden="true" />
+              </button>
+              {i === 0 && <span className="af-source-main">Nguồn chính</span>}
+            </div>
+          ))}
+        </div>
+      )}
+      <button
+        type="button"
+        className={value.length ? "af-btn" : "af-btn af-btn-primary"}
+        disabled={value.length >= 30}
+        onClick={add}
+        style={{ display: "inline-flex", gap: 6, marginTop: value.length ? 10 : 0 }}
+      >
+        <Plus size={15} aria-hidden="true" /> Thêm nguồn
+      </button>
+    </AdminCollapsibleSection>
   );
 }
 
@@ -1425,6 +1469,7 @@ export default function ContentProfileEditor({
   hideLocation = false,
   hideGeo = false,
   hideCommunity = false,
+  simpleSources = false,
   onUploadImage,
   leadingSections,
   locationSection,
@@ -1432,6 +1477,8 @@ export default function ContentProfileEditor({
   /** Culture form (owner 2026-12-01): no geographic-scope section; the community picker lives in the basic section. */
   hideGeo?: boolean;
   hideCommunity?: boolean;
+  /** Sources as name + link rows only (culture form, owner 2026-12-01). */
+  simpleSources?: boolean;
   onUploadImage?: (file: File) => Promise<MediaUploadResult>;
   leadingSections?: ReactNode;
   locationSection?: ReactNode;
@@ -1735,11 +1782,19 @@ export default function ContentProfileEditor({
         )}
         {relatedDestinations}
         {legacySources}
-        <SourceEditor
-          sectionId={prefix + "-sources"}
-          value={profile.sources}
-          onChange={(sources) => patch({ sources })}
-        />
+        {simpleSources ? (
+          <SimpleSourceEditor
+            sectionId={prefix + "-sources"}
+            value={profile.sources}
+            onChange={(sources) => patch({ sources })}
+          />
+        ) : (
+          <SourceEditor
+            sectionId={prefix + "-sources"}
+            value={profile.sources}
+            onChange={(sources) => patch({ sources })}
+          />
+        )}
       </div>
     </ProfileErrors.Provider>
   );

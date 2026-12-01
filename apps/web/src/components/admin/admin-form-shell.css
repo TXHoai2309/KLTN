@@ -849,3 +849,36 @@
 
 .af-root :focus-visible { outline-color: var(--af-green); }
 .af-root .af-actions-buttons { min-width: 0; }
+
+/* Clearable single-select (culture category, 2026-12-01): the x lives inside the field, left of the chevron. */
+.af-combobox-trigger.has-clear > span:first-child { padding-right: 36px; }
+.af-combobox-clear { position: absolute; top: 22px; right: 32px; transform: translateY(-50%); display: inline-grid; place-items: center; width: 28px; height: 28px; border: 0; border-radius: 999px; background: transparent; color: var(--af-muted); cursor: pointer; transition: background var(--af-transition), color var(--af-transition); }
+.af-combobox-clear:hover { background: var(--af-tint); color: var(--af-ink); }
+.af-combobox-clear:focus-visible { outline: 2px solid var(--af-green); outline-offset: 1px; }
+
+/* Token field for multi-selects (culture communities, 2026-12-01). */
+.af-token-field { flex-wrap: wrap; gap: 6px; min-height: 44px; padding: 6px 10px 6px 8px; cursor: text; }
+.af-token-field .af-combobox-input { flex: 1 0 140px; padding: 6px 2px; }
+.af-token { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; min-height: 28px; padding: 0 2px 0 10px; border-radius: 999px; background: var(--af-green-light); color: var(--af-green-hover); font-size: 13px; font-weight: 600; }
+.af-token-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.af-token-remove { display: inline-grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 999px; background: transparent; color: inherit; cursor: pointer; transition: background var(--af-transition); }
+.af-token-remove:hover { background: color-mix(in srgb, var(--af-green) 16%, transparent); }
+.af-token-remove:focus-visible { outline: 2px solid var(--af-green); outline-offset: 1px; }
+.af-combobox-option.is-selected { font-weight: 600; }
+.af-option-note { padding: 1px 6px; border-radius: 4px; background: var(--af-tint); color: var(--af-muted); font-size: 11px; }
+.af-combobox-create { color: var(--af-green); font-weight: 600; }
+.dark .af-token { background: #20372a; color: #a5d9bb; }
+
+/* Simple source rows (culture form, 2026-12-01): name | link | remove. */
+.af-source-rows { display: grid; gap: 8px; }
+.af-source-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) 36px; align-items: center; gap: 8px; }
+.af-source-row-head { color: var(--af-muted); font-size: 12px; font-weight: 600; }
+.af-source-main { grid-column: 1 / -1; margin-top: -2px; color: var(--af-green); font-size: 12px; font-weight: 600; }
+.af-source-remove { display: inline-grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--af-muted); cursor: pointer; transition: background var(--af-transition), color var(--af-transition); }
+.af-source-remove:hover { background: var(--af-error-bg); color: var(--af-error); }
+.af-source-remove:focus-visible { outline: 2px solid var(--af-green); outline-offset: 1px; }
+@media (max-width: 640px) {
+  .af-source-row { grid-template-columns: minmax(0, 1fr) 36px; }
+  .af-source-row > input[type=url] { grid-column: 1; }
+  .af-source-row-head { display: none; }
+}
