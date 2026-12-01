@@ -6,7 +6,7 @@
       "root": "apps/web",
       "framework": "nextjs",
       "installCommand": "cd ../.. && npm install",
-      "buildCommand": "cd ../.. && npm run db:generate && cd apps/web && npm run build"
+      "buildCommand": "cd ../.. && npm --workspace @KLTN/db run db:migrate:deploy && npm run db:generate && cd apps/web && npm run build"
     }
   },
   "rewrites": [
