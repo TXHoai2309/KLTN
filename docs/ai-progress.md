@@ -6675,3 +6675,8 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
 - **Thời gian di chuyển (Stadia):** thử lại, Stadia vẫn trả 429 cho mọi yêu cầu; chưa nạp 2.668 cặp trên Prod. Prod định tuyến bằng Google nên lịch vẫn chạy; chạy `populate-destination-travel-time.mts` với `DATABASE_URL_PROD` khi Stadia có hạn mức.
 - **Trợ lý chat trên Prod (ADR-65):** một lượt thật "Hà Nội, 3 ngày từ 12/12, xe máy, đi xe khách chuyến sáng 7h30": trợ lý xếp xe khách 07:30 → TP Hà Giang ~15:00, Ngày 1 rời bến 15:15 tới Cổng trời Quản Bạ, xe về sáng hôm sau, nhắc kiểm tra giờ với nhà xe; kiểm tra 5/5 đạt. Hội thoại thử để lại trong tài khoản owner (`78a70e65-…`).
 - **Known issue:** với xe khách ngày, tab ngày vẫn ghi "Ngày đi 11/12" (ngày trước Ngày 1) dù xe chạy trong Ngày 1; cần sửa cách tính ngày khởi hành cả chuyến ở giao diện/chi phí cho xe ngày.
+
+## 2026-12-01 — Thời gian di chuyển bằng Google và bật lại phần Văn hóa
+
+- **Thời gian di chuyển:** web dùng Google nên `populate-destination-travel-time.mts` có thêm `--provider=google` (Google Routes, lưu `GOOGLE_MAPS`); lịch tham khảo chỉ đọc thời gian đã lưu của nhà cung cấp đang bật (commit `7040d34`). Prod: nạp 2.804/2.812 cặp; 8 cặp còn lại là giữa các điểm trùng (2 dòng "Cổng trời Quản Bạ"; "Di tích lịch sử Căng Bắc Mê" và "Di tích Căng Bắc Mê"), Google không trả tuyến vì cùng vị trí. Cần dọn điểm trùng trên prod (chưa làm).
+- **Văn hóa:** 8 bài không hiện vì `mvpFeatures.culture = false` (trang `/culture` chuyển về `/explore`, link "Văn hóa trên đường đi" bị chặn). Owner quyết định bật lại (2026-12-01); test `culture-mvp.vitest.test.ts` cập nhật (commit `239508b`).
