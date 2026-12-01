@@ -119,7 +119,7 @@ async function main() {
     const destResult = await pool.query<DestRow>(`
       SELECT id, name, area, category, latitude, longitude, "contentRevision", "updatedAt"
       FROM destination
-      WHERE visibility = 'VISIBLE'
+      WHERE visibility = 'VISIBLE' AND "deletedAt" IS NULL
       ORDER BY id ASC
     `);
     const valid = destResult.rows.filter(
