@@ -1,8 +1,16 @@
 import { AppError } from "@/server/http/app-error";
+import { cultureListViewSchema, type CultureListView } from "./culture-contract";
 export function culturePageQuery(request: Request): number {
   const params = new URL(request.url).searchParams;
   if ([...params.keys()].some(key => key !== "page") || params.getAll("page").length > 1 || (params.has("page") && !/^[1-9]\d*$/.test(params.get("page")!))) throw new AppError("INVALID_CULTURE_QUERY", "Tham số không hợp lệ.", 400);
   return Number(params.get("page") ?? 1);
+}
+export function cultureListQuery(request: Request): { page: number; view: CultureListView } {
+  const params = new URL(request.url).searchParams;
+  if ([...params.keys()].some(key => !["page", "view"].includes(key)) || params.getAll("page").length > 1 || params.getAll("view").length > 1 || (params.has("page") && !/^[1-9]\d*$/.test(params.get("page")!))) throw new AppError("INVALID_CULTURE_QUERY", "Tham số không hợp lệ.", 400);
+  const parsedView = cultureListViewSchema.safeParse(params.get("view") ?? "active");
+  if (!parsedView.success) throw new AppError("INVALID_CULTURE_QUERY", "Tham số không hợp lệ.", 400);
+  return { page: Number(params.get("page") ?? 1), view: parsedView.data };
 }
 export function noCultureQuery(request: Request) {
   if (new URL(request.url).search) throw new AppError("INVALID_CULTURE_QUERY", "Không hỗ trợ tham số này.", 400);

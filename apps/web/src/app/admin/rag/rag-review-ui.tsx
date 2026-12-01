@@ -297,78 +297,120 @@ export function RagList({ initialView = "active" }: { initialView?: RagListView 
               {!deletedView && <Link className="destination-primary" href={"/admin/rag/upload" as Route}>Tải tài liệu mới</Link>}
             </div>
           ) : (
-            <ul className="rag-document-list">
-              {items.map(item => {
-                const pending = pendingIds.has(item.id);
-                const uncertain = uncertainIds.has(item.id);
-                return (
-                  <li key={item.id} className="rag-document-row" aria-busy={pending}>
-                    <div className="rag-document-main">
-                      <FileText size={20} aria-hidden="true" />
-                      <div><strong>{item.originalFileName}</strong><p>{item.sourceTitle}</p></div>
-                    </div>
-                    <div className="rag-document-meta">
-                      <span>{item.fileType}{deletedView && item.deletedAt ? ` · Xóa ${date(item.deletedAt)}` : ""}</span>
-                      <RagStatusBadge item={item} />
-                    </div>
-                    <div className="rag-row-actions rag-row-actions-desktop">
-                      <Link className="destination-edit" href={`/admin/rag/${encodeURIComponent(item.id)}` as Route} aria-label={`Mở chi tiết ${item.originalFileName}`}>Mở chi tiết</Link>
-                      {deletedView ? (
-                        <button type="button" className="destination-restore rag-row-action" aria-label={`${uncertain ? "Thử lại khôi phục" : "Khôi phục"} ${item.originalFileName}`} disabled={pending} aria-busy={pending} onClick={event => restore(item, event.currentTarget)}>
-                          {pending ? <LoaderCircle size={15} className="destination-spinner" aria-hidden="true" /> : <RotateCcw size={15} aria-hidden="true" />}
-                          {pending ? "Đang khôi phục…" : uncertain ? "Thử lại" : "Khôi phục"}
-                        </button>
-                      ) : (
-                        <button type="button" className="destination-delete rag-row-action" aria-label={`${uncertain ? "Thử lại xóa" : "Xóa"} ${item.originalFileName}`} disabled={pending} onClick={event => openDelete(item, event.currentTarget)}>
-                          <Trash2 size={15} aria-hidden="true" />{uncertain ? "Thử xác nhận" : "Xóa"}
-                        </button>
-                      )}
-                    </div>
-                    <details className="rag-row-actions rag-row-actions-mobile">
-                      <summary aria-label={`Thao tác với ${item.originalFileName}`}><MoreHorizontal size={18} aria-hidden="true" /><span className="destination-sr-only">Thao tác</span></summary>
-                      <div className="rag-mobile-action-menu">
-                        <Link
-                          href={`/admin/rag/${encodeURIComponent(item.id)}` as Route}
-                          aria-label={`Mở chi tiết ${item.originalFileName}`}
-                          onClick={event => { const d = event.currentTarget.closest("details"); d?.removeAttribute("open"); }}
-                        >
-                          <ExternalLink size={14} aria-hidden="true" />
-                          <span>Mở chi tiết</span>
+            <>
+              <div className="destination-table rag-table">
+                <table>
+                  <caption className="destination-sr-only">{deletedView ? "Danh sách tài liệu RAG đã xóa" : "Danh sách tài liệu RAG"}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Tài liệu</th>
+                      <th scope="col">Định dạng</th>
+                      <th scope="col">Lập chỉ mục</th>
+                      <th scope="col">Quyền AI</th>
+                      <th scope="col">{deletedView ? "Ngày xóa" : "Cập nhật"}</th>
+                      <th scope="col">Hành động</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map(item => {
+                      const pending = pendingIds.has(item.id);
+                      const uncertain = uncertainIds.has(item.id);
+                      const isDeleted = Boolean(item.deletedAt);
+                      const aiTooltip = item.ineligibilityReason ? ineligibilityReasonLabel[item.ineligibilityReason] : undefined;
+                      return (
+                        <tr key={item.id} aria-busy={pending}>
+                          <td>
+                            <div className="rag-document-main">
+                              <FileText size={18} aria-hidden="true" />
+                              <div>
+                                <strong className="destination-row-name">{item.originalFileName}</strong>
+                                <p>{item.sourceTitle}</p>
+                              </div>
+                            </div>
+                          </td>
+                          <td>
+                            <span className="rag-format-badge">{item.fileType}</span>
+                          </td>
+                          <td>
+                            <span className={`rag-status${isDeleted ? " is-deleted" : item.status === "DISABLED" ? " is-disabled" : ""}`}>
+                              {isDeleted ? "Đã xóa" : statusLabel[item.status]}
+                            </span>
+                          </td>
+                          <td>
+                            {isDeleted ? (
+                              <span className="rag-badge is-public-unapproved">Không truy xuất</span>
+                            ) : item.publicQaEligible ? (
+                              <span className="rag-badge is-ai-eligible">
+                                <Sparkles size={12} aria-hidden="true" />Sẵn sàng cho AI
+                              </span>
+                            ) : (
+                              <span className={`rag-badge ${item.publicQaApproved ? "is-ai-ineligible" : "is-public-unapproved"}`} title={aiTooltip}>
+                                {item.publicQaApproved ? "Chưa sẵn sàng" : "Chưa cấp quyền"}
+                              </span>
+                            )}
+                          </td>
+                          <td className="destination-date">
+                            {date(deletedView && item.deletedAt ? item.deletedAt : item.updatedAt)}
+                          </td>
+                          <td>
+                            <div className="destination-row-actions">
+                              <Link className="destination-edit" href={`/admin/rag/${encodeURIComponent(item.id)}` as Route} aria-label={`Mở chi tiết ${item.originalFileName}`}>
+                                Mở chi tiết
+                              </Link>
+                              {deletedView ? (
+                                <button type="button" className="destination-restore rag-row-action" aria-label={`${uncertain ? "Thử lại khôi phục" : "Khôi phục"} ${item.originalFileName}`} disabled={pending} aria-busy={pending} onClick={event => restore(item, event.currentTarget)}>
+                                  {pending ? <LoaderCircle size={15} className="destination-spinner" aria-hidden="true" /> : <RotateCcw size={15} aria-hidden="true" />}
+                                  {pending ? "Đang khôi phục…" : uncertain ? "Thử lại" : "Khôi phục"}
+                                </button>
+                              ) : (
+                                <button type="button" className="destination-delete rag-row-action" aria-label={`${uncertain ? "Thử lại xóa" : "Xóa"} ${item.originalFileName}`} disabled={pending} onClick={event => openDelete(item, event.currentTarget)}>
+                                  <Trash2 size={15} aria-hidden="true" />{uncertain ? "Thử xác nhận" : "Xóa"}
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="destination-mobile-list">
+                {items.map(item => {
+                  const pending = pendingIds.has(item.id);
+                  const uncertain = uncertainIds.has(item.id);
+                  return (
+                    <article key={item.id} className="destination-mobile-card" aria-busy={pending}>
+                      <div className="destination-mobile-title">
+                        <h3>{item.originalFileName}</h3>
+                        <span className="rag-format-badge">{item.fileType}</span>
+                      </div>
+                      <dl>
+                        <div><dt>Nguồn</dt><dd>{item.sourceTitle}</dd></div>
+                        <div><dt>Trạng thái</dt><dd><RagStatusBadge item={item} /></dd></div>
+                        <div><dt>{deletedView ? "Ngày xóa" : "Cập nhật"}</dt><dd>{date(deletedView && item.deletedAt ? item.deletedAt : item.updatedAt)}</dd></div>
+                      </dl>
+                      <div className="destination-row-actions">
+                        <Link className="destination-edit" href={`/admin/rag/${encodeURIComponent(item.id)}` as Route} aria-label={`Mở chi tiết ${item.originalFileName}`}>
+                          Mở chi tiết
                         </Link>
                         {deletedView ? (
-                          <button
-                            type="button"
-                            onClick={event => {
-                              const d = event.currentTarget.closest("details");
-                              d?.removeAttribute("open");
-                              restore(item, event.currentTarget);
-                            }}
-                            disabled={pending}
-                            aria-busy={pending}
-                          >
-                            {pending ? <LoaderCircle size={14} className="destination-spinner" aria-hidden="true" /> : <RotateCcw size={14} aria-hidden="true" />}
-                            <span>{pending ? "Đang khôi phục…" : uncertain ? "Thử lại khôi phục" : "Khôi phục"}</span>
+                          <button type="button" className="destination-restore rag-row-action" disabled={pending} aria-busy={pending} onClick={event => restore(item, event.currentTarget)}>
+                            {pending ? <LoaderCircle size={15} className="destination-spinner" aria-hidden="true" /> : <RotateCcw size={15} aria-hidden="true" />}
+                            {pending ? "Đang khôi phục…" : uncertain ? "Thử lại" : "Khôi phục"}
                           </button>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={event => {
-                              const d = event.currentTarget.closest("details");
-                              d?.removeAttribute("open");
-                              openDelete(item, event.currentTarget);
-                            }}
-                            disabled={pending}
-                          >
-                            <Trash2 size={14} aria-hidden="true" />
-                            <span>{uncertain ? "Thử xác nhận lại" : "Xóa"}</span>
+                          <button type="button" className="destination-delete rag-row-action" disabled={pending} onClick={event => openDelete(item, event.currentTarget)}>
+                            <Trash2 size={15} aria-hidden="true" />{uncertain ? "Thử xác nhận" : "Xóa"}
                           </button>
                         )}
                       </div>
-                    </details>
-                  </li>
-                );
-              })}
-            </ul>
+                    </article>
+                  );
+                })}
+              </div>
+            </>
           )}
         </section>
       </div>

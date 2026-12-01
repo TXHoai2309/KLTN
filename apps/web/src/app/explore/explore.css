@@ -1795,7 +1795,7 @@
 }
 .explore-culture-card:hover .explore-culture-cover img { transform: scale(1.03); }
 
-/* Floating favorite heart button on culture cards (matches DestinationCard). */
+/* Floating favorite heart button on culture cards (matches DestinationCard red heart). */
 .explore-culture-favorite {
   position: absolute;
   top: 12px;
@@ -1809,25 +1809,46 @@
   min-height: 36px;
   padding: 0;
   border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--tv-line) 70%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.85);
   background: rgba(255, 255, 255, 0.92);
-  color: var(--tv-ink);
+  color: #374151;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
-.explore-culture-favorite .favorite-button span:not(.sr-only) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
+.explore-culture-favorite .favorite-button:hover {
+  transform: scale(1.08);
+  background: #ffffff;
+  color: #e11d48;
+  border-color: rgba(225, 29, 72, 0.35);
+}
+.explore-culture-favorite .favorite-button[aria-pressed="true"],
+.explore-culture-favorite [data-favorite-state="active"] .favorite-button {
+  background: #ffffff;
+  color: #e11d48;
+  border-color: rgba(225, 29, 72, 0.45);
+  box-shadow: 0 4px 12px rgba(225, 29, 72, 0.24);
+}
+.explore-culture-favorite .favorite-button[aria-pressed="true"]:hover,
+.explore-culture-favorite [data-favorite-state="active"] .favorite-button:hover {
+  background: #fff1f2;
+  color: #be123c;
+  border-color: rgba(225, 29, 72, 0.55);
+}
+.explore-culture-favorite .favorite-button span:not(.sr-only),
+.explore-culture-favorite .favorite-button-message {
+  display: none !important;
 }
 .dark .explore-culture-favorite .favorite-button {
   background: rgba(24, 34, 28, 0.88);
-  color: var(--tv-ink);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #cbd5e1;
+}
+.dark .explore-culture-favorite .favorite-button:hover,
+.dark .explore-culture-favorite .favorite-button[aria-pressed="true"],
+.dark .explore-culture-favorite [data-favorite-state="active"] .favorite-button {
+  background: #1e3327;
+  color: #fb7185;
+  border-color: rgba(251, 113, 133, 0.55);
 }
 
 /* Lead & wide feature cards: crisp edge-to-edge split grid with zero inset frame. */

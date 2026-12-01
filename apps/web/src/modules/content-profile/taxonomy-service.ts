@@ -19,7 +19,7 @@ export async function listTaxonomy(headers: Headers, request: Request, deps: Cul
         throw new AppError("INVALID_CONTENT_QUERY", "Liên kết không hợp lệ.", 400);
     const filter = { OR: [{ name: { contains: q.trim(), mode: "insensitive" as const } }, { id: { in: selected } }] };
     if (type === "CULTURE") {
-        const items = await deps.database.cultureContent.findMany({ where: { OR: [{ title: { contains: q.trim(), mode: "insensitive" } }, { id: { in: selected } }] }, take: 60, orderBy: [{ title: "asc" }, { id: "asc" }], select: { id: true, title: true } });
+        const items = await deps.database.cultureContent.findMany({ where: { deletedAt: null, OR: [{ title: { contains: q.trim(), mode: "insensitive" } }, { id: { in: selected } }] }, take: 60, orderBy: [{ title: "asc" }, { id: "asc" }], select: { id: true, title: true } });
         return { items: items.map(i => ({ id: i.id, name: i.title })) };
     }
     return { items: type === "AREA" ? await deps.database.area.findMany({ where: filter, take: 60, orderBy: [{ name: "asc" }, { id: "asc" }], select: { id: true, name: true, kind: true } }) : await deps.database.community.findMany({ where: filter, take: 60, orderBy: [{ name: "asc" }, { id: "asc" }], select: { id: true, name: true } }) };

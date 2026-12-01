@@ -10,6 +10,7 @@ model CultureContent {
   sourceTitle  String?              @db.VarChar(300)
   sourceUrl    String?              @db.VarChar(2000)
   visibility   CultureVisibility    @default(HIDDEN)
+  deletedAt    DateTime?
   createdAt    DateTime             @default(now())
   updatedAt    DateTime             @updatedAt
   category String? @db.VarChar(200)
@@ -26,6 +27,7 @@ model CultureContent {
   favorites    Favorite[]
 
   @@index([visibility, title, id])
+  @@index([deletedAt, visibility, title, id])
   @@map("culture_content")
 }
 

@@ -31,7 +31,7 @@ const favoriteSelect = {
       },
     },
   },
-  cultureContent: { select: { id: true, title: true, visibility: true } },
+  cultureContent: { select: { id: true, title: true, visibility: true, deletedAt: true } },
   trip: { select: { id: true, startDate: true, durationDays: true, transport: true, manuallyCompletedAt: true } },
 } satisfies Prisma.FavoriteSelect;
 

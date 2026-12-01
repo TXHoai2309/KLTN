@@ -291,7 +291,7 @@ export default function EditorialEditor({ id }: { id: string }) {
         if (!confirmed.success) { setUnknown(true); setMessage("Phản hồi chưa xác định. Thử lại cùng key."); return; }
         accept(confirmed.data); attempt.current = null; setUnknown(false);
         const feedback = action === "SAVE" ? "Đã lưu bản nháp." : action === "PUBLISH" ? "Đã xuất bản bố cục; trạng thái Destination giữ nguyên." : "Đã khôi phục phiên bản.";
-        setMessage(feedback); toast.success(feedback, { id: "editorial-write" });
+        setMessage(feedback); toast.success(feedback, { id: "editorial-write", position: "top-right" });
       } else if (result.status === "UNKNOWN") { setUnknown(true); setMessage("Kết quả chưa xác định. Giữ nguyên nội dung và key; bấm Đọc lại và thử lại."); }
       else { setUnknown(false); attempt.current = null; setMessage(result.error.message); }
     } finally { lock.current = false; if (mounted.current) setBusy(false); }

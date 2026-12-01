@@ -1,6 +1,13 @@
 @import "../destinations/destinations.css";
 
 .rag-review-page .destination-heading .destination-primary { flex-shrink: 0; }
+.rag-review-page .rag-table th:first-child { width: 30%; }
+.rag-review-page .rag-table th:nth-child(2) { width: 9%; }
+.rag-review-page .rag-table th:nth-child(3) { width: 15%; }
+.rag-review-page .rag-table th:nth-child(4) { width: 17%; }
+.rag-review-page .rag-table th:nth-child(5) { width: 12%; }
+.rag-review-page .rag-table th:nth-child(6) { width: 17%; }
+.rag-format-badge { display: inline-flex; align-items: center; padding: 3px 8px; border: 1px solid var(--destination-line); border-radius: 6px; background: var(--destination-tint); color: var(--destination-ink); font-size: 11.5px; font-weight: 650; letter-spacing: .02em; }
 .rag-document-list { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--destination-line); }
 .rag-document-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(180px, 1fr) auto; align-items: center; gap: 16px; padding: 18px 4px; border-bottom: 1px solid var(--destination-line); }
 .rag-document-main { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }

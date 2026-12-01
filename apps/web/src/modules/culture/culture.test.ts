@@ -107,7 +107,7 @@ test("HTTP strict queries/origin/JSON and no-store; public eligibility canonical
   await assert.rejects(cultureJson(new Request("https://example.test/api", { method: "POST" })), { status: 403 });
   await assert.rejects(cultureJson(new Request("https://example.test/api", { method: "POST", headers: { Origin: "https://example.test" } })), { status: 415 });
   await assert.rejects(cultureJson(new Request("https://example.test/api", { method: "POST", headers: { Origin: "https://example.test", "Content-Type": "application/json" }, body: "bad" })), { status: 400 });
-  assert.deepEqual(visibleCultureWhere, { visibility: "VISIBLE" }); assert.equal(isCulturePublic({ visibility: "HIDDEN" }), false); assert.equal(isCulturePublic({ visibility: "VISIBLE" }), true);
+  assert.deepEqual(visibleCultureWhere, { visibility: "VISIBLE", deletedAt: null }); assert.equal(isCulturePublic({ visibility: "HIDDEN" }), false); assert.equal(isCulturePublic({ visibility: "VISIBLE" }), true); assert.equal(isCulturePublic({ visibility: "VISIBLE", deletedAt: new Date() }), false);
   assert.equal(privateCultureResponse(Response.json({})).headers.get("Cache-Control"), "private, no-store");
 });
 test("transport UNKNOWN/FAILED and validated SUCCESS with unchanged key/payload", async () => {

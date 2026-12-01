@@ -6,6 +6,8 @@ const text = (max: number) => z.string().transform(value => value.normalize("NFC
 const optionalText = (max: number) => z.string().transform(value => value.normalize("NFC").trim() || null).pipe(z.string().max(max).nullable()).nullable();
 export const cultureIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/, "ID không hợp lệ.");
 export const cultureVisibilitySchema = z.enum(["HIDDEN", "VISIBLE"]);
+export const cultureListViewSchema = z.enum(["active", "deleted"]);
+export type CultureListView = z.infer<typeof cultureListViewSchema>;
 export const sourceUrlSchema = optionalText(2000).refine(value => {
   if (value === null) return true;
   try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) && Boolean(url.hostname) && !url.username && !url.password && !/[\u0000-\u0020\u007f]/.test(value); }
@@ -19,9 +21,9 @@ export const cultureInputSchema = z.object({
 export type CultureInput = z.infer<typeof cultureInputSchema>;
 export const cultureVisibilityInputSchema = z.object({ visibility: cultureVisibilitySchema }).strict();
 export const cultureDestinationSchema = z.object({ id: cultureIdSchema, name: z.string().min(1).max(200) }).strict();
-export const cultureDtoSchema = cultureInputSchema.extend({ id: cultureIdSchema, visibility: cultureVisibilitySchema, createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(), destinations: z.array(cultureDestinationSchema).max(100) }).strict();
+export const cultureDtoSchema = cultureInputSchema.extend({ id: cultureIdSchema, visibility: cultureVisibilitySchema, deletedAt: z.iso.datetime().nullable().optional(), createdAt: z.iso.datetime(), updatedAt: z.iso.datetime(), destinations: z.array(cultureDestinationSchema).max(100) }).strict();
 export type CultureDto = z.infer<typeof cultureDtoSchema>;
-export const cultureListItemSchema = cultureDtoSchema.pick({ id: true, title: true, sourceTitle: true, sourceUrl: true, visibility: true, updatedAt: true, destinations: true });
+export const cultureListItemSchema = cultureDtoSchema.pick({ id: true, title: true, sourceTitle: true, sourceUrl: true, visibility: true, deletedAt: true, updatedAt: true, destinations: true });
 export const cultureListSchema = z.object({ items: z.array(cultureListItemSchema).max(25), page: z.number().int().min(1).max(10000), hasMore: z.boolean() }).strict();
 export type CultureList = z.infer<typeof cultureListSchema>;
 export const destinationLookupSchema = z.object({ items: z.array(cultureDestinationSchema).max(25), hasMore: z.boolean() }).strict();
