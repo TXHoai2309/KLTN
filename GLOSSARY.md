@@ -71,8 +71,8 @@ The single calendar date intended for the start of the traveler's trip, includin
 _Avoid_: Indicative departure window, number of trip days.
 
 **Whole-trip dates (ngày cả chuyến)**:
-The full calendar date range from leaving home (`tripStartDate`) to returning home (`tripEndDate`), encompassing both any transit access days and the Hà Giang sightseeing days (`startDate`, `durationDays`) within that span.
-_Avoid_: Sightseeing dates alone when separate travel days exist.
+Khoảng ngày theo lịch của chuyến đi (`Ngày 1..N`) bao gồm cả di chuyển và tham quan trong Hà Giang. Khi chuyến đi dùng xe khách đêm rời nhà tối hôm trước Ngày 1 hoặc về tới nhà rạng sáng sau Ngày N, đêm ngủ trên xe không tạo thành tab ngày riêng ngoài `Ngày 1..N`, không tính thêm đêm lưu trú hay ngày ăn thừa.
+_Avoid_: Separate outside travel-day tabs, adding hotel nights for sleeper-bus travel.
 
 **Destination travel time (thời gian di chuyển giữa điểm)**:
 Verified road distance and driving duration cached between two catalog destinations for a given transport mode, used when ordering routes and fitting days prior to live final validation.
@@ -91,7 +91,7 @@ Dòng tóm tắt lộ trình ở đầu mỗi ngày trên lịch trình, hiển 
 _Avoid_: Bus station suffix on self-drive trips, raw landmark endpoint as morning origin.
 
 **Arrival preparation step (bước chuẩn bị tại điểm đến)**:
-Bước chuyển tiếp linh động ngay sau chặng di chuyển tới Hà Giang hoặc điểm tập kết (về khách sạn gửi/cất đồ, nhận phòng tạm, nhận và kiểm tra xe thuê, nghỉ lấy sức) trước lượt tham quan đầu tiên. Bước này không áp khung phút cứng và không chặn lịch. Khi có chặng tiếp cận, bước này thuộc ngày đi (lúc vừa tới điểm tập kết), không thuộc Ngày 1.
+Bước chuyển tiếp linh động ngay sau chặng di chuyển tới Hà Giang hoặc điểm tập kết ở đầu Ngày 1 (về khách sạn gửi/cất đồ, nhận phòng tạm, nhận và kiểm tra xe thuê, nghỉ lấy sức) trước lượt tham quan đầu tiên. Bước này không áp khung phút cứng, có thể kéo dài qua buổi sáng nếu người đi muốn nghỉ trước khi tham quan buổi chiều, và không chặn lịch.
 _Avoid_: Fixed time block, scheduled visit, validation blocker.
 
 **Day departure marker (mốc xuất phát trong ngày)**:
@@ -171,12 +171,16 @@ Bản chặng tiếp cận mới nhất trong một cuộc trò chuyện. Mỗi 
 _Avoid_: Pinned access leg, any access leg card.
 
 **Travel day (ngày đi / ngày về)**:
-Ngày người đi di chuyển từ nhà tới điểm tập kết, hoặc từ điểm tập kết về nhà, theo chặng tiếp cận. Ngày đi và ngày về đứng trước và sau các ngày của chuyến đi nhưng không được tính vào số ngày chuyến đi. Ngày đi kết thúc bằng nghỉ đêm tại điểm tập kết; thời gian còn lại sau khi tới là thời gian tự do, không được xếp điểm tham quan.
-_Avoid_: Day 1, trip day.
+Đã gộp vào các ngày trong chuyến (`Ngày 1..N`). Chặng đi từ nhà tới điểm tập kết hiển thị ở đầu Ngày 1 và chặng về hiển thị ở cuối Ngày N; các ngày này có thể kết hợp di chuyển, nghỉ ngơi và tham quan thay vì tách thành ngày riêng nằm ngoài `Ngày 1..N`.
+_Avoid_: Separate outside travel-day tab, non-sightseeing buffer outside Day 1..N.
 
 **Way to Hà Giang (cách lên Hà Giang)**:
-Cách người đi tới Hà Giang và trở về: đi xe khách tới điểm tập kết TP Hà Giang, hoặc tự đi xe của mình từ nơi xuất phát. Khác với phương tiện đi trong Hà Giang (xe máy hay ô tô).
+Cách người đi tới Hà Giang và trở về: đi xe khách tới điểm tập kết TP Hà Giang, tự đi xe của mình từ nơi xuất phát, hoặc chặng nối từ tỉnh xa (máy bay + xe khách khi có sân bay khả dụng gần nơi xuất phát có đường bay tới Hà Nội, hoặc tàu hỏa + xe khách). Khác với phương tiện đi trong Hà Giang (xe máy hay ô tô).
 _Avoid_: Transport, phương tiện.
+
+**Late-return advisory (lưu ý về muộn rạng sáng)**:
+Lưu ý linh động hiển thị khi chặng về ở ngày cuối lấn qua nửa đêm sang rạng sáng hôm sau (kể cả sau 02:00) do người đi muốn giữ đủ điểm tham quan trong số ngày đã chọn. Lịch vẫn được xếp thay vì tự cộng thêm ngày cứng nhắc; trợ lý nêu rõ giờ về dự kiến và hỏi người đi có muốn rút gọn để về sớm hơn không.
+_Avoid_: Hard overnight extension, silent extra day, validation blocker.
 
 **System-scheduled clock (giờ do hệ thống xếp)**:
 Giờ khởi hành, giờ lên xe khách và giờ về mà hệ thống tự xếp từ ngày đi, nơi xuất phát và cách lên Hà Giang, sao cho chuyến đi hợp lý. Người đi không bị hỏi giờ. Giờ do hệ thống xếp không bao giờ để người đi tự lái xe qua nửa đêm.

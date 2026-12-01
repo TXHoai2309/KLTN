@@ -1,5 +1,6 @@
 import { validatePlannerDays } from "../trip-planner/planner-validator";
 import { PLANNING_WINDOW } from "../trip-planner/planner-engine";
+import { haversine } from "../trip-planner/planner-geography";
 import type { PlannerCheck } from "../trip-planner/planner-contract";
 import type { CoordinateRoutePair, RouteProvider } from "../trip-planner/planner-routes";
 import {
@@ -11,14 +12,23 @@ import {
 import {
   buildAccessLeg,
   sameAccessPlace,
+  type FlightPriceOverride,
 } from "../tripsage-chat/tripsage-access-leg";
 import { TRIP_HUBS } from "../tripsage-chat/trip-hubs";
+import {
+  DESTINATION_AIRPORT_HAN,
+  distanceToHaNoiKm,
+  findEligibleDepartureAirport,
+} from "../tripsage-chat/vietnam-airports";
+import type { AirportAvailabilityResult } from "../tripsage-chat/airport-availability";
 import { driveWithRest, type RestMode } from "./rest-policy";
 import { planJourney } from "./journey-planner";
 import type { JourneyRoute } from "./journey-route-contract";
 import {
   SYSTEM_SCHEDULED_DEFAULTS,
   haGiangCityHubOrigin,
+  haNoiDefaultOrigin,
+  isHubTransferWay,
   isNearHaGiangHub,
   type OriginSelection,
   type TripJourney,
@@ -30,6 +40,7 @@ import {
   selectReturnCoachDeparture,
   type CoachLegSummary,
   type OwnVehicleLegSummary,
+  type ReturnCoachSelection,
   type SystemPlannerWarning,
   type SystemScheduledPlanResult,
   type SystemScheduledSourceDay,
@@ -162,23 +173,132 @@ export async function computeCoachHubDepartMinute(input: {
 }
 
 /**
- * ADR-65: the outbound coach for a traveler clock. From 18:00 it is a night coach arriving on Day 1 morning; earlier it is
- * a day coach leaving on Day 1 and arriving the same day. Coach clocks are estimates (no timetable in the repository).
+ * ADR-66 §3: routes `from → TP Hà Giang hub` using CAR profile to obtain real road distance (km) and
+ * realistic coach travel time for any Vietnamese province (instead of hardcoding Hà Nội's 7 h 30 min).
  */
-export function coachOutboundFor(chosenDepartMinute: number | null | undefined): { departMinute: number; arriveMinute: number; overnight: boolean } {
-  const departMinute = chosenDepartMinute ?? SYSTEM_SCHEDULED_DEFAULTS.coachOutboundDepartMinute;
-  const overnight = departMinute >= 18 * 60;
-  const arrive = departMinute + SYSTEM_SCHEDULED_DEFAULTS.coachOutboundDurationMinutes;
-  return { departMinute, arriveMinute: overnight ? arrive % 1440 : Math.min(arrive, 1439), overnight };
+export async function routeCoachRoadFromOrigin(input: {
+  origin: { latitude: number; longitude: number };
+  provider: RouteProvider;
+  timeoutMs?: number;
+}): Promise<{ distanceKm: number | null; durationMinutes: number }> {
+  const timeoutMs = input.timeoutMs ?? DEFAULT_ROUTE_TIMEOUT_MS;
+  if (isNearHaGiangHub(input.origin)) {
+    return { distanceKm: 0, durationMinutes: 0 };
+  }
+  const hub = haGiangCityHubOrigin();
+  const straightLineKm = haversine(input.origin, hub);
+  const routed = await resolveCoordinateRoute(
+    input.provider,
+    { from: input.origin, to: hub, transport: "CAR" },
+    timeoutMs,
+  );
+  if (routed.status === "VERIFIED" && routed.durationSeconds != null && routed.durationSeconds > 0) {
+    const distanceKm =
+      routed.distanceMeters != null && routed.distanceMeters > 0
+        ? Math.max(1, Math.round(routed.distanceMeters / 1000))
+        : null;
+    // Physical sanity guard: road distance cannot be shorter than 85% of straight-line distance,
+    // nor average > 120 km/h (30 s/km), preventing mock/stub short routes from breaking night-coach logic.
+    const physicallySane =
+      (distanceKm == null || distanceKm >= straightLineKm * 0.85) &&
+      routed.durationSeconds >= straightLineKm * 30;
+    if (physicallySane) {
+      const carMinutes = Math.max(1, Math.ceil(routed.durationSeconds / 60));
+      const rawCoachMinutes = Math.max(
+        60,
+        Math.round((carMinutes * SYSTEM_SCHEDULED_DEFAULTS.coachRoadDurationMultiplier) / 15) * 15,
+      );
+      // Hà Nội metro sleeper coaches (Mỹ Đình -> TP Hà Giang) include boarding & Tuyên Quang rest stop (~7h 30m).
+      const coachMinutes =
+        distanceToHaNoiKm(input.origin) <= 45
+          ? Math.max(rawCoachMinutes, SYSTEM_SCHEDULED_DEFAULTS.coachOutboundDurationMinutes)
+          : rawCoachMinutes;
+      return { distanceKm, durationMinutes: coachMinutes };
+    }
+  }
+  return { distanceKm: null, durationMinutes: SYSTEM_SCHEDULED_DEFAULTS.coachOutboundDurationMinutes };
 }
 
-/** ADR-65: the return coach at the traveler's clock; before 12:00 it is the next morning's coach. */
-export function chosenReturnCoach(departMinute: number): { departMinute: number; nextMorning: boolean; label: string } {
-  const nextMorning = departMinute < 12 * 60;
-  return { departMinute, nextMorning, label: nextMorning ? `Sáng hôm sau (${minuteToHHMM(departMinute)})` : `${departMinute >= 18 * 60 ? "Tối" : "Chiều"} ${minuteToHHMM(departMinute)}` };
+/**
+ * ADR-65 / ADR-66: the outbound coach for a traveler clock or system-scheduled night coach.
+ * Uses routed province duration when available so non-Hà-Nội origins show realistic departure clocks.
+ */
+export function coachOutboundFor(
+  chosenDepartMinute: number | null | undefined,
+  durationMinutes = SYSTEM_SCHEDULED_DEFAULTS.coachOutboundDurationMinutes,
+): { departMinute: number; arriveMinute: number; overnight: boolean; durationMinutes: number } {
+  const safeDuration = Math.max(60, Math.round(durationMinutes));
+  if (chosenDepartMinute != null) {
+    const overnight = chosenDepartMinute >= 18 * 60;
+    const arrive = chosenDepartMinute + safeDuration;
+    return { departMinute: chosenDepartMinute, arriveMinute: overnight ? arrive % 1440 : Math.min(arrive, 1439), overnight, durationMinutes: safeDuration };
+  }
+  // Nearby provinces (<= 4 h coach): early morning Day 1 coach arriving ~07:30 instead of overnight sleeper.
+  if (safeDuration <= 240) {
+    const departMinute = Math.max(5 * 60, Math.floor((450 - safeDuration) / 15) * 15);
+    return { departMinute, arriveMinute: departMinute + safeDuration, overnight: false, durationMinutes: safeDuration };
+  }
+  // Standard overnight sleeper arriving ~04:30 at TP Hà Giang hub (450m → 21:00; 480m → 20:30).
+  const targetArrive = SYSTEM_SCHEDULED_DEFAULTS.coachOutboundArriveMinute;
+  const rawDepart = targetArrive - safeDuration;
+  const stepped = Math.floor(rawDepart / 15) * 15;
+  const departMinute = ((stepped % 1440) + 1440) % 1440;
+  const arriveMinute = (departMinute + safeDuration) % 1440;
+  return { departMinute, arriveMinute, overnight: true, durationMinutes: safeDuration };
 }
 
-/** Builds estimated sleeper-coach AccessLeg + return schedule from TP Hà Giang hub arrival time. */
+/**
+ * ADR-65 / ADR-66: the return coach at the traveler's clock.
+ * 05:00–11:59 means explicit next-morning coach (`nextMorning: true`);
+ * 00:00–04:59 means late-night spillover (`departNextDay: true`, `nextMorning: false`).
+ */
+export function chosenReturnCoach(departMinute: number): ReturnCoachSelection {
+  if (departMinute >= 5 * 60 && departMinute < 12 * 60) {
+    return {
+      departMinute,
+      nextMorning: true,
+      departNextDay: true,
+      spillsPastMidnight: false,
+      spillsPast2Am: false,
+      label: `Sáng hôm sau (${minuteToHHMM(departMinute)})`,
+      lateReturnAdvisory: null,
+    };
+  }
+  if (departMinute < 5 * 60) {
+    const clockText = minuteToHHMM(departMinute);
+    const spillsPast2Am = departMinute > 120;
+    return {
+      departMinute,
+      nextMorning: false,
+      departNextDay: true,
+      spillsPastMidnight: true,
+      spillsPast2Am,
+      label: `Rạng sáng hôm sau (${clockText})`,
+      lateReturnAdvisory: spillsPast2Am
+        ? `Chuyến xe về bạn chọn rơi vào ${clockText} rạng sáng hôm sau — dễ mệt và ít chuyến xe đêm, nhớ xác nhận trước với nhà xe.`
+        : `Chuyến xe về dự kiến lúc ${clockText} rạng sáng hôm sau (giờ xe dự kiến, kiểm tra với nhà xe).`,
+    };
+  }
+  return {
+    departMinute,
+    nextMorning: false,
+    departNextDay: false,
+    spillsPastMidnight: false,
+    spillsPast2Am: false,
+    label: `${departMinute >= 18 * 60 ? "Tối" : "Chiều"} ${minuteToHHMM(departMinute)}`,
+    lateReturnAdvisory: null,
+  };
+}
+
+function estimateTrainToHaNoi(homeOrigin: OriginSelection): { durationMinutes: number; distanceKm: number } {
+  const straightKm = Math.max(100, distanceToHaNoiKm(homeOrigin));
+  const railDistanceKm = Math.round(straightKm * 1.32);
+  // Vietnam North-South railway averages ~54 km/h including stops (SGN→HN ~32h, DAD→HN ~15-16h, VII→HN ~6h).
+  const durationMinutes = Math.max(180, Math.min(2400, Math.round(((railDistanceKm / 54) * 60) / 30) * 30));
+  return { durationMinutes, distanceKm: railDistanceKm };
+}
+
+/** Builds estimated coach / multi-modal AccessLeg + return schedule from TP Hà Giang hub arrival time. */
 export function buildCoachReturnAndAccessLeg(input: {
   homeOrigin: OriginSelection;
   isSampleOrigin?: boolean;
@@ -189,64 +309,241 @@ export function buildCoachReturnAndAccessLeg(input: {
   /** ADR-65: coach clocks the traveler chose (estimated); unset keeps the system schedule. */
   chosenOutboundDepartMinute?: number | null;
   chosenReturnDepartMinute?: number | null;
+  /** ADR-66 §3: routed road distance & estimated coach travel duration from origin to TP Hà Giang. */
+  roadDistanceKm?: number | null;
+  roadDurationMinutes?: number | null;
+  /** ADR-66 §4: multi-modal far-origin options (`FLIGHT_COACH`, `TRAIN_COACH`). */
+  wayToHaGiang?: "COACH" | "FLIGHT_COACH" | "TRAIN_COACH";
+  flightCheck?: AirportAvailabilityResult | null;
+  haNoiToHgRoad?: { distanceKm: number | null; durationMinutes: number } | null;
 }): { coach: CoachLegSummary; accessLeg: ReturnType<typeof buildAccessLeg> } {
   const returnSelection = input.chosenReturnDepartMinute != null
     ? chosenReturnCoach(input.chosenReturnDepartMinute)
     : selectReturnCoachDeparture(input.arrivalAtHubMinute);
-  const outbound = coachOutboundFor(input.chosenOutboundDepartMinute);
+  const way = input.wayToHaGiang ?? "COACH";
+  const hnHgDuration = input.haNoiToHgRoad?.durationMinutes ?? SYSTEM_SCHEDULED_DEFAULTS.coachOutboundDurationMinutes;
+  const hnHgDistanceKm = input.haNoiToHgRoad?.distanceKm ?? null;
+  const effectiveRoadDuration =
+    way === "COACH"
+      ? (input.roadDurationMinutes && input.roadDurationMinutes > 0
+          ? input.roadDurationMinutes
+          : SYSTEM_SCHEDULED_DEFAULTS.coachOutboundDurationMinutes)
+      : hnHgDuration;
+  const effectiveReturnRoadDuration =
+    way === "COACH"
+      ? (input.roadDurationMinutes && input.roadDurationMinutes > 0
+          ? input.roadDurationMinutes
+          : SYSTEM_SCHEDULED_DEFAULTS.coachReturnDurationMinutes)
+      : (input.haNoiToHgRoad?.durationMinutes ?? SYSTEM_SCHEDULED_DEFAULTS.coachReturnDurationMinutes);
+  const effectiveRoadDistanceKm = way === "COACH" ? (input.roadDistanceKm ?? null) : hnHgDistanceKm;
+
+  const outbound = coachOutboundFor(input.chosenOutboundDepartMinute, effectiveRoadDuration);
   const lastSightseeingDate = addIsoDays(input.startDate, Math.max(0, input.sightseeingDays - 1));
   const returnDepartDate = returnSelection.departMinute != null
-    ? returnSelection.nextMorning ? addIsoDays(lastSightseeingDate, 1) : lastSightseeingDate
+    ? (returnSelection.nextMorning || returnSelection.departNextDay)
+      ? addIsoDays(lastSightseeingDate, 1)
+      : lastSightseeingDate
     : null;
   const returnArriveDate = returnDepartDate && returnSelection.departMinute != null
-    ? returnSelection.departMinute + SYSTEM_SCHEDULED_DEFAULTS.coachReturnDurationMinutes >= 1440
+    ? returnSelection.departMinute + effectiveReturnRoadDuration >= 1440
       ? addIsoDays(returnDepartDate, 1)
       : returnDepartDate
     : null;
   const returnArriveMinute = returnSelection.departMinute != null
-    ? (returnSelection.departMinute + SYSTEM_SCHEDULED_DEFAULTS.coachReturnDurationMinutes) % 1440
+    ? (returnSelection.departMinute + effectiveReturnRoadDuration) % 1440
     : null;
 
   const hubInfo = TRIP_HUBS.find(item => item.id === "HA_GIANG_CITY")!;
-  const accessLeg = buildAccessLeg(
-    {
-      hubId: "HA_GIANG_CITY",
-      outbound: [
-        {
-          mode: "SLEEPER_BUS",
-          from: input.homeOrigin.label,
-          to: hubInfo.name,
-          departTime: minuteToHHMM(outbound.departMinute),
-          durationMinutes: SYSTEM_SCHEDULED_DEFAULTS.coachOutboundDurationMinutes,
-          priceVndPerPerson: 0,
-        },
-      ],
-      return: [
-        {
-          mode: "SLEEPER_BUS",
-          from: hubInfo.name,
-          to: input.homeOrigin.label,
-          ...(returnSelection.departMinute != null ? { departTime: minuteToHHMM(returnSelection.departMinute) } : {}),
-          durationMinutes: SYSTEM_SCHEDULED_DEFAULTS.coachReturnDurationMinutes,
-          priceVndPerPerson: 0,
-        },
-      ],
-    },
-    input.homeOrigin.label,
-    Math.max(1, input.travelers ?? 2),
-  );
+  const travelers = Math.max(1, input.travelers ?? 2);
+  let accessLeg: ReturnType<typeof buildAccessLeg>;
+  let multiModal: CoachLegSummary["multiModal"];
+
+  if (way === "FLIGHT_COACH") {
+    const geo = findEligibleDepartureAirport(input.homeOrigin);
+    const airport = input.flightCheck?.airport ?? (geo.eligible ? geo.airport : geo.nearestAirport);
+    const flightDuration =
+      input.flightCheck?.canFly && input.flightCheck.flightDurationMinutes
+        ? input.flightCheck.flightDurationMinutes
+        : Math.max(70, Math.min(150, Math.round((distanceToHaNoiKm(input.homeOrigin) / 700) * 60 + 35)));
+    const flightOutboundDepart = Math.max(6 * 60, outbound.departMinute - flightDuration - 150);
+    const returnFlightDepart = returnArriveMinute != null
+      ? (returnArriveMinute + 150) % 1440
+      : 10 * 60;
+    const flightOverride: FlightPriceOverride | null =
+      input.flightCheck?.canFly && input.flightCheck.cheapestRoundTripVnd
+        ? {
+            totalVnd: input.flightCheck.cheapestRoundTripVnd,
+            adults: 1,
+            roundTrip: true,
+            lookupDate: input.flightCheck.lookupDate,
+            originAirport: airport.code,
+          }
+        : null;
+    accessLeg = buildAccessLeg(
+      {
+        hubId: "HA_GIANG_CITY",
+        outbound: [
+          {
+            mode: "FLIGHT",
+            from: `${input.homeOrigin.label} (${airport.code})`,
+            to: `Sân bay Nội Bài (${DESTINATION_AIRPORT_HAN})`,
+            departTime: minuteToHHMM(flightOutboundDepart),
+            durationMinutes: flightDuration,
+            priceVndPerPerson: 0,
+            originAirport: airport.code,
+            destinationAirport: DESTINATION_AIRPORT_HAN,
+          },
+          {
+            mode: "SLEEPER_BUS",
+            from: "Hà Nội",
+            to: hubInfo.name,
+            departTime: minuteToHHMM(outbound.departMinute),
+            durationMinutes: hnHgDuration,
+            priceVndPerPerson: 0,
+            ...(hnHgDistanceKm ? { distanceKm: hnHgDistanceKm } : {}),
+          },
+        ],
+        return: [
+          {
+            mode: "SLEEPER_BUS",
+            from: hubInfo.name,
+            to: "Hà Nội",
+            ...(returnSelection.departMinute != null ? { departTime: minuteToHHMM(returnSelection.departMinute) } : {}),
+            durationMinutes: effectiveReturnRoadDuration,
+            priceVndPerPerson: 0,
+            ...(hnHgDistanceKm ? { distanceKm: hnHgDistanceKm } : {}),
+          },
+          {
+            mode: "FLIGHT",
+            from: `Sân bay Nội Bài (${DESTINATION_AIRPORT_HAN})`,
+            to: `${input.homeOrigin.label} (${airport.code})`,
+            departTime: minuteToHHMM(returnFlightDepart),
+            durationMinutes: flightDuration,
+            priceVndPerPerson: 0,
+            originAirport: DESTINATION_AIRPORT_HAN,
+            destinationAirport: airport.code,
+          },
+        ],
+      },
+      input.homeOrigin.label,
+      travelers,
+      flightOverride,
+      null,
+      { lateReturnAdvisory: returnSelection.lateReturnAdvisory },
+    );
+    multiModal = {
+      kind: "FLIGHT_COACH",
+      hubCity: "Hà Nội",
+      airportCode: airport.code,
+      airportName: airport.name,
+      flightVerifiedStatus: input.flightCheck?.canFly
+        ? input.flightCheck.status
+        : input.flightCheck?.status === "NO_RESULTS"
+          ? "NO_RESULTS"
+          : "UNAVAILABLE",
+      flightNote: input.flightCheck?.note ?? null,
+    };
+  } else if (way === "TRAIN_COACH") {
+    const train = estimateTrainToHaNoi(input.homeOrigin);
+    accessLeg = buildAccessLeg(
+      {
+        hubId: "HA_GIANG_CITY",
+        outbound: [
+          {
+            mode: "TRAIN",
+            from: input.homeOrigin.label,
+            to: "Ga Hà Nội",
+            durationMinutes: train.durationMinutes,
+            priceVndPerPerson: 0,
+            distanceKm: train.distanceKm,
+          },
+          {
+            mode: "SLEEPER_BUS",
+            from: "Hà Nội",
+            to: hubInfo.name,
+            departTime: minuteToHHMM(outbound.departMinute),
+            durationMinutes: hnHgDuration,
+            priceVndPerPerson: 0,
+            ...(hnHgDistanceKm ? { distanceKm: hnHgDistanceKm } : {}),
+          },
+        ],
+        return: [
+          {
+            mode: "SLEEPER_BUS",
+            from: hubInfo.name,
+            to: "Hà Nội",
+            ...(returnSelection.departMinute != null ? { departTime: minuteToHHMM(returnSelection.departMinute) } : {}),
+            durationMinutes: effectiveReturnRoadDuration,
+            priceVndPerPerson: 0,
+            ...(hnHgDistanceKm ? { distanceKm: hnHgDistanceKm } : {}),
+          },
+          {
+            mode: "TRAIN",
+            from: "Ga Hà Nội",
+            to: input.homeOrigin.label,
+            durationMinutes: train.durationMinutes,
+            priceVndPerPerson: 0,
+            distanceKm: train.distanceKm,
+          },
+        ],
+      },
+      input.homeOrigin.label,
+      travelers,
+      null,
+      null,
+      { lateReturnAdvisory: returnSelection.lateReturnAdvisory },
+    );
+    multiModal = {
+      kind: "TRAIN_COACH",
+      hubCity: "Hà Nội",
+    };
+  } else {
+    accessLeg = buildAccessLeg(
+      {
+        hubId: "HA_GIANG_CITY",
+        outbound: [
+          {
+            mode: "SLEEPER_BUS",
+            from: input.homeOrigin.label,
+            to: hubInfo.name,
+            departTime: minuteToHHMM(outbound.departMinute),
+            durationMinutes: outbound.durationMinutes,
+            priceVndPerPerson: 0,
+            ...(effectiveRoadDistanceKm ? { distanceKm: effectiveRoadDistanceKm } : {}),
+          },
+        ],
+        return: [
+          {
+            mode: "SLEEPER_BUS",
+            from: hubInfo.name,
+            to: input.homeOrigin.label,
+            ...(returnSelection.departMinute != null ? { departTime: minuteToHHMM(returnSelection.departMinute) } : {}),
+            durationMinutes: effectiveReturnRoadDuration,
+            priceVndPerPerson: 0,
+            ...(effectiveRoadDistanceKm ? { distanceKm: effectiveRoadDistanceKm } : {}),
+          },
+        ],
+      },
+      input.homeOrigin.label,
+      travelers,
+      null,
+      null,
+      { lateReturnAdvisory: returnSelection.lateReturnAdvisory },
+    );
+  }
 
   return {
     coach: {
       homeLabel: input.homeOrigin.label,
       hubLabel: hubInfo.name,
-      isSampleHaNoi: Boolean(input.isSampleOrigin) || sameAccessPlace(input.homeOrigin.label, "Hà Nội"),
+      isSampleHaNoi: way === "COACH" && (Boolean(input.isSampleOrigin) || sameAccessPlace(input.homeOrigin.label, "Hà Nội")),
       outbound: {
         departDate: outbound.overnight ? addIsoDays(input.startDate, -1) : input.startDate,
         departMinute: outbound.departMinute,
         arriveDate: input.startDate,
         arriveMinute: outbound.arriveMinute,
-        durationMinutes: SYSTEM_SCHEDULED_DEFAULTS.coachOutboundDurationMinutes,
+        durationMinutes: outbound.durationMinutes,
+        ...(effectiveRoadDistanceKm != null ? { distanceKm: effectiveRoadDistanceKm } : {}),
         isEstimate: true,
       },
       return: {
@@ -255,11 +552,17 @@ export function buildCoachReturnAndAccessLeg(input: {
         departMinute: returnSelection.departMinute,
         arriveDate: returnArriveDate,
         arriveMinute: returnArriveMinute,
-        durationMinutes: SYSTEM_SCHEDULED_DEFAULTS.coachReturnDurationMinutes,
+        durationMinutes: effectiveReturnRoadDuration,
+        ...(effectiveRoadDistanceKm != null ? { distanceKm: effectiveRoadDistanceKm } : {}),
         nextMorning: returnSelection.nextMorning,
+        departNextDay: returnSelection.departNextDay,
+        spillsPastMidnight: returnSelection.spillsPastMidnight,
+        spillsPast2Am: returnSelection.spillsPast2Am,
+        lateReturnAdvisory: returnSelection.lateReturnAdvisory,
         label: returnSelection.label,
         isEstimate: true,
       },
+      ...(multiModal ? { multiModal } : {}),
       accessLeg,
     },
     accessLeg,
@@ -325,6 +628,7 @@ export async function planSystemScheduledJourney(input: {
   sourceDays: readonly SystemScheduledSourceDay[];
   provider: RouteProvider;
   routeTimeoutMs?: number;
+  flightCheck?: AirportAvailabilityResult | null;
 }): Promise<SystemScheduledPlanResult> {
   const timeoutMs = input.routeTimeoutMs ?? DEFAULT_ROUTE_TIMEOUT_MS;
   const cachedProvider = withCoordinateCache(input.provider);
@@ -333,15 +637,23 @@ export async function planSystemScheduledJourney(input: {
   const firstStop = input.sourceDays[0]?.stops[0];
   const day1TargetStart = input.sourceDays[0]?.startMinute ?? PLANNING_WINDOW.startMinute;
 
-  if (input.wayToHaGiang === "COACH") {
+  if (isHubTransferWay(input.wayToHaGiang)) {
     const hub = haGiangCityHubOrigin();
-    const hubDepartMinute = await computeCoachHubDepartMinute({
-      firstStop,
-      day1TargetStart,
-      transport: input.transport,
-      provider: cachedProvider,
-      timeoutMs,
-    });
+    const isMultiModal = input.wayToHaGiang === "FLIGHT_COACH" || input.wayToHaGiang === "TRAIN_COACH";
+    const [hubDepartMinute, roadToHg] = await Promise.all([
+      computeCoachHubDepartMinute({
+        firstStop,
+        day1TargetStart,
+        transport: input.transport,
+        provider: cachedProvider,
+        timeoutMs,
+      }),
+      routeCoachRoadFromOrigin({
+        origin: isMultiModal ? haNoiDefaultOrigin() : input.homeOrigin,
+        provider: cachedProvider,
+        timeoutMs,
+      }),
+    ]);
 
     const requirement = buildRequirement({
       startDate: input.startDate,
@@ -355,7 +667,7 @@ export async function planSystemScheduledJourney(input: {
         origin: hub,
         departureMinute: hubDepartMinute,
         returnDepartureMinute: null,
-        wayToHaGiang: "COACH",
+        wayToHaGiang: input.wayToHaGiang,
       },
     });
     const planned = await planJourney(requirement, stopDays, cachedProvider, timeoutMs, false);
@@ -372,10 +684,23 @@ export async function planSystemScheduledJourney(input: {
       sightseeingDays: input.sourceDays.length,
       arrivalAtHubMinute,
       travelers: input.travelers,
+      wayToHaGiang: input.wayToHaGiang,
+      ...(isMultiModal
+        ? { haNoiToHgRoad: roadToHg, flightCheck: input.flightCheck ?? null }
+        : { roadDistanceKm: roadToHg.distanceKm, roadDurationMinutes: roadToHg.durationMinutes }),
     });
+    const warnings: SystemPlannerWarning[] = [...planned.warnings];
+    if (coach.return.lateReturnAdvisory) {
+      warnings.push({
+        code: "LATE_RETURN_ADVISORY",
+        day: planned.days.length,
+        destinationId: null,
+        message: coach.return.lateReturnAdvisory,
+      });
+    }
 
     return {
-      wayToHaGiang: "COACH",
+      wayToHaGiang: input.wayToHaGiang,
       homeOrigin: input.homeOrigin,
       requirement,
       days: planned.days,
@@ -383,7 +708,7 @@ export async function planSystemScheduledJourney(input: {
       stopStatuses,
       journeyPlan: planned.journeyPlan,
       travelOnlyDays: [...planned.travelOnlyDays],
-      warnings: planned.warnings,
+      warnings,
       dayOffset: 0,
       coach,
       ownVehicle: null,

@@ -167,7 +167,7 @@ describe("JOURNEY-63B — Assistant system-scheduled journeys", () => {
     expect(accessLeg.outbound[0]?.mode).toBe("SLEEPER_BUS");
 
     const updatedInfo = tripInfoSchema.parse(tripInfoRaw);
-    expect(updatedInfo.tripStartDate).toBe("2026-11-01");
+    expect(updatedInfo.tripStartDate).toBe("2026-11-02");
 
     expect(toSaveProposal(itinerary)).not.toBeNull();
     expect(chatSavePlan(itinerary)?.proposal.journey?.wayToHaGiang).toBe("COACH");

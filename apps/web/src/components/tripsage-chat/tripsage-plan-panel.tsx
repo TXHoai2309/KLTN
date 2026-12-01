@@ -34,7 +34,11 @@ import { cleanPlaceDisplayName, cleanTravelerDisplay } from "@/lib/traveler-disp
 import type { PlannerResult } from "@/modules/trip-planner/planner-contract";
 import type { PinnedItem } from "@/modules/trip-save/trip-pin-contract";
 import type { SaveState } from "@/modules/trip-save/trip-save-state";
-import { collectAccessLegWarnings, type AccessLegPart } from "@/modules/tripsage-chat/tripsage-access-leg";
+import {
+  accessLegOutboundDistanceKm,
+  collectAccessLegWarnings,
+  type AccessLegPart,
+} from "@/modules/tripsage-chat/tripsage-access-leg";
 import {
   formatTravelSplitLabel,
   itineraryDistanceKm,
@@ -309,44 +313,19 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
     ],
   );
 
-  const hasTravel = Boolean(accessLeg || travel || wholeDates.hasPreTravelDay || wholeDates.hasPostTravelDay);
-  const outboundDate =
-    wholeDates.tripStartDate && firstDate && wholeDates.tripStartDate < firstDate
-      ? wholeDates.tripStartDate
-      : shiftIsoDate(firstDate, -1);
-  const returnDate =
-    wholeDates.tripEndDate && lastDate && wholeDates.tripEndDate > lastDate
-      ? wholeDates.tripEndDate
-      : shiftIsoDate(lastDate, 1);
-
-  const dayTabs: TravelerDayTabItem[] = useMemo(() => {
-    const items: TravelerDayTabItem[] = [];
-    if (hasTravel) {
-      items.push({
-        id: "travel-outbound",
-        label: outboundDate ? `Ngày đi ${shortDayMonth(outboundDate)}` : "Ngày đi",
-        kind: "travel",
-      });
-    }
-    for (const day of proposal.days) {
-      items.push({
+  // ADR-66 §1: Unified Day 1..N tabs — outbound access attaches at top of Day 1, return at bottom of Day N (no outside travel-day tabs).
+  const dayTabs: TravelerDayTabItem[] = useMemo(
+    () =>
+      proposal.days.map((day) => ({
         id: `day-${day.day}`,
         label: `Ngày ${day.day}`,
         count: day.stops.length,
         dayNumber: day.day,
         date: day.date ?? null,
-        kind: "trip",
-      });
-    }
-    if (hasTravel) {
-      items.push({
-        id: "travel-return",
-        label: returnDate ? `Ngày về ${shortDayMonth(returnDate)}` : "Ngày về",
-        kind: "travel",
-      });
-    }
-    return items;
-  }, [hasTravel, outboundDate, returnDate, proposal.days]);
+        kind: "trip" as const,
+      })),
+    [proposal.days],
+  );
 
   const effectiveDayKey = dayTabs.some((tab) => tab.id === selectedDayKey)
     ? selectedDayKey
@@ -692,11 +671,20 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
     onRequestMeals,
   ]);
 
+  const accessKm = accessLegOutboundDistanceKm(accessLeg);
+  const kmMeta =
+    totalKm !== null && accessKm !== null
+      ? `${Math.round(totalKm)} km trong Hà Giang · ~${accessKm} km chặng đi`
+      : totalKm !== null
+        ? `${Math.round(totalKm)} km`
+        : accessKm !== null
+          ? `~${accessKm} km chặng đi`
+          : null;
   const metaLine = [
     `${travelers} người`,
     transportText,
     `${totalStops} điểm`,
-    totalKm !== null ? `${Math.round(totalKm)} km` : null,
+    kmMeta,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -930,21 +918,19 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
               />
               <div className="tripsage-panel-split">
                 <div className="tripsage-panel-timeline-col">
-                  {effectiveDayKey === "travel-outbound" || effectiveDayKey === "travel-return" ? (
+                  {activePlannerDay && activePlannerDay.day === 1 && (
                     accessLeg ? (
                       <TripsageAccessLegCard
                         leg={accessLeg}
-                        only={effectiveDayKey === "travel-outbound" ? "outbound" : "return"}
+                        only="outbound"
+                        departDate={firstDate || null}
+                        returnDate={lastDate || null}
                         lastSightseeingEndMinute={lastSightseeingEndMinute}
                         returnDepartsSameDay={returnDepartsSameDay}
                       />
                     ) : travel ? (
-                      <div className="dt-travel-day">
-                        <h3>
-                          {effectiveDayKey === "travel-outbound"
-                            ? `Ngày đi · ${travel.homeCity} → ${travel.hubName}`
-                            : `Ngày về · ${travel.hubName} → ${travel.homeCity}`}
-                        </h3>
+                      <div className="dt-travel-day" data-testid="access-leg-outbound-prompt">
+                        <h3>Chặng đi · {travel.homeCity} → {travel.hubName}</h3>
                         <p className="assistant-muted">
                           Chưa chọn cách đi giữa {travel.homeCity} và {travel.hubName}.
                         </p>
@@ -957,16 +943,41 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
                         </button>
                       </div>
                     ) : null
-                  ) : (
-                    activeTimelineDay && (
-                      <DayTimeline
-                        day={activeTimelineDay}
-                        variant="full"
-                        selectedDestinationId={selectedDestinationId}
-                        onSelectDestination={setSelectedDestinationId}
-                        onPreview={(target, trigger) => setPreview({ target, trigger })}
+                  )}
+                  {activeTimelineDay && (
+                    <DayTimeline
+                      day={activeTimelineDay}
+                      variant="full"
+                      selectedDestinationId={selectedDestinationId}
+                      onSelectDestination={setSelectedDestinationId}
+                      onPreview={(target, trigger) => setPreview({ target, trigger })}
+                    />
+                  )}
+                  {activePlannerDay && activePlannerDay.day === proposal.days.length && (
+                    accessLeg ? (
+                      <TripsageAccessLegCard
+                        leg={accessLeg}
+                        only="return"
+                        departDate={firstDate || null}
+                        returnDate={lastDate || null}
+                        lastSightseeingEndMinute={lastSightseeingEndMinute}
+                        returnDepartsSameDay={returnDepartsSameDay}
                       />
-                    )
+                    ) : travel ? (
+                      <div className="dt-travel-day" data-testid="access-leg-return-prompt">
+                        <h3>Chặng về · {travel.hubName} → {travel.homeCity}</h3>
+                        <p className="assistant-muted">
+                          Chưa chọn cách về giữa {travel.hubName} và {travel.homeCity}.
+                        </p>
+                        <button
+                          type="button"
+                          className={travelerButtonClassName({ variant: "secondary", size: "sm" })}
+                          onClick={onAskAccess}
+                        >
+                          So sánh cách đi
+                        </button>
+                      </div>
+                    ) : null
                   )}
                 </div>
                 <div className="tripsage-panel-map-col">

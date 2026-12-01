@@ -142,18 +142,20 @@ function makeTrip(pinnedItems?: PinnedItem[]): TripDetail {
   };
 }
 
-describe("Ticket 07: Trip detail travel day tabs & ACCESS excluded from pinned section (PARITY AC-4)", () => {
-  it("renders Ngày đi DD/MM and Ngày về DD/MM tabs with gray travel dot and outbound/return panels when trip has ACCESS pin", () => {
+describe("Ticket 07 / ADR-66: Unified Ngày 1..N tabs with embedded access legs & ACCESS excluded from pinned section (PARITY AC-4)", () => {
+  it("embeds outbound/return access cards inside Day 1 / Day N (no separate Ngày đi/Ngày về tabs) when trip has ACCESS pin", () => {
     const html = renderToStaticMarkup(
       createElement(TripDetailView, { trip: makeTrip([sampleAccessPin, sampleHotelPin]) }),
     );
 
-    expect(html).toContain("Ngày đi 12/12");
-    expect(html).toContain("Ngày về 16/12");
-    expect(html).toContain("--tv-tab-color:var(--tv-ink-3)");
-    expect(html).toContain("Trước ngày 1 · Đà Nẵng → TP Hà Giang");
-    expect(html).toContain("Sau ngày cuối · TP Hà Giang → Đà Nẵng");
-    // Travel day is a timeline: departure marker, legs, arrival marker with preparation at the hub.
+    expect(html).not.toContain("Ngày đi 12/12");
+    expect(html).not.toContain("Ngày về 16/12");
+    expect(html).toContain("Ngày 1");
+    expect(html).toContain("Ngày 2");
+    expect(html).toContain("Ngày 3");
+    expect(html).toContain("Chặng đi · Đà Nẵng → TP Hà Giang");
+    expect(html).toContain("Chặng về · TP Hà Giang → Đà Nẵng");
+    // Outbound/return legs still show departure/arrival markers and hub preparation.
     expect(html).toContain("Xuất phát: 18:00");
     expect(html).toContain("Đến nơi: 03:30 (+1 ngày)");
     expect(html).toContain("Chuẩn bị tại TP Hà Giang");
@@ -169,13 +171,14 @@ describe("Ticket 07: Trip detail travel day tabs & ACCESS excluded from pinned s
     expect(pinnedMatch?.[0]).not.toContain("Chặng tiếp cận");
   });
 
-  it("omits Ngày đi and Ngày về tabs when trip has no ACCESS pin", () => {
+  it("omits access cards when trip has no ACCESS pin", () => {
     const html = renderToStaticMarkup(createElement(TripDetailView, { trip: makeTrip([sampleHotelPin]) }));
 
     expect(html).toContain("Ngày 1");
     expect(html).toContain("Ngày 2");
     expect(html).not.toContain("Ngày đi");
     expect(html).not.toContain("Ngày về");
+    expect(html).not.toContain("Chặng đi ·");
   });
 
   it("hides TripPinnedSection when ACCESS was the only pin while readPinnedItems still reads ACCESS", () => {

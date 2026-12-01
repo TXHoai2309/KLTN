@@ -9,14 +9,6 @@ import { PinButton, type PinControl } from "./tripsage-pin-button";
 import { TripsageAccessLegCard } from "./tripsage-access-leg-card";
 import type { AccessLegPart } from "@/modules/tripsage-chat/tripsage-access-leg";
 
-// Travel days to and from the meeting hub sit as their own tabs around the Hà Giang days.
-const OUTBOUND_TAB = 0, RETURN_TAB = -1;
-const shiftDate = (iso: string | null | undefined, days: number) => {
-  if (!iso) return null;
-  const date = new Date(`${iso}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-};
 const shortDate = (iso: string) => iso.split("-").reverse().slice(0, 2).join("/");
 import { canPreviewPlace, type PlacePreviewTarget } from "@/lib/place-preview-url";
 import { cleanPlaceDisplayName, cleanTravelerDisplay } from "@/lib/traveler-display-clean";
@@ -154,17 +146,15 @@ export function TripsageTimelineView({
     trigger: HTMLElement | null;
     lodgingChoice?: { nightIndex: number; placeId: string; placeName: string };
   } | null>(null);
-  const firstDate = timeline.days[0]?.date ?? null, lastDate = timeline.days.at(-1)?.date ?? null;
   const hasTravel = Boolean(accessLeg || travel);
-  const tabs = [
-    ...(hasTravel ? [{ key: OUTBOUND_TAB, label: "Ngày đi", date: shiftDate(firstDate, -1) }] : []),
-    ...timeline.days.map(day => ({ key: day.day, label: `Ngày ${day.day}`, date: day.date ?? null })),
-    ...(hasTravel ? [{ key: RETURN_TAB, label: "Ngày về", date: shiftDate(lastDate, 1) }] : []),
-  ];
-  const travelTab = hasTravel && (selectedDay === OUTBOUND_TAB || selectedDay === RETURN_TAB) ? selectedDay : null;
+  const firstDayNumber = timeline.days[0]?.day ?? 1;
+  const lastDayNumber = timeline.days.at(-1)?.day ?? firstDayNumber;
+  const tabs = timeline.days.map(day => ({ key: day.day, label: `Ngày ${day.day}`, date: day.date ?? null }));
   const activeDay = timeline.days.find(day => day.day === selectedDay) ?? timeline.days[0];
   if (!activeDay) return null;
-  const activeKey = travelTab !== null ? travelTab : activeDay.day;
+  const activeKey = activeDay.day;
+  const showOutboundInDay = hasTravel && activeDay.day === firstDayNumber;
+  const showReturnInDay = hasTravel && activeDay.day === lastDayNumber;
 
   const bySlot = new Map<string, TimelineSuggestion[]>();
   for (const suggestion of suggestions) bySlot.set(suggestion.slotId, [...(bySlot.get(suggestion.slotId) ?? []), suggestion]);
@@ -206,25 +196,6 @@ export function TripsageTimelineView({
         })}
       </div>
 
-      {travelTab !== null && !accessLeg && travel && (
-        <div id={`tripsage-day-panel-${travelTab}`} role="tabpanel" aria-labelledby={`tripsage-day-tab-${travelTab}`} className="tripsage-timeline-day">
-          <h4 className="tripsage-timeline-heading">{travelTab === OUTBOUND_TAB ? `Ngày đi · ${travel.homeCity} → ${travel.hubName}` : `Ngày về · ${travel.hubName} → ${travel.homeCity}`}</h4>
-          <p className="assistant-muted">Chưa chọn cách đi giữa {travel.homeCity} và {travel.hubName}. Trợ lý có thể so sánh máy bay, tàu hỏa và xe khách cho cả đoàn (giá tham khảo, ứng dụng không đặt vé).</p>
-          {onAskAccess && <button type="button" className="tripsage-preview-btn" onClick={onAskAccess}>So sánh cách đi</button>}
-        </div>
-      )}
-      {travelTab !== null && accessLeg && (
-        <div id={`tripsage-day-panel-${travelTab}`} role="tabpanel" aria-labelledby={`tripsage-day-tab-${travelTab}`} className="tripsage-timeline-day">
-          <h4 className="tripsage-timeline-heading">
-            {travelTab === OUTBOUND_TAB ? `Ngày đi · ${accessLeg.homeCity} → ${accessLeg.hubName}` : `Ngày về · ${accessLeg.hubName} → ${accessLeg.homeCity}`}
-            {tabs.find(tab => tab.key === travelTab)?.date ? ` · ${tabs.find(tab => tab.key === travelTab)!.date!.split("-").reverse().join("/")}` : ""}
-          </h4>
-          <TripsageAccessLegCard leg={accessLeg} only={travelTab === OUTBOUND_TAB ? "outbound" : "return"} />
-          <p className="assistant-muted text-xs">Tổng tham khảo cả nhóm {accessLeg.travelers} người (đi và về): {accessLeg.totalVnd > 0 ? `${accessLeg.totalVnd.toLocaleString("vi-VN")}đ` : "chưa có giá"}. Ước tính, ứng dụng không đặt vé.</p>
-        </div>
-      )}
-      {travelTab === null && (
-
       <div
         id={`tripsage-day-panel-${activeDay.day}`}
         role="tabpanel"
@@ -234,6 +205,16 @@ export function TripsageTimelineView({
         <h4 className="tripsage-timeline-heading">
           Ngày {activeDay.day}{activeDay.date ? ` · ${activeDay.date.split("-").reverse().join("/")}` : ""}
         </h4>
+        {showOutboundInDay && accessLeg && (
+          <TripsageAccessLegCard leg={accessLeg} only="outbound" />
+        )}
+        {showOutboundInDay && !accessLeg && travel && (
+          <div className="tripsage-access-placeholder">
+            <h5 className="font-semibold">Chặng đi · {travel.homeCity} → {travel.hubName}</h5>
+            <p className="assistant-muted">Chưa chọn cách đi giữa {travel.homeCity} và {travel.hubName}. Trợ lý có thể so sánh máy bay, tàu hỏa và xe khách cho cả đoàn (giá tham khảo, ứng dụng không đặt vé).</p>
+            {onAskAccess && <button type="button" className="tripsage-preview-btn" onClick={onAskAccess}>So sánh cách đi</button>}
+          </div>
+        )}
         <ol className="tripsage-timeline-list">
           {[...activeDay.items]
             .map((item, originalIndex) => ({
@@ -405,8 +386,17 @@ export function TripsageTimelineView({
             );
           })}
         </ol>
+        {showReturnInDay && accessLeg && (
+          <TripsageAccessLegCard leg={accessLeg} only="return" />
+        )}
+        {showReturnInDay && !accessLeg && travel && (
+          <div className="tripsage-access-placeholder">
+            <h5 className="font-semibold">Chặng về · {travel.hubName} → {travel.homeCity}</h5>
+            <p className="assistant-muted">Chưa chọn cách đi giữa {travel.homeCity} và {travel.hubName}. Trợ lý có thể so sánh máy bay, tàu hỏa và xe khách cho cả đoàn (giá tham khảo, ứng dụng không đặt vé).</p>
+            {onAskAccess && <button type="button" className="tripsage-preview-btn" onClick={onAskAccess}>So sánh cách đi</button>}
+          </div>
+        )}
       </div>
-      )}
       {suggestions.length > 0 && (
         <p className="assistant-muted tripsage-timeline-footnote">
           Chỗ nghỉ, ăn uống và vui chơi là gợi ý từ Google Maps, ứng dụng chưa kiểm tra và không đặt chỗ. Giờ giấc do hệ thống lập lịch và kiểm tra.

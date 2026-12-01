@@ -15,6 +15,7 @@ import {
   type WayToHaGiang,
 } from "@/modules/trip-origin/trip-origin-contract";
 import { minuteToTimeString, timeStringToMinute } from "@/modules/trip-origin/journey-time-utils";
+import { findEligibleDepartureAirport, isFarOriginFromHaNoi } from "@/modules/tripsage-chat/vietnam-airports";
 import OriginLocationPicker from "./origin-location-picker";
 
 import "./trip-origin.css";
@@ -44,6 +45,11 @@ export default function TripJourneyEditor({
     returnDepartureMinute: null,
   };
   const wayToHaGiang = resolveWayToHaGiang(currentJourney, "COACH");
+  const isFarOrigin = Boolean(currentJourney.origin?.confirmed && isFarOriginFromHaNoi(currentJourney.origin));
+  const eligibleFlight = Boolean(currentJourney.origin?.confirmed && findEligibleDepartureAirport(currentJourney.origin).eligible);
+  const visibleWays: readonly WayToHaGiang[] = isFarOrigin
+    ? WAY_TO_HA_GIANG.filter(way => way !== "FLIGHT_COACH" || eligibleFlight)
+    : (["COACH", "OWN_VEHICLE"] as const);
   const missing = systemScheduled
     ? missingOriginFields(currentJourney)
     : missingJourneyFields(currentJourney, returnOnly);
@@ -82,7 +88,7 @@ export default function TripJourneyEditor({
         <fieldset className="trip-journey-way-group">
           <legend className="text-sm font-semibold mb-2">Cách lên Hà Giang</legend>
           <div className="flex flex-wrap gap-3">
-            {WAY_TO_HA_GIANG.map(way => (
+            {visibleWays.map(way => (
               <label key={way} className="inline-flex items-center gap-2 text-sm cursor-pointer">
                 <input
                   type="radio"

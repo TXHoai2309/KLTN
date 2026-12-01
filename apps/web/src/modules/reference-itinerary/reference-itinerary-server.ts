@@ -8,7 +8,7 @@ import { retrievePlannerCandidates } from "../trip-planner/planner-candidates";
 import { loadDestinationTravelTimeLookup } from "../trip-planner/destination-travel-cache";
 import { createTripSaveDependencies } from "../trip-save/trip-save-server";
 import { mapSettings } from "../runtime-config/runtime-config-service";
-import { tripsageFuelPriceRuntime } from "../tripsage-chat/tripsage-chat-runtime";
+import { tripsageFlightRuntime, tripsageFuelPriceRuntime } from "../tripsage-chat/tripsage-chat-runtime";
 import { toReferenceFuelPrice } from "./reference-itinerary-cost";
 import type { ReferenceItineraryDependencies } from "./reference-itinerary-service";
 
@@ -27,6 +27,7 @@ export const referenceItineraryDependencies: ReferenceItineraryDependencies = {
       if (!active) return null;
       return loadDestinationTravelTimeLookup(db, list, transport, active.provider === "STADIA" ? "STADIA_MAPS" : "GOOGLE_MAPS");
     },
+    flightLookup: tripsageFlightRuntime() ?? null,
   },
   tripSave: createTripSaveDependencies(routing),
   fuelPrice: () => tripsageFuelPriceRuntime()().then(toReferenceFuelPrice),

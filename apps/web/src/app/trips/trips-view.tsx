@@ -56,7 +56,7 @@ import type { ReferenceItinerarySummaryDto, ReferenceListQuery } from "@/modules
 import { PlacePreviewModal } from "@/components/place-preview/place-preview-modal";
 import { TripCostEstimateSection, TripPinnedSection } from "@/components/trip-pinned/trip-pinned-section";
 import { journeyVisitFingerprint } from "@/modules/trip-origin/journey-saved-contract";
-import { resolveTravelDaysContext } from "@/modules/tripsage-chat/tripsage-access-leg";
+import { accessLegOutboundDistanceKm } from "@/modules/tripsage-chat/tripsage-access-leg";
 import { TripsageAccessLegCard } from "@/components/tripsage-chat/tripsage-access-leg-card";
 import type { PinnedItem } from "@/modules/trip-save/trip-pin-contract";
 import { canPreviewPlace, type PlacePreviewTarget } from "@/lib/place-preview-url";
@@ -858,7 +858,6 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
   const router = useRouter();
   const statusLabel = groups.find((group) => group.status === trip.status)!.label;
   const [activeDayIndex, setActiveDayIndex] = useState<number | null>(null);
-  const [activeTravelTab, setActiveTravelTab] = useState<"outbound" | "return" | null>(null);
   const [selectedDestinationId, setSelectedDestinationId] = useState<string | null>(null);
   const [focusSelection, setFocusSelection] = useState(false);
   const [mobileTab, setMobileTab] = useState<"itinerary" | "map">("itinerary");
@@ -880,17 +879,7 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
     );
     return accessPins.at(-1)?.leg ?? null;
   }, [isOwner, trip.pinnedItems]);
-  const hasTravelDays = useMemo(
-    () =>
-      Boolean(
-        accessLeg
-        && resolveTravelDaysContext({
-          accessLeg,
-          originLabel: trip.journey?.journey.origin?.label ?? null,
-        }),
-      ),
-    [accessLeg, trip.journey?.journey.origin?.label],
-  );
+  const accessKm = useMemo(() => accessLegOutboundDistanceKm(accessLeg), [accessLeg]);
   const latestCostPin = useMemo(() => {
     if (!isOwner) return null;
     const costPins = (trip.pinnedItems ?? []).filter(
@@ -938,8 +927,6 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
     () => (trip.pinnedItems ?? []).filter((item) => item.kind !== "ACCESS" && item.kind !== "COST"),
     [trip.pinnedItems],
   );
-  const outboundDate = useMemo(() => shiftIsoDate(trip.days[0]?.localDate ?? trip.startDate, -1), [trip.days, trip.startDate]);
-  const returnDate = useMemo(() => shiftIsoDate(trip.days.at(-1)?.localDate ?? trip.endDate, 1), [trip.days, trip.endDate]);
 
   const totalDestinations = trip.days.reduce((sum, d) => sum + d.visits.length, 0);
 
@@ -1002,11 +989,19 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
   }, [trip.journey?.plan?.totals.distanceMeters, routeStripDays]);
 
   const daysUntil = trip.status === "UPCOMING" ? daysUntilTrip(trip.startDate) : null;
+  const kmText =
+    totalKm !== null && accessKm !== null
+      ? `${totalKm.toLocaleString("vi-VN")} km trong Hà Giang · ~${accessKm.toLocaleString("vi-VN")} km chặng đi`
+      : totalKm !== null
+        ? `${totalKm.toLocaleString("vi-VN")} km`
+        : accessKm !== null
+          ? `~${accessKm.toLocaleString("vi-VN")} km chặng đi`
+          : null;
   const metaParts = [
     accessLeg?.travelers ? `${accessLeg.travelers} người` : null,
     transportLabel(trip.transport),
     visitLabel(trip.visitCount),
-    totalKm !== null ? `${totalKm.toLocaleString("vi-VN")} km` : null,
+    kmText,
     daysUntil !== null ? `còn ${daysUntil} ngày` : statusLabel,
   ].filter(Boolean);
 
@@ -1037,7 +1032,6 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
   };
 
   const handleJumpToDay = (dayIndex: number) => {
-    setActiveTravelTab(null);
     const nextDay = activeDayIndex === dayIndex ? null : dayIndex;
     setActiveDayIndex(nextDay);
     if (nextDay !== null) {
@@ -1402,34 +1396,16 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
         </section>
       )}
 
-      {/* Interactive Day Switcher Tabs */}
-      {(trip.days.length > 1 || hasTravelDays) && (
+      {/* Interactive Day Switcher Tabs (ADR-66 §1: unified Day 1..N, no separate outside travel tabs) */}
+      {trip.days.length > 1 && (
         <TravelerDayTabs
           sticky
           useTabRole={false}
           className="my-trips-day-tabs"
           ariaLabel="Điều hướng các ngày trong chuyến đi"
-          activeId={
-            activeTravelTab === "outbound"
-              ? "travel-outbound"
-              : activeTravelTab === "return"
-                ? "travel-return"
-                : activeDayIndex === null
-                  ? "all"
-                  : `day-${activeDayIndex}`
-          }
+          activeId={activeDayIndex === null ? "all" : `day-${activeDayIndex}`}
           tabs={[
             { id: "all", label: "Tất cả", count: trip.days.length, kind: "all" } satisfies TravelerDayTabItem,
-            ...(hasTravelDays
-              ? [
-                  {
-                    id: "travel-outbound",
-                    label: outboundDate ? `Ngày đi ${shortDayMonth(outboundDate)}` : "Ngày đi",
-                    kind: "travel" as const,
-                    controlsId: "trip-travel-outbound",
-                  },
-                ]
-              : []),
             ...trip.days.map(
               (day): TravelerDayTabItem => ({
                 id: `day-${day.dayIndex}`,
@@ -1440,33 +1416,13 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                 kind: "trip",
               }),
             ),
-            ...(hasTravelDays
-              ? [
-                  {
-                    id: "travel-return",
-                    label: returnDate ? `Ngày về ${shortDayMonth(returnDate)}` : "Ngày về",
-                    kind: "travel" as const,
-                    controlsId: "trip-travel-return",
-                  },
-                ]
-              : []),
           ]}
           onSelect={(id) => {
             if (id === "all") {
-              setActiveTravelTab(null);
               setActiveDayIndex(null);
               setSelectedDestinationId(null);
               return;
             }
-            if (id === "travel-outbound" || id === "travel-return") {
-              const kind = id === "travel-outbound" ? "outbound" : "return";
-              setActiveTravelTab(kind);
-              setActiveDayIndex(null);
-              const el = document.getElementById(`trip-travel-${kind}`);
-              if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-              return;
-            }
-            setActiveTravelTab(null);
             const dayNumber = Number(id.replace("day-", ""));
             const targetDay = trip.days.find((d) => d.dayIndex === dayNumber);
             if (!targetDay) return;
@@ -1515,22 +1471,8 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
           <section className="my-trips-itinerary" aria-label="Hành trình đã lưu">
             <TripWeatherProvider days={plannerDays} journeyPlan={trip.journey?.plan}>
             <div className="my-trips-days">
-              {accessLeg && (
-                <section
-                  id="trip-travel-outbound"
-                  data-testid="trip-travel-panel-outbound"
-                  className={`dt-day dt-travel-day${(activeDayIndex !== null || activeTravelTab === "return") ? " dt-day--dimmed my-trips-day-dimmed" : ""}`}
-                  aria-label="Ngày đi tới điểm tập kết"
-                >
-                  <div className="dt-travel-day-head">
-                    <span className="tv-day-tab-dot" style={{ background: "var(--tv-ink-3)" }} aria-hidden="true" />
-                    <h2>Ngày đi{outboundDate ? ` · ${dateLabel(outboundDate)}` : ""}</h2>
-                  </div>
-                  <TripsageAccessLegCard leg={accessLeg} only="outbound" inlineHeadingLevel={3} />
-                </section>
-              )}
               {trip.days.map((day) => {
-                const isDimmed = activeTravelTab !== null || (activeDayIndex !== null && activeDayIndex !== day.dayIndex);
+                const isDimmed = activeDayIndex !== null && activeDayIndex !== day.dayIndex;
                 const chosen = chosenLodgingByNight.get(day.dayIndex);
                 const nearbyForDay = (trip.nearbySuggestions ?? []).filter(
                   item => item.dayIndex === day.dayIndex && item.kind === "ACTIVITY",
@@ -1856,31 +1798,40 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                 };
 
                 return (
-                  <DayTimeline
-                    key={day.id}
-                    day={timelineDay}
-                    variant="full"
-                    dimmed={isDimmed}
-                    selectedDestinationId={selectedDestinationId}
-                    onSelectDestination={handleSelectDestination}
-                    onPreview={(target, trigger) => setPreview({ target, trigger })}
-                  />
+                  <Fragment key={day.id}>
+                    {day.dayIndex === 1 && accessLeg && (
+                      <div className={isDimmed ? "dt-day--dimmed my-trips-day-dimmed" : undefined}>
+                        <TripsageAccessLegCard
+                          leg={accessLeg}
+                          only="outbound"
+                          departDate={trip.startDate}
+                          returnDate={trip.endDate}
+                          inlineHeadingLevel={3}
+                        />
+                      </div>
+                    )}
+                    <DayTimeline
+                      day={timelineDay}
+                      variant="full"
+                      dimmed={isDimmed}
+                      selectedDestinationId={selectedDestinationId}
+                      onSelectDestination={handleSelectDestination}
+                      onPreview={(target, trigger) => setPreview({ target, trigger })}
+                    />
+                    {day.dayIndex === trip.days.length && accessLeg && (
+                      <div className={isDimmed ? "dt-day--dimmed my-trips-day-dimmed" : undefined}>
+                        <TripsageAccessLegCard
+                          leg={accessLeg}
+                          only="return"
+                          departDate={trip.startDate}
+                          returnDate={trip.endDate}
+                          inlineHeadingLevel={3}
+                        />
+                      </div>
+                    )}
+                  </Fragment>
                 );
               })}
-              {accessLeg && (
-                <section
-                  id="trip-travel-return"
-                  data-testid="trip-travel-panel-return"
-                  className={`dt-day dt-travel-day${(activeDayIndex !== null || activeTravelTab === "outbound") ? " dt-day--dimmed my-trips-day-dimmed" : ""}`}
-                  aria-label="Ngày về nhà"
-                >
-                  <div className="dt-travel-day-head">
-                    <span className="tv-day-tab-dot" style={{ background: "var(--tv-ink-3)" }} aria-hidden="true" />
-                    <h2>Ngày về{returnDate ? ` · ${dateLabel(returnDate)}` : ""}</h2>
-                  </div>
-                  <TripsageAccessLegCard leg={accessLeg} only="return" inlineHeadingLevel={3} />
-                </section>
-              )}
             </div>
             <TripPlanningNotes days={plannerDays} />
             <TravelSafetyNote />

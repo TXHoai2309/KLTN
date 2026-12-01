@@ -5,7 +5,6 @@ import type { RouteProvider } from "../trip-planner/planner-routes";
 import {
   missingOriginFields,
   resolveWayToHaGiang,
-  SYSTEM_SCHEDULED_DEFAULTS,
   tripJourneySchema,
 } from "./trip-origin-contract";
 import { referenceAdvisories } from "../reference-itinerary/reference-itinerary-extras";
@@ -53,28 +52,44 @@ describe("ADR-64 trip-origin contract & backward compatibility", () => {
   });
 });
 
-describe("ADR-64 coach return selection boundaries", () => {
+describe("ADR-64 / ADR-66 coach return selection boundaries", () => {
   it("picks 19:00 earliest evening coach when arriving well before 18:00", () => {
-    expect(selectReturnCoachDeparture(17 * 60)).toEqual({ departMinute: 19 * 60, nextMorning: false, label: "Tối 19:00" });
-    expect(selectReturnCoachDeparture(18 * 60)).toEqual({ departMinute: 19 * 60, nextMorning: false, label: "Tối 19:00" });
+    expect(selectReturnCoachDeparture(17 * 60)).toMatchObject({ departMinute: 19 * 60, nextMorning: false, label: "Tối 19:00", lateReturnAdvisory: null });
+    expect(selectReturnCoachDeparture(18 * 60)).toMatchObject({ departMinute: 19 * 60, nextMorning: false, label: "Tối 19:00", lateReturnAdvisory: null });
   });
 
   it("rounds evening slot cleanly after adding 60-minute buffer up to 22:00", () => {
-    expect(selectReturnCoachDeparture(19 * 60 + 10)).toEqual({ departMinute: 20 * 60 + 30, nextMorning: false, label: "Tối 20:30" });
-    expect(selectReturnCoachDeparture(21 * 60)).toEqual({ departMinute: 22 * 60, nextMorning: false, label: "Tối 22:00" });
+    expect(selectReturnCoachDeparture(19 * 60 + 10)).toMatchObject({ departMinute: 20 * 60 + 30, nextMorning: false, label: "Tối 20:30", lateReturnAdvisory: null });
+    expect(selectReturnCoachDeparture(21 * 60)).toMatchObject({ departMinute: 22 * 60, nextMorning: false, label: "Tối 22:00", lateReturnAdvisory: null });
   });
 
-  it("moves to 07:00 next morning when arrival + 60m exceeds 22:00", () => {
-    expect(selectReturnCoachDeparture(21 * 60 + 1)).toEqual({
-      departMinute: SYSTEM_SCHEDULED_DEFAULTS.coachReturnNextMorningDepartMinute,
-      nextMorning: true,
-      label: "Sáng hôm sau (07:00)",
+  it("keeps late return inside Day N with advisory instead of adding next-morning day when arrival + 60m exceeds 22:00 (ADR-66)", () => {
+    const lateEvening = selectReturnCoachDeparture(21 * 60 + 1);
+    expect(lateEvening).toMatchObject({
+      departMinute: 22 * 60 + 30,
+      nextMorning: false,
+      departNextDay: false,
+      spillsPastMidnight: false,
+      spillsPast2Am: false,
+      label: "Đêm muộn 22:30",
     });
+    expect(lateEvening.lateReturnAdvisory).toContain("22:30");
+
+    const pastMidnight = selectReturnCoachDeparture(24 * 60);
+    expect(pastMidnight).toMatchObject({
+      departMinute: 60,
+      nextMorning: false,
+      departNextDay: true,
+      spillsPastMidnight: true,
+      spillsPast2Am: false,
+      label: "Rạng sáng hôm sau (01:00)",
+    });
+    expect(pastMidnight.lateReturnAdvisory).toContain("01:00");
   });
 
-  it("returns null coach slot when hub arrival is missing or exceeds midnight", () => {
+  it("returns null coach slot when hub arrival is missing or negative", () => {
     expect(selectReturnCoachDeparture(null).departMinute).toBeNull();
-    expect(selectReturnCoachDeparture(24 * 60).departMinute).toBeNull();
+    expect(selectReturnCoachDeparture(-1).departMinute).toBeNull();
   });
 });
 

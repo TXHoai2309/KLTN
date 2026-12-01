@@ -1573,3 +1573,40 @@ Every journey form required a departure clock (`journey.departureMinute`) and, w
   6. Scope: the chat assistant only. Reference itineraries and the saved-trip origin modal keep system-scheduled clocks; saved trips still allow per-visit edits.
 - **Alternatives:** Ignore stated clocks (rejected by the owner: the system must adapt). Keep late driving a violation for traveler clocks (rejected: the traveler accepts the risk). Apply stated coach clocks only to own vehicles (rejected: day coaches exist).
 - **Consequences:** The journey carries `travelerClocks` (`DEPARTURE`, `RETURN`) in its JSON; no migration. Edits of a saved trip in `/trips/[id]/edit` still check late driving as a violation (not changed by this ADR). Tests: `tripsage-departure-advice.vitest.test.ts`.
+
+## ADR-66 — Unified Day 1..N timeline, flexible late-night return, verified far-origin multi-modal access, and nullable strict-tool clocks (2026-12-01)
+
+- **Status:** Accepted by the owner (2026-12-01, grilling rounds Q1–Q14 from production transcript `a3f42460-799e-484e-b1e1-c328f802d612`). Amends ADR-64 §2–§5 and ADR-65 §2–§5.
+- **Date:** 2026-12-01
+
+### Context
+
+Production testing surfaced seven tightly coupled flaws:
+1. OpenAI Responses API `.strict()` tool schemas zero-filled omitted numeric fields (`departureMinute: 0`, `returnDepartureMinute: 0`, `budgetCap: 0`), causing `recordTripInfo` to treat `0` as a traveler-chosen `00:00` clock, breaking `resetClocks`, forcing `nextMorning: true` return coaches, and inflating 4-day round trips into 5–6 days (and 5 meal days).
+2. UI surfaces (`/assistant`, `/trips/[id]`, `/trips/suggested/[slug]`) synthesized separate `Ngày đi (-1d)` / `Ngày về (+1d)` tabs outside `Ngày 1..N`, conflicting with how travelers count whole-trip days and blocking mixed transit + sightseeing or morning rest on Day 1.
+3. Coach access legs hardcoded Hà Nội's 7 h 30 min duration with no routed road distance for other provinces (e.g. Thái Bình → Hà Giang).
+4. Suggested trips (`/trips/suggested/[slug]`) offered only `COACH` and `OWN_VEHICLE` even for far origins like TP.HCM, whereas blindly gating flights on distance (`>= 350 km`) would falsely suggest flights for origins without a nearby airport flying to `HAN`.
+5. `searchFlights` checked `currentJourney.origin` (the Hà Nội/Hà Giang hub) instead of `tripInfo.homeCity` (triggering `ALREADY_NEAR_HAN`), and `data-flights`/`data-hotels` parts were streamed without DB persistence, wiping prices and booking links on reload.
+
+### Decision
+
+1. **Unified `Ngày 1..N` timeline across all surfaces:** Retire separate `Ngày đi / Ngày về` tabs outside `Ngày 1..N`. Outbound access legs attach at the top of Day 1 (with flexible arrival preparation / optional morning rest set via conversation), and return access legs attach at the bottom of Day N. Overnight sleeper-bus legs before Day 1 or after Day N do not add extra hotel nights or extra meal days.
+2. **Flexible late-night return (never silently add days):** Default Day N balancing aims for the evening return window (`19:00–22:00` coach / `<= 22:30` home arrival). When keeping stops pushes return past midnight (including past `02:00`), still schedule within `Ngày 1..N`, emit a non-blocking **Late-return advisory** with the expected late clock, and have the assistant explicitly ask whether the traveler wants to trim Day N to return earlier. Only extend by a night when the traveler asks.
+3. **Routed province road distance for Coach & Own Vehicle:** Route `homeOrigin → TP Hà Giang` via the routing provider for `COACH` as well as `OWN_VEHICLE` to show real road km and estimated coach duration (car duration × bus factor instead of hardcoded 7 h 30 min). Keep `ADR-52` price honesty: corridors absent from `docs/fixtures/price-reference-ha-giang.md` report `"Chưa có giá tham khảo"` alongside an external search link.
+4. **Two-layer airport verification & multi-modal Suggested Trips:** Support `FLIGHT_COACH` and `TRAIN_COACH` on `/trips/suggested/[slug]` (and `/assistant`) for far origins (`>= 350 km` from Hà Nội). Before offering flights, verify both (a) a non-northern airport (`!= HAN/HPH/VDO`) within `<= 120 km` of the origin, and (b) cached SerpApi `google_flights` route availability to `HAN` (with honest fallback if SerpApi is unavailable; fall back to train/coach on `NO_RESULTS`). When a far-origin traveler opens a short suggested trip (`<= 2` days), still render its preview honestly and display a compact recommendation linking to longer published suggested trips (`3–4+` days).
+5. **Nullable strict-tool fields & `resetClocks` safety:** Optional numeric tool fields (`departureMinute`, `returnDepartureMinute`, `firstDayStartMinute`, `budgetCap`, `fuelVndPerLiter`) use `.nullable().optional()` so OpenAI `.strict()` passes `null` instead of `0`. `resetClocks: true` always clears traveler clocks unless the traveler's latest turn explicitly states a clock; `0` (`00:00`) is ignored unless midnight was stated.
+6. **Persistent flight/hotel cards & compact external links:** Resolve `searchFlights` departure airport from `homeCity` first (falling back to confirmed origin only when no far `homeCity` exists), persist `data-flights` / `data-hotels` in `AssistantConversation` parts, and add one compact inline external-search row (`Google Flights ↗ · Skyscanner ↗ · Traveloka ↗`, `dsvn.vn ↗`, `Vexere ↗`) directly on access-leg cards following `design-taste-frontend` app-screen compactness (flat surface, 1px hairline, `tabular-nums`, no tall button stacks).
+7. **Full-day balance & conversational warmth:** Keep Constraint Validator invariants unchanged; fix stale `2/3/4` pace hints, weave existing nearby Google Places (`địa điểm nên ghé`) inline without affecting Validator results, and lift the 3-sentence assistant prose cap so replies naturally recap edits, share practical destination/prep tips, and invite follow-up adjustments.
+
+### Alternatives
+
+- Keep separate `Ngày đi / Ngày về` tabs and only relabel them: rejected by the owner; travelers count whole trips as `Ngày 1..N` and expect travel days to flex with rest/sightseeing.
+- Hard-cutoff late return at `02:00` and auto-add a hotel night: rejected by the owner; even past `02:00`, schedule with a clear advisory and ask the traveler if they prefer returning earlier.
+- Gate flight suggestions purely on `>= 350 km`: rejected by the owner; origins without a nearby airport serving `HAN` would receive invalid flight suggestions.
+- Add a Day 1 "morning rest" form toggle on `/trips/suggested/[slug]`: rejected by the owner; keep that preference conversational rather than adding form controls.
+
+### Consequences
+
+- No Prisma migration required: `wayToHaGiang`, `accessLeg`, `tripInfo`, `advisories`, and persisted `AssistantConversation` data parts live in existing JSON structures and client-safe contracts (backward-compatible with existing saved trips).
+- SerpApi airport route verification on `/trips/suggested/[slug]` uses a bounded server-side cache keyed by `(originAirport, date)` so changing group size or vehicle does not re-query SerpApi.
+- Existing tests asserting separate `Ngày đi / Ngày về` tabs, `00:00` zero-filled clock behavior, or 2-option-only `WayToHaGiang` must be updated alongside new regression tests.

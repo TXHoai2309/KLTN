@@ -14,6 +14,12 @@ import {
   type CoachLegSummary,
   type OwnVehicleLegSummary,
 } from "../trip-origin/system-scheduled-journey";
+import {
+  checkDepartureAirportAvailability,
+  type AirportAvailabilityResult,
+} from "../tripsage-chat/airport-availability";
+import type { FlightLookup } from "../tripsage-chat/tripsage-serpapi-flights";
+import { isFarOriginFromHaNoi } from "../tripsage-chat/vietnam-airports";
 
 /** A reference day as stored: fixed stop order, optional ADR-62 window, optional per-stop duration. */
 export type ReferencePlanDay = {
@@ -41,6 +47,8 @@ export type ReferencePlanDependencies = {
   routes: RouteProvider;
   /** Stored routing results for the current destination revisions; a hit is a real routed leg, a miss asks `routes`. */
   travelLookup?: (transport: "MOTORCYCLE" | "CAR", candidates: readonly PlannerCandidate[]) => Promise<TravelTimeCacheBundle | null>;
+  /** ADR-66 §4: optional SerpApi flight lookup for two-layer airport verification on far origins. */
+  flightLookup?: FlightLookup | null;
   routeTimeoutMs?: number;
 };
 
@@ -71,6 +79,8 @@ export type ReferencePlan = {
   wayToHaGiang?: WayToHaGiang;
   coach?: CoachLegSummary | null;
   ownVehicle?: OwnVehicleLegSummary | null;
+  /** ADR-66 §4: two-layer airport availability check for far origins (>= 350 km from Hà Nội). */
+  flightAvailability?: AirportAvailabilityResult | null;
   warnings?: Awaited<ReturnType<typeof planJourney>>["warnings"];
 };
 
@@ -118,9 +128,25 @@ export async function planReferenceItinerary(source: ReferencePlanSource, option
   const provider = cachedFirst(deps.routes, bundle);
 
   if (options.wayToHaGiang !== undefined || options.origin !== undefined) {
-    const way = options.wayToHaGiang ?? "COACH";
+    let way = options.wayToHaGiang ?? "COACH";
     const homeOrigin = options.origin ?? haNoiDefaultOrigin();
     const isSampleOrigin = options.isSampleOrigin ?? !options.origin;
+    let flightAvailability: AirportAvailabilityResult | null = null;
+    if (!isSampleOrigin && options.origin && isFarOriginFromHaNoi(options.origin)) {
+      const [y, m, d] = options.startDate.split("-").map(Number) as [number, number, number];
+      const returnDate = new Date(Date.UTC(y, m - 1, d + Math.max(0, source.durationDays - 1))).toISOString().slice(0, 10);
+      flightAvailability = await checkDepartureAirportAvailability({
+        origin: options.origin,
+        departureDate: options.startDate,
+        returnDate,
+        flightLookup: deps.flightLookup,
+      });
+      if (way === "FLIGHT_COACH" && !flightAvailability.canFly) {
+        way = "TRAIN_COACH";
+      }
+    } else if (way === "FLIGHT_COACH" || way === "TRAIN_COACH") {
+      way = "COACH";
+    }
     const scheduled = await planSystemScheduledJourney({
       startDate: options.startDate,
       transport: options.transport,
@@ -132,6 +158,7 @@ export async function planReferenceItinerary(source: ReferencePlanSource, option
       sourceDays: sourceDaysWithCandidates,
       provider,
       routeTimeoutMs: deps.routeTimeoutMs,
+      flightCheck: flightAvailability,
     });
     applyStopStatuses(scheduled.days, scheduled.stopStatuses);
     const passes = unavailableDestinationIds.length === 0 && scheduled.checks.every(check => check.status === "PASS");
@@ -146,6 +173,7 @@ export async function planReferenceItinerary(source: ReferencePlanSource, option
       wayToHaGiang: scheduled.wayToHaGiang,
       coach: scheduled.coach,
       ownVehicle: scheduled.ownVehicle,
+      flightAvailability,
       warnings: scheduled.warnings,
     };
   }

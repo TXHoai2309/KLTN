@@ -95,7 +95,7 @@ describe("pinned items (ADR-47)", () => {
     expect(items).toHaveLength(1);
     expect(shareablePins(items)).toEqual([]);
     const html = renderToStaticMarkup(createElement(TripsageAccessLegCard, { leg: items[0]!.kind === "ACCESS" ? items[0]!.leg : (null as never), only: "outbound" }));
-    expect(html).toContain("Trước ngày 1 · Đà Nẵng → Hà Nội (bến xe Mỹ Đình)");
+    expect(html).toContain("Chặng đi · Đà Nẵng → Hà Nội (bến xe Mỹ Đình)");
     expect(html).toContain("chưa có giá");
     expect(hubAt({ latitude: 21.0287, longitude: 105.7782 })?.id).toBe("HA_NOI");
     expect(hubAt({ latitude: 16.05, longitude: 108.2 })).toBeNull();

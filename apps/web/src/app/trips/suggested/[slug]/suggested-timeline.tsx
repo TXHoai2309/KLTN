@@ -8,10 +8,11 @@ import {
   BedDouble,
   Bus,
   CalendarClock,
-  Coffee,
   MoonStar,
+  Plane,
   StickyNote,
   Sunrise,
+  TrainFront,
 } from "lucide-react";
 import { TravelerDayTabs, type TravelerDayTabItem } from "@/components/traveler-ui/traveler-day-tabs";
 import {
@@ -24,6 +25,7 @@ import {
   type DayTimelineStop,
 } from "@/components/trip-timeline/day-timeline";
 import { PlacePreviewModal } from "@/components/place-preview/place-preview-modal";
+import { buildAccessLegBookingLinks } from "@/components/tripsage-chat/booking-links";
 import {
   ItineraryOriginDepartureCard,
   ItineraryOriginReturnCard,
@@ -34,7 +36,8 @@ import { BREAKFAST_MINUTES, MORNING_DEPARTURE_MINUTE } from "@/modules/trip-plan
 import type { PlannerDay } from "@/modules/trip-planner/planner-contract";
 import type { JourneyPlan } from "@/modules/trip-origin/journey-route-contract";
 import type { CoachLegSummary, OwnVehicleLegSummary } from "@/modules/trip-origin/system-scheduled-contract";
-import type { WayToHaGiang } from "@/modules/trip-origin/trip-origin-contract";
+import { isHubTransferWay, type WayToHaGiang } from "@/modules/trip-origin/trip-origin-contract";
+import { formatDurationVi } from "@/modules/tripsage-chat/tripsage-access-leg";
 import { planningAdvisoryText } from "@/modules/trip-weather/trip-weather-panel";
 import { formatMinute } from "@/modules/trip-weather/sun-times";
 import { lunchAnchorIndex } from "@/modules/reference-itinerary/reference-itinerary-slots";
@@ -119,63 +122,165 @@ function DayAdvisoriesBlock({
   );
 }
 
-function CoachOutboundCard({ coach }: { coach: CoachLegSummary }) {
+function SuggestedAccessLinksRow({
+  coach,
+  direction,
+  departDate,
+  returnDate,
+}: {
+  coach: CoachLegSummary;
+  direction: "outbound" | "return";
+  departDate?: string | null;
+  returnDate?: string | null;
+}) {
+  const segments = direction === "outbound" ? coach.accessLeg.outbound : coach.accessLeg.return;
+  const links = buildAccessLegBookingLinks({
+    segments,
+    homeCity: coach.homeLabel,
+    departDate,
+    returnDate,
+    travelers: coach.accessLeg.travelers,
+  });
+  if (links.length === 0) return null;
+  return (
+    <div className="tripsage-access-links" data-testid={`sg-${direction}-booking-links`}>
+      <span className="tripsage-access-links-label">Tra vé:</span>
+      <span className="tripsage-access-links-items">
+        {links.map((link, index) => (
+          <span key={link.label} className="tripsage-access-links-item">
+            {index > 0 && <span className="tripsage-access-links-sep" aria-hidden="true">·</span>}
+            <a
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={link.primary ? "tripsage-access-link is-primary" : "tripsage-access-link"}
+            >
+              {link.label} ↗
+            </a>
+          </span>
+        ))}
+      </span>
+      <span className="tripsage-access-links-disclaimer">Liên kết tham khảo ngoài · không bán vé</span>
+    </div>
+  );
+}
+
+function CoachOutboundCard({
+  coach,
+  departDate,
+  returnDate,
+}: {
+  coach: CoachLegSummary;
+  departDate?: string | null;
+  returnDate?: string | null;
+}) {
+  const isFlight = coach.multiModal?.kind === "FLIGHT_COACH";
+  const isTrain = coach.multiModal?.kind === "TRAIN_COACH";
+  const kmText = coach.outbound.distanceKm ? ` · ~${coach.outbound.distanceKm.toLocaleString("vi-VN")} km` : "";
+  const durText = coach.outbound.durationMinutes > 0 ? ` (~${formatDurationVi(coach.outbound.durationMinutes)})` : "";
+  const titleText = isFlight
+    ? `Máy bay (${coach.multiModal?.airportCode ?? "—"} → HAN) + Xe khách lên TP Hà Giang`
+    : isTrain
+      ? `Tàu hỏa (${coach.homeLabel} → Hà Nội) + Xe khách lên TP Hà Giang`
+      : `Xe khách lên TP Hà Giang · ${coach.homeLabel} → ${coach.hubLabel}`;
+  const isOvernight = coach.outbound.departDate < coach.outbound.arriveDate;
+
   return (
     <section id="sg-outbound-coach" className="sg-access-card" aria-labelledby="sg-outbound-coach-title">
       <div className="sg-access-head">
         <span id="sg-outbound-coach-title" className="sg-access-title">
-          <Bus size={16} aria-hidden="true" />
-          Xe khách lên TP Hà Giang · {coach.homeLabel} → {coach.hubLabel}
+          {isFlight ? <Plane size={16} aria-hidden="true" /> : isTrain ? <TrainFront size={16} aria-hidden="true" /> : <Bus size={16} aria-hidden="true" />}
+          {titleText}
         </span>
-        <span className="sg-access-badge">Giờ xe dự kiến, kiểm tra với nhà xe</span>
+        <span className="sg-access-badge">
+          {isFlight || isTrain ? "Giờ dự kiến, kiểm tra khi đặt vé" : "Giờ xe dự kiến, kiểm tra với nhà xe"}
+        </span>
       </div>
       <p className="sg-access-schedule">
-        Tối hôm trước ({viShortDate(coach.outbound.departDate)}): khởi hành ~{clock(coach.outbound.departMinute)} · Tới TP Hà Giang sáng ngày 1 ({viShortDate(coach.outbound.arriveDate)}): ~{clock(coach.outbound.arriveMinute)}
+        {isFlight || isTrain ? (
+          <>
+            Chặng 1 ({coach.homeLabel} → Hà Nội) nối xe đêm Hà Nội → TP Hà Giang ({viShortDate(coach.outbound.departDate)} ~{clock(coach.outbound.departMinute)}{kmText}{durText}) → tới TP Hà Giang sáng Ngày 1 ({viShortDate(coach.outbound.arriveDate)}): ~{clock(coach.outbound.arriveMinute)}
+          </>
+        ) : (
+          <>
+            {isOvernight ? `Tối hôm trước (${viShortDate(coach.outbound.departDate)})` : `Sáng Ngày 1 (${viShortDate(coach.outbound.departDate)})`}: khởi hành ~{clock(coach.outbound.departMinute)}{kmText}{durText} · Tới TP Hà Giang ({viShortDate(coach.outbound.arriveDate)}): ~{clock(coach.outbound.arriveMinute)}
+          </>
+        )}
       </p>
+      {coach.multiModal?.flightNote && (
+        <p className="sg-access-note">{coach.multiModal.flightNote}</p>
+      )}
       <p className="sg-access-note">
-        Chặng xe khách chỉ để ước tính lộ trình và chi phí, không tính vào thời gian tự lái trong Hà Giang. Đêm trên xe không tính là đêm lưu trú.
+        Chặng đi gắn ở đầu Ngày 1 để ước tính lộ trình và chi phí, không tính vào thời gian tự lái trong Hà Giang. Đêm ngủ trên xe không tính là đêm lưu trú.
       </p>
+      <SuggestedAccessLinksRow coach={coach} direction="outbound" departDate={departDate} returnDate={returnDate} />
     </section>
   );
 }
 
-function CoachReturnCard({ coach }: { coach: CoachLegSummary }) {
-  const { arrivalAtHubMinute, departDate, departMinute, arriveMinute, arriveDate, nextMorning } = coach.return;
+function CoachReturnCard({
+  coach,
+  departDate,
+  returnDate,
+}: {
+  coach: CoachLegSummary;
+  departDate?: string | null;
+  returnDate?: string | null;
+}) {
+  const { arrivalAtHubMinute, departDate: retDepDate, departMinute, arriveMinute, arriveDate, nextMorning, lateReturnAdvisory, distanceKm } = coach.return;
+  const isFlight = coach.multiModal?.kind === "FLIGHT_COACH";
+  const isTrain = coach.multiModal?.kind === "TRAIN_COACH";
+  const kmText = distanceKm ? ` · ~${distanceKm.toLocaleString("vi-VN")} km` : "";
+  const titleText = nextMorning
+    ? "Nghỉ đêm tại TP Hà Giang · Xe khách về sáng hôm sau"
+    : isFlight
+      ? `Xe khách về Hà Nội + Máy bay về ${coach.homeLabel}`
+      : isTrain
+        ? `Xe khách về Hà Nội + Tàu hỏa về ${coach.homeLabel}`
+        : `Xe khách về ${coach.homeLabel}`;
+
   return (
     <section
       id="sg-return-coach"
-      className={`sg-access-card${nextMorning ? " sg-access-card--overnight" : ""}`}
+      className={`sg-access-card${nextMorning || lateReturnAdvisory ? " sg-access-card--overnight" : ""}`}
       aria-labelledby="sg-return-coach-title"
     >
       <div className="sg-access-head">
         <span id="sg-return-coach-title" className="sg-access-title">
-          <Bus size={16} aria-hidden="true" />
-          {nextMorning ? "Nghỉ đêm tại TP Hà Giang · Xe khách về sáng hôm sau" : `Xe khách về ${coach.homeLabel}`}
+          {isFlight ? <Plane size={16} aria-hidden="true" /> : isTrain ? <TrainFront size={16} aria-hidden="true" /> : <Bus size={16} aria-hidden="true" />}
+          {titleText}
         </span>
-        <span className="sg-access-badge">Giờ xe dự kiến, kiểm tra với nhà xe</span>
+        <span className="sg-access-badge">
+          {isFlight || isTrain ? "Giờ dự kiến, kiểm tra khi đặt vé" : "Giờ xe dự kiến, kiểm tra với nhà xe"}
+        </span>
       </div>
 
       {arrivalAtHubMinute != null && (
         <p className="sg-access-schedule">
           Về tới điểm tập kết {coach.hubLabel} khoảng ~{clock(arrivalAtHubMinute)}
-          {departMinute != null && departDate && (
+          {departMinute != null && retDepDate && (
             <>
-              {" · "}Lên xe lúc ~{clock(departMinute)} ngày {viShortDate(departDate)}
-              {arriveMinute != null && arriveDate ? ` (dự kiến về tới ${coach.homeLabel} ~${clock(arriveMinute)} ngày ${viShortDate(arriveDate)})` : ""}
+              {" · "}Lên xe lúc ~{clock(departMinute)} ngày {viShortDate(retDepDate)}{kmText}
+              {arriveMinute != null && arriveDate ? ` (dự kiến tới ${isFlight || isTrain ? "Hà Nội" : coach.homeLabel} ~${clock(arriveMinute)} ngày ${viShortDate(arriveDate)})` : ""}
             </>
           )}
         </p>
       )}
 
-      {nextMorning ? (
+      {lateReturnAdvisory ? (
+        <div className="tripsage-access-advisory" data-testid="sg-late-return-advisory" role="note">
+          {lateReturnAdvisory}
+        </div>
+      ) : nextMorning ? (
         <div className="sg-access-banner" role="note">
-          Về tới TP Hà Giang đã qua giờ đón xe tối (19:00–22:00 với 60 phút đệm). Hệ thống xếp nghỉ thêm 1 đêm tại TP Hà Giang và đi xe khách lúc ~07:00 sáng hôm sau; bảng chi phí đã cộng thêm 1 đêm nghỉ.
+          Chuyến về xếp sáng hôm sau (~07:00) theo yêu cầu; bảng chi phí đã cộng thêm 1 đêm nghỉ tại TP Hà Giang.
         </div>
       ) : (
         <p className="sg-access-note">
           Đã chừa 60 phút đệm sau khi về bến TP Hà Giang để trả xe và chuẩn bị lên xe khách buổi tối (19:00–22:00).
         </p>
       )}
+      <SuggestedAccessLinksRow coach={coach} direction="return" departDate={departDate} returnDate={returnDate} />
     </section>
   );
 }
@@ -223,26 +328,28 @@ export function SuggestedTimeline({
   const [previewTrigger, setPreviewTrigger] = useState<HTMLElement | null>(null);
 
   const lastDay = timeline.days.length;
+  const firstTripDate = timeline.days[0]?.date ?? timeline.startDate ?? null;
+  const lastTripDate = timeline.days.at(-1)?.date ?? firstTripDate;
+  const hubTransfer = isHubTransferWay(wayToHaGiang);
   const outbound = timeline.journeyPlan?.legs.find(leg => leg.kind === "OUTBOUND");
   const returning = timeline.journeyPlan?.legs.find(leg => leg.kind === "RETURN");
   const names = new Map(timeline.days.flatMap(day => day.stops.map(stop => [stop.destination.id, stop.destination.name] as const)));
 
+  // ADR-66 §1: Unified Day 1..N tabs only — outbound & return transit attach inside Day 1 / Day N.
   const dayTabs: TravelerDayTabItem[] = [
     { id: "all", label: "Tất cả", kind: "all" },
-    ...(wayToHaGiang === "COACH" && coach ? [{ id: "sg-outbound-coach", label: "Lên TP Hà Giang", kind: "travel" as const }] : []),
     ...timeline.days.map(day => ({
       id: `sg-day-${day.day}`,
       label: day.journeyDayKind === "OUTBOUND_ONLY"
-        ? "Ngày đi"
+        ? `Ngày ${day.day} (Di chuyển)`
         : day.journeyDayKind === "RETURN_ONLY"
-          ? "Ngày về"
-          : `Ngày ${day.day - dayOffset}`,
+          ? `Ngày ${day.day} (Về)`
+          : `Ngày ${day.day}`,
       dayNumber: day.day,
       date: day.date,
       count: day.stops.length > 0 ? day.stops.length : undefined,
-      kind: day.journeyDayKind === "OUTBOUND_ONLY" || day.journeyDayKind === "RETURN_ONLY" ? ("travel" as const) : ("trip" as const),
+      kind: "trip" as const,
     })),
-    ...(wayToHaGiang === "COACH" && coach ? [{ id: "sg-return-coach", label: "Về bằng xe khách", kind: "travel" as const }] : []),
   ];
 
   function handleSelectTab(id: string) {
@@ -273,8 +380,6 @@ export function SuggestedTimeline({
         </div>
       )}
 
-      {wayToHaGiang === "COACH" && coach && <CoachOutboundCard coach={coach} />}
-
       {timeline.days.map((day, index) => {
         const info = dayInfo.find(item => item.dayIndex === day.day - dayOffset) ?? null;
         const prevInfo = index > 0 ? dayInfo.find(item => item.dayIndex === timeline.days[index - 1]!.day - dayOffset) ?? null : null;
@@ -302,7 +407,7 @@ export function SuggestedTimeline({
           );
         } else {
           if (day.day === 1) {
-            if (wayToHaGiang === "COACH" && coach) {
+            if (hubTransfer && coach) {
               const hubLabel = coach.hubLabel;
               const startFromHub = outbound?.startMinute ?? origin?.departureMinute ?? null;
               departureCard = (
@@ -335,7 +440,7 @@ export function SuggestedTimeline({
             }
           }
           if (day.day === lastDay) {
-            if (wayToHaGiang === "COACH" && coach) {
+            if (hubTransfer && coach) {
               returnCard = (
                 <ItineraryOriginReturnCard
                   originLabel={coach.hubLabel}
@@ -435,7 +540,7 @@ export function SuggestedTimeline({
           localDate: day.date,
           routeLabel: resolveDayRouteLabel({
             dayIndex: day.day,
-            originLabel: wayToHaGiang === "COACH" ? "TP Hà Giang" : origin?.label,
+            originLabel: hubTransfer ? "TP Hà Giang" : origin?.label,
             previousOvernightArea: prevInfo?.overnightTown ?? null,
             previousDayOutboundOnly: index > 0 && timeline.days[index - 1]!.journeyDayKind === "OUTBOUND_ONLY",
             overnightArea: info?.overnightTown ?? null,
@@ -470,6 +575,9 @@ export function SuggestedTimeline({
 
         return (
           <div key={day.day} id={`sg-day-${day.day}`} className="sg-day-block">
+            {day.day === 1 && hubTransfer && coach && (
+              <CoachOutboundCard coach={coach} departDate={firstTripDate} returnDate={lastTripDate} />
+            )}
             <DayTimeline
               day={dtDay}
               variant="full"
@@ -503,11 +611,12 @@ export function SuggestedTimeline({
                 )}
               </div>
             )}
+            {day.day === lastDay && hubTransfer && coach && (
+              <CoachReturnCard coach={coach} departDate={firstTripDate} returnDate={lastTripDate} />
+            )}
           </div>
         );
       })}
-
-      {wayToHaGiang === "COACH" && coach && <CoachReturnCard coach={coach} />}
 
       <PlacePreviewModal
         target={previewTarget}

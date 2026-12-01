@@ -57,6 +57,8 @@ import {
   JOURNEY_MISSING_LABELS,
   SYSTEM_SCHEDULED_DEFAULTS,
   haGiangCityHubOrigin,
+  haNoiDefaultOrigin,
+  isHubTransferWay,
   isNearHaGiangHub,
   missingOriginFields,
   originSelectionSchema,
@@ -70,6 +72,7 @@ import {
   coachOutboundFor,
   computeCoachHubDepartMinute,
   computeOwnVehicleOutboundPlan,
+  routeCoachRoadFromOrigin,
 } from "../trip-origin/system-scheduled-journey";
 import { cleanOriginCandidateLabel, deduplicateOriginResults, type OriginSearchOutcome } from "../trip-origin/origin-search-contract";
 import { vietnamCoverageAt } from "../trip-origin/vietnam-coverage";
@@ -411,28 +414,45 @@ export function nearestReasonableSaturday(now: Date): string {
   return utc.toISOString().slice(0, 10);
 }
 
-const recordInputSchema = tripInfoSchema.omit({ assumedFields: true, returnDeadlineMinute: true, firstDayStartMinute: true }).extend({
-  transport: tripInfoSchema.shape.transport.describe("MOTORCYCLE (xe máy) hoặc CAR (ô tô)."),
-  durationDays: tripInfoSchema.shape.durationDays.describe("Số ngày tham quan ở Hà Giang, 1-14, tính từ điểm xuất phát/điểm tập kết."),
-  startDate: tripInfoSchema.shape.startDate.describe("Ngày bắt đầu tham quan YYYY-MM-DD, không ở quá khứ."),
-  tripStartDate: tripInfoSchema.shape.tripStartDate.describe("Ngày khởi hành cả chuyến (kể cả ngày di chuyển đi) YYYY-MM-DD."),
-  tripEndDate: tripInfoSchema.shape.tripEndDate.describe("Ngày về đến nhà của cả chuyến YYYY-MM-DD."),
-  interests: tripInfoSchema.shape.interests.describe(`Sở thích: ${INTEREST_VALUES.join(", ")}.`),
-  pace: tripInfoSchema.shape.pace.describe(`Nhịp đi: ${PACE_VALUES.join(", ")} (2/3/4 điểm mỗi ngày).`),
-  travelers: tripInfoSchema.shape.travelers.describe("Số người đi, 1-20."),
-  lunchMinutes: tripInfoSchema.shape.lunchMinutes.describe("Độ dài nghỉ trưa người dùng muốn, 60-120 phút."),
-  dayEndMinute: tripInfoSchema.shape.dayEndMinute.describe("Giờ muộn nhất kết thúc tham quan mỗi ngày, phút trong ngày, 900-1080 (15:00-18:00)."),
-  wayToHaGiang: tripInfoSchema.shape.wayToHaGiang.describe("Cách lên Hà Giang người dùng chọn: COACH (xe khách tới TP Hà Giang, mặc định) hoặc OWN_VEHICLE (tự đi xe từ điểm xuất phát)."),
-  dayWindows: tripInfoSchema.shape.dayWindows.describe("Khung giờ tham quan riêng của từng ngày khi người dùng nói rõ (ví dụ 'ngày 2 dậy 5h săn mây' = [{ day: 2, startMinute: 300 }], 'ngày 3 đi tới 20h' = [{ day: 3, endMinute: 1200 }]). Phút trong ngày 300-1260 (05:00-21:00). Ngày không ghi giữ mặc định 08:00-18:00. Điểm vẫn phải nằm trong giờ mở cửa. Gửi [] để bỏ."),
-  departureMinute: tripInfoSchema.shape.departureMinute.describe("CHỈ ghi khi người dùng TỰ nói giờ muốn đi ngày 1 (ADR-65), phút trong ngày 0-1439 (ví dụ 'đi 5h' = 300, 'xe sáng 7h30' = 450). Xe khách: giờ xe rời nơi xuất phát (giờ dự kiến); tự lái: giờ rời nơi xuất phát. Không nói thì để trống, hệ thống tự xếp."),
-  returnDepartureMinute: tripInfoSchema.shape.returnDepartureMinute.describe("CHỈ ghi khi người dùng TỰ nói giờ muốn về (ADR-65), phút trong ngày 0-1439. Xe khách: giờ xe về rời TP Hà Giang (trước 12:00 nghĩa là chuyến sáng hôm sau, giờ dự kiến); tự lái: giờ bắt đầu chạy về khi ngày cuối chỉ di chuyển. Không nói thì để trống, hệ thống tự xếp."),
-  resetClocks: z.boolean().optional().describe("Ghi true khi người dùng muốn bỏ giờ đi/về đã chọn để hệ thống tự xếp lại."),
-  mustIncludeDestinationIds: tripInfoSchema.shape.mustIncludeDestinationIds.describe("Danh sách id điểm bắt buộc phải có trong lịch (tối đa 4, chỉ dùng id lấy từ listDestinations; gửi [] để bỏ điểm bắt buộc)."),
-  homeCity: tripInfoSchema.shape.homeCity.describe("Thành phố người dùng đang sống (chỉ tên), ví dụ TP Hồ Chí Minh."),
-  mealSuggestionsDeclined: tripInfoSchema.shape.mealSuggestionsDeclined.describe("Ghi true khi người dùng từ chối gợi ý tìm quán ăn để không hỏi lại trong chuyến này."),
-  lodgingKind: tripInfoSchema.shape.lodgingKind.describe("Loại chỗ ở người dùng thích (HOTEL khách sạn, HOMESTAY, GUESTHOUSE nhà nghỉ bình dân, ANY không quan trọng)."),
-  flightDeclined: tripInfoSchema.shape.flightDeclined.describe("Ghi true khi người dùng từ chối đi máy bay ra Hà Nội để không tra vé máy bay cho chuyến này."),
-  overnightAreas: tripInfoSchema.shape.overnightAreas.describe("CHỈ ghi khi người dùng trực tiếp nói rõ muốn nghỉ/ngủ đêm ngày N ở khu vực X hoặc bấm chip nghỉ đêm (ví dụ [{ afterDay: 2, area: 'Đồng Văn' }]); TUYỆT ĐỐI KHÔNG tự đặt để rút ngắn chặng về (hãy bớt/đổi điểm ngày cuối); gửi [] để bỏ."),
+/** True when the traveler's message explicitly mentions a clock time (guards against OpenAI .strict() zero-filling). */
+function textExplicitlyStatesClock(text?: string | null): boolean {
+  if (!text) return false;
+  return /(?:\b(?:[01]?\d|2[0-3])\s*(?:h\d{0,2}|gi[oờ]\s*\d{0,2}|:\s*[0-5]\d)\b|\bn[uử]a\s*đ[eê]m\b|\b12\s*h\s*đ[eê]m\b|\bs[aá]ng\s+h[oô]m\s+sau\b|\br[aạ]ng\s+s[aá]ng\b)/iu.test(text);
+}
+
+/** True only when the traveler explicitly stated midnight (00:00 / 0h / nửa đêm / 12h đêm). */
+function textExplicitlyStatesMidnight(text?: string | null): boolean {
+  if (!text) return false;
+  return /(?:\b0?0\s*(?::\s*00|h\b|gi[oờ]\b)|\bn[uử]a\s*đ[eê]m\b|\b12\s*(?:h|gi[oờ])\s*đ[eê]m\b)/iu.test(text);
+}
+
+/**
+ * ADR-66 §5: Optional fields accept `.nullable().optional()` so OpenAI Responses API `.strict()` emits `null`
+ * instead of zero-filling numeric fields to `0` (which previously locked `00:00` clocks and broke `resetClocks`).
+ */
+const recordInputSchema = z.object({
+  transport: tripInfoSchema.shape.transport.unwrap().nullable().optional().describe("MOTORCYCLE (xe máy) hoặc CAR (ô tô). Để null nếu không đổi."),
+  durationDays: tripInfoSchema.shape.durationDays.unwrap().nullable().optional().describe("Tổng số ngày của chuyến đi (Ngày 1..N), 1-14. Để null nếu không đổi."),
+  startDate: tripInfoSchema.shape.startDate.unwrap().nullable().optional().describe("Ngày bắt đầu Ngày 1 (YYYY-MM-DD), không ở quá khứ. Để null nếu không đổi."),
+  tripStartDate: tripInfoSchema.shape.tripStartDate.unwrap().nullable().optional().describe("Ngày khởi hành cả chuyến (YYYY-MM-DD); với xe khách đêm lên trước Ngày 1 giữ bằng startDate. Để null nếu không đổi."),
+  tripEndDate: tripInfoSchema.shape.tripEndDate.unwrap().nullable().optional().describe("Ngày kết thúc cả chuyến (YYYY-MM-DD); giữ trong Ngày 1..N trừ khi người dùng chọn về sáng hôm sau. Để null nếu không đổi."),
+  interests: tripInfoSchema.shape.interests.unwrap().nullable().optional().describe(`Sở thích: ${INTEREST_VALUES.join(", ")}. Để null nếu không đổi.`),
+  pace: tripInfoSchema.shape.pace.unwrap().nullable().optional().describe(`Nhịp đi: ${PACE_VALUES.join(", ")} (RELAXED thong thả dừng sớm hơn, MODERATE vừa phải, PACKED đi đầy ngày). Để null nếu không đổi.`),
+  travelers: tripInfoSchema.shape.travelers.unwrap().nullable().optional().describe("Số người đi, 1-99. Để null nếu không đổi."),
+  lunchMinutes: tripInfoSchema.shape.lunchMinutes.unwrap().nullable().optional().describe("Độ dài nghỉ trưa người dùng muốn, 60-120 phút. Để null nếu không đổi."),
+  dayEndMinute: tripInfoSchema.shape.dayEndMinute.unwrap().nullable().optional().describe("Giờ muộn nhất kết thúc tham quan mỗi ngày, phút trong ngày, 900-1080 (15:00-18:00). Để null nếu không đổi."),
+  firstDayStartMinute: tripInfoSchema.shape.firstDayStartMinute.unwrap().nullable().optional().describe("CHỈ ghi khi người dùng muốn bắt đầu tham quan Ngày 1 sớm hoặc muộn hơn mặc định (ví dụ tới 5h sáng muốn nghỉ sáng, chiều 13h30 mới đi → 810; 14h → 840). Phút trong ngày 300-1020 (05:00-17:00). Để null nếu không đổi."),
+  wayToHaGiang: tripInfoSchema.shape.wayToHaGiang.unwrap().nullable().optional().describe("Cách lên Hà Giang người dùng chọn: COACH (xe khách tới TP Hà Giang, mặc định), OWN_VEHICLE (tự đi xe từ điểm xuất phát), FLIGHT_COACH (bay ra Hà Nội + xe khách), hoặc TRAIN_COACH (tàu hỏa ra Hà Nội + xe khách). Để null nếu không đổi."),
+  dayWindows: tripInfoSchema.shape.dayWindows.unwrap().nullable().optional().describe("Khung giờ tham quan riêng của từng ngày khi người dùng nói rõ (ví dụ 'nghỉ sáng ngày 1, chiều 13h30 đi' = [{ day: 1, startMinute: 810 }], 'ngày 2 dậy 5h săn mây' = [{ day: 2, startMinute: 300 }]). Phút trong ngày 300-1260 (05:00-21:00). Gửi [] để bỏ; để null nếu không đổi."),
+  departureMinute: tripInfoSchema.shape.departureMinute.unwrap().nullable().optional().describe("CHỈ ghi khi người dùng TỰ nói giờ muốn đi ngày 1 (ADR-65), phút trong ngày 0-1439 (ví dụ 'đi 5h' = 300, 'xe sáng 7h30' = 450). KHÔNG gửi 0 nếu người dùng không nói nửa đêm; luôn để null nếu người dùng không nêu giờ để hệ thống tự xếp."),
+  returnDepartureMinute: tripInfoSchema.shape.returnDepartureMinute.unwrap().nullable().optional().describe("CHỈ ghi khi người dùng TỰ nói giờ muốn về (ADR-65), phút trong ngày 0-1439. KHÔNG gửi 0 nếu người dùng không nói nửa đêm; luôn để null nếu người dùng không nêu giờ để hệ thống tự xếp."),
+  resetClocks: z.boolean().nullable().optional().describe("Ghi true khi người dùng muốn bỏ giờ đi/về đã chọn để hệ thống tự xếp lại (ví dụ 'xe về tối ngày 4, hệ thống tự xếp giờ'). Để null nếu không đổi."),
+  mustIncludeDestinationIds: tripInfoSchema.shape.mustIncludeDestinationIds.unwrap().nullable().optional().describe("Danh sách id điểm bắt buộc phải có trong lịch (tối đa 4, chỉ dùng id lấy từ listDestinations; gửi [] để bỏ; để null nếu không đổi)."),
+  homeCity: tripInfoSchema.shape.homeCity.unwrap().nullable().optional().describe("Thành phố/tỉnh người dùng đang sống (chỉ tên), ví dụ TP Hồ Chí Minh, Thái Bình. Để null nếu không đổi."),
+  mealSuggestionsDeclined: tripInfoSchema.shape.mealSuggestionsDeclined.unwrap().nullable().optional().describe("Ghi true khi người dùng từ chối gợi ý tìm quán ăn. Để null nếu không đổi."),
+  lodgingKind: tripInfoSchema.shape.lodgingKind.unwrap().nullable().optional().describe("Loại chỗ ở người dùng thích (HOTEL, HOMESTAY, GUESTHOUSE, ANY). Để null nếu không đổi."),
+  flightDeclined: tripInfoSchema.shape.flightDeclined.unwrap().nullable().optional().describe("Ghi true khi người dùng từ chối đi máy bay ra Hà Nội. Để null nếu không đổi."),
+  overnightAreas: tripInfoSchema.shape.overnightAreas.unwrap().nullable().optional().describe("CHỈ ghi khi người dùng trực tiếp nói rõ muốn nghỉ/ngủ đêm ngày N ở khu vực X hoặc bấm chip nghỉ đêm (ví dụ [{ afterDay: 2, area: 'Đồng Văn' }]); gửi [] để bỏ; để null nếu không đổi."),
 }).strict();
 
 const UNAVAILABLE_TEXT = "Chưa lập được lịch trình lúc này. Hãy thử lại sau.";
@@ -752,7 +772,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       if (
         activeConflict
         && !priorConflictAsked
-        && (input.durationDays !== undefined || input.startDate !== undefined || input.tripStartDate !== undefined || input.tripEndDate !== undefined)
+        && (input.durationDays != null || input.startDate != null || input.tripStartDate != null || input.tripEndDate != null)
       ) {
         context.emitQuickReplies?.(activeConflict.chips);
         return {
@@ -764,7 +784,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         };
       }
       let normalizedRequired: string[] | undefined;
-      if (input.mustIncludeDestinationIds !== undefined) {
+      if (input.mustIncludeDestinationIds != null) {
         let resolvedInput = input.mustIncludeDestinationIds;
         if (resolvedInput.length > 0) {
           try {
@@ -782,17 +802,49 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           normalizedRequired = [];
         }
       }
-      const { resetClocks, ...recordedInput } = input;
-      const nextEntries = Object.entries(recordedInput).filter(([, value]) => value !== undefined);
+      const { resetClocks, ...rawRecorded } = input;
+      // ADR-66 §5: Guard against OpenAI .strict() zero-filling `0` (`00:00`) when midnight wasn't stated,
+      // and treat `null` as "unchanged".
+      const latestText = context.latestUserText ?? "";
+      const statesMidnight = textExplicitlyStatesMidnight(latestText);
+      const statesClock = textExplicitlyStatesClock(latestText);
+      const recordedInput = { ...rawRecorded };
+      if (recordedInput.departureMinute === 0 && !statesMidnight) {
+        recordedInput.departureMinute = undefined;
+      }
+      if (recordedInput.returnDepartureMinute === 0 && !statesMidnight) {
+        recordedInput.returnDepartureMinute = undefined;
+      }
+      const nextEntries = Object.entries(recordedInput).filter(([, value]) => value !== undefined && value !== null);
       const nextTripInfo: TripsageTripInfo = { ...tripInfo, ...Object.fromEntries(nextEntries) };
-      // ADR-65: "để hệ thống tự xếp" drops the traveler's clocks; a clock given in the same call still wins.
-      if (resetClocks) {
-        if (input.departureMinute === undefined) delete nextTripInfo.departureMinute;
-        if (input.returnDepartureMinute === undefined) delete nextTripInfo.returnDepartureMinute;
+      if (recordedInput.dayWindows != null && recordedInput.dayWindows.length === 0) {
+        delete nextTripInfo.dayWindows;
+      }
+      // ADR-65 / ADR-66 §5: `resetClocks: true` ALWAYS clears traveler clocks unless the traveler explicitly
+      // stated a non-zero-filled clock in this exact turn.
+      if (resetClocks === true) {
+        const keepDep = statesClock && recordedInput.departureMinute != null && (recordedInput.departureMinute !== 0 || statesMidnight);
+        const keepRet = statesClock && recordedInput.returnDepartureMinute != null && (recordedInput.returnDepartureMinute !== 0 || statesMidnight);
+        if (!keepDep) delete nextTripInfo.departureMinute;
+        if (!keepRet) delete nextTripInfo.returnDepartureMinute;
+        if (currentJourney && (!keepDep || !keepRet)) {
+          const remainingClocks = (currentJourney.travelerClocks ?? []).filter(kind =>
+            (kind === "DEPARTURE" && keepDep) || (kind === "RETURN" && keepRet),
+          );
+          const { travelerClocks: _oldClocks, ...journeyBase } = currentJourney;
+          const resetJourney: TripJourney = {
+            ...journeyBase,
+            ...(!keepDep ? { departureMinute: null } : {}),
+            ...(!keepRet ? { returnDepartureMinute: null } : {}),
+            ...(remainingClocks.length > 0 ? { travelerClocks: remainingClocks } : {}),
+          };
+          currentJourney = resetJourney;
+          context.emitJourney?.(resetJourney);
+        }
       }
       // A traveler clock is read with a way to Hà Giang; without one it would be taken for a legacy self-drive clock.
       if ((nextTripInfo.departureMinute !== undefined || nextTripInfo.returnDepartureMinute !== undefined) && nextTripInfo.wayToHaGiang === undefined) {
-        nextTripInfo.wayToHaGiang = currentJourney?.wayToHaGiang ?? (wantsDirectDriveFromHome(context.latestUserText ?? "") ? "OWN_VEHICLE" : "COACH");
+        nextTripInfo.wayToHaGiang = currentJourney?.wayToHaGiang ?? (wantsDirectDriveFromHome(latestText) ? "OWN_VEHICLE" : "COACH");
       }
       if (nextTripInfo.tripStartDate && nextTripInfo.tripEndDate && nextTripInfo.tripEndDate < nextTripInfo.tripStartDate) {
         return { ok: false as const, code: "INVALID_DATE_RANGE", message: "Ngày về cả chuyến không thể trước ngày khởi hành." };
@@ -808,11 +860,11 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         else delete nextTripInfo.mustIncludeDestinationIds;
       }
       let rejectedOvernightAreas: OvernightAreaConstraint[] = [];
-      if (input.overnightAreas !== undefined) {
+      if (input.overnightAreas != null) {
         if (input.overnightAreas.length === 0) {
           delete nextTripInfo.overnightAreas;
         } else {
-          const userTexts = [...(context.userHistoryTexts ?? []), context.latestUserText ?? ""].filter(Boolean);
+          const userTexts = [...(context.userHistoryTexts ?? []), latestText].filter(Boolean);
           const { accepted, rejected } = filterEvidencedOvernightConstraints({
             requested: input.overnightAreas,
             existing: tripInfo.overnightAreas,
@@ -829,15 +881,15 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         }
       }
       const remainingAssumed = (tripInfo.assumedFields ?? []).filter(field =>
-        !(field === "transport" && input.transport !== undefined)
-        && !(field === "durationDays" && input.durationDays !== undefined)
-        && !(field === "startDate" && input.startDate !== undefined),
+        !(field === "transport" && input.transport != null)
+        && !(field === "durationDays" && input.durationDays != null)
+        && !(field === "startDate" && input.startDate != null),
       );
       if (remainingAssumed.length > 0) nextTripInfo.assumedFields = remainingAssumed;
       else delete nextTripInfo.assumedFields;
       tripInfo = nextTripInfo;
       context.emitTripInfo?.(tripInfo);
-      if (input.wayToHaGiang !== undefined) {
+      if (input.wayToHaGiang != null) {
         if (input.wayToHaGiang === "OWN_VEHICLE" && accessLegAutoCoach) {
           latestAccessLeg = null;
           accessLegAutoCoach = false;
@@ -856,14 +908,14 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       const effectiveJourney = resolveEffectiveJourney(currentJourney, tripInfo);
       const { info, defaulted } = withTripInfoDefaults(tripInfo);
       if (
-        input.transport !== undefined
-        || input.durationDays !== undefined
-        || input.travelers !== undefined
-        || input.startDate !== undefined
-        || input.tripStartDate !== undefined
-        || input.tripEndDate !== undefined
-        || input.homeCity !== undefined
-        || input.wayToHaGiang !== undefined
+        input.transport != null
+        || input.durationDays != null
+        || input.travelers != null
+        || input.startDate != null
+        || input.tripStartDate != null
+        || input.tripEndDate != null
+        || input.homeCity != null
+        || input.wayToHaGiang != null
       ) {
         await syncCostIfTracked();
       }
@@ -1623,29 +1675,41 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           && effectiveJourney?.departureMinute !== undefined;
         const homeOrigin = effectiveJourney?.origin ?? null;
         const effectiveWay: WayToHaGiang = candidateTripInfo.wayToHaGiang ?? candidateJourney.wayToHaGiang ?? (explicitlySelfDrive ? "OWN_VEHICLE" : "COACH");
+        const isHubWay = isHubTransferWay(effectiveWay);
         const alreadyAtHgHub = Boolean(homeOrigin && isNearHaGiangHub(homeOrigin));
         const day1TargetStart = dayWindows?.find(d => d.day === 1)?.startMinute ?? effective.firstDayStartMinute ?? null;
         const initialFirstStopId = resolvedSelection.days.flat()[0];
         const initialFirstStop = initialFirstStopId ? usableById.get(initialFirstStopId) : undefined;
         const resolvedTransport = effective.transport ?? ASSUMED_DRAFT_TRANSPORT;
         const resolvedDurationDays = effective.durationDays ?? ASSUMED_DRAFT_DAYS;
+        // ADR-66 §3: Route province road distance & realistic coach duration from homeOrigin → TP Hà Giang.
+        const routedCoachRoad =
+          !isLegacyClockJourney && isHubWay && homeOrigin?.confirmed && !alreadyAtHgHub
+            ? await routeCoachRoadFromOrigin({
+                origin: effectiveWay === "COACH" ? homeOrigin : haNoiDefaultOrigin(),
+                provider: context.planning.routes,
+                timeoutMs: 10_000,
+              })
+            : null;
         // ADR-65: clocks the traveler stated replace the system-scheduled ones; unset clocks stay system-scheduled.
         const chosenDeparture = candidateTripInfo.departureMinute ?? null;
         const chosenReturn = candidateTripInfo.returnDepartureMinute ?? null;
-        const chosenCoachOutbound = effectiveWay === "COACH" && chosenDeparture !== null && !alreadyAtHgHub ? coachOutboundFor(chosenDeparture) : null;
+        const chosenCoachOutbound = isHubWay && chosenDeparture !== null && !alreadyAtHgHub
+          ? coachOutboundFor(chosenDeparture, routedCoachRoad?.durationMinutes)
+          : null;
         const travelerClockNotes: string[] = [];
         if (chosenCoachOutbound && !chosenCoachOutbound.overnight && chosenCoachOutbound.arriveMinute >= 17 * 60) {
           travelerClockNotes.push(`Xe khách ${minuteToHHMM(chosenCoachOutbound.departMinute)} tới TP Hà Giang khoảng ${minuteToHHMM(chosenCoachOutbound.arriveMinute)}, nên Ngày 1 gần như chỉ đi đường (giờ xe dự kiến).`);
         }
         const computeSystemJourneyForStop = async (firstStop: { latitude: number; longitude: number } | undefined): Promise<TripJourney | null> => {
           if (!homeOrigin?.confirmed) return effectiveJourney;
-          const checkedOrigin = effectiveWay === "COACH" && !alreadyAtHgHub ? haGiangCityHubOrigin() : homeOrigin;
+          const checkedOrigin = isHubWay && !alreadyAtHgHub ? haGiangCityHubOrigin() : homeOrigin;
           const ownReturn = effectiveWay === "OWN_VEHICLE" ? chosenReturn : null;
           const travelerClocks = [
             ...(chosenDeparture !== null && (effectiveWay === "OWN_VEHICLE" || alreadyAtHgHub) ? ["DEPARTURE" as const] : []),
             ...(ownReturn !== null ? ["RETURN" as const] : []),
           ];
-          const dep = effectiveWay === "COACH"
+          const dep = isHubWay
             ? alreadyAtHgHub && chosenDeparture !== null
               ? chosenDeparture
               : await computeCoachHubDepartMinute({
@@ -1965,6 +2029,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           }
         }
         let coachReturnNote = "";
+        let lateReturnAdvisoryText: string | null = null;
         if (!isLegacyClockJourney) {
           if (effectiveWay === "OWN_VEHICLE") {
             if (accessLegAutoCoach) {
@@ -1990,21 +2055,35 @@ export function createTripsageChatTools(context: TripsageToolContext) {
                 travelers: effective.travelers,
                 chosenOutboundDepartMinute: chosenCoachOutbound ? chosenDeparture : null,
                 chosenReturnDepartMinute: chosenReturn,
+                wayToHaGiang: effectiveWay === "FLIGHT_COACH" || effectiveWay === "TRAIN_COACH" ? effectiveWay : "COACH",
+                ...(effectiveWay === "COACH"
+                  ? {
+                      roadDistanceKm: routedCoachRoad?.distanceKm ?? null,
+                      roadDurationMinutes: routedCoachRoad?.durationMinutes ?? null,
+                    }
+                  : { haNoiToHgRoad: routedCoachRoad }),
               });
               // ADR-65: a same-day return coach the drive back cannot reach is the traveler's call; warn, keep the clock.
-              if (chosenReturn !== null && !coach.return.nextMorning && arrivalAtHubMinute !== null && chosenReturn < arrivalAtHubMinute + SYSTEM_SCHEDULED_DEFAULTS.coachReturnBufferMinutes) {
+              if (chosenReturn !== null && !coach.return.nextMorning && !coach.return.departNextDay && arrivalAtHubMinute !== null && chosenReturn < arrivalAtHubMinute + SYSTEM_SCHEDULED_DEFAULTS.coachReturnBufferMinutes) {
                 travelerClockNotes.push(`Xe về ${minuteToHHMM(chosenReturn)} có thể không kịp: chặng chạy về TP Hà Giang dự kiến tới lúc ${minuteToHHMM(arrivalAtHubMinute)}. Nên chọn chuyến muộn hơn hoặc bớt điểm ngày cuối.`);
               }
               latestAccessLeg = accessLeg;
               accessLegAutoCoach = true;
               context.emitAccessLeg?.(latestAccessLeg);
-              candidateTripInfo.tripStartDate = coach.outbound.departDate;
+              // ADR-66 §1: Night on the outbound sleeper bus before Day 1 or late-night return after Day N stays inside Day 1..N.
+              candidateTripInfo.tripStartDate = startIso;
               candidateTripInfo.tripEndDate = coach.return.nextMorning ? addCalendarDaysIso(sightEndIso, 1) : sightEndIso;
               addedAssumption = true;
-              const outboundText = `${minuteToHHMM(coach.outbound.departMinute)} ${coach.outbound.departDate === startIso ? "sáng/chiều Ngày 1" : "tối hôm trước"} từ ${coachHomeOrigin.label} → ${minuteToHHMM(coach.outbound.arriveMinute)} TP Hà Giang`;
-              coachReturnNote = coach.return.nextMorning
-                ? ` Xe khách chiều đi (dự kiến): ${outboundText}; chiều về dự kiến ${coach.return.label} (nghỉ thêm 1 đêm tại TP Hà Giang, giờ xe dự kiến, kiểm tra với nhà xe).`
-                : ` Xe khách chiều đi (dự kiến): ${outboundText}; chiều về dự kiến ${coach.return.label} (giờ xe dự kiến, kiểm tra với nhà xe).`;
+              const kmSuffix = coach.outbound.distanceKm ? ` (~${coach.outbound.distanceKm} km)` : "";
+              const outboundText = `${minuteToHHMM(coach.outbound.departMinute)} ${coach.outbound.departDate === startIso ? "Ngày 1" : "tối hôm trước"} từ ${coachHomeOrigin.label}${kmSuffix} → ${minuteToHHMM(coach.outbound.arriveMinute)} TP Hà Giang`;
+              if (coach.return.lateReturnAdvisory) {
+                lateReturnAdvisoryText = coach.return.lateReturnAdvisory;
+                coachReturnNote = ` Xe khách chiều đi (dự kiến): ${outboundText}; chiều về dự kiến ${coach.return.label}. LƯU Ý VỀ MUỘN RẠNG SÁNG: ${coach.return.lateReturnAdvisory} Hãy giữ lịch trong ${resolvedDurationDays} ngày, nêu rõ lưu ý này và hỏi người dùng có muốn rút gọn ngày cuối để về sớm hơn không.`;
+              } else {
+                coachReturnNote = coach.return.nextMorning
+                  ? ` Xe khách chiều đi (dự kiến): ${outboundText}; chiều về dự kiến ${coach.return.label} (nghỉ thêm 1 đêm tại TP Hà Giang theo yêu cầu, giờ xe dự kiến, kiểm tra với nhà xe).`
+                  : ` Xe khách chiều đi (dự kiến): ${outboundText}; chiều về dự kiến ${coach.return.label} (gói gọn trong ${resolvedDurationDays} ngày, giờ xe dự kiến, kiểm tra với nhà xe).`;
+              }
             }
           }
         }
@@ -2019,6 +2098,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           : "Đã rút gọn nhẹ thời lượng tham quan (từng bước 15 phút, không dưới mức tối thiểu) ở ngày bị quá giờ.";
         const droppedStops = [...droppedChosenStops, ...droppedSuggestedStops];
         const flexNotes: PlannerResult["warnings"] = [
+          ...(lateReturnAdvisoryText ? [{ code: "LATE_RETURN_ADVISORY", day: resolvedDurationDays, destinationId: null, message: lateReturnAdvisoryText }] : []),
           ...(flexApplied ? [{ code: "FLEX_SCHEDULE", day: null, destinationId: null, message: flexMessage }] : []),
           ...(droppedChosenStops.length ? [{ code: "STOPS_DROPPED", day: null, destinationId: null, message: `Đã bớt ${droppedChosenStops.length} điểm trong lịch chọn để vừa thời gian trong ngày: ${droppedChosenStops.map(cleanStopName).join(", ")}.` }] : []),
           ...(droppedSuggestedStops.length ? [{ code: "SUGGESTED_STOPS_DROPPED", day: null, destinationId: null, message: `Đã lược ${droppedSuggestedStops.length} điểm gợi ý thêm do đường thực tế dài hơn ước tính: ${droppedSuggestedStops.map(cleanStopName).join(", ")}.` }] : []),
@@ -2092,6 +2172,8 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           );
         } else if (result.checks.some(check => check.status === "VIOLATION")) {
           context.emitQuickReplies?.(statedDate?.tentative ? ["Đổi ngày", "Bớt điểm", "Đi thong thả hơn", "Giữ bản nháp này"] : ["Bớt điểm", "Đi thong thả hơn", "Giữ bản nháp này"]);
+        } else if (lateReturnAdvisoryText) {
+          context.emitQuickReplies?.(["Rút gọn ngày cuối để về sớm", "Giữ đủ điểm như hiện tại", "Xem bảng chi phí"]);
         } else if (statedDate?.tentative) {
           context.emitQuickReplies?.(["Đổi ngày", "Xem bảng chi phí", "Đổi nhịp đi"]);
         }
@@ -2185,7 +2267,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             problems: result.checks.filter(check => check.status === "VIOLATION").flatMap(check => check.issues.slice(0, 6).map(issue => ({ check: check.key, day: issue.day ?? null, code: issue.code, message: issue.message }))),
             repairHint: "Có vi phạm. Đọc problems rồi chỉnh đúng ngày bị nêu (máy chủ đã thử bớt điểm kém nổi bật nhất; nếu vẫn chưa đạt thì thay điểm xa nhất của ngày đó bằng điểm gần tuyến hơn) và gọi proposeItinerary lại một lần; đừng đổi các ngày không bị nêu. Nếu vẫn không đạt, nói thẳng với người dùng nguyên nhân và đề xuất điều chỉnh.",
           } : {}),
-          note: `Lịch đầy đủ đã hiển thị cho người dùng. Chỉ nhận xét ngắn; trạng thái khác PASS nghĩa là chưa được xác nhận. ${keepDaySplit ? "Máy chủ giữ nguyên cách chia ngày bạn gửi (có ngày đã khóa) và chỉ tính giờ, kiểm tra" : "Máy chủ đã sắp thứ tự và chia ngày theo tuyến đường"}; giới thiệu đúng thứ tự trong lịch.${coachReturnNote}${lockedDayNote}${survivingAddedStops.length ? ` Máy chủ đã thêm ${survivingAddedStops.map(cleanStopName).join(", ")} để lấp thời gian trống.` : ""}${relaxSpreadNote}${missingRequiredNote}${unmetOvernightNote}${clockWarnings.length ? " CÓ CẢNH BÁO GIỜ ĐI/VỀ (trước bình minh hoặc lái xe qua nửa đêm): nêu rủi ro trong departureWarnings và đưa lựa chọn đổi giờ kèm lựa chọn giữ nguyên; giờ người dùng đã chọn vẫn lưu được." : ""}${blockingAssumed.length > 0 ? ` Đây là bản nháp giả định (${assumedFields.join(", ")}): viết đúng một dòng nêu các giả định đang dùng, hỏi ĐÚNG MỘT câu về giả định quan trọng nhất (nơi xuất phát hoặc ngày đi), đưa giả định còn lại vào suggestReplies; lịch chưa lưu được cho tới khi xác nhận nơi xuất phát và ngày đi.` : context.features?.has("hotels") && result.days.length > 1 ? " Ngày đi và nơi xuất phát đã xác nhận: hãy gọi song song trong cùng một bước searchHotels (stays gồm các khu nghỉ đêm, gộp đêm liên tiếp cùng điểm cuối ngày) cùng estimateCosts / planAccessLeg (nếu không phụ thuộc nhau) để panel cập nhật nhanh." : " Có thể gọi song song các công cụ độc lập như searchPlaces (chỗ nghỉ) và estimateCosts trong cùng một bước."}${external.length ? " Có địa điểm ngoài danh mục (Google Maps): chưa được kiểm tra, thời gian ở lại chỉ là ước tính, lịch này chưa thể lưu." : ""}` };
+          note: `Lịch đầy đủ đã hiển thị cho người dùng (không chép lại thành bảng giờ chi tiết). Hãy trả lời tự nhiên, ấm áp: tóm tắt rõ những gì mình vừa xếp/chỉnh (ví dụ 'mình đã xếp/chỉnh như này…' theo đúng thứ tự các ngày) và có thể thêm 1–3 lưu ý chuẩn bị thực tế gắn với tuyến/điểm trong lịch; trạng thái khác PASS nghĩa là chưa được xác nhận. ${keepDaySplit ? "Máy chủ giữ nguyên cách chia ngày bạn gửi (có ngày đã khóa) và chỉ tính giờ, kiểm tra" : "Máy chủ đã sắp thứ tự và chia ngày theo tuyến đường"}.${coachReturnNote}${lockedDayNote}${survivingAddedStops.length ? ` Máy chủ đã nối thêm ${survivingAddedStops.map(cleanStopName).join(", ")} gần tuyến để lịch các ngày cân đối hơn.` : ""}${relaxSpreadNote}${missingRequiredNote}${unmetOvernightNote}${clockWarnings.length ? " CÓ CẢNH BÁO GIỜ ĐI/VỀ (trước bình minh hoặc lái xe qua nửa đêm): nêu rủi ro trong departureWarnings và đưa lựa chọn đổi giờ kèm lựa chọn giữ nguyên; giờ người dùng đã chọn vẫn lưu được." : ""}${blockingAssumed.length > 0 ? ` Đây là bản nháp giả định (${assumedFields.join(", ")}): viết một dòng gọn nêu các giả định đang dùng, hỏi ĐÚNG MỘT câu về giả định quan trọng nhất (nơi xuất phát hoặc ngày đi), đưa giả định còn lại vào suggestReplies; lịch chưa lưu được cho tới khi xác nhận nơi xuất phát và ngày đi.` : context.features?.has("hotels") && result.days.length > 1 ? " Ngày đi và nơi xuất phát đã xác nhận: hãy gọi song song trong cùng một bước searchHotels (stays gồm các khu nghỉ đêm, gộp đêm liên tiếp cùng điểm cuối ngày) cùng estimateCosts / planAccessLeg (nếu không phụ thuộc nhau) để panel cập nhật nhanh." : " Có thể gọi song song các công cụ độc lập như searchPlaces (chỗ nghỉ) và estimateCosts trong cùng một bước."}${external.length ? " Có địa điểm ngoài danh mục (Google Maps): chưa được kiểm tra, thời gian ở lại chỉ là ước tính, lịch này chưa thể lưu." : ""}` };
       } catch (error) {
         // A plan the server rejected for its input (wrong day count, unknown id) is a correction, not one of the turn's tries.
         if (error instanceof AppError && error.code === "INVALID_AI_PLAN") {
@@ -2491,20 +2573,20 @@ export function createTripsageChatTools(context: TripsageToolContext) {
   const estimateCosts = tool({
     description: "Lập bảng chi phí ước tính cho cả nhóm (VND). Bạn CHỈ chọn hạng lưu trú (lodgingTier), mức ăn uống (mealTier) và phương án xe (rentalTier), cộng extras nếu có khoản phát sinh đặc biệt. Hệ thống tự tính số đêm (trừ đêm ngủ xe, cộng đêm nếu tới nơi ban ngày), số phòng/người, số ngày ăn uống cả chuyến (kể cả ngày đi/về), số xe thuê theo quy tắc 2 người/xe máy, gửi xe qua đêm, vé tham quan trong lịch, tiền xăng theo km lộ trình và chặng tiếp cận; đồng thời tự tính lại khi lịch hoặc chặng tiếp cận đổi.",
     inputSchema: costSelectionsSchema.extend({
-      fuelVndPerLiter: z.number().int().min(10_000).max(60_000).optional().describe("CHỈ khi người dùng tự nêu giá xăng trong tin nhắn này, đ/L; nếu không, bỏ trống để hệ thống tra giá Petrolimex."),
-      budgetCap: z.number().int().min(0).max(1_000_000_000).optional().describe("Ngân sách tối đa cả nhóm người dùng đã nêu, VND."),
+      fuelVndPerLiter: z.number().int().min(10_000).max(60_000).nullable().optional().describe("CHỈ khi người dùng tự nêu giá xăng trong tin nhắn này, đ/L; nếu không, để null để hệ thống tra giá Petrolimex."),
+      budgetCap: z.number().int().min(0).max(1_000_000_000).nullable().optional().describe("Ngân sách tối đa cả nhóm người dùng đã nêu, VND. Để null nếu người dùng chưa nêu."),
     }).strict(),
     execute: async (input, options) => {
       const { info } = withTripInfoDefaults(tripInfo);
       if (!info.transport || !info.durationDays) return { ok: false as const, code: "MISSING_REQUIRED_INFO", message: "Chưa có phương tiện và số ngày để ước tính chi phí." };
       context.emitPlanProgress?.({ step: "COSTS", state: "running" });
       // The model sometimes invents a fuel price; only a price the traveler typed this turn overrides the live Petrolimex lookup.
-      const userFuel = input.fuelVndPerLiter !== undefined && /x[aă]ng/iu.test(context.latestUserText ?? "") && /\d/u.test(context.latestUserText ?? "") ? input.fuelVndPerLiter : undefined;
+      const userFuel = input.fuelVndPerLiter != null && /x[aă]ng/iu.test(context.latestUserText ?? "") && /\d/u.test(context.latestUserText ?? "") ? input.fuelVndPerLiter : undefined;
       const live = userFuel === undefined && context.fuelPrice ? await context.fuelPrice(options?.abortSignal).catch(() => null) : null;
       lastCostFuelPrice = userFuel ?? live?.vndPerLiter ?? lastCostFuelPrice;
       lastCostFuelSource = live ? `${live.fuelName}, ${live.source}${live.asOf ? `, ${live.asOf.split("-").reverse().join("/")}` : ""}` : lastCostFuelSource;
-      if (input.budgetCap !== undefined) {
-        lastCostBudgetCap = input.budgetCap > 0 ? input.budgetCap : null;
+      if (input.budgetCap != null && input.budgetCap > 0) {
+        lastCostBudgetCap = input.budgetCap;
       }
       lastCostSelections = {
         lodgingTier: input.lodgingTier ?? "HOMESTAY",
@@ -2609,7 +2691,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       return { ok: true as const, outboundMinutes: latestAccessLeg.outboundMinutes, returnMinutes: latestAccessLeg.returnMinutes, totalVnd: latestAccessLeg.totalVnd,
         usedGoogleFlightsPrice: [...latestAccessLeg.outbound, ...latestAccessLeg.return].some(s => s.priceSource === "GOOGLE_FLIGHTS"),
         ...(missingSegs.length ? { missingPriceSegments: missingSegs } : {}),
-        note: `Chặng tiếp cận đã hiện cho người dùng (Trước chuyến đi / Sau chuyến đi). ${isHubOrigin(currentJourney?.origin?.label) ? "" : "Điểm xuất phát hiện chưa phải điểm tập kết: mời người dùng xác nhận điểm tập kết (hub:HA_NOI hoặc hub:HA_GIANG_CITY) để lập lịch phần đi xe."}${missingSegs.length ? ` CẢNH BÁO: còn đoạn chưa có giá (${missingSegs.join(", ")}) nên tổng chặng tiếp cận chưa đầy đủ; KHÔNG kết luận nằm trong ngân sách và KHÔNG hỏi người dùng tự đặt giá.` : ""} estimateCosts sẽ tự cộng chặng này vào nhóm đi lại.` };
+        note: `Chặng tiếp cận đã hiện cho người dùng (gắn ở đầu Ngày 1 và cuối Ngày cuối trong lịch). ${isHubOrigin(currentJourney?.origin?.label) ? "" : "Điểm xuất phát hiện chưa phải điểm tập kết: mời người dùng xác nhận điểm tập kết (hub:HA_NOI hoặc hub:HA_GIANG_CITY) để lập lịch phần đi xe."}${missingSegs.length ? ` CẢNH BÁO: còn đoạn chưa có giá (${missingSegs.join(", ")}) nên tổng chặng tiếp cận chưa đầy đủ; KHÔNG kết luận nằm trong ngân sách và KHÔNG hỏi người dùng tự đặt giá.` : ""} estimateCosts sẽ tự cộng chặng này vào nhóm đi lại.` };
     },
   });
 
@@ -2662,6 +2744,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         ? { label: currentJourney.origin.label, latitude: currentJourney.origin.latitude, longitude: currentJourney.origin.longitude }
         : null
     ),
+    homeCity: () => tripInfo.homeCity ?? latestAccessLeg?.homeCity ?? null,
     flightDeclined: () => tripInfo.flightDeclined === true,
     priorFlightLookups: context.priorFlightLookups,
     onFlightLookupResult: record => {

@@ -217,9 +217,13 @@ function isDirectionOvernight(segments: AccessLegPart["outbound"], direction: "o
   return false;
 }
 
+function isOvernightSleeperOnly(segments: AccessLegPart["outbound"], direction: "outbound" | "return"): boolean {
+  return segments.length === 1 && segments[0]!.mode === "SLEEPER_BUS" && isDirectionOvernight(segments, direction);
+}
+
 /**
- * D5/D7: derives whole-trip calendar day span (`mealDays`, `perPersonPerDay` divisor), Hà Giang `rentalDays`,
- * and actual `lodgingNights` (adding outbound arrival night if arriving daytime, subtracting overnight bus nights).
+ * D5/D7 + ADR-66: derives whole-trip calendar day span (`mealDays`, `perPersonPerDay` divisor), Hà Giang `rentalDays`,
+ * and actual `lodgingNights` (overnight sleeper buses attached to Day 1 / Day N do NOT add extra hotel nights or extra meal days).
  */
 export function computeCostDateSpan(input: {
   startDate?: string | null;
@@ -229,20 +233,33 @@ export function computeCostDateSpan(input: {
   accessLeg?: AccessLegPart | null;
 }): CostDateSpan {
   const sightseeingDays = Math.max(1, input.durationDays);
+  const outboundNightBusOnly = input.accessLeg ? isOvernightSleeperOnly(input.accessLeg.outbound, "outbound") : false;
+  const returnNightBusOnly = input.accessLeg ? isOvernightSleeperOnly(input.accessLeg.return, "return") : false;
   let wholeTripDays = sightseeingDays;
   let hasPreTravelDay = false;
   let hasPostTravelDay = false;
 
   if (input.tripStartDate && input.tripEndDate && input.tripEndDate >= input.tripStartDate) {
-    wholeTripDays = Math.min(30, Math.max(sightseeingDays, isoCalendarDiff(input.tripStartDate, input.tripEndDate) + 1));
     if (input.startDate) {
-      hasPreTravelDay = input.tripStartDate < input.startDate;
+      const rawPre = input.tripStartDate < input.startDate;
       const lastSightseeing = addIsoCalendarDays(input.startDate, sightseeingDays - 1);
-      hasPostTravelDay = input.tripEndDate > lastSightseeing;
+      const rawPost = input.tripEndDate > lastSightseeing;
+      // ADR-66: an overnight sleeper bus leaving the night before Day 1 or returning past midnight after Day N
+      // stays inside Day 1..N for meal/lodging billing (never charges an extra meal day or hotel night).
+      const preDiff = isoCalendarDiff(input.tripStartDate, input.startDate);
+      const postDiff = isoCalendarDiff(lastSightseeing, input.tripEndDate);
+      hasPreTravelDay = rawPre && !(outboundNightBusOnly && preDiff === 1);
+      hasPostTravelDay = rawPost && !(returnNightBusOnly && postDiff === 1);
+      const effectiveStart = hasPreTravelDay ? input.tripStartDate : input.startDate;
+      const effectiveEnd = hasPostTravelDay ? input.tripEndDate : lastSightseeing;
+      wholeTripDays = Math.min(30, Math.max(sightseeingDays, isoCalendarDiff(effectiveStart, effectiveEnd) + 1));
     } else {
+      wholeTripDays = Math.min(30, Math.max(sightseeingDays, isoCalendarDiff(input.tripStartDate, input.tripEndDate) + 1));
       const extra = Math.max(0, wholeTripDays - sightseeingDays);
-      hasPreTravelDay = extra >= 1;
-      hasPostTravelDay = extra >= 2;
+      hasPreTravelDay = extra >= 1 && !outboundNightBusOnly;
+      hasPostTravelDay = extra >= 2 && !returnNightBusOnly;
+      if (!hasPreTravelDay && extra >= 1 && outboundNightBusOnly) wholeTripDays = Math.max(sightseeingDays, wholeTripDays - 1);
+      if (!hasPostTravelDay && extra >= 2 && returnNightBusOnly) wholeTripDays = Math.max(sightseeingDays, wholeTripDays - 1);
     }
   } else if (input.accessLeg && (input.accessLeg.outbound.length > 0 || input.accessLeg.return.length > 0)) {
     const outMins =
@@ -253,8 +270,8 @@ export function computeCostDateSpan(input: {
       input.accessLeg.returnMinutes > 0
         ? input.accessLeg.returnMinutes
         : input.accessLeg.return.reduce((sum, s) => sum + s.durationMinutes, 0);
-    hasPreTravelDay = outMins >= 300 || input.accessLeg.outbound.length >= 2;
-    hasPostTravelDay = retMins >= 300 || input.accessLeg.return.length >= 2;
+    hasPreTravelDay = !outboundNightBusOnly && (outMins >= 300 || input.accessLeg.outbound.length >= 2);
+    hasPostTravelDay = !returnNightBusOnly && (retMins >= 300 || input.accessLeg.return.length >= 2);
     wholeTripDays = Math.min(30, sightseeingDays + (hasPreTravelDay ? 1 : 0) + (hasPostTravelDay ? 1 : 0));
   }
 

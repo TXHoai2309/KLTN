@@ -329,6 +329,63 @@
   line-height: 1.45;
 }
 
+/* ADR-66 §4 / Q8: compact flat recommendation strip for far-origin travelers viewing <=2-day templates */
+.sg-far-longer-box {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--tv-radius-control);
+  border: 1px solid var(--tv-line);
+  border-left: 3px solid var(--tv-accent);
+  background: var(--tv-surface);
+}
+.sg-far-longer-title {
+  margin: 0;
+  font-size: var(--tv-text-sm);
+  color: var(--tv-ink);
+  line-height: 1.45;
+}
+.sg-far-longer-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+.sg-far-longer-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 6px 8px;
+  border-radius: var(--tv-radius-control);
+  border: 1px solid var(--tv-line);
+  background: var(--tv-sunken);
+  color: var(--tv-ink);
+  font-size: var(--tv-text-sm);
+  font-weight: 500;
+  text-decoration: none;
+}
+.sg-far-longer-link:hover,
+.sg-far-longer-link:focus-visible {
+  border-color: var(--tv-accent);
+  color: var(--tv-accent);
+}
+.sg-far-longer-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--tv-ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sg-way-option--disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .sg-prep-card {
   list-style: none;
   display: grid;

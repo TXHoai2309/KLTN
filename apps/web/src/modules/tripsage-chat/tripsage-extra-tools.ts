@@ -8,7 +8,13 @@ import { cleanPlaceName } from "./tripsage-places";
 import { LODGING_KINDS, type HotelLookup } from "./tripsage-serpapi-hotels";
 import type { FlightLookup } from "./tripsage-serpapi-flights";
 import type { TripsageFeature } from "./tripsage-features";
-import { DESTINATION_AIRPORT_HAN, findNearestVietnamAirport, findVietnamAirportByCode } from "./vietnam-airports";
+import {
+  DESTINATION_AIRPORT_HAN,
+  NORTHERN_HUB_AIRPORT_CODES,
+  findNearestVietnamAirport,
+  findVietnamAirportByCityName,
+  findVietnamAirportByCode,
+} from "./vietnam-airports";
 
 /** Per-turn caps on tool lookups. Hotel cap counts looked-up overnight areas (max 6 per turn). */
 export const TRIPSAGE_EXTRA_LIMITS = { maxFlightCalls: 2, maxHotelCalls: 6 } as const;
@@ -67,6 +73,8 @@ export type TripsageExtraToolContext = TripsageResultEmitters & {
   destinationPoint?: (id: string) => Promise<DestinationPoint | null>;
   /** Confirmed trip origin coordinates from the request `journey`, never from model input. Used to choose nearest departure airport. */
   confirmedOrigin?: () => { label: string; latitude: number; longitude: number } | null;
+  /** ADR-66 §6: Traveler's stated home city (e.g. "TP Hồ Chí Minh") checked BEFORE the confirmed northern hub (`Hà Nội` / `TP Hà Giang`). */
+  homeCity?: () => string | null;
   /** True when the traveler declined flying to Hà Nội for this trip (blocks searchFlights). */
   flightDeclined?: () => boolean;
   /** Prior flight lookup results from earlier turns in this conversation (dedup + proactive cap + access leg price injection). */
@@ -92,11 +100,11 @@ const stayItemSchema = z.object({
 }).strict();
 
 const flightInput = z.object({
-  originAirport: z.string().regex(/^[A-Z]{3}$/u).optional().describe("Mã sân bay IATA nơi đi (3 chữ cái in hoa) CHỈ truyền khi người dùng tự nêu rõ sân bay (ví dụ 'bay từ Huế' → HUI). Nếu người dùng không nêu sân bay, để trống để hệ thống tự chọn sân bay gần nơi xuất phát nhất."),
+  originAirport: z.string().regex(/^[A-Z]{3}$/u).nullable().optional().describe("Mã sân bay IATA nơi đi (3 chữ cái in hoa) CHỈ truyền khi người dùng tự nêu rõ sân bay (ví dụ 'bay từ Huế' → HUI). Nếu người dùng không nêu sân bay, để null/trống để hệ thống tự chọn sân bay theo nơi sống (homeCity) hoặc nơi xuất phát."),
   departureDate: date.describe("Ngày đi YYYY-MM-DD."),
   returnDate: date.nullable().optional().describe("Ngày về YYYY-MM-DD nếu khứ hồi (1 lượt tra lấy tổng giá khứ hồi + chi tiết chiều đi)."),
   adults: z.number().int().min(1).max(20).default(1).describe("Tổng số khách cả đoàn; hệ thống tra giá 1 người rồi nhân lên."),
-  nonStop: z.boolean().optional(),
+  nonStop: z.boolean().nullable().optional(),
 }).strict();
 const hotelInput = z.object({
   stays: z.array(stayItemSchema).min(1).max(14).optional().describe("Danh sách các khu nghỉ đêm (tối đa 6 khu sau khi gộp các đêm liên tiếp cùng khu) để tra song song trong một lần gọi."),
@@ -207,16 +215,25 @@ export function createTripsageExtraTools(context: TripsageExtraToolContext) {
         originCode = airport.code;
         originAirportName = airport.name;
       } else {
-        const origin = context.confirmedOrigin?.() ?? null;
-        if (!origin) {
-          return { ok: false as const, code: "ORIGIN_REQUIRED", message: "Chưa có nơi xuất phát đã xác nhận để chọn sân bay gần nhất. Hãy xác nhận nơi xuất phát của người dùng trước hoặc hỏi họ muốn bay từ sân bay nào." };
+        // ADR-66 §6: Resolve departure airport from the traveler's homeCity FIRST, so confirming a northern hub
+        // (Hà Nội / TP Hà Giang) never triggers false ALREADY_NEAR_HAN for far-origin travelers (e.g. TP.HCM).
+        const statedHomeCity = context.homeCity?.()?.trim() || null;
+        const homeAirport = statedHomeCity ? findVietnamAirportByCityName(statedHomeCity) : null;
+        if (homeAirport && !NORTHERN_HUB_AIRPORT_CODES.has(homeAirport.code)) {
+          originCode = homeAirport.code;
+          originAirportName = homeAirport.name;
+        } else {
+          const origin = context.confirmedOrigin?.() ?? null;
+          if (!origin) {
+            return { ok: false as const, code: "ORIGIN_REQUIRED", message: "Chưa có nơi xuất phát đã xác nhận để chọn sân bay gần nhất. Hãy xác nhận nơi xuất phát của người dùng trước hoặc hỏi họ muốn bay từ sân bay nào." };
+          }
+          const nearest = findNearestVietnamAirport(origin);
+          if (nearest.airport.code === DESTINATION_AIRPORT_HAN) {
+            return { ok: false as const, code: "ALREADY_NEAR_HAN", message: "Nơi xuất phát gần sân bay Nội Bài (HAN, Hà Nội) nhất nên không cần tra vé máy bay ra Hà Nội." };
+          }
+          originCode = nearest.airport.code;
+          originAirportName = nearest.airport.name;
         }
-        const nearest = findNearestVietnamAirport(origin);
-        if (nearest.airport.code === DESTINATION_AIRPORT_HAN) {
-          return { ok: false as const, code: "ALREADY_NEAR_HAN", message: "Nơi xuất phát gần sân bay Nội Bài (HAN, Hà Nội) nhất nên không cần tra vé máy bay ra Hà Nội." };
-        }
-        originCode = nearest.airport.code;
-        originAirportName = nearest.airport.name;
       }
 
       const key = flightLookupKey(originCode, input.departureDate, input.returnDate ?? null);
@@ -244,7 +261,7 @@ export function createTripsageExtraTools(context: TripsageExtraToolContext) {
         departureDate: input.departureDate,
         returnDate: input.returnDate ?? undefined,
         adults: input.adults,
-        nonStop: input.nonStop,
+        nonStop: input.nonStop ?? undefined,
         currency: "VND",
       }, options?.abortSignal);
 

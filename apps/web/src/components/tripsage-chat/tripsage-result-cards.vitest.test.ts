@@ -71,7 +71,7 @@ describe("TripSage result cards", () => {
     expect(html).toContain("Ứng dụng không đặt chỗ");
   });
 
-  it("shows three offers, folds the rest and marks an overnight arrival", () => {
+  it("shows two compact offers, folds the rest and marks an overnight arrival (ADR-66)", () => {
     const offer = (total: string, arriveAt: string) => ({
       price: { total, currency: "VND" },
       itineraries: [{ connections: 0, segments: [{ from: "DAD", to: "HAN", departAt: "2026-11-20T23:30:00", arriveAt, airline: "Hãng", flight: "VN1" }] }],
@@ -79,9 +79,10 @@ describe("TripSage result cards", () => {
     const many = { ...flights, data: { offers: [offer("1000000", "2026-11-21T00:50:00"), offer("2000000", "2026-11-20T23:59:00"), offer("3000000", "2026-11-20T23:59:00"), offer("4000000", "2026-11-20T23:59:00")] } };
     const html = render([many]);
     expect(html).toContain("(+1 ngày)");
-    expect(html).toContain("Xem thêm 1 chuyến");
-    expect(html.indexOf("4.000.000 ₫")).toBeGreaterThan(html.indexOf("Xem thêm 1 chuyến"));
-    expect(html.indexOf("3.000.000 ₫")).toBeLessThan(html.indexOf("Xem thêm 1 chuyến"));
+    expect(html).toContain("Xem thêm 2 chuyến");
+    expect(html.indexOf("4.000.000 ₫")).toBeGreaterThan(html.indexOf("Xem thêm 2 chuyến"));
+    expect(html.indexOf("3.000.000 ₫")).toBeGreaterThan(html.indexOf("Xem thêm 2 chuyến"));
+    expect(html.indexOf("2.000.000 ₫")).toBeLessThan(html.indexOf("Xem thêm 2 chuyến"));
   });
 
   it("renders SerpApi round-trip FlightsPart with typical price range and return-leg Google Flights note", () => {

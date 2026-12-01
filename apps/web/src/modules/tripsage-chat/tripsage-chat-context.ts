@@ -136,6 +136,10 @@ export function changesItinerary(previous: TripsageTripInfo | null, next: Tripsa
   const overnightKey = (items?: readonly { afterDay: number; area: string }[]) =>
     (items ?? []).map(item => `${item.afterDay}:${item.area}`).join("|");
   if (overnightKey(previous.overnightAreas) !== overnightKey(next.overnightAreas)) return true;
+  if ((previous.firstDayStartMinute ?? null) !== (next.firstDayStartMinute ?? null)) return true;
+  const dayWinKey = (items?: readonly { day: number; startMinute?: number; endMinute?: number }[]) =>
+    (items ?? []).map(item => `${item.day}:${item.startMinute ?? ""}-${item.endMinute ?? ""}`).join("|");
+  if (dayWinKey(previous.dayWindows) !== dayWinKey(next.dayWindows)) return true;
   if ((previous.returnDepartureMinute ?? null) !== (next.returnDepartureMinute ?? null)) return true;
   return (previous.departureMinute ?? null) !== (next.departureMinute ?? null);
 }
@@ -278,6 +282,20 @@ export function calendarDayDiff(fromIso: string, toIso: string): number {
   return Math.round((Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) / 86_400_000);
 }
 
+function isOvernightBusDirection(
+  segments: readonly { mode: string; departTime?: string; durationMinutes: number }[],
+  direction: "outbound" | "return",
+): boolean {
+  if (segments.length !== 1 || segments[0]!.mode !== "SLEEPER_BUS") return false;
+  const seg = segments[0]!;
+  const m = seg.departTime ? /^([01]\d|2[0-3]):([0-5]\d)$/.exec(seg.departTime.trim()) : null;
+  if (m) {
+    const dep = Number(m[1]) * 60 + Number(m[2]);
+    return dep >= 19 * 60 || dep < 5 * 60 || dep + seg.durationMinutes >= 24 * 60;
+  }
+  return direction === "return";
+}
+
 export function resolveWholeTripDates(input: {
   tripInfo?: TripsageTripInfo | null;
   sightseeingStartDate?: string | null;
@@ -298,16 +316,23 @@ export function resolveWholeTripDates(input: {
     input.sightseeingEndDate
     ?? (sightseeingStartDate && days ? addCalendarDaysIso(sightseeingStartDate, Math.max(0, days - 1)) : sightseeingStartDate);
 
+  const outboundNightBusOnly = input.accessLeg ? isOvernightBusDirection(input.accessLeg.outbound, "outbound") : false;
+  const returnNightBusOnly = input.accessLeg ? isOvernightBusDirection(input.accessLeg.return, "return") : false;
+
   const explicitStart = input.tripInfo?.tripStartDate ?? null;
   const explicitEnd = input.tripInfo?.tripEndDate ?? null;
   if (explicitStart && explicitEnd && explicitEnd >= explicitStart) {
+    const preDiff = sightseeingStartDate ? calendarDayDiff(explicitStart, sightseeingStartDate) : 0;
+    const postDiff = sightseeingEndDate ? calendarDayDiff(sightseeingEndDate, explicitEnd) : 0;
+    const hasPreTravelDay = Boolean(sightseeingStartDate && explicitStart < sightseeingStartDate && !(outboundNightBusOnly && preDiff === 1));
+    const hasPostTravelDay = Boolean(sightseeingEndDate && explicitEnd > sightseeingEndDate && !(returnNightBusOnly && postDiff === 1));
     return {
-      tripStartDate: explicitStart,
-      tripEndDate: explicitEnd,
+      tripStartDate: hasPreTravelDay ? explicitStart : (sightseeingStartDate ?? explicitStart),
+      tripEndDate: hasPostTravelDay ? explicitEnd : (sightseeingEndDate ?? explicitEnd),
       sightseeingStartDate,
       sightseeingEndDate,
-      hasPreTravelDay: Boolean(sightseeingStartDate && explicitStart < sightseeingStartDate),
-      hasPostTravelDay: Boolean(sightseeingEndDate && explicitEnd > sightseeingEndDate),
+      hasPreTravelDay,
+      hasPostTravelDay,
     };
   }
 
@@ -320,8 +345,8 @@ export function resolveWholeTripDates(input: {
       input.accessLeg.returnMinutes > 0
         ? input.accessLeg.returnMinutes
         : input.accessLeg.return.reduce((sum, s) => sum + s.durationMinutes, 0);
-    const hasPreTravelDay = outMins >= 300 || input.accessLeg.outbound.length >= 2;
-    const hasPostTravelDay = retMins >= 300 || input.accessLeg.return.length >= 2;
+    const hasPreTravelDay = !outboundNightBusOnly && (outMins >= 300 || input.accessLeg.outbound.length >= 2);
+    const hasPostTravelDay = !returnNightBusOnly && (retMins >= 300 || input.accessLeg.return.length >= 2);
     return {
       tripStartDate: explicitStart ?? (hasPreTravelDay ? addCalendarDaysIso(sightseeingStartDate, -1) : sightseeingStartDate),
       tripEndDate: explicitEnd ?? (hasPostTravelDay ? addCalendarDaysIso(sightseeingEndDate, 1) : sightseeingEndDate),

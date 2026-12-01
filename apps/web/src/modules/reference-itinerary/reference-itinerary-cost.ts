@@ -1,4 +1,5 @@
 import { computeTieredTripCost, MAX_COST_TRAVELERS, type CostPart } from "../tripsage-chat/tripsage-cost";
+import { formatAccessLegCostBasis } from "../tripsage-chat/tripsage-access-leg";
 import { scaleReferenceAccessLeg, type ReferenceCostBasis } from "./reference-itinerary-extras";
 
 /**
@@ -28,13 +29,24 @@ const formatVndCompact = (amount: number) => `${new Intl.NumberFormat("vi-VN").f
 export function estimateReferenceCost(basis: ReferenceCostBasis, travelers: number, fuel: ReferenceFuelPrice = null): CostPart {
   const accessLeg = basis.coachAccess ? scaleReferenceAccessLeg(basis.coachAccess, travelers) : null;
   let accessLegBasis: string | null = null;
+  let accessLegLabel = "Vé xe khách (đi và về)";
   if (accessLeg) {
-    const missing = (accessLeg.missingPriceSegments?.length ?? 0) > 0;
-    const outPrice = accessLeg.outbound[0]?.priceVndPerPerson ?? 0;
-    const retPrice = accessLeg.return[0]?.priceVndPerPerson ?? 0;
-    accessLegBasis = missing || (outPrice === 0 && retPrice === 0)
-      ? "chưa tính"
-      : `${travelers} người × 2 lượt × ${formatVndCompact(outPrice || retPrice)}`;
+    const hasFlight = [...accessLeg.outbound, ...accessLeg.return].some(s => s.mode === "FLIGHT");
+    const hasTrain = [...accessLeg.outbound, ...accessLeg.return].some(s => s.mode === "TRAIN");
+    if (hasFlight) {
+      accessLegLabel = "Chặng tiếp cận (máy bay & xe khách)";
+      accessLegBasis = formatAccessLegCostBasis(accessLeg);
+    } else if (hasTrain) {
+      accessLegLabel = "Chặng tiếp cận (tàu hỏa & xe khách)";
+      accessLegBasis = formatAccessLegCostBasis(accessLeg);
+    } else {
+      const missing = (accessLeg.missingPriceSegments?.length ?? 0) > 0;
+      const outPrice = accessLeg.outbound[0]?.priceVndPerPerson ?? 0;
+      const retPrice = accessLeg.return[0]?.priceVndPerPerson ?? 0;
+      accessLegBasis = missing || (outPrice === 0 && retPrice === 0)
+        ? "chưa tính"
+        : `${travelers} người × 2 lượt × ${formatVndCompact(outPrice || retPrice)}`;
+    }
   }
 
   return computeTieredTripCost({
@@ -50,7 +62,7 @@ export function estimateReferenceCost(basis: ReferenceCostBasis, travelers: numb
     mealTier: REFERENCE_COST_DEFAULTS.mealTier,
     rentalTier: REFERENCE_COST_DEFAULTS.rentalTier,
     stopTickets: basis.stopTickets,
-    ...(accessLeg ? { accessLeg, accessLegLabel: "Vé xe khách (đi và về)", accessLegBasis } : {}),
+    ...(accessLeg ? { accessLeg, accessLegLabel, accessLegBasis } : {}),
     ...(fuel ? { fuelVndPerLiter: fuel.vndPerLiter, fuelSource: fuel.source } : {}),
   });
 }

@@ -147,21 +147,22 @@ describe("ADR-64 system-scheduled way to Hà Giang (COACH & OWN_VEHICLE)", () =>
     expect(parsed.success).toBe(true);
   });
 
-  it("COACH falls back to 07:00 next-morning bus and adds 1 lodging night when return arrival + 60m exceeds 22:00 (T2, T5)", async () => {
+  it("COACH keeps flexible late-night return inside Day N with advisory instead of adding +1 lodging night when arrival + 60m exceeds 22:00 (ADR-66)", async () => {
     expect(selectReturnCoachDeparture(21 * 60)).toMatchObject({ departMinute: 22 * 60, nextMorning: false });
-    expect(selectReturnCoachDeparture(21 * 60 + 1)).toMatchObject({ departMinute: 7 * 60, nextMorning: true, label: "Sáng hôm sau (07:00)" });
-    // Day 1 finishes around 10:30 (`town` 1h + 30m + `pass` 20m); return leg of 720m puts hub arrival at ~22:30 -> next morning 07:00.
+    expect(selectReturnCoachDeparture(21 * 60 + 1)).toMatchObject({ departMinute: 22 * 60 + 30, nextMorning: false, label: "Đêm muộn 22:30" });
+    // Day 1 finishes around 10:30 (`town` 1h + 30m + `pass` 20m); return leg of 720m puts hub arrival past 22:00 -> flexible late-night return without extra hotel night.
     const plan = await planReferenceItinerary(
       source([day(1, ["town", "pass"])]),
       { startDate: "2027-01-02", transport: "CAR", wayToHaGiang: "COACH", origin: { ...ORIGIN_FIXTURES.confirmed, label: "Hà Nội" }, travelers: 2 },
       timedDeps(60 * 60, 720 * 60),
     );
-    expect(plan.coach?.return.nextMorning).toBe(true);
-    expect(plan.coach?.return.departMinute).toBe(420);
+    expect(plan.coach?.return.nextMorning).toBe(false);
+    expect(plan.coach?.return.lateReturnAdvisory).toBeTruthy();
+    expect(plan.warnings?.some(w => w.code === "LATE_RETURN_ADVISORY")).toBe(true);
     const basis = referenceCostBasis({ durationDays: 1, days: [{ stops: [] }] } as never, plan);
     const cost = estimateReferenceCost(basis, 2);
-    expect(cost.lines.find(l => l.category === "lodging")?.basis).toContain("1 đêm");
-    expect(daySummaries(plan)[0]?.returnCoachLabel).toBe("Sáng hôm sau (07:00)");
+    expect(cost.lines.find(l => l.category === "lodging")).toBeUndefined();
+    expect(daySummaries(plan)[0]?.returnCoachLabel).toBeTruthy();
   });
 
   it("COACH outside Hà Nội marks coach fare missing ('chưa tính') without inventing numbers (T5)", async () => {

@@ -101,8 +101,11 @@ const inputSegmentSchema = z.object({
   from: z.string().trim().min(1).max(60),
   to: z.string().trim().min(1).max(60),
   departTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional().describe("Giờ đi gợi ý HH:MM."),
-  durationMinutes: z.number().int().min(0).max(1440),
+  durationMinutes: z.number().int().min(0).max(2880),
   priceVndPerPerson: z.number().int().min(0).max(20_000_000),
+  distanceKm: z.number().min(0).max(5000).optional(),
+  originAirport: z.string().regex(/^[A-Z]{3}$/u).optional(),
+  destinationAirport: z.string().regex(/^[A-Z]{3}$/u).optional(),
 }).strict();
 
 const partSegmentSchema = inputSegmentSchema.extend({
@@ -129,6 +132,8 @@ export const accessLegPartSchema = z.object({
   totalVnd: z.number().int().min(0).max(1_000_000_000),
   /** Corridors whose price is missing (priceVndPerPerson === 0 / priceSource === "MISSING"). */
   missingPriceSegments: z.array(z.string().max(120)).max(8).optional(),
+  /** ADR-66: non-blocking advisory when return transit spills late into the night or past midnight. */
+  lateReturnAdvisory: z.string().trim().min(1).max(360).optional(),
 }).strict();
 export type AccessLegPart = z.infer<typeof accessLegPartSchema>;
 
@@ -337,6 +342,7 @@ export function buildAccessLeg(
   travelers: number,
   flightPriceOverride?: FlightPriceOverride | null,
   previousAccessLeg?: AccessLegPart | null,
+  options?: { lateReturnAdvisory?: string | null },
 ): AccessLegPart {
   const hub = TRIP_HUBS.find(item => item.id === input.hubId)!;
   const overrideAdults =
@@ -433,6 +439,7 @@ export function buildAccessLeg(
   const missingPriceSegments = collectMissingPriceSegments(outbound, ret);
   const minutes = (segments: AccessLegPart["outbound"]) => segments.reduce((sum, segment) => sum + segment.durationMinutes, 0);
   const price = [...outbound, ...ret].reduce((sum, segment) => sum + segment.priceVndPerPerson, 0);
+  const lateReturnAdvisory = options?.lateReturnAdvisory?.trim() || previousAccessLeg?.lateReturnAdvisory?.trim() || undefined;
   return {
     id: nextAccessLegId(),
     hubName: hub.name,
@@ -444,7 +451,18 @@ export function buildAccessLeg(
     returnMinutes: minutes(ret),
     totalVnd: price * travelers,
     ...(missingPriceSegments.length ? { missingPriceSegments } : {}),
+    ...(lateReturnAdvisory ? { lateReturnAdvisory } : {}),
   };
+}
+
+/** Returns total routed road distance (km) carried on outbound access segments, or null if none. */
+export function accessLegOutboundDistanceKm(leg: AccessLegPart | null | undefined): number | null {
+  if (!leg) return null;
+  const kms = leg.outbound
+    .map(s => s.distanceKm)
+    .filter((v): v is number => typeof v === "number" && Number.isFinite(v) && v > 0);
+  if (kms.length === 0) return null;
+  return Math.round(kms.reduce((sum, km) => sum + km, 0));
 }
 
 /**
@@ -461,13 +479,16 @@ export function applyFlightOverrideToAccessLeg(
   const hasFlight = [...leg.outbound, ...leg.return].some(s => s.mode === "FLIGHT");
   if (!hasFlight) return null;
   const toInput = (segments: AccessLegPart["outbound"]): AccessLegInput["outbound"] =>
-    segments.map(({ mode, from, to, departTime, durationMinutes, priceVndPerPerson }) => ({
+    segments.map(({ mode, from, to, departTime, durationMinutes, priceVndPerPerson, distanceKm, originAirport, destinationAirport }) => ({
       mode,
       from,
       to,
       ...(departTime ? { departTime } : {}),
       durationMinutes,
       priceVndPerPerson,
+      ...(distanceKm !== undefined ? { distanceKm } : {}),
+      ...(originAirport ? { originAirport } : {}),
+      ...(destinationAirport ? { destinationAirport } : {}),
     }));
   const updated = buildAccessLeg(
     { hubId: hub.id, outbound: toInput(leg.outbound), return: toInput(leg.return) },

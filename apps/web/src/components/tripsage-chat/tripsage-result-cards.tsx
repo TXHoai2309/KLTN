@@ -61,7 +61,7 @@ function BudgetCard({ data }: { data: BudgetPart }) {
   );
 }
 
-const FLIGHT_OFFERS_SHOWN = 3;
+const FLIGHT_OFFERS_SHOWN = 2;
 type FlightOffer = FlightsPart["offers"][number];
 
 function durationLabel(minutes: number) {

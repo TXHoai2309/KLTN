@@ -217,10 +217,14 @@ export function activityAnchors(
       }
     }
   });
-  // Reserve anchor budget for every night (Days 1..N-1) so multi-day trips never lose their "Tối nay" slots (PARITY AC-6).
+  // Reserve anchor budget for every night (Days 1..N-1) and free-afternoon slots (`dN-free`),
+  // while preserving chronological order (`visits` -> `frees` -> `nights`) so multi-stop trips
+  // never truncate afternoon "địa điểm nên ghé" markers without starving per-stop nearest matches (ADR-66 §7).
   const reservedNights = nights.slice(0, ACTIVITY_MAX_ANCHORS);
   const maxDaytime = Math.max(0, ACTIVITY_MAX_ANCHORS - reservedNights.length);
-  return { anchors: [...[...visits, ...frees].slice(0, maxDaytime), ...reservedNights], stopNames };
+  const reservedFrees = frees.slice(0, maxDaytime);
+  const keptVisits = visits.slice(0, Math.max(0, maxDaytime - reservedFrees.length));
+  return { anchors: [...keptVisits, ...reservedFrees, ...reservedNights], stopNames };
 }
 
 /** Looks up places near every anchor (a few at a time) and returns at most `ACTIVITY_PER_SLOT` per slot, nearest first, each place once. */

@@ -537,17 +537,30 @@ export async function arrangeTripRoute(input: {
             bestAt = at;
           }
         }
-        const targetDayStops = fit.days[dayIndexAtChainPos(bestAt)] ?? chain;
+        const targetDayIndex = dayIndexAtChainPos(bestAt);
+        const targetDayIdle = fit.dayIdle[targetDayIndex] ?? 0;
+        const targetDayStops = fit.days[targetDayIndex] ?? chain;
         const duplicateNearby = hasNearbySameCategoryPeer(candidate, targetDayStops, legSecs);
         const adjustedValue = duplicateNearby ? value(candidate) * 0.5 : value(candidate);
         const minutes = detourSeconds / 60 + visitDuration(candidate)! + scenicBufferMinutes(detourSeconds, requirement);
         const roadside = detourSeconds < 600 && visitDuration(candidate)! <= 30 ? (duplicateNearby ? 0.5 : 1) : 0;
         const priority = input.prioritizeIds?.has(candidate.id) ? 1 : 0;
-        return { candidate, priority, ratio: (adjustedValue + roadside) / Math.max(1, minutes) };
+        // ADR-66 §7: prefer placing fill candidates into days that still have generous afternoon slack (>= 2h idle)
+        // instead of wasting all trials on already-full days.
+        const slackDayBoost = targetDayIdle >= 120 ? 1 : 0;
+        const targetHasRoom = targetDayIdle >= MIN_FILL_SAFETY_MARGIN_MINUTES + 15 ? 1 : 0;
+        return { candidate, priority, targetHasRoom, slackDayBoost, ratio: (adjustedValue + roadside) / Math.max(1, minutes) };
       })
-      .sort((a, b) => b.priority - a.priority || b.ratio - a.ratio || a.candidate.id.localeCompare(b.candidate.id, "en"));
+      .sort(
+        (a, b) =>
+          b.priority - a.priority
+          || b.targetHasRoom - a.targetHasRoom
+          || b.slackDayBoost - a.slackDayBoost
+          || b.ratio - a.ratio
+          || a.candidate.id.localeCompare(b.candidate.id, "en"),
+      );
     let accepted = false;
-    for (const option of options.slice(0, 4)) {
+    for (const option of options.slice(0, 6)) {
       if (Date.now() >= deadline) break;
       const next = orderRoundTrip([...chain, option.candidate], origin, orderOpts);
       const trial = await fitDays(requirement, next, travelLookup, windingFactor, memoizedCoordinateRoute, journeyPreferences);

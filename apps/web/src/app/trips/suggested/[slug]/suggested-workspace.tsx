@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   AlertTriangle,
+  ArrowRight,
   Bus,
   CalendarClock,
   Car,
@@ -15,6 +16,8 @@ import {
   ChevronUp,
   LoaderCircle,
   MapPin,
+  Plane,
+  TrainFront,
 } from "lucide-react";
 import { travelerButtonClassName } from "@/components/traveler-ui/traveler-button";
 import OriginLocationPicker from "@/components/trip-origin/origin-location-picker";
@@ -22,11 +25,13 @@ import { TRANSPORT_LABEL } from "@/modules/reference-itinerary/reference-itinera
 import type { ReferencePlanResult, ReferenceSampleTimeline } from "@/modules/reference-itinerary/reference-itinerary-service";
 import { newIdempotencyKey, referenceRead, referenceWrite } from "@/lib/reference-itinerary-client";
 import {
+  isHubTransferWay,
   missingOriginFields,
   WAY_TO_HA_GIANG_LABELS,
   type OriginSelection,
   type WayToHaGiang,
 } from "@/modules/trip-origin/trip-origin-contract";
+import { findEligibleDepartureAirport, isFarOriginFromHaNoi } from "@/modules/tripsage-chat/vietnam-airports";
 import { minuteToHHMM } from "@/modules/trip-origin/system-scheduled-contract";
 import {
   SuggestedStopOrder,
@@ -70,7 +75,7 @@ function viewOriginFromPlan(
   homeLabelFallback: string | null = null,
 ): { label: string; departureMinute: number | null } | null {
   const outbound = result.timeline.journeyPlan?.legs.find(leg => leg.kind === "OUTBOUND");
-  if (result.wayToHaGiang === "COACH" && result.coach) {
+  if (isHubTransferWay(result.wayToHaGiang) && result.coach) {
     return { label: result.coach.hubLabel, departureMinute: outbound?.startMinute ?? null };
   }
   if (outbound && outbound.from.kind === "ORIGIN") {
@@ -78,6 +83,13 @@ function viewOriginFromPlan(
   }
   return null;
 }
+
+export type LongerSuggestedItem = {
+  slug: string;
+  title: string;
+  durationDays: number;
+  stopCount: number;
+};
 
 function sampleView(sample: ReferenceSampleTimeline | null): View | null {
   if (!sample) return null;
@@ -96,6 +108,8 @@ function sampleView(sample: ReferenceSampleTimeline | null): View | null {
  */
 export default function SuggestedWorkspace({
   slug,
+  durationDays,
+  longerSuggestions = [],
   transports,
   signedIn,
   loginHref,
@@ -108,6 +122,8 @@ export default function SuggestedWorkspace({
   side,
 }: {
   slug: string;
+  durationDays?: number;
+  longerSuggestions?: readonly LongerSuggestedItem[];
   transports: Transport[];
   signedIn: boolean;
   loginHref: string;
@@ -146,6 +162,15 @@ export default function SuggestedWorkspace({
     origin ? { origin, departureMinute: null, returnDepartureMinute: null } : null,
   );
   const originReady = origin !== null && origin.confirmed && missingOrigin.length === 0;
+  const isFarOrigin = Boolean(originReady && origin && isFarOriginFromHaNoi(origin));
+  const geoAirport = originReady && origin ? findEligibleDepartureAirport(origin) : null;
+  const effectiveDuration = durationDays ?? dayInfo.length;
+
+  useEffect(() => {
+    if (!isFarOrigin && (form.wayToHaGiang === "FLIGHT_COACH" || form.wayToHaGiang === "TRAIN_COACH")) {
+      setForm(current => ({ ...current, wayToHaGiang: "COACH" }));
+    }
+  }, [isFarOrigin, form.wayToHaGiang]);
 
   const requestBody = () => ({
     startDate: form.startDate,
@@ -171,13 +196,17 @@ export default function SuggestedWorkspace({
         toast.error(result.error.message, { position: "bottom-right" });
         return;
       }
-      const modeText = payload.wayToHaGiang === "COACH"
-        ? payload.origin
-          ? `xe khách từ ${payload.origin.label}`
-          : "tạm tính xe khách từ Hà Nội"
-        : payload.origin
-          ? `tự đi từ ${payload.origin.label}`
-          : "tạm tính tự đi từ Hà Nội";
+      const modeText = payload.wayToHaGiang === "FLIGHT_COACH"
+        ? `máy bay + xe khách từ ${payload.origin?.label ?? "nơi xuất phát"}`
+        : payload.wayToHaGiang === "TRAIN_COACH"
+          ? `tàu hỏa + xe khách từ ${payload.origin?.label ?? "nơi xuất phát"}`
+          : payload.wayToHaGiang === "COACH"
+            ? payload.origin
+              ? `xe khách từ ${payload.origin.label}`
+              : "tạm tính xe khách từ Hà Nội"
+            : payload.origin
+              ? `tự đi từ ${payload.origin.label}`
+              : "tạm tính tự đi từ Hà Nội";
       setView({
         result: result.data,
         dayOffset: result.data.dayOffset ?? 0,
@@ -240,13 +269,27 @@ export default function SuggestedWorkspace({
 
   const costCaption = !result
     ? ""
-    : activeWay === "COACH"
-      ? originReady
-        ? `Theo ngày ${viDate(form.startDate)}, gồm vé xe khách khứ hồi từ ${origin!.label} và xăng chạy trong Hà Giang.`
-        : `Theo ngày ${viDate(result.costBasis.tripStartDate ?? form.startDate)}, tạm tính xe khách khứ hồi từ Hà Nội và xăng trong Hà Giang.`
-      : originReady
-        ? `Theo ngày ${viDate(form.startDate)}, tự đi từ ${origin!.label}, gồm toàn bộ tiền xăng cả hai chiều.`
-        : `Theo ngày ${viDate(result.costBasis.tripStartDate ?? form.startDate)}, tạm tính tự đi từ Hà Nội.`;
+    : activeWay === "FLIGHT_COACH"
+      ? `Theo ngày ${viDate(form.startDate)}, gồm chặng máy bay + xe khách từ ${origin?.label ?? "nơi xuất phát"} và xăng chạy trong Hà Giang.`
+      : activeWay === "TRAIN_COACH"
+        ? `Theo ngày ${viDate(form.startDate)}, gồm chặng tàu hỏa + xe khách từ ${origin?.label ?? "nơi xuất phát"} và xăng chạy trong Hà Giang.`
+        : activeWay === "COACH"
+          ? originReady
+            ? `Theo ngày ${viDate(form.startDate)}, gồm vé xe khách khứ hồi từ ${origin!.label} và xăng chạy trong Hà Giang.`
+            : `Theo ngày ${viDate(result.costBasis.tripStartDate ?? form.startDate)}, tạm tính xe khách khứ hồi từ Hà Nội và xăng trong Hà Giang.`
+          : originReady
+            ? `Theo ngày ${viDate(form.startDate)}, tự đi từ ${origin!.label}, gồm toàn bộ tiền xăng cả hai chiều.`
+            : `Theo ngày ${viDate(result.costBasis.tripStartDate ?? form.startDate)}, tạm tính tự đi từ Hà Nội.`;
+  const serverFlightCheck = result?.flightAvailability ?? null;
+  const flightAllowed = isFarOrigin && (serverFlightCheck ? serverFlightCheck.canFly : Boolean(geoAirport?.eligible));
+  const flightSubtext = serverFlightCheck
+    ? serverFlightCheck.canFly
+      ? `${serverFlightCheck.airport.name} (${serverFlightCheck.airport.code}) → Nội Bài (HAN), nối xe khách lên TP Hà Giang${serverFlightCheck.note ? ` · ${serverFlightCheck.note}` : ""}`
+      : serverFlightCheck.note
+    : geoAirport?.eligible
+      ? `${geoAirport.airport.name} (${geoAirport.airport.code}) → Nội Bài (HAN), nối xe khách lên TP Hà Giang`
+      : `Không có sân bay gần trong 120 km (gần nhất: ${geoAirport?.nearestAirport.name ?? "chưa rõ"})`;
+  const showLongerTripsBanner = isFarOrigin && effectiveDuration <= 2 && longerSuggestions.length > 0;
 
   return (
     <div className="sg-layout">
@@ -276,6 +319,27 @@ export default function SuggestedWorkspace({
               </p>
             )}
           </div>
+        )}
+
+        {showLongerTripsBanner && (
+          <aside className="sg-far-longer-box" data-testid="sg-longer-trips-recommendation" aria-label="Gợi ý lịch dài hơn cho nơi xuất phát xa">
+            <p className="sg-far-longer-title">
+              Đi từ <strong>{origin?.label}</strong> lên Hà Giang khứ hồi mất khá nhiều thời gian di chuyển — lịch {effectiveDuration} ngày có thể hơi gấp. Bạn có thể tham khảo các lịch dài hơn:
+            </p>
+            <ul className="sg-far-longer-list">
+              {longerSuggestions.map(item => (
+                <li key={item.slug}>
+                  <Link href={`/trips/suggested/${encodeURIComponent(item.slug)}` as Route} className="sg-far-longer-link">
+                    <span>{item.title}</span>
+                    <span className="sg-far-longer-meta">
+                      {item.durationDays} ngày · {item.stopCount} điểm
+                      <ArrowRight size={13} aria-hidden="true" />
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </aside>
         )}
 
         {view ? (
@@ -345,6 +409,39 @@ export default function SuggestedWorkspace({
               <fieldset className="sg-way-fieldset">
                 <legend>Cách lên Hà Giang</legend>
                 <div className="sg-way-options" role="radiogroup" aria-label="Cách lên Hà Giang">
+                  {isFarOrigin && (
+                    <>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={form.wayToHaGiang === "FLIGHT_COACH"}
+                        disabled={!flightAllowed}
+                        className={`sg-way-option${!flightAllowed ? " sg-way-option--disabled" : ""}`}
+                        onClick={() => { if (flightAllowed) changeForm({ wayToHaGiang: "FLIGHT_COACH" }); }}
+                      >
+                        <Plane size={17} className="sg-way-icon" aria-hidden="true" />
+                        <span className="sg-way-copy">
+                          <strong>{WAY_TO_HA_GIANG_LABELS.FLIGHT_COACH}</strong>
+                          <span>{flightSubtext}</span>
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={form.wayToHaGiang === "TRAIN_COACH"}
+                        className="sg-way-option"
+                        onClick={() => changeForm({ wayToHaGiang: "TRAIN_COACH" })}
+                      >
+                        <TrainFront size={17} className="sg-way-icon" aria-hidden="true" />
+                        <span className="sg-way-copy">
+                          <strong>{WAY_TO_HA_GIANG_LABELS.TRAIN_COACH}</strong>
+                          <span>Đi tàu hỏa tới Ga Hà Nội, nối xe khách lên TP Hà Giang</span>
+                        </span>
+                      </button>
+                    </>
+                  )}
+
                   <button
                     type="button"
                     role="radio"
@@ -355,7 +452,7 @@ export default function SuggestedWorkspace({
                     <Bus size={17} className="sg-way-icon" aria-hidden="true" />
                     <span className="sg-way-copy">
                       <strong>{WAY_TO_HA_GIANG_LABELS.COACH}</strong>
-                      <span>Xe đêm hôm trước (~21:00 → 04:30), vào lịch ngày 1 từ TP Hà Giang</span>
+                      <span>Xe đêm lên TP Hà Giang, vào lịch ngày 1 từ bến xe</span>
                     </span>
                   </button>
 
@@ -369,7 +466,7 @@ export default function SuggestedWorkspace({
                     <Car size={17} className="sg-way-icon" aria-hidden="true" />
                     <span className="sg-way-copy">
                       <strong>{WAY_TO_HA_GIANG_LABELS.OWN_VEHICLE}</strong>
-                      <span>Tự xếp ngày đi/về nếu xa (&gt; 4 giờ) hoặc về sau nửa đêm</span>
+                      <span>Tự xếp ngày di chuyển trong Ngày 1..N nếu đường xa (&gt; 4 giờ)</span>
                     </span>
                   </button>
                 </div>
@@ -435,9 +532,18 @@ export default function SuggestedWorkspace({
                 )}
               </div>
 
-              {result?.coach && activeWay === "COACH" && (
+              {result?.coach && isHubTransferWay(activeWay) && (
                 <div className="sg-schedule-pill">
-                  <strong>Xe khách dự kiến:</strong> lên ~21:00 tối hôm trước → 04:30 TP Hà Giang · Chuyến về:{" "}
+                  <strong>
+                    {activeWay === "FLIGHT_COACH"
+                      ? `Bay ${result.coach.multiModal?.airportCode ?? ""} → HAN + xe khách:`
+                      : activeWay === "TRAIN_COACH"
+                        ? "Tàu hỏa → Hà Nội + xe khách:"
+                        : "Xe khách dự kiến:"}
+                  </strong>{" "}
+                  lên ~{minuteToHHMM(result.coach.outbound.departMinute)} → {minuteToHHMM(result.coach.outbound.arriveMinute)} TP Hà Giang
+                  {result.coach.outbound.distanceKm ? ` (~${result.coach.outbound.distanceKm.toLocaleString("vi-VN")} km)` : ""}
+                  {" · "}Chuyến về:{" "}
                   <strong>{result.coach.return.label ?? "Chưa đủ dữ liệu tuyến về"}</strong>
                 </div>
               )}

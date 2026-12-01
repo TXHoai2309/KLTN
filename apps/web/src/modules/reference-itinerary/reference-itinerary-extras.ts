@@ -126,7 +126,7 @@ export function referenceCostBasis(
   };
 }
 
-/** Scales coach access leg total cleanly to any requested group size without re-planning routes. */
+/** Scales access leg total cleanly to any requested group size while preserving looked-up flight prices & metadata. */
 export function scaleReferenceAccessLeg(leg: AccessLegPart, travelers: number): AccessLegPart {
   if (leg.travelers === travelers) return leg;
   return buildAccessLeg(
@@ -137,6 +137,9 @@ export function scaleReferenceAccessLeg(leg: AccessLegPart, travelers: number): 
     },
     leg.homeCity,
     travelers,
+    null,
+    leg,
+    { lateReturnAdvisory: leg.lateReturnAdvisory ?? null },
   );
 }
 

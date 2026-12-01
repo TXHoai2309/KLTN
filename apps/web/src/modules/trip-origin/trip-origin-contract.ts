@@ -10,18 +10,26 @@ export const originSelectionSchema = z.object({
   source: z.enum(["MANUAL", "NOMINATIM", "STADIA", "GOOGLE_PLACES"]),
   confirmed: z.boolean(),
 }).strict();
-export const WAY_TO_HA_GIANG = ["COACH", "OWN_VEHICLE"] as const;
+export const WAY_TO_HA_GIANG = ["COACH", "OWN_VEHICLE", "FLIGHT_COACH", "TRAIN_COACH"] as const;
 export type WayToHaGiang = (typeof WAY_TO_HA_GIANG)[number];
 export const WAY_TO_HA_GIANG_LABELS: Record<WayToHaGiang, string> = {
   COACH: "Xe khách tới TP Hà Giang",
   OWN_VEHICLE: "Tự đi xe từ nhà",
+  FLIGHT_COACH: "Máy bay ra Hà Nội + xe khách",
+  TRAIN_COACH: "Tàu hỏa ra Hà Nội + xe khách",
 };
 
-/** Named internal defaults for system-scheduled journeys (ADR-64); never shown as user knobs. */
+/** True when the traveler reaches TP Hà Giang hub via public/multi-modal transit and starts local riding there. */
+export function isHubTransferWay(way: WayToHaGiang): way is Exclude<WayToHaGiang, "OWN_VEHICLE"> {
+  return way !== "OWN_VEHICLE";
+}
+
+/** Named internal defaults for system-scheduled journeys (ADR-64 / ADR-66); never shown as user knobs. */
 export const SYSTEM_SCHEDULED_DEFAULTS = {
   coachOutboundDepartMinute: 21 * 60,
   coachOutboundArriveMinute: 4 * 60 + 30,
   coachOutboundDurationMinutes: 7 * 60 + 30,
+  coachRoadDurationMultiplier: 1.15,
   coachReturnWindowStartMinute: 19 * 60,
   coachReturnWindowEndMinute: 22 * 60,
   coachReturnBufferMinutes: 60,

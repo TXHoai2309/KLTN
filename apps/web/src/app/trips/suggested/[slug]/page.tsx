@@ -11,7 +11,11 @@ import { buildAuthLoginHref } from "@/lib/auth-return-to";
 import { getDestinationVisual } from "@/lib/destination-visuals";
 import { cleanPlaceDisplayName } from "@/lib/traveler-display-clean";
 import { TravelSafetyNote } from "@/components/travel-safety-note";
-import { getPublishedReferenceItinerary, getReferenceSampleTimeline } from "@/modules/reference-itinerary/reference-itinerary-service";
+import {
+  getPublishedReferenceItinerary,
+  getReferenceSampleTimeline,
+  listPublishedReferenceItineraries,
+} from "@/modules/reference-itinerary/reference-itinerary-service";
 import { referenceItineraryDependencies } from "@/modules/reference-itinerary/reference-itinerary-server";
 import { PACE_LABEL, THEME_LABEL, TRANSPORT_LABEL } from "@/modules/reference-itinerary/reference-itinerary-contract";
 import { formatBestMonths } from "@/modules/destination/public-destination-contract";
@@ -46,10 +50,29 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
     if (error instanceof AppError && error.status === 404) notFound();
     throw error;
   });
-  const [session, sample] = await Promise.all([
+  const [session, sample, allPublished] = await Promise.all([
     authorizationDependencies.resolveSession(await headers()).catch(() => null),
     getReferenceSampleTimeline(slug, referenceItineraryDependencies).catch(() => null),
+    item.durationDays <= 2
+      ? listPublishedReferenceItineraries({}, db).catch(() => ({ items: [] }))
+      : Promise.resolve({ items: [] }),
   ]);
+  const longerSuggestions = item.durationDays <= 2
+    ? allPublished.items
+        .filter(candidate => candidate.slug !== item.slug && candidate.durationDays >= 3)
+        .sort((a, b) => {
+          const aShare = a.transports.some(t => item.transports.includes(t)) ? 0 : 1;
+          const bShare = b.transports.some(t => item.transports.includes(t)) ? 0 : 1;
+          return aShare - bShare || a.durationDays - b.durationDays;
+        })
+        .slice(0, 3)
+        .map(candidate => ({
+          slug: candidate.slug,
+          title: candidate.title,
+          durationDays: candidate.durationDays,
+          stopCount: candidate.stopCount,
+        }))
+    : [];
   const [suggestions, fuel] = await Promise.all([
     within<ReferenceSuggestions>(getReferenceSuggestions(item, sample?.timeline.days ?? null, { database: db, places: tripsagePlacesRuntime() }), SUGGESTION_WAIT_MS, { items: [], fetchedAt: null }),
     within(tripsageFuelPriceRuntime()().then(toReferenceFuelPrice), FUEL_WAIT_MS, null as ReferenceFuelPrice),
@@ -156,6 +179,8 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
       </header>
       <SuggestedWorkspace
         slug={item.slug}
+        durationDays={item.durationDays}
+        longerSuggestions={longerSuggestions}
         transports={item.transports}
         signedIn={Boolean(session?.user?.id)}
         loginHref={buildAuthLoginHref(`/trips/suggested/${item.slug}`)}

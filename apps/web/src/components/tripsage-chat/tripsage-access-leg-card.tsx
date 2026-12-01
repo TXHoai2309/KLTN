@@ -9,6 +9,7 @@ import {
   type AccessLegPart,
 } from "@/modules/tripsage-chat/tripsage-access-leg";
 import { formatVnd } from "@/modules/tripsage-chat/tripsage-cost";
+import { buildAccessLegBookingLinks, type ExternalBookingLink } from "./booking-links";
 import { PinButton, type PinControl } from "./tripsage-pin-button";
 import { ArrivalPrepBlock, BoundaryStop, isHaGiangLabel } from "@/components/trip-planner/planner-presentation";
 
@@ -17,8 +18,33 @@ const ICON: Record<keyof typeof ACCESS_MODE_LABELS, ReactNode> = {
 };
 const formatDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
+function AccessBookingLinksRow({ links }: { links: readonly ExternalBookingLink[] }) {
+  if (links.length === 0) return null;
+  return (
+    <div className="tripsage-access-links" data-testid="access-leg-booking-links">
+      <span className="tripsage-access-links-label">Tra vé:</span>
+      <span className="tripsage-access-links-items">
+        {links.map((link, index) => (
+          <span key={link.label} className="tripsage-access-links-item">
+            {index > 0 && <span className="tripsage-access-links-sep" aria-hidden="true">·</span>}
+            <a
+              href={link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={link.primary ? "tripsage-access-link is-primary" : "tripsage-access-link"}
+            >
+              {link.label} ↗
+            </a>
+          </span>
+        ))}
+      </span>
+      <span className="tripsage-access-links-disclaimer">Liên kết tham khảo ngoài · không bán vé</span>
+    </div>
+  );
+}
+
 function segmentPriceLabel(segment: AccessLegPart["outbound"][number]): string {
-  if (segment.priceVndPerPerson === 0 || segment.priceSource === "MISSING") return "chưa có giá";
+  if (segment.priceVndPerPerson === 0 || segment.priceSource === "MISSING") return "chưa có giá tham khảo";
   if (segment.priceSource === "GOOGLE_FLIGHTS") {
     const dateSuffix = segment.priceLookupDate ? ` ngày ${formatDate(segment.priceLookupDate)}` : "";
     return `${formatVnd(segment.priceVndPerPerson)}/người (giá tham khảo từ Google Flights${dateSuffix})`;
@@ -75,9 +101,6 @@ function Segments({
             leg={null}
           >
             {direction === "outbound" && isHaGiangLabel(segments.at(-1)?.to) && <ArrivalPrepBlock />}
-            {direction === "outbound" && !schedule.endsNextDay && (
-              <p className="planner-boundary-note">Nghỉ đêm tại khu vực này; thời gian còn lại trong ngày tự do, chưa xếp điểm tham quan.</p>
-            )}
           </BoundaryStop>
         </ol>
       ) : <ScheduleSteps schedule={schedule} />}
@@ -112,13 +135,17 @@ function ScheduleSteps({ schedule }: { schedule: ReturnType<typeof buildAccessDi
             );
           }
           const segment = step.segment;
+          const kmPart = typeof segment.distanceKm === "number" && segment.distanceKm > 0
+            ? `~${Math.round(segment.distanceKm).toLocaleString("vi-VN")} km · `
+            : "";
           return (
             <li key={`seg-${step.segmentIndex}`} className="tripsage-access-step">
               {ICON[segment.mode]}{" "}
-              {step.clockLabel ? <strong>{step.clockLabel} · </strong> : null}
+              {step.clockLabel ? <strong className="tripsage-access-clock">{step.clockLabel} · </strong> : null}
               <strong>{ACCESS_MODE_LABELS[segment.mode]}</strong> {segment.from} → {segment.to}
-              <span className="assistant-muted">
+              <span className="assistant-muted tripsage-access-meta">
                 {" · "}
+                {kmPart}
                 {segment.durationMinutes > 0 ? `${formatDurationVi(segment.durationMinutes)} · ` : ""}
                 {segmentPriceLabel(segment)}
               </span>
@@ -137,8 +164,7 @@ function ScheduleSteps({ schedule }: { schedule: ReturnType<typeof buildAccessDi
   );
 }
 
-/** Estimated access leg to a trip hub (ADR-42 §4). Not validated, not booked, not saved. */
-/** `only` shows one direction inside the itinerary: the way to the hub before day 1, the way home after the last day. */
+/** Estimated access leg to a trip hub (ADR-42 §4 / ADR-66 §1 & §6). Embedded inside Day 1 / Day N; never booked or validated. */
 export function TripsageAccessLegCard({
   leg,
   only,
@@ -147,6 +173,8 @@ export function TripsageAccessLegCard({
   inlineHeadingLevel = 5,
   lastSightseeingEndMinute = null,
   returnDepartsSameDay,
+  departDate = null,
+  returnDate = null,
 }: {
   leg: AccessLegPart;
   only?: "outbound" | "return";
@@ -155,17 +183,36 @@ export function TripsageAccessLegCard({
   inlineHeadingLevel?: 3 | 5;
   lastSightseeingEndMinute?: number | null;
   returnDepartsSameDay?: boolean;
+  departDate?: string | null;
+  returnDate?: string | null;
 }) {
   const connectionWarnings = collectAccessLegWarnings(leg, { lastSightseeingEndMinute, returnDepartsSameDay });
   if (only) {
+    const dirSegments = only === "outbound" ? leg.outbound : leg.return;
     const dirWarnings = connectionWarnings.filter(w =>
       only === "outbound" ? w.startsWith("Chặng đi") : !w.startsWith("Chặng đi"),
     );
+    const links = buildAccessLegBookingLinks({
+      segments: dirSegments,
+      homeCity: leg.homeCity,
+      departDate,
+      returnDate,
+      travelers: leg.travelers,
+    });
     return (
-      <section className="tripsage-access tripsage-access-inline" aria-label={only === "outbound" ? "Chặng đi tới điểm tập kết" : "Chặng về nhà"}>
+      <section
+        className="tripsage-access tripsage-access-inline"
+        data-testid={only === "outbound" ? "access-leg-outbound" : "access-leg-return"}
+        aria-label={only === "outbound" ? "Chặng đi tới điểm tập kết" : "Chặng về nhà"}
+      >
         {only === "outbound"
-          ? <Segments title={`Trước ngày 1 · ${leg.homeCity} → ${leg.hubName}`} direction="outbound" segments={leg.outbound} minutes={leg.outboundMinutes} headingLevel={inlineHeadingLevel} timeline />
-          : <Segments title={`Sau ngày cuối · ${leg.hubName} → ${leg.homeCity}`} direction="return" segments={leg.return} minutes={leg.returnMinutes} headingLevel={inlineHeadingLevel} timeline />}
+          ? <Segments title={`Chặng đi · ${leg.homeCity} → ${leg.hubName}`} direction="outbound" segments={leg.outbound} minutes={leg.outboundMinutes} headingLevel={inlineHeadingLevel} timeline />
+          : <Segments title={`Chặng về · ${leg.hubName} → ${leg.homeCity}`} direction="return" segments={leg.return} minutes={leg.returnMinutes} headingLevel={inlineHeadingLevel} timeline />}
+        {only === "return" && leg.lateReturnAdvisory && (
+          <p className="tripsage-access-advisory" data-testid="late-return-advisory" role="note">
+            {leg.lateReturnAdvisory}
+          </p>
+        )}
         {dirWarnings.length > 0 && (
           <ul className="tripsage-access-warn-list" data-testid="access-leg-warnings" role="note">
             {dirWarnings.map((warning, i) => (
@@ -173,10 +220,18 @@ export function TripsageAccessLegCard({
             ))}
           </ul>
         )}
+        <AccessBookingLinksRow links={links} />
       </section>
     );
   }
   const hasGoogleFlights = [...leg.outbound, ...leg.return].some(segment => segment.priceSource === "GOOGLE_FLIGHTS");
+  const allLinks = buildAccessLegBookingLinks({
+    segments: [...leg.outbound, ...leg.return],
+    homeCity: leg.homeCity,
+    departDate,
+    returnDate,
+    travelers: leg.travelers,
+  });
   return (
     <section
       className={`tripsage-access${isStale ? " tripsage-access--stale" : ""}`}
@@ -191,8 +246,13 @@ export function TripsageAccessLegCard({
           pins && <PinButton item={{ kind: "ACCESS", leg }} control={pins} label="chặng tiếp cận" />
         )}
       </div>
-      <Segments title="Trước chuyến đi" direction="outbound" segments={leg.outbound} minutes={leg.outboundMinutes} />
-      <Segments title="Sau chuyến đi" direction="return" segments={leg.return} minutes={leg.returnMinutes} />
+      <Segments title="Chiều đi (đầu Ngày 1)" direction="outbound" segments={leg.outbound} minutes={leg.outboundMinutes} />
+      <Segments title="Chiều về (cuối Ngày cuối)" direction="return" segments={leg.return} minutes={leg.returnMinutes} />
+      {leg.lateReturnAdvisory && (
+        <p className="tripsage-access-advisory" data-testid="late-return-advisory" role="note">
+          {leg.lateReturnAdvisory}
+        </p>
+      )}
       {connectionWarnings.length > 0 && (
         <ul className="tripsage-access-warn-list" data-testid="access-leg-warnings" role="note">
           {connectionWarnings.map((warning, i) => (
@@ -200,7 +260,7 @@ export function TripsageAccessLegCard({
           ))}
         </ul>
       )}
-      <p className="text-sm">
+      <p className="text-sm tripsage-access-meta">
         Tổng tham khảo cả nhóm {leg.travelers} người:{" "}
         <strong>
           {leg.totalVnd > 0 ? formatVnd(leg.totalVnd) : "chưa có giá"}
@@ -209,10 +269,11 @@ export function TripsageAccessLegCard({
           <span className="assistant-muted"> (chưa đầy đủ — thiếu giá {leg.missingPriceSegments.join(", ")})</span>
         )}
       </p>
+      <AccessBookingLinksRow links={allLinks} />
       {hasGoogleFlights && (
         <p className="assistant-muted text-xs">Giá tham khảo từ Google (qua SerpApi), có thể thay đổi. Ứng dụng không đặt chỗ.</p>
       )}
-      <p className="assistant-muted text-xs">Chặng tiếp cận chưa được kiểm tra bằng bộ kiểm tra lịch trình; ứng dụng không đặt vé. Số ngày chuyến đi tính từ {leg.hubName}.</p>
+      <p className="assistant-muted text-xs">Chặng tiếp cận chưa được kiểm tra bằng bộ kiểm tra lịch trình; ứng dụng không đặt vé.</p>
     </section>
   );
 }

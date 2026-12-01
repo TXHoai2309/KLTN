@@ -117,6 +117,7 @@ function planResult(dto: ReferenceItineraryDto, plan: ReferencePlan) {
     wayToHaGiang: plan.wayToHaGiang ?? "COACH",
     coach: plan.coach ?? null,
     ownVehicle: plan.ownVehicle ?? null,
+    flightAvailability: plan.flightAvailability ?? null,
     warnings: plan.warnings ?? [],
     days: plan.days.map(day => ({
       day: day.day, date: day.date,
@@ -353,7 +354,7 @@ export async function getReferenceSampleTimeline(slug: string, deps: Pick<Refere
   const dto = await publishedForCopy(slug, deps.database);
   const now = (deps.now ?? (() => new Date()))();
   const options = sampleOptionsOf(dto, now);
-  const key = `${dto.id}:${dto.updatedAt}:${options.startDate}:${options.transport}:coach-hn-v1`;
+  const key = `${dto.id}:${dto.updatedAt}:${options.startDate}:${options.transport}:coach-hn-v2`;
   const cached = sampleCache.get(key);
   // A failed attempt is retried after a few minutes instead of being kept for the full TTL.
   if (cached && now.getTime() - cached.at < (cached.value ? SAMPLE_TTL_MS : 5 * 60_000)) return cached.value;
