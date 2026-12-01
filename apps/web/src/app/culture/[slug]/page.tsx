@@ -2,7 +2,7 @@ import { mvpFeatures } from "@/lib/mvp-features";
 import { notFound, redirect } from "next/navigation";
 import type { Metadata, Route } from "next";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, MapPin } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, CalendarDays, ExternalLink, MapPin } from "lucide-react";
 
 import "@/components/culture-content.css";
 import "@/components/editorial/editorial-v5.css";
@@ -154,8 +154,15 @@ export default async function CultureDetailPage({ params }: { params: Promise<{ 
                   const meta = [source.publisher, source.publishedOn].filter(Boolean).join(" · ");
                   return (
                     <li key={`${source.title}-${source.url ?? ""}`}>
-                      {source.url ? <a href={source.url} target="_blank" rel="noopener noreferrer">{title}</a> : title}
-                      {meta ? <span> · {meta}</span> : null}
+                      {source.url ? (
+                        <a href={source.url} target="_blank" rel="noopener noreferrer">
+                          <span>{title}</span>
+                          <ExternalLink aria-hidden="true" size={13} />
+                        </a>
+                      ) : (
+                        <span>{title}</span>
+                      )}
+                      {meta ? <span className="ca-source-meta"> · {meta}</span> : null}
                     </li>
                   );
                 })}
@@ -163,12 +170,16 @@ export default async function CultureDetailPage({ params }: { params: Promise<{ 
             </section>
           ) : null}
 
-          <p className="ca-end">
+          <footer className="ca-end" aria-label="Điều hướng cuối bài">
             <Link className="ca-back" href={EXPLORE_CULTURE}>
-              <ArrowLeft aria-hidden="true" size={16} />
+              <ArrowLeft aria-hidden="true" size={15} />
               Quay lại Khám phá
             </Link>
-          </p>
+            <Link className="ca-end-next" href={"/explore" as Route}>
+              Xem tất cả điểm đến
+              <ArrowRight aria-hidden="true" size={15} />
+            </Link>
+          </footer>
         </div>
       </article>
     </main>

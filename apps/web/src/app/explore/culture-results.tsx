@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { Route } from "next";
 import { useRouter, useSearchParams } from "next/navigation";
 import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, MapPin, TriangleAlert } from "lucide-react";
+import FavoriteButton from "@/components/favorite-button";
 import type { PublicCulturePage } from "@/modules/culture/public-culture-list";
 import { cleanDocumentSourceTitle, cleanPlaceDisplayName, cleanTravelerDisplay } from "@/lib/traveler-display-clean";
 import { buildExploreReturnTo } from "@/modules/destination/destination-detail-navigation";
@@ -55,11 +56,23 @@ export default function CultureResults({ data, error }: { data?: PublicCulturePa
             const shownPlaces = item.relatedDestinations.slice(0, 2);
             const morePlaces = item.relatedDestinations.length - shownPlaces.length;
             return <li className={`explore-culture-card${kind ? ` is-${kind}` : ""}`} key={item.id} style={{ "--card-index": index } as React.CSSProperties}>
-              {item.coverImage
-                // eslint-disable-next-line @next/next/no-img-element -- remote CMS image with unknown size
-                ? <Link className="explore-culture-cover" href={href} tabIndex={-1} aria-hidden="true"><img src={wide ? cloudinaryLimitWidth(item.coverImage.url, 960) : destinationThumbnail(item.coverImage.url)} alt="" loading={index === 0 ? "eager" : "lazy"} /></Link>
-                : <div className="explore-culture-plate" data-tone={index % 3} aria-hidden="true"><span>{place}</span></div>}
+              <div className="explore-culture-media">
+                {item.coverImage
+                  // eslint-disable-next-line @next/next/no-img-element -- remote CMS image with unknown size
+                  ? <Link className="explore-culture-cover" href={href} tabIndex={-1} aria-hidden="true"><img src={wide ? cloudinaryLimitWidth(item.coverImage.url, 960) : destinationThumbnail(item.coverImage.url)} alt="" loading={index === 0 ? "eager" : "lazy"} /></Link>
+                  : <Link className="explore-culture-plate" href={href} data-tone={index % 3} tabIndex={-1} aria-hidden="true"><span>{place}</span></Link>}
+                <div
+                  className="explore-culture-favorite"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
+                >
+                  <FavoriteButton targetType="culture" targetId={item.id} />
+                </div>
+              </div>
               <div className="explore-culture-card-body">
+                {kind === "lead" && <p className="explore-culture-kicker">Câu chuyện nổi bật</p>}
                 <h3><Link className="explore-culture-title-link" href={href}>{cleanPlaceDisplayName(item.title)}</Link></h3>
                 <p className="explore-culture-excerpt">{cleanTravelerDisplay(item.excerpt)}</p>
                 {shownPlaces.length > 0 && <div className="explore-related"><ul aria-label="Địa danh liên quan">{shownPlaces.map(destination => <li key={destination.id}><Link href={destinationDetailHref(destination.id, returnTo)}><MapPin aria-hidden="true" size={13} />{cleanPlaceDisplayName(destination.name)}</Link></li>)}{morePlaces > 0 && <li><Link href={href}>+{morePlaces}</Link></li>}</ul></div>}
