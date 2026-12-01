@@ -62,10 +62,10 @@
 .destination-page .destination-destructive { color: var(--destination-error); border-color: color-mix(in srgb, var(--destination-error) 42%, var(--destination-line)); background: transparent; box-shadow: none; }
 .destination-page .destination-destructive:hover:not(:disabled) { border-color: var(--destination-error); background: color-mix(in srgb, var(--destination-error) 8%, transparent); }
 .destination-list-views { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
-.destination-search { margin: 0 0 18px; }
-.destination-search label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 650; }
-.destination-search > div { display: flex; flex-wrap: wrap; gap: 8px; }
-.destination-search input { flex: 1 1 220px; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid var(--destination-line); border-radius: 8px; background: var(--destination-surface); color: var(--destination-ink); }
+.destination-page .destination-search { margin: 0 0 18px; }
+.destination-page .destination-search label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 650; }
+.destination-page .destination-search > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.destination-page .destination-search input { flex: 1 1 220px; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid var(--destination-line); border-radius: 8px; background: var(--destination-surface); color: var(--destination-ink); }
 .destination-list-views button { min-height: 44px; padding: 8px 13px; color: var(--destination-muted); }
 .destination-list-views button[aria-pressed="true"] { color: var(--destination-green); background: var(--destination-tint); border-color: var(--destination-line); }
 .destination-lifecycle-status { display: block; width: 100%; color: var(--destination-error); font-size: 11px; line-height: 1.5; }

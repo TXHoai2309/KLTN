@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { Route } from "next";
-import { ArrowUpRight, BookOpen, List, Map, MapPin } from "lucide-react";
+import { ArrowUpRight, BookOpen, Clock, List, Map, MapPin, RotateCcw } from "lucide-react";
 import DestinationMap from "@/components/map/destination-map";
 import DestinationCard from "./destination-card";
 import {
@@ -169,85 +169,89 @@ export default function ExploreResults({ data: initialData, error, initialQuery 
           </div>
         </div>
       </div>
-      <header className="explore-section-heading">
-        <div><h2 id="explore-destination-title" aria-live="polite">{data ? `${data.items.length} điểm đến phù hợp` : state.status === "loading" ? "Đang tìm điểm đến…" : "Điểm đến Hà Giang"}</h2></div>
-      </header>
-
-      {rawData && (rawData.filters.categories.length > 0 || realAreas.length > 0 || hasHoursData) && (
-        <div className="explore-chip-bar" aria-label="Bộ lọc và sắp xếp điểm đến">
-          {rawData.filters.categories.length > 0 && (
-            <div className="explore-chip-group" role="group" aria-label="Lọc theo loại hình">
-              <button
-                type="button"
-                className="explore-chip"
-                aria-pressed={!activeCategory}
-                onClick={() => selectCategory("")}
-              >
-                Tất cả loại hình
-              </button>
+      <div className="explore-filter-bar" aria-label="Bộ lọc và sắp xếp điểm đến">
+        <div className="explore-filter-controls">
+          {rawData && rawData.filters.categories.length > 0 && (
+            <select
+              className="explore-filter-select"
+              value={
+                rawData.filters.categories.find(
+                  cat => cat.toLocaleLowerCase("vi-VN") === activeCategory,
+                ) ?? ""
+              }
+              onChange={event => selectCategory(event.target.value)}
+              aria-label="Lọc theo loại hình"
+            >
+              <option value="">Tất cả loại hình</option>
               {rawData.filters.categories.map(cat => (
-                <button
-                  key={cat}
-                  type="button"
-                  className="explore-chip"
-                  aria-pressed={activeCategory === cat.toLocaleLowerCase("vi-VN")}
-                  onClick={() => selectCategory(activeCategory === cat.toLocaleLowerCase("vi-VN") ? "" : cat)}
-                >
+                <option key={cat} value={cat}>
                   {cleanCategoryDisplayLabel(cat) || cat}
-                </button>
+                </option>
               ))}
-            </div>
+            </select>
           )}
 
-          <div className="explore-chip-controls">
-            {realAreas.length > 0 && (
-              <label className="explore-sort-label">
-                <span>Khu vực</span>
-                <select
-                  className="explore-sort-select"
-                  value={selectedArea}
-                  onChange={event => setSelectedArea(event.target.value)}
-                  aria-label="Lọc theo khu vực"
-                >
-                  <option value="">Tất cả khu vực</option>
-                  {realAreas.map(area => <option key={area} value={area}>{area}</option>)}
-                </select>
-              </label>
-            )}
-
-            {hasHoursData && (
-              <button
-                type="button"
-                className="explore-chip explore-chip-toggle"
-                aria-pressed={openTodayOnly}
-                onClick={() => setOpenTodayOnly(prev => !prev)}
-              >
-                Đang mở cửa hôm nay
-              </button>
-            )}
-
-            <label className="explore-sort-label">
-              <span>Sắp xếp</span>
-              <select
-                className="explore-sort-select"
-                value={sortMode}
-                onChange={event => handleSortChange(event.target.value as ExploreSortMode)}
-                aria-label="Sắp xếp danh sách điểm đến"
-              >
-                <option value="name">Tên A–Z</option>
-                <option value="nearest">Gần vị trí của tôi</option>
-                {hasFavoriteMetrics && <option value="popular">Phổ biến</option>}
-              </select>
-            </label>
-          </div>
-
-          {geoStatus === "locating" && (
-            <p className="explore-geo-note" role="status">Đang xác định vị trí của bạn để sắp xếp gần nhất…</p>
+          {rawData && realAreas.length > 0 && (
+            <select
+              className="explore-filter-select"
+              value={selectedArea}
+              onChange={event => setSelectedArea(event.target.value)}
+              aria-label="Lọc theo khu vực"
+            >
+              <option value="">Tất cả khu vực</option>
+              {realAreas.map(area => <option key={area} value={area}>{area}</option>)}
+            </select>
           )}
-          {geoStatus === "denied" && (
-            <p className="explore-geo-note" role="status">Chưa có quyền vị trí hoặc thiết bị không hỗ trợ; đang sắp xếp theo tên.</p>
+
+          {rawData && hasHoursData && (
+            <button
+              type="button"
+              className="explore-filter-toggle"
+              aria-pressed={openTodayOnly}
+              onClick={() => setOpenTodayOnly(prev => !prev)}
+            >
+              <Clock size={14} aria-hidden="true" />
+              <span>Đang mở cửa hôm nay</span>
+            </button>
+          )}
+
+          {hasClientFilters && query.length === 0 && (
+            <button
+              type="button"
+              className="explore-filter-reset"
+              onClick={clear}
+            >
+              <RotateCcw size={13} aria-hidden="true" />
+              <span>Xóa bộ lọc</span>
+            </button>
           )}
         </div>
+
+        <div className="explore-filter-meta">
+          <h2 id="explore-destination-title" className="explore-result-heading" aria-live="polite">
+            {data ? `${data.items.length} điểm đến` : state.status === "loading" ? "Đang tìm…" : "Điểm đến Hà Giang"}
+          </h2>
+
+          {rawData && (
+            <select
+              className="explore-filter-select explore-filter-sort"
+              value={sortMode}
+              onChange={event => handleSortChange(event.target.value as ExploreSortMode)}
+              aria-label="Sắp xếp danh sách điểm đến"
+            >
+              <option value="name">Sắp xếp: Tên A–Z</option>
+              <option value="nearest">Sắp xếp: Gần tôi</option>
+              {hasFavoriteMetrics && <option value="popular">Sắp xếp: Phổ biến</option>}
+            </select>
+          )}
+        </div>
+      </div>
+
+      {geoStatus === "locating" && (
+        <p className="explore-geo-note" role="status">Đang xác định vị trí của bạn để sắp xếp gần nhất…</p>
+      )}
+      {geoStatus === "denied" && (
+        <p className="explore-geo-note" role="status">Chưa có quyền vị trí hoặc thiết bị không hỗ trợ; đang sắp xếp theo tên.</p>
       )}
 
       <div key={view} className="explore-view-content">

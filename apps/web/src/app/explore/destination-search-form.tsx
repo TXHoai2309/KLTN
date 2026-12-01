@@ -33,7 +33,7 @@ export function DestinationSearchForm({ params, filters, onSearch, onClear }: {
         <div className="destination-search-fields">
           <label className="sr-only" htmlFor="destination-q">Từ khóa</label>
           <div className="destination-search-input">
-            <Search size={18} aria-hidden="true" />
+            <Search size={16} aria-hidden="true" />
             <Input
               id="destination-q"
               name="q"
@@ -56,7 +56,6 @@ export function DestinationSearchForm({ params, filters, onSearch, onClear }: {
           </div>
 
           <Button className="destination-search-submit" type="submit">
-            <Search size={15} aria-hidden="true" />
             <span>Tìm kiếm</span>
           </Button>
 

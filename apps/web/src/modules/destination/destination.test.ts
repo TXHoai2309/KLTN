@@ -475,3 +475,12 @@ test("switch is presentation only, list places it in status not action column, m
   assert.match(css, /aria-checked=true/); assert.match(css, /translateX\(18px\)/);
   assert.match(css, /focus-visible/); assert.match(css, /prefers-reduced-motion/);
 });
+
+test("admin destinations.css scopes .destination-search under .destination-page to prevent SPA CSS leakage to /explore", async () => {
+  const css = await readFile(new URL("../../app/admin/destinations/destinations.css", import.meta.url), "utf8");
+  const lines = css.split(/\r?\n/).filter(line => /\.destination-search\b/.test(line));
+  assert.ok(lines.length > 0, "expected admin destination-search rules to exist");
+  for (const line of lines) {
+    assert.match(line, /^\s*\.destination-page\s+\.destination-search\b/, `unscoped .destination-search rule leaks to /explore: ${line}`);
+  }
+});
