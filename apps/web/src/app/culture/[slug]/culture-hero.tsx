@@ -1,28 +1,26 @@
-"use client";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 /**
- * Same openings as the destination article: a panorama for wide photos (≥ 1200px), a split panel for smaller
- * originals (kept at their own size, never upscaled), and a text-only opening when the article has no image.
+ * Editorial opening for Culture articles: clean typographic header in the reading column,
+ * followed by a wide 16:9 centerpiece photograph with zero layout shift on load.
  */
-export default function CultureHero({ image, children }: { image: { url: string; alt: string; caption: string | null } | null; children: ReactNode }) {
-  const [layout, setLayout] = useState<"panorama" | "split">("panorama");
-  if (!image) return <header className="ed-hero ed-hero--text"><div className="ed-hero-text">{children}</div></header>;
+export default function CultureHero({
+  image,
+  children,
+}: {
+  image: { url: string; alt: string; caption: string | null } | null;
+  children: ReactNode;
+}) {
   return (
-    <header className={`ed-hero ed-hero--${layout}`}>
-      <div className="ed-hero-text">{children}</div>
-      <div className="ed-hero-visual" data-resolution={layout === "split" ? "limited" : undefined}>
-        <figure className="emg-photo">
+    <header className={`ca-hero${image ? "" : " ca-hero--text-only"}`}>
+      <div className="ca-hero-header">{children}</div>
+      {image ? (
+        <figure className="ca-hero-media">
           {/* eslint-disable-next-line @next/next/no-img-element -- remote CMS image with unknown size */}
-          <img
-            src={image.url}
-            alt={image.alt}
-            loading="eager"
-            onLoad={event => { if (event.currentTarget.naturalWidth < 1200) setLayout("split"); }}
-          />
+          <img src={image.url} alt={image.alt} loading="eager" />
           {image.caption ? <figcaption className="ca-caption">{image.caption}</figcaption> : null}
         </figure>
-      </div>
+      ) : null}
     </header>
   );
 }

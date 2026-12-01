@@ -4,14 +4,107 @@
  * (labels, inline figures, related places, suggested trips, sources) are styled here, on the same 8px rhythm.
  */
 .ca-page { background: var(--tv-surface, var(--background)); padding: 24px 0 64px; }
-.ca-back-row { width: min(100% - 48px, 760px); margin: 0 auto 16px; }
-.ca-back { display: inline-flex; align-items: center; gap: 6px; color: var(--tv-ink-2); font-size: .9375rem; font-weight: 600; text-decoration: none; }
+.ca-back-row { width: min(100% - 48px, 760px); margin: 0 auto 20px; }
+.ca-back { display: inline-flex; align-items: center; gap: 6px; color: var(--tv-ink-2); font-size: .875rem; font-weight: 500; text-decoration: none; }
 .ca-back:hover, .ca-back:focus-visible { color: var(--tv-accent); text-decoration: underline; text-underline-offset: 3px; }
 
-.ca-labels { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.ca-labels li { padding: 4px 12px; border-radius: 999px; background: color-mix(in srgb, var(--tv-accent) 12%, transparent); color: var(--tv-accent); font-size: .8125rem; font-weight: 650; line-height: 1.5; }
-.ed-hero-meta span { display: inline-flex; align-items: center; gap: 6px; }
-.ed-hero--panorama .ed-hero-visual img { max-height: 520px; }
+/* Editorial cover: full-width readable headline in 760px column, wide 16:9 centerpiece photograph below. */
+.ca-hero { margin: 0 auto; }
+.ca-hero-header { width: min(100% - 48px, 760px); margin: 0 auto; display: grid; gap: 14px; }
+.ca-hero--text-only .ca-hero-header { padding-bottom: 24px; border-bottom: 1px solid var(--tv-line); }
+
+.ca-kicker {
+  margin: 0;
+  color: var(--tv-accent);
+  font-family: var(--tv-font-ui);
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+article.ed.ca-article h1.ca-title {
+  margin: 0;
+  color: var(--tv-ink);
+  font-family: var(--tv-font-title);
+  font-size: clamp(1.85rem, 1.35rem + 1.8vw, 2.5rem);
+  font-weight: 600;
+  line-height: 1.18;
+  letter-spacing: -.02em;
+  text-wrap: balance;
+}
+
+.ca-deck {
+  margin: 0;
+  color: var(--tv-ink-2);
+  font-size: 1.0625rem;
+  line-height: 1.65;
+  max-width: 64ch;
+}
+
+.ca-hero-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-top: 6px;
+  padding-top: 16px;
+  border-top: 1px solid var(--tv-line);
+}
+
+.ca-hero-meta {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  color: var(--tv-ink-2);
+  font-size: .875rem;
+  line-height: 1.5;
+}
+
+.ca-hero-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ca-meta-dot {
+  color: var(--tv-ink-3);
+}
+
+.ca-favorite {
+  margin: 0;
+  flex: 0 0 auto;
+}
+
+.ca-favorite button {
+  border-radius: var(--tv-radius-control, 8px);
+}
+
+.ca-hero-media {
+  width: min(100% - 48px, 920px);
+  margin: 28px auto 0;
+}
+
+.ca-hero-media img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 520px;
+  object-fit: cover;
+  border-radius: 12px;
+  background: var(--tv-sunken);
+}
+
+.ca-hero-media .ca-caption {
+  width: min(100%, 760px);
+  margin: 10px auto 0;
+}
+
+.ca-article .ed-body {
+  margin-top: 40px;
+}
 
 /* Inline photos between paragraphs: full reading width, rounded like the destination article. */
 .ca-prose .ca-figure { margin: 32px 0; }
@@ -47,9 +140,15 @@
 
 @media (max-width: 640px) {
   .ca-page { padding-top: 16px; }
-  .ca-back-row { width: calc(100% - 32px); }
+  .ca-back-row { width: calc(100% - 32px); margin-bottom: 14px; }
+  .ca-hero-header { width: calc(100% - 32px); gap: 10px; }
+  article.ed.ca-article h1.ca-title { font-size: 1.65rem; line-height: 1.22; }
+  .ca-deck { font-size: .96875rem; line-height: 1.6; }
+  .ca-hero-bar { margin-top: 4px; padding-top: 12px; gap: 10px 14px; }
+  .ca-hero-media { width: calc(100% - 32px); margin-top: 20px; }
+  .ca-hero-media img { aspect-ratio: 4 / 3; border-radius: 10px; }
+  .ca-article .ed-body { margin-top: 28px; }
   .ca-places { grid-template-columns: 1fr 1fr; gap: 12px; }
   .ca-place { grid-template-rows: 110px auto; }
   .ca-place img, .ca-place-fallback { height: 110px; }
 }
-.ca-favorite { margin-top: 4px; }

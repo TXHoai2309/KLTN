@@ -10,6 +10,7 @@ import CultureContent from "@/components/culture-content";
 import FavoriteButton from "@/components/favorite-button";
 import { db } from "@/services";
 import { getCultureArticle, type CultureArticle } from "@/modules/culture/culture-article";
+import { resolveCategoryLabel } from "@/modules/culture/culture-categories";
 import { destinationDetailHref } from "@/modules/map/map-model";
 import { cloudinaryLimitWidth, destinationThumbnail } from "@/modules/destination/destination-image-url";
 import { cleanDocumentSourceTitle, cleanPlaceDisplayName } from "@/lib/traveler-display-clean";
@@ -65,7 +66,8 @@ export default async function CultureDetailPage({ params }: { params: Promise<{ 
     </figure>
   ));
   const capitalize = (text: string) => text.charAt(0).toLocaleUpperCase("vi") + text.slice(1);
-  const labels = [article.category ? capitalize(article.category) : null, ...article.communities.map(name => `Người ${name}`)].filter((label): label is string => Boolean(label));
+  const categoryLabel = article.category ? capitalize(resolveCategoryLabel(article.category) || article.category) : null;
+  const labels = [categoryLabel, ...article.communities.map(name => `Người ${name}`)].filter((label): label is string => Boolean(label));
 
   return (
     <main className="ca-page" lang="vi">
@@ -79,18 +81,21 @@ export default async function CultureDetailPage({ params }: { params: Promise<{ 
       <article className="ed ca-article">
         <CultureHero image={cover ? { url: cloudinaryLimitWidth(cover.url, 1600), alt: cover.alt, caption: cover.caption } : null}>
           {labels.length > 0 ? (
-            <ul className="ca-labels" aria-label="Phân loại">
-              {labels.map(label => <li key={label}>{label}</li>)}
-            </ul>
+            <p className="ca-kicker" aria-label="Phân loại">
+              {labels.join(" · ")}
+            </p>
           ) : null}
-          <h1>{article.title}</h1>
-          {article.shortDescription ? <p className="ed-deck">{article.shortDescription}</p> : null}
-          <p className="ed-hero-meta">
-            <span><BookOpen aria-hidden="true" size={15} /> Văn hóa Hà Giang</span>
-            <span>Cập nhật <time dateTime={article.updatedAt}>{formatUpdatedAt(article.updatedAt)}</time></span>
-          </p>
-          <div className="ca-favorite" data-culture-slot="favorite">
-            <FavoriteButton targetType="culture" targetId={article.id} />
+          <h1 className="ca-title">{article.title}</h1>
+          {article.shortDescription ? <p className="ca-deck">{article.shortDescription}</p> : null}
+          <div className="ca-hero-bar">
+            <p className="ca-hero-meta">
+              <span><BookOpen aria-hidden="true" size={15} /> Văn hóa Hà Giang</span>
+              <span className="ca-meta-dot" aria-hidden="true">·</span>
+              <span>Cập nhật <time dateTime={article.updatedAt}>{formatUpdatedAt(article.updatedAt)}</time></span>
+            </p>
+            <div className="ca-favorite" data-culture-slot="favorite">
+              <FavoriteButton targetType="culture" targetId={article.id} />
+            </div>
           </div>
         </CultureHero>
 
