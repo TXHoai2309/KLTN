@@ -165,7 +165,7 @@ describe("Ticket 15: real progress transitions & parallel post-validation execut
 
     // D5: estimateCosts receives tier selections instead of free-form lines.
     const costRes = await tools.estimateCosts.execute!(
-      { lodgingTier: "HOMESTAY", mealTier: "STANDARD" },
+      { lodgingTier: "STANDARD", mealTier: "STANDARD" },
       opts,
     ) as { ok: boolean };
     expect(costRes.ok).toBe(true);
@@ -177,7 +177,7 @@ describe("Ticket 15: real progress transitions & parallel post-validation execut
     const steps = [
       { tool: "listDestinations", input: {} },
       { tool: "proposeItinerary", input: { selection: { days: [["dest-1"], ["dest-2"]] } } },
-      { tool: "estimateCosts", input: { lodgingTier: "HOMESTAY", mealTier: "STANDARD" } },
+      { tool: "estimateCosts", input: { lodgingTier: "STANDARD", mealTier: "STANDARD" } },
       { text: "Lịch trình 2 ngày đã sẵn sàng." },
     ];
     let call = 0;

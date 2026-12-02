@@ -1,7 +1,7 @@
 import type { MutationApiResponse } from "../../lib/mutation-contract";
 import type { TripProposal } from "../trip-validation/trip-proposal-contract";
 import type { TripValidation } from "../trip-validation/trip-validation";
-import type { ChosenLodgingSaveItem, NearbySuggestionSaveItem } from "./trip-save-contract";
+import type { ChosenLodgingSaveItem, DraftPreviewLeg, NearbySuggestionSaveItem } from "./trip-save-contract";
 import type { PinnedItem } from "./trip-pin-contract";
 import { uncheckedItemSchema, type UncheckedItem } from "./unchecked-checks";
 
@@ -26,16 +26,18 @@ function isValidation(value: unknown): value is TripValidation {
 }
 
 export async function requestTripValidation(proposal: TripProposal, signal?: AbortSignal, fetcher: typeof fetch = fetch): Promise<
-  { ok: true; validation: TripValidation } | { ok: false; message: string }
+  { ok: true; validation: TripValidation; legs: DraftPreviewLeg[] } | { ok: false; message: string }
 > {
   try {
     const response = await fetcher("/api/trips/validate", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ proposal }), cache: "no-store", signal,
     });
-    const result = await response.json() as { success?: boolean; data?: { validation?: unknown }; error?: { message?: string } };
+    const result = await response.json() as { success?: boolean; data?: { validation?: unknown; legs?: unknown }; error?: { message?: string } };
     if (response.ok && result.success === true && isValidation(result.data?.validation)) {
-      return { ok: true, validation: result.data.validation };
+      // Legs are display-only; a malformed list is dropped rather than failing the check.
+      const legs = Array.isArray(result.data.legs) ? result.data.legs as DraftPreviewLeg[] : [];
+      return { ok: true, validation: result.data.validation, legs };
     }
     return { ok: false, message: result.error?.message || "Chưa thể kiểm tra hành trình. Vui lòng thử lại." };
   } catch {

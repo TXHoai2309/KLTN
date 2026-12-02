@@ -91,6 +91,11 @@ const tripJourneyObjectSchema = z.object({
    * (e.g. 22:00 on 04/12 for a 05–07/12 sightseeing trip), arriving morning of Day 1 without emptying Day 1.
    */
   outboundDepartPriorEvening: z.boolean().optional(),
+  /**
+   * 2026-12-02 (đợt B): with a flight or train to Hà Nội, the traveler rents the `transport` vehicle in Hà Nội and drives up
+   * instead of taking the coach. Form-only: the planned and saved journey is an own-vehicle trip from Hà Nội.
+   */
+  rentInHaNoi: z.boolean().optional(),
 }).strict();
 /** ADR-63 removed the desired return clock. Saved trips and conversations may still carry `returnDeadlineMinute`; it is dropped on read. */
 function dropRetiredJourneyFields(value: unknown): unknown {
@@ -123,7 +128,8 @@ export function missingOriginFields(journey: TripJourney | null | undefined): ("
 
 export function missingJourneyFields(journey: TripJourney | null | undefined, returnOnly = false): JourneyMissingField[] {
   const missing: JourneyMissingField[] = [...missingOriginFields(journey)];
-  if (journey?.departureMinute == null) missing.push("departureMinute");
+  // ADR-64: once the way to Hà Giang is chosen the system schedules the departure, so it is not asked.
+  if (journey?.departureMinute == null && journey?.wayToHaGiang === undefined) missing.push("departureMinute");
   if (returnOnly && journey?.returnDepartureMinute == null) missing.push("returnDepartureMinute");
   return missing;
 }

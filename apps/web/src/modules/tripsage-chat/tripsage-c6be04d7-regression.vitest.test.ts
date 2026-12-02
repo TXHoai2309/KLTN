@@ -211,7 +211,7 @@ describe("E2E Regression c6be04d7: D1–D13 integrated verification", () => {
 
     // 3. Server-computed cost table (D5): 5 nights, 5 motorbikes, 7 food days, /7 divisor
     await tools.estimateCosts.execute!(
-      { lodgingTier: "HOMESTAY", mealTier: "STANDARD", rentalTier: "SEMI_AUTO" },
+      { lodgingTier: "STANDARD", mealTier: "STANDARD", rentalTier: "SEMI_AUTO" },
       opts,
     );
     const cost1 = emittedCosts.at(-1)!;

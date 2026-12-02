@@ -3,6 +3,7 @@ import { tripRequirementInputSchema } from "../trip-requirement/trip-requirement
 import { publicHttpsUrl } from "../content-profile/content-profile-contract";
 import { plannerRouteGeometrySchema } from "./planner-route-geometry";
 import { journeyPlanSchema } from "../trip-origin/journey-route-contract";
+import { accessLegPartSchema } from "../tripsage-chat/tripsage-access-leg";
 import { ASSUMABLE_FIELDS, blockingAssumedFields } from "../trip-validation/trip-proposal-contract";
 
 export const PLANNER_PHASES = ["PRELIMINARY_PROPOSAL", "FINAL_CONFIRMATION", "OFFICIAL_SAVE"] as const;
@@ -92,6 +93,8 @@ export type PlannerOptimizationTrace = z.infer<typeof optimizationTraceSchema>;
 
 export const plannerResultSchema = z.object({
   journeyPlan: journeyPlanSchema.optional(),
+  /** Estimated coach / flight / train to and from TP Hà Giang (ADR-64); display only, never Validator input. */
+  accessLeg: accessLegPartSchema.optional(),
   proposalId: id, phase: z.literal("PRELIMINARY_PROPOSAL"),
   status: z.enum(["PROPOSAL_READY", "INSUFFICIENT_DATA", "NO_FEASIBLE_ITINERARY"]),
   requirement: tripRequirementInputSchema, timezone: z.literal("Asia/Ho_Chi_Minh"),

@@ -139,7 +139,7 @@ export function validateRequiredFields(
   const transportText = normalizeText(fields.transport);
   let transportForSchema: string | null = transportText;
   if (transportText === null) {
-    errors.transport = "Vui lòng chọn phương tiện: xe máy hoặc ô tô.";
+    errors.transport = "Vui lòng chọn cách đến Hà Giang trong mục Nơi xuất phát & cách đi.";
   } else if (!TRANSPORT_VALUES.includes(transportText as (typeof TRANSPORT_VALUES)[number])) {
     errors.transport = "Hiện chỉ hỗ trợ xe máy hoặc ô tô. Vui lòng chọn lại.";
   } else {

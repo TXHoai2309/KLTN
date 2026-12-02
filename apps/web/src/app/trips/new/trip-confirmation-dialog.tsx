@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { ArrowRight, AlertCircle, LoaderCircle, X } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AlertCircle, ChevronRight, ListChecks, LoaderCircle, Sparkles, X } from "lucide-react";
 import {
   INTEREST_OPTIONS,
   type CompanionType,
@@ -15,6 +15,10 @@ export type TripConfirmationDialogProps = {
   isOpen: boolean;
   onClose: () => void;
   onConfirm: () => void;
+  /** "Tự xếp lịch": rule-based planner with the Constraint Validator, never the assistant. */
+  onConfirmManual: () => void;
+  /** The AI choice is offered only when the assistant can serve it; otherwise the dialog offers manual planning only. */
+  assistantAvailable?: boolean;
   isSubmitting?: boolean;
   error?: string | null;
 
@@ -32,6 +36,8 @@ export default function TripConfirmationDialog({
   isOpen,
   onClose,
   onConfirm,
+  onConfirmManual,
+  assistantAvailable = false,
   isSubmitting = false,
   error = null,
   durationDays,
@@ -43,8 +49,9 @@ export default function TripConfirmationDialog({
   pace,
 }: TripConfirmationDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const [chosen, setChosen] = useState<"assistant" | "manual">("assistant");
 
-  // Lock body scroll and handle Escape key
+  // Lock body scroll, close on Escape and keep Tab inside the dialog.
   useEffect(() => {
     if (!isOpen) return;
 
@@ -54,7 +61,14 @@ export default function TripConfirmationDialog({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !isSubmitting) {
         onClose();
+        return;
       }
+      if (e.key !== "Tab" || !dialogRef.current) return;
+      const focusable = [...dialogRef.current.querySelectorAll<HTMLElement>("button:not(:disabled), [href], input:not(:disabled), [tabindex]:not([tabindex=\"-1\"])")];
+      if (!focusable.length) return;
+      const first = focusable[0]!, last = focusable.at(-1)!;
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     };
 
     document.addEventListener("keydown", handleKeyDown);
@@ -64,11 +78,12 @@ export default function TripConfirmationDialog({
     };
   }, [isOpen, isSubmitting, onClose]);
 
-  // Focus dialog on open
+  // Focus the dialog on open and give focus back to what opened it on close.
   useEffect(() => {
-    if (isOpen) {
-      dialogRef.current?.focus();
-    }
+    if (!isOpen) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialogRef.current?.focus();
+    return () => opener?.focus();
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -137,7 +152,7 @@ export default function TripConfirmationDialog({
         {/* Body */}
         <div className="trip-confirm-body">
           <p id="trip-confirm-dialog-desc" className="trip-confirm-desc">
-            AI sẽ dựa trên những lựa chọn của bạn để sắp xếp một lịch trình Hà Giang phù hợp.
+            Chọn cách bạn muốn tạo lịch trình.
           </p>
 
           {/* Recap Card */}
@@ -161,8 +176,30 @@ export default function TripConfirmationDialog({
             )}
           </div>
 
+          <div className="trip-confirm-options" role="group" aria-label="Cách tạo lịch trình">
+            <OptionCard
+              primary
+              icon={<ListChecks size={20} aria-hidden="true" />}
+              title="Tự xếp lịch"
+              description="Xếp theo quy tắc và kiểm tra ràng buộc"
+              busy={isSubmitting && chosen === "manual"}
+              disabled={isSubmitting}
+              onClick={() => { setChosen("manual"); onConfirmManual(); }}
+            />
+            {assistantAvailable && (
+              <OptionCard
+                icon={<Sparkles size={20} aria-hidden="true" />}
+                title="Tạo bằng AI"
+                description="AI gợi ý hành trình theo sở thích"
+                busy={isSubmitting && chosen === "assistant"}
+                disabled={isSubmitting}
+                onClick={() => { setChosen("assistant"); onConfirm(); }}
+              />
+            )}
+          </div>
+
           <p className="trip-confirm-hint">
-            Bạn vẫn có thể chỉnh sửa lịch trình sau khi AI tạo xong.
+            Bạn vẫn có thể chỉnh sửa lịch trình sau khi tạo xong.
           </p>
 
           {error && (
@@ -173,37 +210,26 @@ export default function TripConfirmationDialog({
           )}
         </div>
 
-        {/* Footer CTAs */}
         <div className="trip-confirm-footer">
-          <button
-            type="button"
-            className="trip-confirm-secondary-btn"
-            onClick={onClose}
-            disabled={isSubmitting}
-          >
-            Quay lại chỉnh sửa
-          </button>
-
-          <button
-            type="button"
-            className="trip-confirm-primary-btn"
-            onClick={onConfirm}
-            disabled={isSubmitting}
-          >
-            {isSubmitting ? (
-              <>
-                <LoaderCircle size={16} className="trip-spinner" aria-hidden="true" />
-                <span>Đang chuẩn bị…</span>
-              </>
-            ) : (
-              <>
-                <span>Tạo bằng AI</span>
-                <ArrowRight size={16} aria-hidden="true" />
-              </>
-            )}
-          </button>
+          <button type="button" className="trip-confirm-text-btn" onClick={onClose} disabled={isSubmitting}>Quay lại chỉnh sửa</button>
         </div>
       </div>
     </div>
+  );
+}
+
+/** One way to create the itinerary: a whole-card button whose title and one-line description never wrap at 360px. */
+function OptionCard({ primary = false, icon, title, description, busy, disabled, onClick }: {
+  primary?: boolean; icon: ReactNode; title: string; description: string; busy: boolean; disabled: boolean; onClick: () => void;
+}) {
+  return (
+    <button type="button" className={primary ? "trip-confirm-option trip-confirm-option-primary" : "trip-confirm-option"} onClick={onClick} disabled={disabled} aria-busy={busy}>
+      <span className="trip-confirm-option-icon">{busy ? <LoaderCircle size={20} className="trip-spinner" aria-hidden="true" /> : icon}</span>
+      <span className="trip-confirm-option-text">
+        <span className="trip-confirm-option-title">{busy ? "Đang chuẩn bị…" : title}</span>
+        <span className="trip-confirm-option-desc">{description}</span>
+      </span>
+      <ChevronRight size={18} className="trip-confirm-option-arrow" aria-hidden="true" />
+    </button>
   );
 }

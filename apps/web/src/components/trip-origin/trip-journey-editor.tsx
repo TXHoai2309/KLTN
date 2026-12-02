@@ -20,6 +20,19 @@ import OriginLocationPicker from "./origin-location-picker";
 
 import "./trip-origin.css";
 
+type Onward = "COACH" | "RENT_CAR" | "RENT_MOTORCYCLE";
+const ONWARD_CHOICES: readonly { value: Onward; label: string }[] = [
+  { value: "COACH", label: "Xe khách lên TP Hà Giang + thuê xe máy" },
+  { value: "RENT_CAR", label: "Thuê ô tô ở Hà Nội, tự lái lên" },
+  { value: "RENT_MOTORCYCLE", label: "Thuê xe máy ở Hà Nội, tự lái lên" },
+];
+const VEHICLE_WAY_LABELS: Record<WayToHaGiang, string> = {
+  COACH: "Xe khách tới TP Hà Giang + thuê xe máy",
+  OWN_VEHICLE: "Tự đi xe từ nhà",
+  FLIGHT_COACH: "Máy bay ra Hà Nội",
+  TRAIN_COACH: "Tàu hỏa ra Hà Nội",
+};
+
 export type TripJourneyEditorProps = {
   journey: TripJourney | null | undefined;
   onChange: (nextJourney: TripJourney) => void;
@@ -27,6 +40,13 @@ export type TripJourneyEditorProps = {
   returnOnly?: boolean;
   /** ADR-64: show "Cách lên Hà Giang" instead of clock inputs; system computes departure/return times. */
   systemScheduled?: boolean;
+  /**
+   * `/trips/new` (2026-12-02): the vehicle is chosen with the way. Own vehicle → motorbike or car; coach → a motorbike
+   * rented at TP Hà Giang; flight/train to Hà Nội → coach + motorbike, or a car/motorbike rented in Hà Nội (đợt B).
+   * Omit to keep the editor as it was.
+   */
+  transport?: "CAR" | "MOTORCYCLE" | "";
+  onTransportChange?: (transport: "CAR" | "MOTORCYCLE") => void;
 };
 
 export default function TripJourneyEditor({
@@ -35,7 +55,10 @@ export default function TripJourneyEditor({
   disabled = false,
   returnOnly = false,
   systemScheduled = false,
+  transport,
+  onTransportChange,
 }: TripJourneyEditorProps) {
+  const choosesVehicle = Boolean(onTransportChange);
   const id = useId();
   const [showReturnStart, setShowReturnStart] = useState(false);
 
@@ -54,7 +77,17 @@ export default function TripJourneyEditor({
     ? missingOriginFields(currentJourney)
     : missingJourneyFields(currentJourney, returnOnly);
 
+  const viaHaNoi = wayToHaGiang === "FLIGHT_COACH" || wayToHaGiang === "TRAIN_COACH";
+  const onward: Onward = viaHaNoi && currentJourney.rentInHaNoi ? (transport === "CAR" ? "RENT_CAR" : "RENT_MOTORCYCLE") : "COACH";
+
+  function handleOnwardChange(next: Onward) {
+    onTransportChange?.(next === "RENT_CAR" ? "CAR" : "MOTORCYCLE");
+    const { rentInHaNoi: _previous, ...rest } = currentJourney;
+    onChange(next === "COACH" ? rest : { ...rest, rentInHaNoi: true });
+  }
+
   function handleOriginChange(nextOrigin: OriginSelection | null) {
+    if (choosesVehicle && wayToHaGiang !== "OWN_VEHICLE" && onward === "COACH") onTransportChange?.("MOTORCYCLE");
     onChange({
       ...currentJourney,
       origin: nextOrigin,
@@ -63,10 +96,14 @@ export default function TripJourneyEditor({
   }
 
   function handleWayChange(nextWay: WayToHaGiang) {
+    if (choosesVehicle && nextWay !== "OWN_VEHICLE") onTransportChange?.("MOTORCYCLE");
+    // A departure clock the traveler chose on the form stays; system clocks are recomputed for the new way.
+    const keepsClock = currentJourney.travelerClocks?.includes("DEPARTURE") ?? false;
+    const { rentInHaNoi: _rental, ...withoutRental } = currentJourney;
     onChange({
-      ...currentJourney,
+      ...withoutRental,
       wayToHaGiang: nextWay,
-      departureMinute: null,
+      departureMinute: keepsClock ? currentJourney.departureMinute : null,
       returnDepartureMinute: null,
     });
   }
@@ -84,35 +121,66 @@ export default function TripJourneyEditor({
       className="trip-journey-editor"
       aria-label={systemScheduled ? "Nơi xuất phát và cách lên Hà Giang" : "Nơi xuất phát và giờ đi/về"}
     >
-      {systemScheduled && (
-        <fieldset className="trip-journey-way-group">
-          <legend className="text-sm font-semibold mb-2">Cách lên Hà Giang</legend>
-          <div className="flex flex-wrap gap-3">
-            {visibleWays.map(way => (
-              <label key={way} className="inline-flex items-center gap-2 text-sm cursor-pointer">
-                <input
-                  type="radio"
-                  name={`${id}-way`}
-                  value={way}
-                  checked={wayToHaGiang === way}
-                  disabled={disabled}
-                  onChange={() => handleWayChange(way)}
-                />
-                <span>{WAY_TO_HA_GIANG_LABELS[way]}</span>
-              </label>
-            ))}
-          </div>
-          <p className="trip-time-hint mt-1.5">
-            Hệ thống tự xếp giờ đi, giờ về và ngày di chuyển phù hợp sau khi xác nhận nơi xuất phát.
-          </p>
-        </fieldset>
-      )}
-
+      {/* Origin first: which ways are offered depends on how far the confirmed origin is. */}
       <OriginLocationPicker
         origin={currentJourney.origin}
         onChange={handleOriginChange}
         disabled={disabled}
       />
+
+      {systemScheduled && (
+        <div className="trip-journey-way-section">
+          <fieldset className="trip-journey-way-group">
+            <legend>Cách lên Hà Giang</legend>
+            <div className="trip-journey-choices">
+              {visibleWays.map(way => (
+                <label key={way} className="trip-journey-choice">
+                  <input
+                    type="radio"
+                    name={`${id}-way`}
+                    value={way}
+                    checked={wayToHaGiang === way}
+                    disabled={disabled}
+                    onChange={() => handleWayChange(way)}
+                  />
+                  <span>{choosesVehicle ? VEHICLE_WAY_LABELS[way] : WAY_TO_HA_GIANG_LABELS[way]}</span>
+                </label>
+              ))}
+            </div>
+            {choosesVehicle && wayToHaGiang === "OWN_VEHICLE" && (
+              <div className="trip-journey-subgroup">
+                <span id={`${id}-vehicle-label`} className="trip-journey-subgroup-label">Xe bạn đi</span>
+                <div className="trip-journey-vehicle trip-journey-choices" role="radiogroup" aria-labelledby={`${id}-vehicle-label`}>
+                  {(["MOTORCYCLE", "CAR"] as const).map(vehicle => (
+                    <label key={vehicle} className="trip-journey-choice">
+                      <input type="radio" name={`${id}-vehicle`} value={vehicle} checked={transport === vehicle} disabled={disabled} onChange={() => onTransportChange?.(vehicle)} />
+                      <span>{vehicle === "MOTORCYCLE" ? "Xe máy" : "Ô tô"}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+            {choosesVehicle && viaHaNoi && (
+              <div className="trip-journey-subgroup">
+                <span id={`${id}-onward-label`} className="trip-journey-subgroup-label">Từ Hà Nội lên Hà Giang</span>
+                <div className="trip-journey-vehicle trip-journey-choices" role="radiogroup" aria-labelledby={`${id}-onward-label`}>
+                  {ONWARD_CHOICES.map(choice => (
+                    <label key={choice.value} className="trip-journey-choice">
+                      <input type="radio" name={`${id}-onward`} value={choice.value} checked={onward === choice.value} disabled={disabled} onChange={() => handleOnwardChange(choice.value)} />
+                      <span>{choice.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+            <p className="trip-time-hint">
+              {choosesVehicle && wayToHaGiang === "COACH" && "Thuê xe máy tại TP Hà Giang, giờ xe khách là ước tính. "}
+              {choosesVehicle && viaHaNoi && `Giờ ${wayToHaGiang === "FLIGHT_COACH" ? "bay" : "tàu"}${onward === "COACH" ? " và xe khách" : ""} là ước tính.${onward === "COACH" ? "" : " Nên tới Hà Nội từ tối hôm trước để sáng ngày đầu lái lên."} `}
+              Hệ thống tự xếp giờ đi, giờ về và ngày di chuyển theo nơi xuất phát.
+            </p>
+          </fieldset>
+        </div>
+      )}
 
       {!systemScheduled && (
         <>

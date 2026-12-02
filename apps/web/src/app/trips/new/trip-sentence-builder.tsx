@@ -18,7 +18,9 @@ import {
   type TripTransport,
 } from "@/modules/trip-requirement/trip-requirement-contract";
 import { formatVietnameseDate } from "@/lib/date-only";
-import { missingJourneyFields, type TripJourney } from "@/modules/trip-origin/trip-origin-contract";
+import { missingJourneyFields, resolveWayToHaGiang, WAY_TO_HA_GIANG_LABELS, type TripJourney } from "@/modules/trip-origin/trip-origin-contract";
+import { minuteToTimeString, timeStringToMinute } from "@/modules/trip-origin/journey-time-utils";
+import { TimeField } from "@KLTN/ui/components/time-field";
 import TripJourneyEditor from "@/components/trip-origin/trip-journey-editor";
 import TripPersonalizationSheet from "./trip-personalization-sheet";
 import TripCalendarPicker from "./trip-calendar-picker";
@@ -43,6 +45,10 @@ export type TripSentenceBuilderProps = {
 
   journey?: TripJourney | null;
   onJourneyChange?: (journey: TripJourney) => void;
+
+  /** 2026-12-02: optional budget for the whole group, as typed; checked on submit and compared with the planner cost. */
+  budget?: string;
+  onBudgetChange?: (budget: string) => void;
 
   onOpenPersonalization?: () => void;
   onOpenAIModal?: () => void;
@@ -78,12 +84,14 @@ export default function TripSentenceBuilder({
   onPaceChange,
   journey,
   onJourneyChange,
+  budget = "",
+  onBudgetChange,
   onSubmit,
   pending,
   errors = {},
   feedback,
 }: TripSentenceBuilderProps) {
-  const [activePicker, setActivePicker] = useState<"duration" | "transport" | "startDate" | "origin" | null>(null);
+  const [activePicker, setActivePicker] = useState<"duration" | "departure" | "startDate" | "origin" | null>(null);
   const [isPersonalizationOpen, setIsPersonalizationOpen] = useState(false);
 
   const [isCustomDuration, setIsCustomDuration] = useState(() => {
@@ -111,6 +119,22 @@ export default function TripSentenceBuilder({
   }, [activePicker]);
 
   const isFormValid = durationDays.trim() !== "" && transport !== "";
+  // 2026-12-02: the departure clock is asked on the form (system-scheduled by default); the way and vehicle live with the origin.
+  const chosenDeparture = journey?.travelerClocks?.includes("DEPARTURE") && journey.departureMinute != null ? journey.departureMinute : null;
+  const baseJourney: TripJourney = journey ?? { origin: null, departureMinute: null, returnDepartureMinute: null };
+  function setDeparture(minute: number | null) {
+    const { travelerClocks, ...rest } = baseJourney;
+    const others = (travelerClocks ?? []).filter(kind => kind !== "DEPARTURE");
+    onJourneyChange?.(minute === null
+      ? { ...rest, departureMinute: null, ...(others.length ? { travelerClocks: others } : {}) }
+      : { ...rest, departureMinute: minute, travelerClocks: [...others, "DEPARTURE"] });
+  }
+  const way = journey?.wayToHaGiang ? resolveWayToHaGiang(journey) : null;
+  const waySummary = way === null ? null : way === "OWN_VEHICLE"
+    ? `Tự đi ${transport === "CAR" ? "ô tô" : transport === "MOTORCYCLE" ? "xe máy" : "xe"} từ nhà`
+    : journey?.rentInHaNoi && (way === "FLIGHT_COACH" || way === "TRAIN_COACH")
+      ? `${way === "FLIGHT_COACH" ? "Máy bay" : "Tàu hỏa"} ra Hà Nội + thuê ${transport === "CAR" ? "ô tô" : "xe máy"} tự lái lên`
+      : `${WAY_TO_HA_GIANG_LABELS[way]} + thuê xe máy`;
 
   // Compute personalization summary label and count
   const summaryTags: string[] = [];
@@ -188,20 +212,19 @@ export default function TripSentenceBuilder({
 
         <div className="trip-config-divider" />
 
-        {/* ── 2. Phương tiện di chuyển ── */}
+        {/* ── 2. Giờ khởi hành (mặc định hệ thống tự xếp) ── */}
         <div className="trip-config-item">
           <button
             type="button"
             className="trip-config-row"
-            onClick={() => setActivePicker(activePicker === "transport" ? null : "transport")}
-            aria-expanded={activePicker === "transport"}
+            onClick={() => setActivePicker(activePicker === "departure" ? null : "departure")}
+            aria-expanded={activePicker === "departure"}
             aria-haspopup="dialog"
-            data-error={Boolean(errors.transport)}
           >
             <div className="trip-config-row-text">
-              <span className="trip-config-row-label">PHƯƠNG TIỆN</span>
+              <span className="trip-config-row-label">GIỜ KHỞI HÀNH</span>
               <span className="trip-config-row-value">
-                {transport === "MOTORCYCLE" ? "Xe máy" : transport === "CAR" ? "Ô tô" : "Chưa chọn"}
+                {chosenDeparture === null ? "Để hệ thống tự xếp" : minuteToTimeString(chosenDeparture)}
               </span>
             </div>
             <ChevronRight
@@ -291,12 +314,13 @@ export default function TripSentenceBuilder({
             onClick={() => setActivePicker(activePicker === "origin" ? null : "origin")}
             aria-expanded={activePicker === "origin"}
             aria-haspopup="dialog"
+            data-error={Boolean(errors.transport)}
           >
             <div className="trip-config-row-text">
-              <span className="trip-config-row-label">NƠI XUẤT PHÁT & GIỜ ĐI/VỀ</span>
+              <span className="trip-config-row-label">NƠI XUẤT PHÁT & CÁCH ĐI</span>
               <span className="trip-config-row-value">
                 {journey?.origin
-                  ? `${journey.origin.label} ${journey.origin.confirmed ? "✓" : "(Chưa xác nhận)"}${journey.departureMinute == null ? " · Thiếu giờ khởi hành" : ""}`
+                  ? `${journey.origin.label} ${journey.origin.confirmed ? "✓" : "(Chưa xác nhận)"}${waySummary ? ` · ${waySummary}` : " · Chưa chọn cách đi"}`
                   : "Chưa chọn nơi xuất phát"}
               </span>
             </div>
@@ -306,12 +330,38 @@ export default function TripSentenceBuilder({
 
         <div className="trip-config-divider" />
 
+        {/* ── 6. Ngân sách dự kiến (không bắt buộc) ── */}
+        <div className="trip-config-item">
+          <div className="trip-config-row trip-config-budget" data-error={Boolean(errors.budget)}>
+            <div className="trip-config-row-text">
+              <label htmlFor="trip-budget-input" className="trip-config-row-label">NGÂN SÁCH DỰ KIẾN (CẢ NHÓM)</label>
+              <input
+                id="trip-budget-input"
+                className="trip-config-budget-input"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={40}
+                placeholder="Nhập số tiền"
+                value={budget}
+                aria-invalid={Boolean(errors.budget)}
+                aria-describedby={errors.budget ? "trip-budget-hint trip-budget-error" : "trip-budget-hint"}
+                onChange={(event) => onBudgetChange?.(event.target.value)}
+              />
+              <span id="trip-budget-hint" className="trip-config-budget-hint">Không bắt buộc. Ví dụ: 5.000.000 hoặc 5tr</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="trip-config-divider" />
+
         {/* Validation Errors */}
-        {(errors.durationDays || errors.transport || errors.startDate || feedback) && (
+        {(errors.durationDays || errors.transport || errors.startDate || errors.budget || feedback) && (
           <div className="trip-sentence-errors" role="alert">
             {errors.durationDays && <p className="trip-error-item">{errors.durationDays}</p>}
             {errors.transport && <p className="trip-error-item">{errors.transport}</p>}
             {errors.startDate && <p className="trip-error-item">{errors.startDate}</p>}
+            {errors.budget && <p id="trip-budget-error" className="trip-error-item">{errors.budget}</p>}
             {feedback && <p className="trip-error-item">{feedback}</p>}
           </div>
         )}
@@ -362,9 +412,9 @@ export default function TripSentenceBuilder({
             <div className="trip-picker-modal-header">
               <h3 id="trip-picker-modal-title" className="trip-picker-modal-title">
                 {activePicker === "duration" && "Thời lượng chuyến đi"}
-                {activePicker === "transport" && "Phương tiện di chuyển"}
+                {activePicker === "departure" && "Giờ khởi hành"}
                 {activePicker === "startDate" && "Ngày khởi hành"}
-                {activePicker === "origin" && "Nơi xuất phát và giờ đi/về"}
+                {activePicker === "origin" && "Nơi xuất phát và cách đi"}
               </h3>
               <button
                 type="button"
@@ -458,44 +508,36 @@ export default function TripSentenceBuilder({
                 </div>
               )}
 
-              {activePicker === "transport" && (
-                <div id="transport-picker-panel" className="trip-picker-modal-content">
+              {activePicker === "departure" && (
+                <div id="departure-picker-panel" className="trip-picker-modal-content">
                   <div className="trip-picker-options">
                     <button
                       type="button"
                       className="trip-picker-card-option"
-                      data-selected={transport === "MOTORCYCLE"}
-                      onClick={() => {
-                        onTransportChange("MOTORCYCLE");
-                        setActivePicker(null);
-                      }}
+                      data-selected={chosenDeparture === null}
+                      onClick={() => { setDeparture(null); setActivePicker(null); }}
                     >
                       <div className="trip-picker-card-info">
-                        <span className="trip-picker-card-title">Xe máy</span>
-                        <span className="trip-picker-card-desc">Chủ động, linh hoạt trên cung đèo</span>
+                        <span className="trip-picker-card-title">Để hệ thống tự xếp</span>
+                        <span className="trip-picker-card-desc">Tự chọn giờ đi, chuyến xe khách và giờ về theo cách đi của bạn</span>
                       </div>
-                      {transport === "MOTORCYCLE" && (
-                        <Check size={16} className="trip-picker-check" aria-hidden="true" />
-                      )}
+                      {chosenDeparture === null && <Check size={16} className="trip-picker-check" aria-hidden="true" />}
                     </button>
-
-                    <button
-                      type="button"
-                      className="trip-picker-card-option"
-                      data-selected={transport === "CAR"}
-                      onClick={() => {
-                        onTransportChange("CAR");
-                        setActivePicker(null);
-                      }}
-                    >
+                    <div className="trip-picker-card-option" data-selected={chosenDeparture !== null}>
                       <div className="trip-picker-card-info">
-                        <span className="trip-picker-card-title">Ô tô</span>
-                        <span className="trip-picker-card-desc">Thoải mái, thuận tiện hơn</span>
+                        <label htmlFor="trip-departure-clock" className="trip-picker-card-title">Tôi chọn giờ đi</label>
+                        <span className="trip-picker-card-desc">Giờ rời nơi xuất phát khi tự đi xe (giờ Việt Nam, 24 giờ)</span>
+                        <TimeField
+                          id="trip-departure-clock"
+                          aria-label="Giờ khởi hành ngày đầu"
+                          value={minuteToTimeString(chosenDeparture)}
+                          onValueChange={(value) => setDeparture(timeStringToMinute(value))}
+                        />
                       </div>
-                      {transport === "CAR" && (
-                        <Check size={16} className="trip-picker-check" aria-hidden="true" />
-                      )}
-                    </button>
+                    </div>
+                  </div>
+                  <div className="flex justify-end pt-3">
+                    <button type="button" className="trip-picker-done-btn" onClick={() => setActivePicker(null)}>Xong</button>
                   </div>
                 </div>
               )}
@@ -520,6 +562,9 @@ export default function TripSentenceBuilder({
                   <TripJourneyEditor
                     journey={journey}
                     onChange={(next) => onJourneyChange?.(next)}
+                    systemScheduled
+                    transport={transport}
+                    onTransportChange={(next) => onTransportChange(next)}
                   />
                   <div className="flex justify-end pt-3 mt-3 border-t">
                     <button
@@ -527,7 +572,7 @@ export default function TripSentenceBuilder({
                       className="px-4 py-2 text-sm font-medium rounded-md bg-emerald-700 text-white hover:bg-emerald-800"
                       onClick={(event) => {
                         // Times sit below the map; point at what is missing rather than closing past it.
-                        if (journey && missingJourneyFields(journey).length) {
+                        if ((journey && missingJourneyFields(journey).length) || transport === "") {
                           event.currentTarget.closest("#origin-picker-panel")?.querySelector(".trip-journey-missing-list")?.scrollIntoView({ block: "center" });
                           return;
                         }

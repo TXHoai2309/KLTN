@@ -1,0 +1,47 @@
+.trip-cost { --trip-cost-warn: #92400e; --trip-cost-good: #166534; --trip-cost-bad: #b91c1c; --trip-cost-tint: color-mix(in srgb, var(--primary, #2f6b4f) 8%, transparent); display: grid; gap: 16px; padding: 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--card, transparent); min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.dark .trip-cost { --trip-cost-warn: #fbbf24; --trip-cost-good: #86efac; --trip-cost-bad: #fca5a5; }
+.trip-cost ul { list-style: none; margin: 0; padding: 0; }
+.trip-cost-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+.trip-cost-header h3 { margin: 0; font-size: 1.125rem; font-weight: 700; }
+.trip-cost-badge, .trip-cost-tag { margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.trip-cost-badge { background: var(--trip-cost-tint); }
+.trip-cost-tag { color: var(--trip-cost-warn); background: color-mix(in srgb, var(--trip-cost-warn) 12%, transparent); }
+.trip-cost-status, .trip-cost-note, .trip-cost-item-basis, .trip-cost-savings p { margin: 0; font-size: 0.8125rem; line-height: 1.5; color: var(--muted-foreground); }
+.trip-cost-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.trip-cost-controls label { display: grid; align-content: end; gap: 6px; font-size: 0.8125rem; font-weight: 600; }
+.trip-cost-controls input, .trip-cost-controls select { height: 40px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; background: transparent; font: inherit; font-size: 0.875rem; font-weight: 400; min-width: 0; }
+.trip-cost-total { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px; border-radius: 12px; background: var(--trip-cost-tint); }
+.trip-cost-total > div { display: grid; gap: 2px; }
+.trip-cost-total-label { font-size: 0.875rem; color: var(--muted-foreground); }
+.trip-cost-total-amount { font-size: 2rem; line-height: 1.2; color: var(--primary, #2f6b4f); }
+.trip-cost-verdict { margin: 0; padding: 6px 14px; border: 1px solid currentColor; border-radius: 999px; font-size: 0.875rem; font-weight: 600; }
+.trip-cost-verdict-over { color: var(--trip-cost-bad); }
+.trip-cost-verdict-within { color: var(--trip-cost-good); }
+.trip-cost-verdict-unknown, .trip-cost-missing { color: var(--trip-cost-warn); }
+.trip-cost-missing-list { padding: 0 14px; border: 1px solid color-mix(in srgb, var(--trip-cost-warn) 30%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--trip-cost-warn) 7%, transparent); font-size: 0.875rem; }
+.trip-cost-missing-list summary { padding: 10px 0; cursor: pointer; font-weight: 600; color: var(--trip-cost-warn); }
+.trip-cost .trip-cost-missing-list ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 4px 24px; padding: 0 0 12px 18px; list-style: disc; line-height: 1.5; }
+.trip-cost .trip-cost-categories { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 10px; }
+.trip-cost-categories li { display: grid; align-content: start; gap: 6px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; font-size: 0.8125rem; }
+.trip-cost-categories strong { font-size: 1.0625rem; }
+.trip-cost-bar { height: 4px; border-radius: 999px; background: var(--trip-cost-tint); overflow: hidden; }
+.trip-cost-bar span { display: block; height: 100%; background: var(--primary, #2f6b4f); }
+.trip-cost-days { border: 1px solid var(--border); border-radius: 10px; }
+.trip-cost-day + .trip-cost-day { border-top: 1px solid var(--border); }
+.trip-cost-day summary { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; cursor: pointer; list-style: none; font-size: 0.875rem; font-weight: 600; }
+.trip-cost-day summary::-webkit-details-marker { display: none; }
+.trip-cost-day summary::before { content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.trip-cost-day[open] summary::before { transform: rotate(135deg); }
+.trip-cost-day summary strong { margin-left: auto; }
+.trip-cost .trip-cost-day ul { padding: 0 14px 4px 31px; }
+.trip-cost-item { display: grid; gap: 2px; padding: 8px 0; border-top: 1px dashed var(--border); }
+.trip-cost-item-head { display: flex; justify-content: space-between; gap: 12px; font-size: 0.875rem; }
+.trip-cost-item-head strong { white-space: nowrap; }
+.trip-cost-savings h4 { margin: 0 0 8px; font-size: 0.9375rem; }
+.trip-cost .trip-cost-savings ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 10px; }
+.trip-cost-savings li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; font-size: 0.875rem; }
+.trip-cost-savings li > div { display: grid; gap: 2px; min-width: 0; }
+.trip-cost-saves { font-weight: 600; color: var(--trip-cost-good); }
+.trip-cost-savings button { flex: none; min-height: 40px; padding: 0 16px; border: 1px solid var(--primary, #2f6b4f); border-radius: 10px; background: transparent; color: var(--primary, #2f6b4f); cursor: pointer; font-weight: 600; }
+.trip-cost-savings button:hover { background: var(--primary, #2f6b4f); color: var(--primary-foreground, #fff); }
+.trip-cost :is(input, select, button, summary):focus-visible { outline: 2px solid var(--primary, #2f6b4f); outline-offset: 2px; }

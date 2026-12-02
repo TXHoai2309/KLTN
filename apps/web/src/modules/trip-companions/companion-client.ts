@@ -209,6 +209,8 @@ export async function fetchPublicCompanions(query: Partial<CompanionListQuery> =
   if (query.departureTo) params.set("departureTo", query.departureTo);
   if (query.transport) params.set("transport", query.transport);
   if (query.availableOnly) params.set("availableOnly", "true");
+  if (query.destinations?.length) params.set("destinations", query.destinations.join(","));
+  if (query.travelers) params.set("travelers", String(query.travelers));
   if (query.limit) params.set("limit", String(query.limit));
   if (query.cursor) params.set("cursor", query.cursor);
 

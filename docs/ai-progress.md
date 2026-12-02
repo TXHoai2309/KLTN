@@ -6753,6 +6753,74 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
   - `git diff --check`: sạch; 0 bí mật/credential rò rỉ.
   - `/code-review` 2 trục (Standards + Spec): **0 hard violations** trên Standards; đã vá 4 điểm Spec Review trước khi đóng (nhánh `lockedDayEndIndices` gọi `runHybridOptimizer`, truyền `fixedTripCostVnd` cho budget cap, bọc `createMemoizedRouteProvider` + structured log ở Form/Chat, chạy PostGIS KNN trước `take` ở `replan-service.ts`). Còn ghi nhận có chủ đích cho đợt tinh chỉnh tiếp theo: nối `forecasts` trực tiếp vào `arrangeTripRoute` (hiện Form/Chat đã có `optimizeScheduleForWeather`/`optimizeJourneyForWeather` xử lý trên tuyến thật), và 1 vài refactor nhỏ giảm trùng lặp helper từ Standards Review.
 
+## 2026-12-02 — Tạo chuyến thủ công có Constraint Validator
+
+- **Branch:** `feat/manual-trip-validator` (tách từ `ThaiAnh`, chưa push).
+- **Task:** Thêm nút "Tự xếp lịch" ở `/trips/new`, chạy planner theo quy tắc (không gọi AI), hiện lại bảng 4 nhóm Validator trước khi lưu. Spec: `docs/superpowers/specs/2026-12-02-manual-trip-validator-design.md`.
+- **Giữ nguyên:** "Tạo bằng AI" và ADR-59; máy chủ lưu (`trip-save-service`) không đổi và vẫn tự kiểm tra lại.
+- **Thay đổi:** `planningRoute` quyết định đi Trợ lý hay planner; hộp xác nhận có thêm "Tự xếp lịch" (chỉ còn nút này khi Trợ lý không khả dụng); `TripConfirmationSection` render `TripValidationPanel` và phần xác nhận địa điểm ngoài danh mục (`acknowledgedUnchecked`); panel hiện tên địa điểm thay mã, không còn "Chặng undefined → undefined"; nháp planner được khôi phục kể cả khi chat bật.
+- **Validation:** 503 Vitest pass ở các thư mục liên quan; `tsc --noEmit` sạch (sau `npm run db:generate`); `git diff --check` sạch. Dự án không có cấu hình lint. Thử local: "Tự xếp lịch" ở lại planner, bảng 4 nhóm hiện, nhóm Thời gian di chuyển vi phạm nên nút lưu khóa.
+- **Chưa kiểm:** chưa thử lưu thành công một lịch đạt cả 4 nhóm trên giao diện; chưa thử lại nhánh "Tạo bằng AI" trên giao diện (đã có unit test cho `planningRoute`); chưa chạy test PostgreSQL integration.
+
+## 2026-12-02 — Bước 1: sửa tay trong planner và giới hạn giờ lái
+
+- **Branch:** `feat/deterministic-planner-cost` (tách từ `feat/manual-trip-validator`, chưa push). Spec: `docs/superpowers/specs/2026-12-02-planner-manual-edit-design.md`.
+- **Validator:** `driving-limits.ts` — xe máy >6 giờ lưu ý, >8 giờ chặn; ô tô >8 giờ lưu ý, >10 giờ chặn; lái trong 22:00–05:00 chặn với xe máy, lưu ý với ô tô; chặng thiếu dữ liệu → chưa đủ dữ liệu. Gộp vào nhóm Thời gian di chuyển ở `freshJourneyValidation`/`revalidateJourneySnapshot` (xem trước, lưu mới, sửa chặng đi/về). Finding/advisory có thêm `dayIndex` tùy chọn.
+- **Planner:** nút "Chỉnh sửa lịch trước khi lưu" — thêm/xóa/đổi thứ tự/chuyển ngày/đổi giờ/thời lượng/giờ đi-về, hoàn tác/làm lại; mỗi thay đổi gọi lại `/api/trips/validate` (debounce 400 ms) và hiện lỗi tại điểm/ngày kèm gợi ý. Giờ người dùng chỉnh bị khóa; "Tối ưu lại giờ" xem trước rồi mới áp dụng. Lưu dùng bản đã sửa.
+- **Validation:** Vitest toàn bộ 5134 pass, 2 fail có sẵn trên `ThaiAnh` (tripsage-cost-card CSS, editorial-display-transform); `tsc` sạch; thử local: 03:00 + ~8,6 giờ xe máy bị chặn với hai lỗi, khóa giờ và tối ưu hoạt động, xóa rồi hoàn tác khôi phục.
+- **Chưa làm:** chi phí theo khoản sau mỗi thay đổi (Bước 3; hiện chỉ hiện tổng km/giờ lái); giới hạn giờ lái chưa gắn vào sửa chuyến đã lưu (`evaluateEditJourney`); chưa lưu thành công một bản đã sửa đạt hết điều kiện trên giao diện.
+
+## 2026-12-02 — Bước 2: đo và cải tiến planner
+
+- **Branch:** `feat/deterministic-planner-cost` (chưa push). Báo cáo: `docs/performance/planner-benchmark-2026-12-02.md`.
+- **Bộ đo:** 20 tình huống cố định trên 33 điểm đến chụp từ catalogue development, định tuyến giả tất định có đếm lượt gọi; test kiểm tra cùng đầu vào cho cùng kết quả.
+- **Thay đổi:** giới hạn giờ lái nằm trong check hành trình của planner; phân biệt vi phạm không tránh được (`DRIVING_LEG_TOO_LONG`, `NIGHT_DEPARTURE`) để bước chọn điểm không bớt điểm vô ích. Planner không còn đánh dấu "lưu được" khi có vi phạm.
+- **Kết quả:** vi phạm 15 → 11 (còn lại đều không tránh được bằng chọn/sắp điểm); "lưu được nhưng vi phạm" 6 → 0; km +6, lượt gọi định tuyến +6, điểm +1; thời gian chạy dao động, không kết luận.
+- **Sửa lỗi phát sinh:** sau thay đổi trên, trình sửa tay biến mất với lịch còn vi phạm; nay hiện qua `toEditableProposal`, nút lưu vẫn bị chặn.
+- **Test cũ được chỉnh:** ba test dùng chặng lái vượt giới hạn mới (ADR-63 về muộn, ngày chỉ đi đường, lịch mẫu T3) — giữ ý định, chỉnh số giờ hoặc ghi nhận hành vi mới.
+- **Khác ADR-65:** ADR-65 cho giờ người đi tự chọn chỉ cảnh báo khi lái khuya; ngưỡng chủ dự án duyệt 2026-12-02 chặn xe máy trong 22:00–05:00 kể cả giờ tự chọn. Chưa ghi ADR mới.
+
+## 2026-12-02 — Lưu ý giờ lái và đợt A: giờ khởi hành ngoài form, cách đi trong hộp nơi xuất phát
+
+- **Branch:** `feat/deterministic-planner-cost` (chưa push). Spec: `docs/superpowers/specs/2026-12-02-form-way-to-ha-giang-design.md`.
+- **Giờ lái:** chủ dự án quyết định lái quá giờ và lái đêm chỉ là lưu ý vàng, không chặn; ngưỡng lưu ý xe máy 8 giờ, ô tô 8 giờ. Phần chặn và planner né vi phạm giờ lái đã gỡ; chat giữ ngưỡng cũ (6 giờ xe máy) để không đổi hành vi trợ lý.
+- **Form:** hàng "Phương tiện" thành "Giờ khởi hành" (mặc định hệ thống tự xếp); hộp "Nơi xuất phát & cách đi" chọn cách lên Hà Giang (tự đi xe máy/ô tô, xe khách, máy bay hoặc tàu ra Hà Nội + xe khách; các cách qua bến đều thuê xe máy ở TP Hà Giang).
+- **Planner:** `planner-access.ts` — cách qua bến xếp lịch từ bến TP Hà Giang (giống lịch mẫu đã lưu), chặng xe khách/máy bay/tàu ước tính trong `PlannerResult.accessLeg`, hiện bằng `TripsageAccessLegCard`. Client chấp nhận đúng phép biến đổi này (`isPlanningOf`).
+- **Validation:** Vitest toàn bộ 5151 pass, 2 fail có sẵn trên `ThaiAnh`; `tsc` sạch. Thử local: Đà Nẵng → máy bay + xe khách + thuê xe máy, 3 ngày: chặng máy bay/xe khách ước tính hiện đúng, 4 nhóm kiểm tra đạt, lưu thành công.
+- **Chưa làm:** đợt B (thuê ô tô/xe máy ở Hà Nội tự lái lên); chặng tiếp cận chưa lưu cùng chuyến (chuyến lưu với điểm xuất phát là bến TP Hà Giang, như lịch mẫu); giờ người đi chọn chưa áp vào giờ xe khách.
+
+## 2026-12-02 — Thông báo NO_TIME_SLOT, đợt B (thuê xe ở Hà Nội) và Bước 3 (chi phí dự kiến)
+
+- **Branch:** `feat/deterministic-planner-cost` (chưa push).
+- **42b8214:** điểm không xếp được giờ báo `NO_TIME_SLOT` kèm khung giờ của ngày và cách sửa, không còn bị báo nhầm "chưa đủ dữ liệu"/"ngoài giờ mở cửa".
+- **Đợt B (e1fd2db):** với máy bay/tàu ra Hà Nội, hộp nơi xuất phát cho chọn tiếp: xe khách + thuê xe máy ở TP Hà Giang, thuê ô tô ở Hà Nội, hoặc thuê xe máy ở Hà Nội. Ghi bằng trường form `journey.rentInHaNoi` (không thêm giá trị `WayToHaGiang` để khỏi đụng trợ lý chat). Planner xếp lịch như tự đi xe từ Hà Nội (bến Mỹ Đình, `OWN_VEHICLE`); chặng bay/tàu là ước tính, giá thiếu ghi "chưa có giá".
+- **Bước 3:** module dùng chung `modules/trip-cost/` (spec `docs/superpowers/specs/2026-12-02-trip-cost-design.md`), route `POST /api/trips/cost`. Form hiện khoảng giá thấp–cao; planner và trang sửa chuyến đã lưu hiện chi tiết theo ngày/khoản, tổng, còn thiếu khoản nào, so với ngân sách người dùng nhập, phương án rẻ hơn (bấm mới áp dụng). Xăng: Petrolimex; phòng: Google Hotels qua SerpAPI (cache 6 giờ, timeout 6 giây); ăn, thuê xe, gửi xe: bảng giá tham khảo; vé: `Destination.ticketPrice`. Giá thiếu là `null` ("chưa có dữ liệu"), không bao giờ tính là 0.
+- **Validation:** Vitest toàn bộ (lần 3): 5183 pass, 2 fail có sẵn trên `ThaiAnh` (`tripsage-cost-card` CSS, `editorial-display-transform`). Hai lần chạy trước có thêm 4 test `trips-view` đỏ; chạy riêng và theo thư mục `app/trips` đều xanh (cấu hình `isolate: false`), file đó không bị sửa → ghi nhận chập chờn, chưa tìm nguyên nhân. `tsc` sạch, `git diff --check` sạch. Thử local: form hiện khoảng 2.025.000–3.905.000đ (Hà Nội, xe khách, 3 ngày, 1 người; khớp tính tay); planner hiện chi tiết theo ngày, nguồn và thời điểm giá, áp dụng phương án rẻ hơn và so ngân sách; trang sửa chuyến đã lưu (thuê ô tô ở Hà Nội) tính lại sau kiểm tra; 375px không tràn ngang. Đợt B: Đà Nẵng → máy bay + thuê ô tô ở Hà Nội, lưu thành công.
+- **Chưa làm / giới hạn:** máy local chưa có `SERPAPI_API_KEYS` nên giá phòng luôn "chưa có dữ liệu" khi thử local; nhiều điểm chưa có giá vé trong DB; chuyến đã lưu không có chặng tiếp cận (không lưu nơi ở); số người của chuyến đã lưu không được lưu nên bảng mặc định 2 người (sửa được trong bảng); chưa có đề xuất tiết kiệm bằng đổi phương tiện.
+
+## 2026-12-02 — Chặng đi xa qua Hà Nội, ngân sách trên form
+
+- **Branch:** `feat/deterministic-planner-cost` (chưa push).
+- **Chặng đi xa (planner, form):** nơi ở xa Hà Nội (≥ 350 km) chọn xe khách không còn một chuyến xe thẳng 24 giờ; chủ dự án chọn: ra bến xe → xe khách ra Hà Nội → xe đêm Mỹ Đình lên TP Hà Giang. Máy bay/tàu thêm chặng từ nơi ở ra sân bay/ga gần nhất và từ Nội Bài/ga Hà Nội về bến Mỹ Đình. Thời gian trung chuyển ước tính theo khoảng cách; bến xe khách không có dữ liệu vị trí nên dùng 30 phút cố định; giá trung chuyển "chưa có giá". Code: `modules/trip-planner/planner-far-access.ts`. Hàm dựng chặng của chat (`buildCoachReturnAndAccessLeg`) không đổi.
+- **Số người trên thẻ chặng:** trước luôn là 2; nay theo người đồng hành của chuyến (mặc định 1).
+- **Form:** bỏ khung khoảng giá; thêm ô "Ngân sách dự kiến (cả nhóm)", kiểm tra khi bấm tạo lịch, lưu trong nháp phiên, chuyển sang bảng chi phí planner.
+
+## 2026-12-02 — Làm gọn giao diện /trips/new (chỉ giao diện)
+
+- **Branch:** `feat/planner-ui-polish` (tách từ `feat/deterministic-planner-cost`, chưa push). Không đổi thuật toán, API hay Validator.
+- Bỏ dải "Thử lập hành trình bằng trò chuyện" và hộp "Đã khôi phục…/Làm mới từ đầu"; bản nháp vẫn tự khôi phục.
+- Hộp "Sẵn sàng tạo hành trình": hai thẻ lựa chọn ("Tự xếp lịch" chính, "Tạo bằng AI"), mỗi thẻ một dòng mô tả, xếp dọc; "Quay lại chỉnh sửa" là nút chữ; giữ Tab trong hộp thoại và trả focus khi đóng; ≤ 420px ẩn biểu tượng để mô tả không bị cắt.
+- Màn tải đúng cách tạo: "Đang xếp lịch trình…" (planner) và "AI đang tạo hành trình…" (lúc chuyển sang `/assistant`).
+- Thanh "Lưu chuyến đi" nằm trong luồng trang ngay dưới "Kiểm tra hành trình" (bỏ `position: fixed` và đệm đáy 100–120px); khi khóa có lý do cạnh nút (`saveBlockedReason`, gắn `aria-describedby`).
+- Kiểm tra: test `planner-ui-polish.vitest.test.ts`; đo DOM ở 360/768/1440 (không tràn ngang, nhãn một dòng); sáng/tối bằng nút giao diện của trang; chạy cả "Tự xếp lịch" và "Tạo bằng AI". Dự án không có script lint.
+
+## 2026-12-02 — "Lưu tạm" trong khung chỉnh sửa lịch (planner)
+
+- **Branch:** `feat/planner-ui-polish` (chưa push). Không đổi Validator, API hay thuật toán xếp lịch.
+- Khung "Chỉnh sửa lịch trước khi lưu" có nút "Lưu tạm": nằm cuối thanh công cụ (cạnh "Bỏ mọi thay đổi"), bấm thì lịch, tab ngày và bản đồ phía trên hiện bản đang sửa (`draftToDisplay`, chỉ để hiển thị). Còn lỗi (VIOLATION) thì không cập nhật và báo số lỗi ngay dưới thanh công cụ; đang kiểm tra lại thì báo chờ (`draftApplyBlocked`).
+- "Về phương án gốc" đổi tên "Bỏ mọi thay đổi" (bỏ hết chỉnh sửa, lịch phía trên về bản hệ thống xếp).
+- "Lưu chuyến đi" vẫn lưu bản đang sửa như trước. Điểm thêm từ danh mục mà không có tọa độ chưa được vẽ ở lịch phía trên.
+
 ## 2026-12-02 — Kiểm soát hạn mức tin nhắn AI theo role trong CMS Admin (ADR-68)
 
 - **Branch:** commit riêng mục `ADR-68` trên nhánh hiện tại (`feat/in-trip-safety-and-live-group`, theo spec `feat/cms-ai-message-quota`; giữ nguyên nhánh, không merge/push, giữ nguyên các file song song của `ADR-67` và `tai-lieu-demo/`).

@@ -24,7 +24,7 @@
   width: 100%;
   max-width: 1360px;
   margin: 0 auto;
-  padding: 32px clamp(16px, 3.5vw, 40px) calc(100px + env(safe-area-inset-bottom, 0px));
+  padding: 32px clamp(16px, 3.5vw, 40px) calc(40px + env(safe-area-inset-bottom, 0px));
   color: var(--planner-ink);
   font-family: var(--font-be-vietnam), var(--font-trip-body), sans-serif;
   line-height: 1.5;
@@ -624,6 +624,56 @@
 .planner-break strong {
   font-weight: 600;
 }
+
+/* Homestay suggestions under the night pause (crawled data; a note for the saved trip, not a booking). */
+.planner-lodging { display: grid; gap: 6px; margin-top: 8px; max-width: 520px; }
+.planner-lodging-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 2px; }
+.planner-lodging-title { font-size: 13.5px; font-weight: 600; color: var(--planner-ink, var(--foreground)); }
+.planner-lodging-area { font-size: 12.5px; color: var(--planner-muted, var(--muted-foreground)); }
+.planner-lodging-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+/* Two classes: `.planner-page button` would otherwise strip the card's border and background. */
+.planner-lodging .planner-lodging-option {
+  display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 2px; align-items: center;
+  width: 100%; min-height: 44px; padding: 8px 12px; text-align: left; cursor: pointer;
+  border: 1px solid var(--planner-border, var(--border)); border-radius: 10px;
+  background: var(--planner-surface, var(--card)); color: var(--planner-ink, var(--foreground));
+  font: inherit; transition: border-color 150ms ease, background-color 150ms ease;
+}
+.planner-lodging .planner-lodging-option:hover { border-color: var(--planner-accent, var(--primary)); }
+.planner-lodging .planner-lodging-option:focus-visible { outline: 2px solid var(--planner-accent, var(--primary)); outline-offset: 2px; }
+.planner-lodging .planner-lodging-option[aria-pressed="true"] {
+  border-color: var(--planner-accent, var(--primary));
+  background: var(--planner-accent-subtle, color-mix(in srgb, var(--primary) 8%, var(--card)));
+}
+/* Radio-style mark: the selected card reads at a glance without repeating "Chọn" on every row. */
+.planner-lodging-check {
+  grid-column: 1; grid-row: 1 / span 2; display: inline-grid; place-items: center; width: 20px; height: 20px;
+  border: 1.5px solid var(--planner-border, var(--border)); border-radius: 999px; color: var(--planner-surface, #fff);
+}
+.planner-lodging .planner-lodging-option[aria-pressed="true"] .planner-lodging-check {
+  border-color: var(--planner-accent, var(--primary)); background: var(--planner-accent, var(--primary));
+}
+.planner-lodging-name { grid-column: 2; font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.planner-lodging-price { grid-column: 3; grid-row: 1; font-size: 13px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.planner-lodging-meta { grid-column: 2 / span 2; font-size: 12.5px; color: var(--planner-muted, var(--muted-foreground)); font-variant-numeric: tabular-nums; }
+.planner-lodging-row { display: flex; align-items: stretch; gap: 6px; }
+.planner-lodging-row .planner-lodging-option { flex: 1 1 auto; min-width: 0; }
+.planner-lodging-map {
+  display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 4px; min-width: 44px; min-height: 44px;
+  padding: 0 10px; border: 1px solid transparent; border-radius: 10px;
+  font-size: 12.5px; font-weight: 600; color: var(--planner-accent, var(--primary)); text-decoration: none;
+}
+.planner-lodging-map:hover { border-color: var(--planner-accent, var(--primary)); }
+.planner-lodging-map:focus-visible { outline: 2px solid var(--planner-accent, var(--primary)); outline-offset: 2px; }
+.planner-lodging-action { display: none; font-size: 12.5px; font-weight: 600; color: var(--planner-accent, var(--primary)); white-space: nowrap; }
+.planner-lodging-note { margin: 4px 0 0; font-size: 12.5px; color: var(--planner-muted, var(--muted-foreground)); }
+@media (max-width: 420px) {
+  .planner-lodging-row { flex-direction: row; }
+  .planner-lodging .planner-lodging-option { grid-template-columns: 20px minmax(0, 1fr); }
+  .planner-lodging-price { grid-column: 2; grid-row: auto; }
+  .planner-lodging-map-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (prefers-reduced-motion: reduce) { .planner-lodging .planner-lodging-option { transition: none; } }
 
 .planner-stop-pause .planner-stop-number {
   border-color: var(--planner-muted, var(--muted-foreground));
@@ -1460,27 +1510,31 @@
 }
 
 /* ═══════════════════════════════════════════
-   8. REFINED STICKY BOTTOM ACTION BAR (68px)
+   8. SAVE BAR — in the page flow under "Kiểm tra hành trình" (2026-12-02)
    ═══════════════════════════════════════════ */
 
-.planner-sticky-bar {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 68px;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(16px);
-  border-top: 1px solid var(--planner-border);
-  box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.04);
-  padding: 0 clamp(16px, 3.5vw, 40px) env(safe-area-inset-bottom, 0px);
-  z-index: 100;
+.planner-save-bar {
   display: flex;
   align-items: center;
+  min-height: 64px;
+  padding: 12px 18px;
+  background: var(--planner-surface);
+  border: 1px solid var(--planner-border);
+  border-radius: var(--planner-radius-md);
 }
 
-.dark .planner-sticky-bar {
-  background: rgba(30, 38, 33, 0.94);
+/* A grid child: never wider than the column. Summary and actions share one row while they fit, then wrap. */
+.planner-save-bar { min-width: 0; }
+.planner-save-bar .planner-bar-content { flex-wrap: wrap; row-gap: 10px; }
+.planner-save-bar .planner-bar-left { flex: 1 1 260px; }
+.planner-save-bar .planner-bar-actions { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+
+.planner-save-reason {
+  max-width: 280px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--planner-muted);
+  text-align: right;
 }
 
 .planner-bar-content {
@@ -1906,7 +1960,7 @@
 
 @media (max-width: 640px) {
   .planner-page {
-    padding: 20px 16px calc(110px + env(safe-area-inset-bottom, 0px));
+    padding: 20px 16px calc(24px + env(safe-area-inset-bottom, 0px));
   }
 
   .planner-summary {
@@ -1957,10 +2011,19 @@
     min-height: 340px;
   }
 
-  .planner-sticky-bar {
-    height: auto;
-    min-height: 68px;
-    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+  .planner-save-bar {
+    padding: 12px 14px;
+  }
+
+  .planner-save-reason {
+    order: -1;
+    flex-basis: 100%;
+    max-width: none;
+    text-align: left;
+  }
+
+  .planner-bar-actions {
+    flex-wrap: wrap;
   }
 
   .planner-bar-content {
@@ -2054,4 +2117,83 @@
   font-weight: 600;
   margin-left: auto;
   white-space: nowrap;
+}
+
+/* Constraint Validator results, the save bar right under them, then the cost estimate. */
+.planner-validation-block {
+  display: grid;
+  gap: 12px;
+  max-width: 1200px;
+  margin: 16px auto 0;
+  padding: 0 16px;
+}
+.planner-unchecked {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 0.875rem;
+}
+.planner-unchecked ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+/* Manual editing before Save. */
+.planner-draft-open { justify-self: start; }
+.planner-draft-note { margin: 0; font-size: 0.875rem; color: var(--muted-foreground); }
+.planner-draft { display: grid; gap: 16px; padding: 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--card); container: planner-draft / inline-size; font-variant-numeric: tabular-nums; }
+.planner-draft-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.planner-draft-head h2 { margin: 0; font-size: 1.125rem; font-weight: 600; }
+.planner-draft-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.planner-draft-tools button, .planner-draft-actions button, .planner-draft-add {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border);
+  border-radius: 8px; background: transparent; font-size: 0.8125rem; cursor: pointer;
+}
+.planner-draft-tools button:hover:not(:disabled), .planner-draft-actions button:hover:not(:disabled), .planner-draft-add:hover:not(:disabled) { border-color: var(--planner-accent); color: var(--planner-accent); }
+.planner-draft-tools button:disabled, .planner-draft-actions button:disabled, .planner-draft-add:disabled { opacity: 0.4; cursor: not-allowed; }
+.planner-draft :is(button, input, select):focus-visible { outline: 2px solid var(--planner-accent); outline-offset: 2px; }
+.planner-draft-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; font-size: 0.8125rem; }
+.planner-draft-summary > span { padding: 6px 12px; border-radius: 999px; background: color-mix(in srgb, var(--planner-accent) 9%, transparent); }
+.planner-draft-error { margin: 0; font-size: 0.875rem; color: var(--destructive); }
+.planner-draft-applied { margin: 0; font-size: 0.875rem; color: var(--planner-accent); }
+.planner-draft-tools .planner-draft-save, .planner-draft-tools .planner-draft-save:hover:not(:disabled) { border-color: var(--planner-accent); background: var(--planner-accent); color: light-dark(#fff, #0f1f18); font-weight: 600; }
+.planner-draft-tools .planner-draft-save:disabled { border-color: var(--border); background: transparent; color: inherit; font-weight: 400; }
+.planner-draft-fix { display: grid; gap: 6px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px; font-size: 0.875rem; }
+.planner-draft-fix ul, .planner-draft-day ol, .planner-draft-issues { margin: 0; padding-left: 18px; }
+.planner-draft-day { display: grid; gap: 10px; padding-top: 16px; border-top: 1px solid var(--border); }
+.planner-draft-day h3 { margin: 0; font-size: 1rem; font-weight: 600; }
+.planner-draft-day ol { display: grid; gap: 8px; padding: 0; list-style: none; counter-reset: visit; }
+.planner-draft-visit { display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 10px; counter-increment: visit; }
+.planner-draft-visit > * { grid-column: 2; }
+.planner-draft-visit::before { content: counter(visit); grid-column: 1; grid-row: 1 / span 2; align-self: end; display: grid; place-items: center; width: 28px; height: 28px; margin-bottom: 14px; border-radius: 50%; background: var(--planner-accent); color: light-dark(#fff, #0f1f18); font-size: 0.8125rem; font-weight: 700; }
+.planner-draft-visit:not(:has(.planner-draft-leg))::before { grid-row: 1; align-self: start; margin: 14px 0 0; }
+.planner-draft-leg { margin: 0 0 6px; padding-left: 10px; border-left: 2px dashed var(--border); font-size: 0.8125rem; color: var(--muted-foreground); }
+.planner-draft-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px 16px; min-height: 56px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; font-size: 0.9375rem; }
+.planner-draft-visit.has-error .planner-draft-row { border-color: var(--destructive); }
+.planner-draft-row label, .planner-draft-clock { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8125rem; color: var(--muted-foreground); }
+.planner-draft-row input, .planner-draft-clock input, .planner-draft-actions select {
+  height: 36px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--foreground); font-size: 0.8125rem;
+}
+.planner-draft-row input[type="time"] { width: 128px; }
+.planner-draft-row input[type="number"] { width: 72px; }
+.planner-draft-actions { display: inline-flex; gap: 4px; }
+.planner-draft-actions button { width: 36px; padding: 0; }
+.planner-draft-actions button:last-child:hover:not(:disabled) { border-color: var(--destructive); color: var(--destructive); }
+.planner-draft-issues { margin-top: 6px; font-size: 0.8125rem; }
+.planner-draft-issues .is-violation { color: var(--destructive); }
+.planner-draft-hint { color: var(--foreground); }
+.planner-draft .planner-draft-add { margin-left: 38px; border-style: dashed; justify-self: start; }
+@container planner-draft (max-width: 760px) {
+  .planner-draft-row { display: flex; flex-wrap: wrap; }
+  .planner-draft-row > strong { flex-basis: 100%; }
+}
+.planner-validation-block, .planner-draft, .planner-draft-day, .planner-draft-visit { box-sizing: border-box; min-width: 0; max-width: 100%; }
+.planner-validation-block { width: 100%; }
+.planner-draft { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .planner-validation-block { padding: 0 12px; }
+  .planner-draft { padding: 12px; }
+  .planner-draft .planner-draft-add { margin-left: 0; }
 }

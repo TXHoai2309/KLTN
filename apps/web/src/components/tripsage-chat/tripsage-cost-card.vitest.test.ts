@@ -105,13 +105,14 @@ describe("Bug H: Cost table redesign (design §3.8 & §2)", () => {
     // tbody td.tripsage-cost-amount must be explicitly right-aligned so .tripsage-cost-table tbody td { text-align: left } cannot override it
     expect(css).toMatch(/\.tripsage-cost-table\s+tbody\s+td\.tripsage-cost-amount[\s\S]*?text-align\s*:\s*right/);
 
-    // @container (max-width: 639px) must define 2-column grid rows and show .tripsage-cost-basis-mobile in --tv-ink-3
+    // @container (max-width: 639px) must define 2-column grid rows and show .tripsage-cost-basis-mobile in --tv-ink-2
+    // (--tv-ink-3 is under 4.5:1 on white, too faint for 12px text; same colour as the desktop basis column)
     const containerIdx = css.indexOf("@container (max-width: 639px)");
     expect(containerIdx).toBeGreaterThan(-1);
     const containerBlock = css.slice(containerIdx, containerIdx + 1800);
     expect(containerBlock).toMatch(/grid-template-columns\s*:\s*minmax\(0,\s*1fr\)\s+auto/);
     expect(containerBlock).toMatch(/\.tripsage-cost-basis-mobile\s*\{[^}]*display\s*:\s*block/);
-    expect(containerBlock).toMatch(/\.tripsage-cost-basis-mobile\s*\{[^}]*color\s*:\s*var\(--tv-ink-3\)/);
+    expect(containerBlock).toMatch(/\.tripsage-cost-basis-mobile\s*\{[^}]*color\s*:\s*var\(--tv-ink-2\)/);
 
     // No later top-level `.tripsage-cost-basis-mobile { display: none; }` after @container (max-width: 639px)
     const afterContainer = css.slice(containerIdx);

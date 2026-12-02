@@ -25,6 +25,7 @@ import {
   fetchCompanionUnread,
   CompanionClientError,
 } from "@/modules/trip-companions/companion-client";
+import { startDestinationRequest } from "@/modules/destination/destination-search-client";
 import { buildAuthLoginHref } from "@/lib/auth-return-to";
 import { travelerButtonClassName } from "@/components/traveler-ui/traveler-button";
 
@@ -67,6 +68,12 @@ export function getHighlandFallbackPhoto(title: string, route: Array<{ name: str
   return "/images/gallery/ha-giang-season-buckwheat.webp";
 }
 
+/** Match criteria for the public search (`companion-match.ts`); the other tabs ignore them. */
+const matchQueryOf = (destinations: string, travelers: number | undefined) => ({
+  destinations: destinations ? destinations.split(",") : undefined,
+  travelers,
+});
+
 export interface CompanionDiscoveryViewProps {
   initialData?: CompanionList | null;
   initialTab?: "explore" | "mine" | "joined";
@@ -90,6 +97,9 @@ export function CompanionDiscoveryView({
   const toParam = searchParams.get("departureTo") ?? "";
   const transportParam = (searchParams.get("transport") as "CAR" | "MOTORCYCLE") || "";
   const availableParam = searchParams.get("availableOnly") === "true";
+  // Comma-separated ids: a string keeps the value stable across URL syncs (no refetch for an equal list).
+  const destinationsParam = searchParams.get("destinations") ?? "";
+  const travelersParam = searchParams.get("travelers") ?? "";
 
   const [tab, setTab] = useState<"explore" | "mine" | "joined">(tabParam);
   const [q, setQ] = useState(qParam);
@@ -97,6 +107,15 @@ export function CompanionDiscoveryView({
   const [departureTo, setDepartureTo] = useState(toParam);
   const [transport, setTransport] = useState<"CAR" | "MOTORCYCLE" | "">(transportParam);
   const [availableOnly, setAvailableOnly] = useState(availableParam);
+  const [destinations, setDestinations] = useState(destinationsParam);
+  const [travelers, setTravelers] = useState(travelersParam);
+  const [destinationOptions, setDestinationOptions] = useState<{ id: string; name: string }[]>([]);
+  const selectedDestinations = destinations ? destinations.split(",") : [];
+
+  // Public destinations for "Điểm muốn đến"; the server ignores any id that is not public.
+  useEffect(() => startDestinationRequest(new URLSearchParams(), state => {
+    if (state.status === "ready") setDestinationOptions(state.data.items.map(item => ({ id: item.id, name: item.name })));
+  }), []);
 
   const [items, setItems] = useState<PublicCompanion[]>(initialData?.items ?? []);
   const [total, setTotal] = useState(initialData?.total ?? 0);
@@ -167,6 +186,8 @@ export function CompanionDiscoveryView({
     setDepartureTo(searchParams.get("departureTo") ?? "");
     setTransport((searchParams.get("transport") as "CAR" | "MOTORCYCLE") || "");
     setAvailableOnly(searchParams.get("availableOnly") === "true");
+    setDestinations(searchParams.get("destinations") ?? "");
+    setTravelers(searchParams.get("travelers") ?? "");
   }, [searchParams]);
 
   // Update URL helper
@@ -178,6 +199,8 @@ export function CompanionDiscoveryView({
       departureTo?: string;
       transport?: "CAR" | "MOTORCYCLE" | "";
       availableOnly?: boolean;
+      destinations?: string;
+      travelers?: string;
     }) => {
       const params = new URLSearchParams();
       const currentTab = newParams.tab ?? tab;
@@ -200,11 +223,20 @@ export function CompanionDiscoveryView({
       const avail = newParams.availableOnly !== undefined ? newParams.availableOnly : availableOnly;
       if (avail) params.set("availableOnly", "true");
 
+      const dests = newParams.destinations !== undefined ? newParams.destinations : destinations;
+      if (dests) params.set("destinations", dests);
+
+      const people = newParams.travelers !== undefined ? newParams.travelers : travelers;
+      if (people) params.set("travelers", people);
+
       const qs = params.toString();
       router.replace((qs ? `${pathname}?${qs}` : pathname) as Route, { scroll: false });
     },
-    [tab, q, departureFrom, departureTo, transport, availableOnly, pathname, router],
+    [tab, q, departureFrom, departureTo, transport, availableOnly, destinations, travelers, pathname, router],
   );
+
+  /** Only well-formed values reach the API; a half-typed number is simply not sent yet. */
+  const travelersValue = /^[1-9]\d?$/.test(travelers) && Number(travelers) <= 20 ? Number(travelers) : undefined;
 
   // Fetch data
   const loadData = useCallback(
@@ -220,6 +252,7 @@ export function CompanionDiscoveryView({
           departureTo: departureTo || undefined,
           transport: transport || undefined,
           availableOnly: availableOnly || undefined,
+          ...matchQueryOf(destinations, travelersValue),
         };
 
         const result =
@@ -252,7 +285,7 @@ export function CompanionDiscoveryView({
         setIsLoading(false);
       }
     },
-    [tab, q, departureFrom, departureTo, transport, availableOnly],
+    [tab, q, departureFrom, departureTo, transport, availableOnly, destinations, travelersValue],
   );
 
   // Trigger load when filters change
@@ -268,7 +301,7 @@ export function CompanionDiscoveryView({
       loadData();
     }, 250);
     return () => clearTimeout(timer);
-  }, [tab, q, departureFrom, departureTo, transport, availableOnly, loadData, initialData]);
+  }, [tab, q, departureFrom, departureTo, transport, availableOnly, destinations, travelersValue, loadData, initialData]);
 
   // Load more items
   const handleLoadMore = async () => {
@@ -282,6 +315,7 @@ export function CompanionDiscoveryView({
         departureTo: departureTo || undefined,
         transport: transport || undefined,
         availableOnly: availableOnly || undefined,
+        ...matchQueryOf(destinations, travelersValue),
         cursor: nextCursor,
       };
 
@@ -309,13 +343,23 @@ export function CompanionDiscoveryView({
     setDepartureTo("");
     setTransport("");
     setAvailableOnly(false);
+    setDestinations("");
+    setTravelers("");
     updateUrl({
       q: "",
       departureFrom: "",
       departureTo: "",
       transport: "",
       availableOnly: false,
+      destinations: "",
+      travelers: "",
     });
+  };
+
+  const toggleDestination = (id: string) => {
+    const next = selectedDestinations.includes(id) ? selectedDestinations.filter(item => item !== id) : [...selectedDestinations, id];
+    setDestinations(next.join(","));
+    updateUrl({ destinations: next.join(",") });
   };
 
   const activeFilterCount =
@@ -323,7 +367,10 @@ export function CompanionDiscoveryView({
     (departureFrom ? 1 : 0) +
     (departureTo ? 1 : 0) +
     (transport ? 1 : 0) +
-    (availableOnly ? 1 : 0);
+    (availableOnly ? 1 : 0) +
+    (tab === "explore" && destinations ? 1 : 0) +
+    (tab === "explore" && travelers ? 1 : 0);
+  const ranked = tab === "explore" && items.some(item => item.match);
 
   return (
     <div className="companion-discovery-root" data-testid="companion-discovery-view">
@@ -506,6 +553,47 @@ export function CompanionDiscoveryView({
             </select>
           </div>
 
+          {/* Match criteria: only the public search ranks by them. */}
+          {tab === "explore" && (
+            <div className="companion-filter-col-destinations">
+              <span className="companion-filter-label" id="companion-destinations-label">Điểm muốn đến</span>
+              <details className="companion-dest-picker" data-testid="companion-destinations-picker">
+                <summary className="companion-filter-input" aria-labelledby="companion-destinations-label">
+                  {selectedDestinations.length ? `${selectedDestinations.length} điểm đã chọn` : "Chọn điểm"}
+                </summary>
+                <div className="companion-dest-options" role="group" aria-labelledby="companion-destinations-label">
+                  {destinationOptions.length === 0 && <p className="companion-dest-empty">Đang tải danh sách điểm…</p>}
+                  {destinationOptions.map(option => (
+                    <label key={option.id} className="companion-dest-option">
+                      <input type="checkbox" checked={selectedDestinations.includes(option.id)} onChange={() => toggleDestination(option.id)} />
+                      <span>{option.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </details>
+            </div>
+          )}
+          {tab === "explore" && (
+            <div className="companion-filter-col-travelers">
+              <label htmlFor="companion-travelers-input" className="companion-filter-label">Số người</label>
+              <input
+                id="companion-travelers-input"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={20}
+                value={travelers}
+                placeholder="Bao nhiêu người?"
+                onChange={(e) => {
+                  setTravelers(e.target.value);
+                  updateUrl({ travelers: e.target.value });
+                }}
+                className="companion-filter-input"
+                data-testid="companion-travelers-input"
+              />
+            </div>
+          )}
+
           {/* Availability Checkbox & Reset */}
           <div className="companion-filter-col-actions">
             <label className="companion-checkbox-label">
@@ -593,6 +681,7 @@ export function CompanionDiscoveryView({
                     : tab === "joined"
                       ? "bạn đang tham gia"
                       : "phù hợp"}
+                  {ranked && " · xếp theo độ phù hợp"}
                 </span>
               )}
             </p>
@@ -690,7 +779,7 @@ export function CompanionDiscoveryView({
                       {item.recruitmentStatus && item.recruitmentStatus !== "OPEN" && (
                         <span className="companion-item-status-tag" data-testid={`companion-status-${item.publicationId}`}>
                           {item.recruitmentStatus === "CLOSED" && "Đã đóng tuyển"}
-                          {item.recruitmentStatus === "FULL" && "Đã đủ chỗ"}
+                          {item.recruitmentStatus === "FULL" && "Đã đủ người"}
                           {item.recruitmentStatus === "WITHDRAWN" && "Đã gỡ bài"}
                           {item.recruitmentStatus === "DEPARTED" && "Đã khởi hành"}
                           {item.recruitmentStatus === "COMPLETED" && "Đã kết thúc"}
@@ -744,6 +833,13 @@ export function CompanionDiscoveryView({
                           <span className="companion-item-route-text">
                             {intro.routeSummary.map((r) => r.name).join(" → ")}
                           </span>
+                        </div>
+                      )}
+
+                      {tab === "explore" && item.match && (
+                        <div className="companion-item-match" data-testid={`companion-match-${item.publicationId}`}>
+                          <span className="companion-item-match-score">Phù hợp {item.match.score}%</span>
+                          {item.match.reasons.length > 0 && <span className="companion-item-match-reasons">{item.match.reasons.join(" · ")}</span>}
                         </div>
                       )}
 

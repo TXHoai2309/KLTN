@@ -71,6 +71,60 @@ describe("TC-02 discovery contract and HTTP", () => {
     }
     expect(f.transaction).not.toHaveBeenCalled();
   });
+  describe("public search ranked by match score", () => {
+    const place = (id: string, name: string) => ({ destination: { id, name, visibility: "VISIBLE", deletedAt: null, media: [] } });
+    const row = (id: string, date: string, transport: "CAR" | "MOTORCYCLE", stops: string[], capacity: number, members = 0) => ({
+      id, title: `Trip ${id}`, introduction: "Intro", additionalCapacity: capacity, imageMediaId: null, visibility: "PUBLIC", recruitmentOpen: true, canceledAt: null,
+      _count: { memberships: members },
+      trip: { startDate: new Date(date), durationDays: 2, transport, manuallyCompletedAt: null, user: { name: "Host", image: null },
+        days: [{ visits: stops.map(stop => place(stop, stop === "quan-ba" ? "Quản Bạ" : "Đồng Văn")) }] },
+    });
+    // Request: 20–22/12, xe máy, Quản Bạ + Đồng Văn, 2 người. D fits best but is full.
+    const rows = [
+      row("D", "2030-12-21", "MOTORCYCLE", ["quan-ba", "dong-van"], 2, 2),
+      row("B", "2030-12-24", "MOTORCYCLE", ["dong-van"], 2),
+      row("C", "2030-12-21", "CAR", ["quan-ba", "dong-van"], 1),
+      row("A", "2030-12-21", "MOTORCYCLE", ["quan-ba", "dong-van"], 3),
+    ];
+    const search = { departureFrom: "2030-12-20", departureTo: "2030-12-22", transport: "MOTORCYCLE", destinations: "quan-ba,dong-van,hidden-place", travelers: "2" };
+    function ranked() {
+      const findMany = vi.fn(async (_args: { where: unknown }) => rows), count = vi.fn(async () => rows.length);
+      const destinations = vi.fn(async (_args: unknown) => [{ id: "dong-van", name: "Đồng Văn" }, { id: "quan-ba", name: "Quản Bạ" }]);
+      const transaction = vi.fn(async (run: any) => run({ tripCompanionPublication: { count, findMany }, destination: { findMany: destinations }, $queryRaw: async () => [] }));
+      return { findMany, destinations, deps: { database: { $transaction: transaction } as unknown as Database, resolveSession: vi.fn(), now: () => now } };
+    }
+
+    it("scores before paging: A, C, B, then the full trip last, with scores and reasons", async () => {
+      const f = ranked();
+      const first = await listPublicCompanions({ ...search, limit: "2" }, f.deps);
+      expect(first.total).toBe(4);
+      expect(first.items.map(item => [item.publicationId, item.match?.score])).toEqual([["A", 100], ["C", 70]]);
+      const second = await listPublicCompanions({ ...search, limit: "2", cursor: first.nextCursor! }, f.deps);
+      expect(second.items.map(item => [item.publicationId, item.match?.score])).toEqual([["B", 59], ["D", 90]]);
+      expect(second.nextCursor).toBeNull();
+      expect(second.items[1]?.match?.reasons).toContain("Đã đủ người");
+      expect(second.items[1]?.recruitmentStatus).toBe("FULL");
+      // Date and transport no longer filter; a hidden destination id is not counted.
+      expect(f.findMany.mock.calls[0]).toMatchObject([{ where: { trip: { startDate: { gt: expect.any(Date) } } } }]);
+      expect(JSON.stringify(f.findMany.mock.calls[0]?.[0].where)).not.toMatch(/"gte"|"lte"|"transport"/);
+      expect(f.findMany.mock.calls[0]?.[0]).not.toHaveProperty("take");
+      expect(f.destinations.mock.calls[0]).toMatchObject([{ where: { id: { in: ["quan-ba", "dong-van", "hidden-place"] } } }]);
+    });
+
+    it("keeps departure order without scores when no criterion is given, and rejects a ranked cursor there", async () => {
+      const f = ranked();
+      const plain = await listPublicCompanions({ limit: "2" }, f.deps);
+      expect(plain.items.every(item => item.match === undefined)).toBe(true);
+      expect(f.findMany.mock.calls[0]).toMatchObject([{ take: 3, orderBy: [{ trip: { startDate: "asc" } }, { id: "asc" }] }]);
+      const scored = await listPublicCompanions({ ...search, limit: "2" }, f.deps);
+      await expect(listPublicCompanions({ limit: "2", cursor: scored.nextCursor! }, f.deps)).rejects.toMatchObject({ code: "INVALID_COMPANION_QUERY" });
+    });
+
+    it.each([{ destinations: "a,,b" }, { destinations: "a b" }, { travelers: "0" }, { travelers: "21" }])("rejects malformed match input %j", async query => {
+      await expect(listPublicCompanions(query, ranked().deps)).rejects.toMatchObject({ code: "INVALID_COMPANION_QUERY" });
+    });
+  });
+
   it("technical read failures return 500 and never masquerade as an empty list or write status", async () => {
     const f = fixture(), log = vi.spyOn(console, "error").mockImplementation(() => {});
     f.transaction.mockRejectedValueOnce(new Error("synthetic read outage"));

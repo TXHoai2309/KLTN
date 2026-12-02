@@ -8,9 +8,12 @@ type NavigateEvent = Event & {
   userInitiated: boolean;
   navigationType: string;
 };
-export function useUnsavedChanges(dirty: boolean, busy: boolean, rootSelector = ".af-root") {
+/** `onLeave` runs when the user confirms "Rời trang", before navigating: drop anything kept for later (e.g. a session draft). */
+export function useUnsavedChanges(dirty: boolean, busy: boolean, rootSelector = ".af-root", onLeave?: () => void) {
   const state = useRef({ dirty, busy });
   state.current = { dirty, busy };
+  const leaveRef = useRef(onLeave);
+  leaveRef.current = onLeave;
   useEffect(() => {
     let prompt: HTMLDialogElement | null = null;
     function confirmLeave(resume: () => void) {
@@ -28,7 +31,7 @@ export function useUnsavedChanges(dirty: boolean, busy: boolean, rootSelector = 
       cancel.addEventListener("click", () => dialog.close()); actions.append(cancel);
       if (!state.current.busy) {
         const leave = document.createElement("button"); leave.type = "button"; leave.className = "af-btn af-leave-confirm"; leave.textContent = "Rời trang";
-        leave.addEventListener("click", () => {state.current = {dirty: false,busy: false}; dialog.close(); resume();}); actions.append(leave);
+        leave.addEventListener("click", () => {state.current = {dirty: false,busy: false}; leaveRef.current?.(); dialog.close(); resume();}); actions.append(leave);
       }
       dialog.addEventListener("close", () => {dialog.remove(); prompt = null; opener?.focus();}, {once:true});
       dialog.append(title,message,actions); (document.querySelector(rootSelector) ?? document.body).append(dialog); dialog.showModal();

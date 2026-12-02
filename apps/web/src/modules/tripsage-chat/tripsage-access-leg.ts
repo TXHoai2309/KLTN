@@ -5,6 +5,7 @@ import type { CrawledCoachOperator, CrawledRailTrain, CrawledTransitCatalog } fr
 import { CRAWLED_FLIGHTS_CATALOG } from "../crawler/crawled-flights-catalog.generated";
 import type { CrawledAirlineFare, CrawledFlightCorridor, CrawledFlightsCatalog } from "../crawler/flights-contract";
 import { TRIP_HUBS } from "./trip-hubs";
+import { resolveTransitProvince } from "../transit-catalog/transit-catalog-service";
 
 /**
  * Client-safe access leg (ADR-42 §4, ticket 04): how a traveler from far away reaches a trip hub and gets home again.
@@ -12,6 +13,8 @@ import { TRIP_HUBS } from "./trip-hubs";
  */
 export const ACCESS_MODES = ["FLIGHT", "SLEEPER_BUS", "TRAIN", "SHUTTLE"] as const;
 export const ACCESS_MODE_LABELS: Record<(typeof ACCESS_MODES)[number], string> = { FLIGHT: "Máy bay", SLEEPER_BUS: "Xe khách giường nằm", TRAIN: "Tàu hỏa", SHUTTLE: "Xe trung chuyển" };
+/** A transfer (taxi, bus, ride-hailing) is paid by the traveler as they choose: never priced, never a missing price. */
+export const isSelfPaidSegment = (segment: { mode: (typeof ACCESS_MODES)[number] }) => segment.mode === "SHUTTLE";
 export const ACCESS_PRICE_SOURCES = ["ESTIMATE", "GOOGLE_FLIGHTS", "MISSING"] as const;
 export type AccessPriceSource = (typeof ACCESS_PRICE_SOURCES)[number];
 
@@ -288,7 +291,7 @@ export function resolveMissingPriceChips(input: {
   const allSegments = [...(input.accessLeg?.outbound ?? []), ...(input.accessLeg?.return ?? [])];
   const usedModes = new Set<(typeof ACCESS_MODES)[number]>(allSegments.map((s) => s.mode));
   const missingSegments = allSegments.filter(
-    (s) => s.priceSource === "MISSING" || s.priceVndPerPerson <= 0,
+    (s) => !isSelfPaidSegment(s) && (s.priceSource === "MISSING" || s.priceVndPerPerson <= 0),
   );
   const missingModes = new Set<(typeof ACCESS_MODES)[number]>(missingSegments.map((s) => s.mode));
 
@@ -360,8 +363,8 @@ export function collectMissingPriceSegments(
   outbound: readonly AccessLegPart["outbound"][number][],
   ret: readonly AccessLegPart["return"][number][],
 ): string[] {
-  const missingOut = outbound.filter(s => s.priceVndPerPerson <= 0 || s.priceSource === "MISSING");
-  const missingRet = ret.filter(s => s.priceVndPerPerson <= 0 || s.priceSource === "MISSING");
+  const missingOut = outbound.filter(s => !isSelfPaidSegment(s) && (s.priceVndPerPerson <= 0 || s.priceSource === "MISSING"));
+  const missingRet = ret.filter(s => !isSelfPaidSegment(s) && (s.priceVndPerPerson <= 0 || s.priceSource === "MISSING"));
   const usedRet = new Set<number>();
   const labels: string[] = [];
   for (const seg of missingOut) {
@@ -433,6 +436,8 @@ function findPreservedGoogleFlightSegment(
 
 export type AccessLegBuildOptions = {
   lateReturnAdvisory?: string | null;
+  /** Coordinates of `homeCity`. A street label ("Ngõ 29 Phố Khương Hạ") names no city, so fares are looked up by its province. */
+  homePoint?: { latitude: number; longitude: number } | null;
   transitCatalog?: CrawledTransitCatalog | null;
   transitExcludedKeys?: ReadonlySet<string> | null;
   flightsCatalog?: CrawledFlightsCatalog | null;
@@ -826,6 +831,12 @@ export function buildAccessLeg(
   const flightsCatalog = options?.flightsCatalog ?? CRAWLED_FLIGHTS_CATALOG;
   const flightsExcluded = options?.flightsExcludedKeys ?? null;
 
+  // Fare lookups only: labels shown to the traveler stay as entered.
+  const homeFareCity = trimmedHome
+    ? resolveTransitProvince({ label: trimmedHome, latitude: options?.homePoint?.latitude ?? null, longitude: options?.homePoint?.longitude ?? null })?.provinceName ?? null
+    : null;
+  const fareplace = (place: string) => (homeFareCity && sameAccessPlace(place, trimmedHome) ? homeFareCity : place);
+
   const findPreservedCarrier = (segment: AccessLegInput["outbound"][number]) => {
     if (!previousAccessLeg) return null;
     const allPrev = [...previousAccessLeg.outbound, ...previousAccessLeg.return];
@@ -845,7 +856,7 @@ export function buildAccessLeg(
     flightVnd: number,
     direction: "outbound" | "return",
   ): AccessLegPart["outbound"] => segments.map(segment => {
-    const crawledTransit = lookupCrawledTransitSegmentReference(segment.mode, segment.from, segment.to);
+    const crawledTransit = lookupCrawledTransitSegmentReference(segment.mode, fareplace(segment.from), fareplace(segment.to));
     const preservedCarrier = findPreservedCarrier(segment);
 
     // Carrier/operator enrichment from active crawled catalogs (respecting Admin exclusions)
@@ -864,8 +875,8 @@ export function buildAccessLeg(
       const shouldMatchCoach = Boolean(requestedCoach) || Boolean(options?.autoFillDefaultCarrier);
       if (shouldMatchCoach) {
         const matched = matchCoachOperatorForCorridor({
-          from: segment.from,
-          to: segment.to,
+          from: fareplace(segment.from),
+          to: fareplace(segment.to),
           query: requestedCoach,
           direction,
           clockPreference: "OVERNIGHT",
@@ -895,8 +906,8 @@ export function buildAccessLeg(
       const requestedTrain = explicitTrain ?? preservedCarrier?.trainCode ?? null;
       if (requestedTrain || options?.autoFillDefaultCarrier) {
         const matched = matchRailTrainForCorridor({
-          from: segment.from,
-          to: segment.to,
+          from: fareplace(segment.from),
+          to: fareplace(segment.to),
           trainCode: requestedTrain,
           catalog: transitCatalog,
           excludedKeys: transitExcluded,
@@ -923,8 +934,8 @@ export function buildAccessLeg(
       const requestedAirline = explicitAirline ?? preservedCarrier?.operatorName ?? null;
       if (requestedAirline || options?.autoFillDefaultCarrier) {
         const matched = matchFlightAirlineForCorridor({
-          from: segment.from,
-          to: segment.to,
+          from: fareplace(segment.from),
+          to: fareplace(segment.to),
           airlineQuery: requestedAirline,
           catalog: flightsCatalog,
           excludedKeys: flightsExcluded,
@@ -945,7 +956,6 @@ export function buildAccessLeg(
         }
       }
     }
-
     const resolvedDuration =
       segment.durationMinutes > 0
         ? segment.durationMinutes
@@ -999,7 +1009,7 @@ export function buildAccessLeg(
       };
     }
     // Priority 2a: approved price reference for exact (mode, from, to); accept model's figure ONLY if inside [minVnd, maxVnd]
-    const approved = lookupApprovedAccessSegmentPrice(baseSegment.mode, baseSegment.from, baseSegment.to);
+    const approved = lookupApprovedAccessSegmentPrice(baseSegment.mode, fareplace(baseSegment.from), fareplace(baseSegment.to));
     if (approved) {
       const withinApprovedRange =
         baseSegment.priceVndPerPerson >= approved.minVnd && baseSegment.priceVndPerPerson <= approved.maxVnd;
@@ -1019,6 +1029,11 @@ export function buildAccessLeg(
         priceSource: "ESTIMATE" as const,
       };
     }
+    // Priority 2c: a rebuild (group size change) keeps the estimate the same segment already had.
+    const keptEstimate = previousAccessLeg && [...previousAccessLeg.outbound, ...previousAccessLeg.return].find(prev =>
+      prev.mode === baseSegment.mode && prev.priceSource === "ESTIMATE" && prev.priceVndPerPerson > 0
+      && sameAccessPlace(prev.from, baseSegment.from) && sameAccessPlace(prev.to, baseSegment.to));
+    if (keptEstimate) return { ...baseSegment, priceVndPerPerson: keptEstimate.priceVndPerPerson, priceSource: "ESTIMATE" as const };
     // Priority 3: no Google Flights lookup and no approved/crawled reference route -> deterministically MISSING (never invent a fare)
     return { ...baseSegment, priceVndPerPerson: 0, priceSource: "MISSING" as const };
   });
@@ -1027,7 +1042,7 @@ export function buildAccessLeg(
   const ret = enrich(rawReturn, returnFlightVnd, "return");
   const missingPriceSegments = collectMissingPriceSegments(outbound, ret);
   const minutes = (segments: AccessLegPart["outbound"]) => segments.reduce((sum, segment) => sum + segment.durationMinutes, 0);
-  const price = [...outbound, ...ret].reduce((sum, segment) => sum + segment.priceVndPerPerson, 0);
+  const price = [...outbound, ...ret].filter(segment => !isSelfPaidSegment(segment)).reduce((sum, segment) => sum + segment.priceVndPerPerson, 0);
   const lateReturnAdvisory = options?.lateReturnAdvisory?.trim() || previousAccessLeg?.lateReturnAdvisory?.trim() || undefined;
   return {
     id: nextAccessLegId(),

@@ -101,7 +101,7 @@ describe("Ticket 16: Budget savings chips & grounded preference labels (slim AC-
     const estimateRes = (await tools.estimateCosts.execute!(
       {
         budgetCap: 20_000_000,
-        lodgingTier: "HOTEL",
+        lodgingTier: "PREMIUM",
         mealTier: "COMFORT",
         rentalTier: "SEMI_AUTO",
       },
@@ -152,7 +152,7 @@ describe("Ticket 16: Budget savings chips & grounded preference labels (slim AC-
     const silentRes = (await silentTools.estimateCosts.execute!(
       {
         budgetCap: 20_000_000,
-        lodgingTier: "HOMESTAY",
+        lodgingTier: "STANDARD",
         mealTier: "STANDARD",
       },
       options,
@@ -242,7 +242,7 @@ describe("Ticket 16: Budget savings chips & grounded preference labels (slim AC-
     const res = (await tools.estimateCosts.execute!(
       {
         budgetCap: 20_000_000,
-        lodgingTier: "HOMESTAY",
+        lodgingTier: "STANDARD",
         mealTier: "STANDARD",
         rentalTier: "SEMI_AUTO",
       },

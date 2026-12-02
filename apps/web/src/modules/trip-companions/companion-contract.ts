@@ -35,6 +35,8 @@ export const publicCompanionSchema = z.object({
   publicationId: companionIdSchema,
   introduction: companionIntroductionSchema,
   recruitmentStatus: z.enum(["OPEN", "FULL", "CLOSED", "DEPARTED", "COMPLETED", "WITHDRAWN", "CANCELED"]).optional(),
+  /** Public search only, when the searcher gave at least one criterion (`companion-match.ts`). */
+  match: z.object({ score: z.number().int().min(0).max(100), reasons: z.array(z.string()).max(6) }).strict().optional(),
 }).strict();
 /** Private context, fetched separately from the session-independent public DTO. */
 export const companionViewerContextSchema = z.discriminatedUnion("relationship", [
@@ -59,6 +61,10 @@ export const companionListQuerySchema = z.object({
   departureTo: z.iso.date().optional(),
   transport: z.enum(["CAR", "MOTORCYCLE"]).optional(),
   availableOnly: z.enum(["true", "false"]).default("false").transform(value => value === "true"),
+  /** Wanted destinations, comma-separated ids (public search scores them; unknown or hidden ids are ignored). */
+  destinations: z.string().max(1500).regex(/^[A-Za-z0-9_-]+(,[A-Za-z0-9_-]+)*$/)
+    .transform(value => [...new Set(value.split(","))]).pipe(z.array(companionIdSchema).max(20)).optional(),
+  travelers: z.string().regex(/^[1-9]\d?$/).transform(Number).pipe(z.number().int().min(1).max(20)).optional(),
   limit: z.string().regex(/^[1-9]\d?$/).default("12").transform(Number).pipe(z.number().int().min(1).max(50)),
   cursor: z.string().min(1).max(2048).regex(/^[A-Za-z0-9_-]+$/).optional(),
 }).strict().refine(value => !value.departureFrom || !value.departureTo || value.departureFrom <= value.departureTo, {

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { buildTripAssistantRequest, retainTripAssistantRequest } from "@/modules/trip-requirement/trip-assistant-handoff";
+import { buildTripAssistantRequest, planningRoute, retainTripAssistantRequest, type PlanningMode } from "@/modules/trip-requirement/trip-assistant-handoff";
 import { ArrowLeft } from "lucide-react";
 import { useUnsavedChanges } from "@/components/admin/use-unsaved-changes";
 
@@ -21,7 +21,7 @@ import {
 import type { ClarificationRequest } from "@/modules/trip-requirement/trip-clarification-rules";
 import TripReviewDialog from "./trip-review-dialog";
 import TripConfirmationDialog from "./trip-confirmation-dialog";
-import TripPlannerFlow from "@/components/trip-planner/trip-planner-screen";
+import TripPlannerFlow, { PlannerLoadingState } from "@/components/trip-planner/trip-planner-screen";
 import { isTripSaveNavigationLocked, type SaveState } from "@/modules/trip-save/trip-save-state";
 import type { TripJourney } from "@/modules/trip-origin/trip-origin-contract";
 import type { TripRequirementReadiness } from "@/modules/trip-requirement/trip-requirement-readiness";
@@ -56,6 +56,7 @@ import type {
 } from "@/modules/trip-requirement/trip-requirement-contract";
 
 import TripSentenceBuilder from "./trip-sentence-builder";
+import { parseBudgetVnd } from "@/modules/trip-cost/trip-cost-contract";
 import NaturalLanguageInput, {
   type NaturalLanguageInputStatus,
 } from "./natural-language-input";
@@ -110,18 +111,24 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
   const router = useRouter();
   const [fields, setFields] = useState<TripRequirementFormFields>(INITIAL_FIELDS);
   const [journey, setJourney] = useState<TripJourney | null>(null);
+  // 2026-12-02: optional group budget, checked on submit and handed to the planner cost panel.
+  const [budget, setBudget] = useState("");
+  const parsedBudget = parseBudgetVnd(budget);
+  const budgetVnd = parsedBudget.ok ? parsedBudget.value : null;
+  const withBudgetError = (clientErrors: FieldErrors): FieldErrors => (parsedBudget.ok ? clientErrors : { ...clientErrors, budget: parsedBudget.message });
   const [errors, setErrors] = useState<FieldErrors>({});
   const [feedback, setFeedback] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [review, setReview] = useState<EvaluationResult | null>(null);
   const [planner, setPlanner] = useState<ConfirmedTripRequirement | null>(null);
+  // "Tạo bằng AI": the AI loading screen shows while the page hands the request to `/assistant`.
+  const [handingOffToAssistant, setHandingOffToAssistant] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const saveLock = useRef(false);
   const saveNavigationLocked = isTripSaveNavigationLocked(saveState);
 
   const [activeTab, setActiveTab] = useState<"details" | "planner">("details");
   const [draftHydrated, setDraftHydrated] = useState(false);
-  const [restoredFromDraft, setRestoredFromDraft] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -133,14 +140,15 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
     if (saved) {
       setFields(saved.fields);
       setJourney(saved.journey);
-      if (saved.planner && !assistantPlanning) {
+      setBudget(saved.budget ?? "");
+      // A saved planner only exists after "Tự xếp lịch" or the fallback, so it is restored even when the assistant is on.
+      if (saved.planner) {
         setPlanner(saved.planner);
         const urlStep = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("step") : null;
         setActiveTab(urlStep === "details" ? "details" : saved.activeTab);
       } else {
         setActiveTab("details");
       }
-      setRestoredFromDraft(true);
     }
     setDraftHydrated(true);
   }, [userId, assistantPlanning]);
@@ -153,27 +161,13 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
       clearTripCreationDraft(userId);
       return;
     }
-    const dirty = hasTripRequirementChanges(fields, INITIAL_FIELDS) || journey !== null || planner !== null;
+    const dirty = hasTripRequirementChanges(fields, INITIAL_FIELDS) || journey !== null || planner !== null || budget !== "";
     if (dirty) {
-      writeTripCreationDraft(userId, { fields, journey, planner, activeTab });
+      writeTripCreationDraft(userId, { fields, journey, planner, activeTab, budget });
     } else {
       clearTripCreationDraft(userId);
     }
-  }, [draftHydrated, userId, fields, journey, planner, activeTab, saveState]);
-
-  function handleResetDraft() {
-    if (saveLock.current) return;
-    clearTripCreationDraft(userId);
-    setFields(INITIAL_FIELDS);
-    setJourney(null);
-    setReview(null);
-    setPlanner(null);
-    setErrors({});
-    setFeedback(null);
-    setExtractionSuggestions({});
-    setRestoredFromDraft(false);
-    setActiveTab("details");
-  }
+  }, [draftHydrated, userId, fields, journey, planner, activeTab, saveState, budget]);
 
   // Modals
   const [aiModalOpen, setAiModalOpen] = useState(false);
@@ -185,6 +179,8 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
     saveState !== "success" && (hasTripRequirementChanges(fields, INITIAL_FIELDS) || naturalLanguageDirty || !!review || !!planner),
     saveState === "pending" || saveState === "unknown",
     ".trip-shell",
+    // "Rời trang" promises the changes are lost, so the session draft must not bring them back next time.
+    () => clearTripCreationDraft(userId),
   );
   const handleSaveStateChange = useCallback((state: SaveState) => {
     if (state === "success") {
@@ -202,6 +198,7 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
       : { kind: "idle" };
 
   const submissionLock = useRef(false);
+  const planningModeRef = useRef<PlanningMode>("assistant");
   const naturalLanguageLock = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const naturalLanguageAbortRef = useRef<AbortController | null>(null);
@@ -330,7 +327,7 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
 
   function handleInitiateSubmit() {
     if (saveLock.current) return;
-    const clientErrors = validateRequiredFields(fields, new Date());
+    const clientErrors = withBudgetError(validateRequiredFields(fields, new Date()));
     if (Object.keys(clientErrors).length > 0) {
       setErrors(clientErrors);
       setFeedback(null);
@@ -342,12 +339,14 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
     setConfirmDialogOpen(true);
   }
 
-  async function handleConfirmCreateTrip() {
+  async function handleConfirmCreateTrip(mode: PlanningMode) {
     if (saveLock.current) return;
-    const clientErrors = validateRequiredFields(fields, new Date());
+    // Kept in a ref so a confirmation made later in the review dialog follows the same choice.
+    planningModeRef.current = mode;
+    const clientErrors = withBudgetError(validateRequiredFields(fields, new Date()));
     if (Object.keys(clientErrors).length > 0) {
       setErrors(clientErrors);
-      setConfirmError(clientErrors.startDate ?? "Vui lòng kiểm tra lại thông tin chuyến đi.");
+      setConfirmError(clientErrors.startDate ?? clientErrors.budget ?? "Vui lòng kiểm tra lại thông tin chuyến đi.");
       return;
     }
     if (!claimSubmission(submissionLock)) return;
@@ -466,12 +465,13 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
     startPlanning(confirmedSnapshot);
   }
 
-  /** The assistant builds the itinerary when it is available; the form's own preview is the fallback. */
+  /** The assistant builds the itinerary when chosen and available; "Tự xếp lịch" and the fallback use the form's own planner. */
   function startPlanning(snapshot: ConfirmedTripRequirement) {
     setReviewOpen(false);
-    if (assistantPlanning && userId) {
+    if (planningRoute({ assistantPlanning, userId, mode: planningModeRef.current }) === "assistant" && userId) {
       retainTripAssistantRequest(userId, buildTripAssistantRequest(snapshot.requirement));
       allowLeave();
+      setHandingOffToAssistant(true);
       router.push("/assistant");
       return;
     }
@@ -479,43 +479,18 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
     setActiveTab("planner");
   }
 
+  if (handingOffToAssistant) {
+    return (
+      <main className="trip-page-root" lang="vi">
+        <div className="trip-planner-view">
+          <div className="planner-page"><PlannerLoadingState mode="assistant" /></div>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="trip-page-root" lang="vi">
-      {restoredFromDraft && activeTab === "details" && (
-        <div
-          role="status"
-          style={{
-            maxWidth: "820px",
-            margin: "0 auto 12px",
-            padding: "10px 14px",
-            borderRadius: "12px",
-            border: "1px solid var(--border)",
-            background: "var(--surface)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "12px",
-            fontSize: "0.875rem",
-          }}
-        >
-          <span>Đã khôi phục thông tin chuyến đi bạn đang nhập dở.</span>
-          <button
-            type="button"
-            onClick={handleResetDraft}
-            style={{
-              background: "transparent",
-              border: "1px solid var(--border)",
-              borderRadius: "8px",
-              padding: "4px 10px",
-              cursor: "pointer",
-              fontWeight: 600,
-              fontSize: "0.8125rem",
-            }}
-          >
-            Làm mới từ đầu
-          </button>
-        </div>
-      )}
       {activeTab === "details" ? (
         <>
           <TripSentenceBuilder
@@ -538,6 +513,11 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
             onPaceChange={(p) => updateField("pace", p)}
             journey={journey}
             onJourneyChange={setJourney}
+            budget={budget}
+            onBudgetChange={(value) => {
+              setBudget(value);
+              if (errors.budget) setErrors(({ budget: _cleared, ...rest }) => rest);
+            }}
             onOpenAIModal={() => setAiModalOpen(true)}
             onSubmit={handleInitiateSubmit}
             pending={pending}
@@ -550,7 +530,9 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
             onClose={() => {
               if (!pending) setConfirmDialogOpen(false);
             }}
-            onConfirm={() => void handleConfirmCreateTrip()}
+            onConfirm={() => void handleConfirmCreateTrip("assistant")}
+            onConfirmManual={() => void handleConfirmCreateTrip("manual")}
+            assistantAvailable={assistantPlanning}
             isSubmitting={pending}
             error={confirmError}
             durationDays={fields.durationDays}
@@ -632,6 +614,7 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
             <TripPlannerFlow
               embedded
               confirmed={planner}
+              budgetVnd={budgetVnd}
               onSaveStateChange={handleSaveStateChange}
               onUpdateStartDate={(newDate) => {
                 setFields((prev) => ({ ...prev, startDate: newDate }));

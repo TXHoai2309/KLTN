@@ -434,7 +434,12 @@ export async function runMultiDayLocalSearch(
   windingFactor: number,
 ): Promise<LocalSearchOutcome> {
   const weights: HybridOptimizerWeights = { ...DEFAULT_HYBRID_WEIGHTS, ...(input.weights ?? {}) };
-  const deadline = Date.now() + (input.budgetMs ?? 250);
+  // Use a deterministic evaluation budget so identical inputs always yield identical itineraries,
+  // paired with a generous wall-clock safety fuse against runaway execution.
+  const maxEvals = input.budgetMs != null ? Math.max(20, Math.round(input.budgetMs * 0.5)) : 120;
+  const hardDeadline = Date.now() + Math.max(2500, (input.budgetMs ?? 250) * 10);
+  let evalCount = 0;
+  const withinBudget = () => evalCount < maxEvals && Date.now() < hardDeadline;
   const dpCache = createDayDpCache();
 
   // Only enforce preservation of requiredIds already present in `initialDays`;
@@ -466,6 +471,7 @@ export async function runMultiDayLocalSearch(
   }
 
   const evalCandidate = (candidateDays: PlannerCandidate[][]): MultiDayEvaluation => {
+    evalCount += 1;
     const ev = evaluateMultiDay(candidateDays, scopedInput, weights, windingFactor, dpCache);
     totalDpStates += ev.dpStatesEvaluated;
     totalDpHits += ev.dpCacheHits;
@@ -516,16 +522,16 @@ export async function runMultiDayLocalSearch(
   // Main Local Search loop: iterate Relocate -> Swap -> Substitute until local optimum or budgetMs reached.
   // When `preserveDayPartition` is set (e.g. traveler-locked day edits), Stage 1 Bitmask DP has already optimized
   // intra-day order & timing while preserving each day's exact stop membership — skip cross-day moves & substitution.
-  for (let pass = 0; pass < 12 && Date.now() < deadline && !input.preserveDayPartition; pass++) {
+  for (let pass = 0; pass < 12 && withinBudget() && !input.preserveDayPartition; pass++) {
     let improved = false;
     const dayCount = current.days.length;
 
     // Operator 1: InterDayRelocate (move 1 stop from d1 -> d2).
     if (dayCount >= 2) {
-      outerRelocate: for (let d1 = 0; d1 < dayCount && Date.now() < deadline; d1++) {
+      outerRelocate: for (let d1 = 0; d1 < dayCount && withinBudget(); d1++) {
         if (input.lockedDayIndices?.has(d1)) continue;
         const src = current.days[d1]!;
-        for (let i = 0; i < src.length && Date.now() < deadline; i++) {
+        for (let i = 0; i < src.length && withinBudget(); i++) {
           const stop = src[i]!;
           if (input.lockedDayEndIndices?.has(d1) && i === src.length - 1) continue;
           // Note: moving a Required stop to a BETTER day (e.g. Sunday market to Sunday!) IS allowed because it stays in the trip!
@@ -555,16 +561,16 @@ export async function runMultiDayLocalSearch(
     if (improved) continue;
 
     // Operator 2: InterDaySwap (swap 1 stop on d1 with 1 stop on d2).
-    if (dayCount >= 2 && Date.now() < deadline) {
-      outerSwap: for (let d1 = 0; d1 < dayCount && Date.now() < deadline; d1++) {
+    if (dayCount >= 2 && withinBudget()) {
+      outerSwap: for (let d1 = 0; d1 < dayCount && withinBudget(); d1++) {
         if (input.lockedDayIndices?.has(d1)) continue;
-        for (let d2 = d1 + 1; d2 < dayCount && Date.now() < deadline; d2++) {
+        for (let d2 = d1 + 1; d2 < dayCount && withinBudget(); d2++) {
           if (input.lockedDayIndices?.has(d2)) continue;
           const list1 = current.days[d1]!;
           const list2 = current.days[d2]!;
-          for (let i = 0; i < list1.length && Date.now() < deadline; i++) {
+          for (let i = 0; i < list1.length && withinBudget(); i++) {
             if (input.lockedDayEndIndices?.has(d1) && i === list1.length - 1) continue;
-            for (let j = 0; j < list2.length && Date.now() < deadline; j++) {
+            for (let j = 0; j < list2.length && withinBudget(); j++) {
               if (input.lockedDayEndIndices?.has(d2) && j === list2.length - 1) continue;
               const trial = cloneDays(current.days);
               const tmp = trial[d1]![i]!;
@@ -589,7 +595,7 @@ export async function runMultiDayLocalSearch(
     // Only replaces non-required, unlocked, non-overnight-anchor stops when substitution strictly improves objective
     // (resolving closed/overtime violation, avoiding severe weather, or reducing budget overrun).
     // Skip when S14 relax-spread mode explicitly preserves the traveler's existing stop set.
-    if (Date.now() < deadline && !input.journeyPreferences?.relaxSpreadAndPullReturn) {
+    if (withinBudget() && !input.journeyPreferences?.relaxSpreadAndPullReturn) {
       const hasTrigger =
         current.violations > 0
         || current.budgetOverrunVnd > 0
@@ -599,7 +605,7 @@ export async function runMultiDayLocalSearch(
 
       if (hasTrigger) {
         const inUse = new Set(current.days.flat().map(s => s.id));
-        outerSub: for (let d = 0; d < dayCount && Date.now() < deadline; d++) {
+        outerSub: for (let d = 0; d < dayCount && withinBudget(); d++) {
           if (input.lockedDayIndices?.has(d)) continue;
           const dayRes = current.dayResults[d];
           const dayHasViolation =
@@ -613,13 +619,13 @@ export async function runMultiDayLocalSearch(
           if (!dayHasViolation && !dayHasWeatherOrPass && !tripOverBudget) continue;
 
           const dayStops = current.days[d]!;
-          for (let i = 0; i < dayStops.length && Date.now() < deadline; i++) {
+          for (let i = 0; i < dayStops.length && withinBudget(); i++) {
             const target = dayStops[i]!;
             if (isStopProtected(target, d, dayStops, input)) continue;
             const substitutes = await resolveSubstituteOrder(target, inUse);
             let bestSub: { candidate: PlannerCandidate; ev: MultiDayEvaluation } | null = null;
             for (const sub of substitutes.slice(0, 12)) {
-              if (Date.now() >= deadline) break;
+              if (!withinBudget()) break;
               const trial = cloneDays(current.days);
               trial[d]![i] = sub;
               const ev = evalCandidate(trial);
@@ -662,7 +668,7 @@ export async function runMultiDayLocalSearch(
   const fillSafetyMargin = input.requirement.pace === "RELAXED" ? 90 : MIN_FILL_SAFETY_MARGIN_MINUTES;
   const limit = Math.min(28, input.requirement.durationDays * MAX_STOPS_PER_DAY);
   const timed = !input.requirement.journey || input.requirement.journey.departureMinute != null;
-  while (input.fill && timed && current.violations === 0 && current.days.flat().length < limit && Date.now() < deadline) {
+  while (input.fill && timed && current.violations === 0 && current.days.flat().length < limit && withinBudget()) {
     const inUse = new Set(current.days.flat().map(s => s.id));
     const openDays = current.days
       .map((day, idx) => {
@@ -713,7 +719,7 @@ export async function runMultiDayLocalSearch(
 
     let accepted = false;
     for (const prop of proposals.slice(0, 6)) {
-      if (Date.now() >= deadline) break;
+      if (!withinBudget()) break;
       const trial = cloneDays(current.days);
       if (input.lockedDayEndIndices?.has(prop.dayIdx) && trial[prop.dayIdx]!.length > 0) {
         trial[prop.dayIdx]!.splice(trial[prop.dayIdx]!.length - 1, 0, prop.candidate);
@@ -740,7 +746,7 @@ export async function runMultiDayLocalSearch(
 
   // Operator 5: DurationStretch (lengthen top high-value visits on days that still end early).
   const stretched = new Map<string, number>();
-  if (input.fill && timed && current.violations === 0 && Date.now() < deadline) {
+  if (input.fill && timed && current.violations === 0 && withinBudget()) {
     const candidateStretches = new Map<string, number>();
     for (let d = 0; d < current.days.length - 1; d++) {
       if (input.lockedDayIndices?.has(d)) continue;

@@ -28,6 +28,15 @@ function buildProposal(result: PlannerResult): TripProposal | null {
   return parsed.success && parsed.data.days.some(day => day.visits.length > 0) ? parsed.data : null;
 }
 
+/**
+ * What the traveler may edit and re-check before Save, even when a check still fails (that is when editing helps most).
+ * Save itself stays gated by the fresh server Validator. An assumed origin or date must be confirmed first.
+ */
+export function toEditableProposal(result: PlannerResult): TripProposal | null {
+  if (blockingAssumedFields(result.assumedFields).length > 0) return null;
+  return buildProposal(result);
+}
+
 /** A preliminary plan is saveable only when every stop has a factual clock time and origin/startDate are confirmed. */
 export function toSaveProposal(result: PlannerResult): TripProposal | null {
   if (!result.eligibleForFinalConfirmation || blockingAssumedFields(result.assumedFields).length > 0) return null;

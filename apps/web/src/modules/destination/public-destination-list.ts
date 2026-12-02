@@ -8,6 +8,7 @@ import { cleanAreaDisplayLabel } from "@/lib/traveler-display-clean";
 import { isDestinationOpenToday, resolveExploreDisplayArea } from "./explore-filter-sort";
 import { destinationScheduleRulesSelect } from "./destination-visit-timing";
 import { destinationInterestFilterLabels, destinationInterestFromFilter } from "./destination-interests";
+import { addressSearchText } from "./address-contract";
 
 import { parsePublicListQuery, publicLocationListSchema, type DestinationSearch, type PublicLocationList } from "./public-destination-query";
 export { parsePublicListQuery, publicLocationSchema, type PublicLocation } from "./public-destination-query";
@@ -22,20 +23,20 @@ export const publicLocationSelect = { id: true, name: true, area: true, category
 export async function listPublicLocations(input: DestinationSearch, database: Pick<Database, "destination">): Promise<PublicLocationList> {
   // Validate direct service callers as well as HTTP input; visibility is never caller-controlled.
   const search = parsePublicListQuery(new URLSearchParams(input));
-  const keyword = search.q?.replace(/[\\%_]/g, character => `\\${character}`);
   // "Loại hình" filters by one of the many interests; an unknown label matches nothing.
   const interest = search.category ? destinationInterestFromFilter(search.category) : null;
   const where: Prisma.DestinationWhereInput = {
     ...visibleDestinationWhere,
     ...(search.category ? (interest ? { interests: { has: interest } } : { id: { in: [] } }) : {}),
     ...(search.region ? { area: search.region } : {}),
-    ...(search.q ? { OR: [
-      { name: { contains: keyword, mode: "insensitive" } },
-      { description: { contains: keyword, mode: "insensitive" } },
-    ] } : {}),
   };
+  const orderBy = [{ name: "asc" }, { id: "asc" }] satisfies Prisma.DestinationOrderByWithRelationInput[];
+  const q = search.q;
   const [rows, options] = await Promise.all([
-    database.destination.findMany({ where, select: publicLocationSelect, orderBy: [{ name: "asc" }, { id: "asc" }] }),
+    // The keyword is matched in matchKeyword, so it never reaches SQL.
+    q
+      ? database.destination.findMany({ where, select: { ...publicLocationSelect, description: true }, orderBy }).then(found => matchKeyword(found, q))
+      : database.destination.findMany({ where, select: publicLocationSelect, orderBy }),
     search.q || search.category || search.region
       ? database.destination.findMany({ where: visibleDestinationWhere, select: { interests: true, area: true } })
       : Promise.resolve(null),
@@ -65,6 +66,24 @@ export function projectPublicLocationRows(rows: readonly Prisma.DestinationGetPa
       ...(_count !== undefined && typeof _count?.favorites === "number" ? { favoriteCount: _count.favorites } : {}),
     };
   });
+}
+/** Lowercase, accents kept; the old and new tone placement ("hòa" / "hoà", "thủy" / "thuỷ") compare equal. */
+const accentedText = (value: string) => value.toLocaleLowerCase("vi").normalize("NFD")
+  .replace(/(o)([\u0300\u0301\u0303\u0309\u0323])([ae])/g, "$1$3$2")
+  .replace(/(u)([\u0300\u0301\u0303\u0309\u0323])(y)/g, "$1$3$2")
+  .normalize("NFC");
+/**
+ * A keyword typed without accents matches any accents ("dong van" finds "Đồng Văn"); one typed with accents must match
+ * them ("đồng vân" does not). Names win: descriptions are searched only when no name matches, because most Hà Giang
+ * descriptions mention the Đồng Văn plateau and would otherwise flood a name search.
+ * shortcut: filters the public list in memory (tens of rows); move to Postgres unaccent if it grows to thousands.
+ */
+function matchKeyword<T extends { name: string; description: string }>(rows: readonly T[], q: string): T[] {
+  const accented = addressSearchText(q) !== q.toLocaleLowerCase("vi").trim();
+  const text = accented ? accentedText : addressSearchText;
+  const needle = text(q);
+  const byName = rows.filter(row => text(row.name).includes(needle));
+  return byName.length ? byName : rows.filter(row => text(row.description).includes(needle));
 }
 function validAxis(value: unknown, limit: number): number | null {
   return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= limit ? value : null;

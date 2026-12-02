@@ -293,7 +293,7 @@ export function chosenReturnCoach(departMinute: number): ReturnCoachSelection {
   };
 }
 
-function estimateTrainToHaNoi(homeOrigin: OriginSelection): {
+export function estimateTrainToHaNoi(homeOrigin: OriginSelection): {
   durationMinutes: number;
   distanceKm: number;
   stationLabel: string;
@@ -474,7 +474,7 @@ export function buildCoachReturnAndAccessLeg(input: {
       travelers,
       flightOverride,
       null,
-      { ...carrierOpts, lateReturnAdvisory: returnSelection.lateReturnAdvisory },
+      { ...carrierOpts, lateReturnAdvisory: returnSelection.lateReturnAdvisory, homePoint: input.homeOrigin },
     );
     multiModal = {
       kind: "FLIGHT_COACH",
@@ -536,7 +536,7 @@ export function buildCoachReturnAndAccessLeg(input: {
       travelers,
       null,
       null,
-      { ...carrierOpts, lateReturnAdvisory: returnSelection.lateReturnAdvisory },
+      { ...carrierOpts, lateReturnAdvisory: returnSelection.lateReturnAdvisory, homePoint: input.homeOrigin },
     );
     multiModal = {
       kind: "TRAIN_COACH",
@@ -573,7 +573,7 @@ export function buildCoachReturnAndAccessLeg(input: {
       travelers,
       null,
       null,
-      { ...carrierOpts, lateReturnAdvisory: returnSelection.lateReturnAdvisory },
+      { ...carrierOpts, lateReturnAdvisory: returnSelection.lateReturnAdvisory, homePoint: input.homeOrigin },
     );
   }
 

@@ -214,7 +214,7 @@ describe("Ticket 12: post-itinerary meal suggestions offer", () => {
           tool: "estimateCosts",
           input: {
             budgetCap: 20_000_000,
-            lodgingTier: "HOMESTAY",
+            lodgingTier: "STANDARD",
             mealTier: "STANDARD",
           },
         },
@@ -268,7 +268,7 @@ describe("Ticket 12: post-itinerary meal suggestions offer", () => {
           tool: "estimateCosts",
           input: {
             budgetCap: 20_000_000,
-            lodgingTier: "HOMESTAY",
+            lodgingTier: "STANDARD",
             mealTier: "STANDARD",
           },
         },
@@ -301,7 +301,7 @@ describe("Ticket 12: post-itinerary meal suggestions offer", () => {
         // D5: estimateCosts receives tier selections only.
         {
           tool: "estimateCosts",
-          input: { budgetCap: 10_000_000, lodgingTier: "HOMESTAY", mealTier: "STANDARD" },
+          input: { budgetCap: 10_000_000, lodgingTier: "STANDARD", mealTier: "STANDARD" },
         },
         { tool: "suggestReplies", input: { replies: ["Tra lại vé máy bay", "Đổi sang xe khách", "Bỏ qua, lưu trước"] } },
         { tool: "suggestReplies", input: { replies: ["Giữ xe khách, chốt giá sau", "Đổi tuyến qua Hà Nội", "Bỏ qua, lưu trước"] } },

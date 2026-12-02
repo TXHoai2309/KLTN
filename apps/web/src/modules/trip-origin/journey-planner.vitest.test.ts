@@ -117,3 +117,16 @@ describe("one-day authoritative origin routing/scheduling", () => {
     expect(await response.json()).toMatchObject({ data: { journeyPlan: { policy: "roadside-rest-v1", legs: [{ kind: "OUTBOUND" }, { kind: "RETURN" }] }, eligibleForFinalConfirmation: true } });
   });
 });
+
+describe("long driving days are a notice, never a block (owner 2026-12-02)", () => {
+  it("warns about a motorbike day with more than 8 hours of riding and keeps it saveable", async () => {
+    const result = await service(provider(5 * 3600, 4 * 3600)).propose("owner", "driving-notice-moto", { ...base, transport: "MOTORCYCLE" });
+    expect(result.warnings.map(warning => warning.code)).toContain("LONG_DRIVING_DAY");
+    expect(result.checks.find(check => check.key === "TRAVEL_TIME")!.status).toBe("PASS");
+    expect(result.eligibleForFinalConfirmation).toBe(true);
+  });
+  it("lets a motorbike ride 5 hours without the notice", async () => {
+    const result = await service(provider(3 * 3600, 2 * 3600)).propose("owner", "driving-notice-moto-5h", { ...base, transport: "MOTORCYCLE" });
+    expect(result.warnings.map(warning => warning.code)).not.toContain("LONG_DRIVING_DAY");
+  });
+});

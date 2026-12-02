@@ -1,6 +1,6 @@
 import type { TripRequirementInput } from "../trip-requirement/trip-requirement-contract";
 import type { PlannerCandidate } from "../trip-planner/planner-candidates";
-import { dateForDay, dayEndMinute, earliestDepartureMinute, MAX_STOPS_PER_DAY, morningDepartureMinute, schedulePlannerDays, visitDuration } from "../trip-planner/planner-engine";
+import { dateForDay, dayEndMinute, earliestDepartureMinute, MAX_STOPS_PER_DAY, morningDepartureMinute, schedulePlannerDays, skippedLunch, visitDuration } from "../trip-planner/planner-engine";
 import { OVERNIGHT_TOWN_CENTERS } from "../../lib/traveler-display-clean";
 import { HA_GIANG_CITY_CENTER, isMainLoopOvernightArea, resolveOvernightAnchorTown, type OvernightAnchorTown } from "../../lib/overnight-anchor";
 import { validatePlannerDays } from "../trip-planner/planner-validator";
@@ -245,6 +245,7 @@ export async function planJourney(requirement: TripRequirementInput, selected: r
       + checked.checks.reduce((sum, check) => sum + (check.status === "VIOLATION" ? 100 : check.status === "INSUFFICIENT_DATA" ? 10 : 0), 0)
       + unplannedStops * 100
       + result.days.filter(day => day.journeyDayKind === "EMPTY").length * 100
+      + result.days.filter(skippedLunch).length * LUNCH_SKIP_COST
       + journeyPreferenceScore(requirement, result.days, result.journeyPlan, preferences);
   };
   const compareLoad =
@@ -287,6 +288,9 @@ function idleBeforeLastDay(requirement: TripRequirementInput, days: readonly Pla
  * Best day boundaries for the SAME chain, all routes verified. Driving and clocks
  * restart each day, so each (day, offset) can be costed alone. Costs mirror planJourney's score.
  */
+/** Half an unscheduled stop: a split that keeps lunch wins, but a day that only fits without lunch is still allowed. */
+const LUNCH_SKIP_COST = 50;
+
 function balanceJourneyDays(requirement: TripRequirementInput, stops: readonly PlannerCandidate[], transfer: ReadonlyMap<string, TravelLeg>, outbound: JourneyRoute, returning: JourneyRoute, cap: number, preferences?: JourneyBalancePreferences): PlannerCandidate[][] {
   const dayCount = requirement.durationDays, journey = requirement.journey!;
   const farOrigin = isFarOrigin(requirement);
@@ -328,12 +332,13 @@ function balanceJourneyDays(requirement: TripRequirementInput, stops: readonly P
       }
       driven = afterVisitDriving(driven, visitDuration(stop)!);
     }
-    const scheduled = schedulePlannerDays({ ...requirement, startDate: dateForDay(requirement.startDate, dayIndex) }, [today], transfer, { starts: new Map(start === undefined ? [] : [[1, start]]), restBefore }, dayIndex)[0]!.stops;
+    const scheduledDay = schedulePlannerDays({ ...requirement, startDate: dateForDay(requirement.startDate, dayIndex) }, [today], transfer, { starts: new Map(start === undefined ? [] : [[1, start]]), restBefore }, dayIndex)[0]!;
+    const scheduled = scheduledDay.stops;
     const departure = scheduled.at(-1)!.departureMinute;
     const night = isLast ? { cost: 0, load: 0 } : softNightPenalty(requirement, dayIndex, dayCount, today.at(-1)!, preferences);
     const returnEnd = isLast && departure !== null ? returnMinutes(departure, driven) : null;
     return {
-      cost: scheduled.filter(stop => stop.scheduleState !== "PLANNED").length * 100 + (returnEnd !== null ? returnCost(returnEnd) : 0) + night.cost,
+      cost: scheduled.filter(stop => stop.scheduleState !== "PLANNED").length * 100 + (skippedLunch(scheduledDay) ? LUNCH_SKIP_COST : 0) + (returnEnd !== null ? returnCost(returnEnd) : 0) + night.cost,
       load: isLast
         ? (relaxMode && returnEnd !== null ? Math.max(0, returnEnd - 720) ** 2 : 0)
         : (departure === null ? 0 : idleCost(requirement, departure) + townCost(requirement, today.at(-1)!)) + night.load,
@@ -418,7 +423,7 @@ export async function planJourneyFittingStops(requirement: TripRequirementInput,
   return { ...best, selected: chain.filter(stop => kept.has(stop)), reduced: kept.size < chain.length };
 }
 
-/** Owner-approved 2026-11-07. Advisory only: long days are allowed, never silently so. */
+/** Owner-approved 2026-11-07. Advisory only: long days are allowed, never silently so. The chat still plans far self-drive days with it. */
 export const DAILY_DRIVING_WARNING_HOURS: Record<TripRequirementInput["transport"], number> = { CAR: 8, MOTORCYCLE: 6 };
 export function journeyDrivingWarnings(requirement: TripRequirementInput, days: readonly PlannerDay[]): PlannerResult["warnings"] {
   const hours = DAILY_DRIVING_WARNING_HOURS[requirement.transport];

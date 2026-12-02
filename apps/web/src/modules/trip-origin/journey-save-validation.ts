@@ -11,6 +11,7 @@ import { assertJourneyReady } from "./trip-origin-service";
 import { planJourney, scheduleJourneyEvidence } from "./journey-planner";
 import type { JourneyPlan } from "./journey-route-contract";
 import { toScheduleRuleDto, type ScheduleRuleInput } from "../destination/destination-schedule-resolver";
+import { withDrivingAdvisories } from "../trip-validation/driving-limits";
 import { AppError } from "@/server/http/app-error";
 
 export type JourneyDestination = {
@@ -132,7 +133,7 @@ export async function freshJourneyValidation(proposal: TripProposal, destination
   const input = journeySaveInput(proposal, destinations);
   const scheduled = await planJourney(input.requirement, input.selected, routes, 10_000, false, input.fixed);
   const result = journeyValidationResult(proposal, scheduled, input.selected, now, input.canonicalMinimums);
-  return { validation: toTripValidation(result, now), plan: scheduled.journeyPlan, result };
+  return { validation: withDrivingAdvisories(toTripValidation(result, now), proposal.transport, scheduled.journeyPlan?.legs ?? []), plan: scheduled.journeyPlan, result };
 }
 
 /** Reuse ONLY fresh server evidence; any changed coordinate invalidates it before this call. */
@@ -144,5 +145,5 @@ export function revalidateJourneySnapshot(proposal: TripProposal, destinations: 
   const returning = plan.legs.find(leg => leg.kind === "RETURN")!.route;
   const scheduled = scheduleJourneyEvidence(input.requirement, input.selected, transfers, outbound, returning, input.fixed, plan.overnightStays);
   const result = journeyValidationResult(proposal, scheduled, input.selected, now, input.canonicalMinimums);
-  return { validation: toTripValidation(result, now), plan: scheduled.journeyPlan, result };
+  return { validation: withDrivingAdvisories(toTripValidation(result, now), proposal.transport, scheduled.journeyPlan?.legs ?? []), plan: scheduled.journeyPlan, result };
 }

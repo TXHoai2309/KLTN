@@ -2,12 +2,13 @@ import { isMainLoopOvernightArea, resolveOvernightAnchorTown } from "../../lib/o
 import type { TripRequirementInput } from "../trip-requirement/trip-requirement-contract";
 import type { PlannerCandidate } from "./planner-candidates";
 import type { TravelLeg } from "./planner-contract";
-import { dateForDay, dayWindow, MAX_STOPS_PER_DAY, schedulePlannerDays, visitDuration } from "./planner-engine";
+import { dateForDay, dayWindow, MAX_STOPS_PER_DAY, schedulePlannerDays, skippedLunch, visitDuration } from "./planner-engine";
 import { haversine } from "./planner-geography";
 
-type Partition = { days: PlannerCandidate[][]; violations: number; emptyDays: number; offLoopNights: number; load: number; spread: number };
+type Partition = { days: PlannerCandidate[][]; violations: number; skippedLunches: number; emptyDays: number; offLoopNights: number; load: number; spread: number };
 const compare = (a: Partition, b: Partition) =>
   a.violations - b.violations
+  || a.skippedLunches - b.skippedLunches
   || a.emptyDays - b.emptyDays
   || a.offLoopNights - b.offLoopNights
   || a.load - b.load
@@ -27,7 +28,7 @@ export function balancePlannerDays(
   })) return selected.map(day => [...day]);
   const memo = new Map<string, Partition | null>();
   const solve = (dayIndex: number, offset: number): Partition | null => {
-    if (dayIndex === requirement.durationDays) return offset === stops.length ? { days: [], violations: 0, emptyDays: 0, offLoopNights: 0, load: 0, spread: 0 } : null;
+    if (dayIndex === requirement.durationDays) return offset === stops.length ? { days: [], violations: 0, skippedLunches: 0, emptyDays: 0, offLoopNights: 0, load: 0, spread: 0 } : null;
     const key = `${dayIndex}:${offset}`;
     if (memo.has(key)) return memo.get(key)!;
     let best: Partition | null = null;
@@ -50,6 +51,7 @@ export function balancePlannerDays(
       }
       const partition: Partition = {
         days: [today, ...rest.days], violations: violations + rest.violations,
+        skippedLunches: Number(skippedLunch(scheduled)) + rest.skippedLunches,
         emptyDays: Number(count === 0) + rest.emptyDays,
         offLoopNights: offLoopNight + rest.offLoopNights,
         load: elapsed ** 2 + rest.load,

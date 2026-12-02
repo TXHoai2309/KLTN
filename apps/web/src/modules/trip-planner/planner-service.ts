@@ -15,6 +15,7 @@ import { journeyDrivingWarnings, optimizeJourneyForWeather, planJourneyFittingSt
 import type { ForecastOptions } from "../trip-weather/forecast";
 import { optimizeScheduleForWeather, WEATHER_PREFERENCE_WARNING } from "./planner-weather-preference";
 import type { SpatialNearbyLookup } from "./hybrid-optimizer/hybrid-optimizer-contract";
+import { accessLegFor, planningRequirement } from "./planner-access";
 
 export type PlannerRepository = { candidates: () => Promise<PlannerCandidate[]>; inventory?: () => Promise<PlannerCandidateInventory>; recheck: (selected: readonly PlannerCandidate[]) => Promise<boolean> };
 type Completed = { result: PlannerResult; selected: PlannerCandidate[] };
@@ -44,7 +45,9 @@ export function createPlannerService(deps: {
   return {
     async propose(userId: string, key: string, candidate: unknown): Promise<PlannerResult> {
       const now = (deps.now ?? (() => new Date()))();
-      const requirement = assertTripRequirementClear(candidate, now);
+      // ADR-64: a chosen way to Hà Giang fixes where the checked itinerary starts and when (no routing call here).
+      const planning = await planningRequirement(assertTripRequirementClear(candidate, now), deps.routes, deps.routeTimeoutMs);
+      const requirement = planning.requirement;
       if (!/^[a-zA-Z0-9_-]{8,128}$/.test(key)) throw new AppError("INVALID_IDEMPOTENCY_KEY", "Thiếu mã yêu cầu hợp lệ.", 400);
       const hash = createHash("sha256").update(JSON.stringify(requirement)).digest("hex");
       const scope = `${userId}:${key}`, time = now.getTime();
@@ -172,10 +175,12 @@ export function createPlannerService(deps: {
         const violation = checks.some(check => check.status === "VIOLATION"), allPass = checks.every(check => check.status === "PASS");
         // Save always fetches fresh canonical evidence; this is presentation only.
         const eligibleForFinalConfirmation = !!journey && allPass && requirement.startDate !== null;
+        const accessLeg = await accessLegFor({ requirement, journeyPlan }, planning, deps.routes, deps.routeTimeoutMs).catch(() => null);
         const result = plannerResultSchema.parse({
           proposalId: (deps.id ?? randomUUID)(), phase: "PRELIMINARY_PROPOSAL", status: violation ? "NO_FEASIBLE_ITINERARY" : allPass ? "PROPOSAL_READY" : "INSUFFICIENT_DATA",
           requirement, timezone: "Asia/Ho_Chi_Minh", days, checks, warnings, eligibleForFinalConfirmation,
           ...(journeyPlan ? { journeyPlan } : {}),
+          ...(accessLeg ? { accessLeg } : {}),
           optimizationTrace: arranged.trace,
           reasonCodes: [...new Set([...(selected.length ? [] : ["NO_ELIGIBLE_CANDIDATES",
             ...(candidates.length ? ["NO_SCHEDULABLE_CANDIDATES"] : []),

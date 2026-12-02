@@ -1308,6 +1308,21 @@
   font-size: 11px;
 }
 
+/* Access-leg card layout; two-class selectors so assistant.css (loaded later) does not undo it. */
+.tripsage-access .tripsage-access-direction + .tripsage-access-direction { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--tv-line); }
+.tripsage-access .tripsage-access-segments { gap: 8px; padding: 0; line-height: 1.5; }
+.tripsage-access .tripsage-access-step--segment { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 10px; align-items: start; }
+.tripsage-access .tripsage-access-step--segment p { margin: 0; }
+.tripsage-access .tripsage-access-step--segment .tripsage-access-meta { font-size: var(--tv-text-xs); color: var(--tv-ink-2); }
+.tripsage-access .tripsage-access-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--tv-sunken); color: var(--tv-accent); }
+.tripsage-access .tripsage-access-icon svg { margin: 0; }
+.tripsage-access .tripsage-access-step--meta { margin-left: 15px; padding-left: 26px; }
+.tripsage-access .tripsage-access-sum { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; margin: 8px 0 0; padding: 12px 14px; border-radius: var(--tv-radius-control); background: var(--tv-sunken); font-size: 0.875rem; }
+.tripsage-access .tripsage-access-sum strong { font-size: 1.25rem; color: var(--tv-accent); }
+.tripsage-access-missing { font-size: var(--tv-text-xs); color: var(--tv-warn-ink); }
+.tripsage-access-missing summary { padding: 4px 0; cursor: pointer; font-weight: 600; }
+.tripsage-access-missing ul { margin: 0; padding-left: 18px; line-height: 1.6; }
+
 .dt-travel-leg {
   margin: 0;
   font-size: var(--tv-text-xs);

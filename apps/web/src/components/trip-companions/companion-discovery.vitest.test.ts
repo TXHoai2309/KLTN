@@ -124,6 +124,19 @@ describe("CompanionDiscoveryView Component", () => {
     expect(html).toContain('href="/trip-companions/synthetic-publication"');
   });
 
+  it("shows the match criteria and each trip's score and reasons on the public search only", () => {
+    const scored: CompanionList = { ...sampleList, items: [{ ...publicCompanionFixture, match: { score: 70, reasons: ["Cùng đi xe máy", "Đã đủ người"] } }] };
+    const explore = renderToStaticMarkup(createElement(CompanionDiscoveryView, { initialData: scored, initialTab: "explore" }));
+    expect(explore).toContain('data-testid="companion-destinations-picker"');
+    expect(explore).toContain('data-testid="companion-travelers-input"');
+    expect(explore).toContain("Phù hợp 70%");
+    expect(explore).toContain("Cùng đi xe máy · Đã đủ người");
+    expect(explore).toContain("xếp theo độ phù hợp");
+    const joined = renderToStaticMarkup(createElement(CompanionDiscoveryView, { initialData: scored, initialTab: "joined" }));
+    expect(joined).not.toContain("Phù hợp 70%");
+    expect(joined).not.toContain('data-testid="companion-travelers-input"');
+  });
+
   it("renders empty state when there are 0 items", () => {
     const emptyList: CompanionList = {
       items: [],

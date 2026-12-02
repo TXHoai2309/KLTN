@@ -9,6 +9,7 @@ import { HA_GIANG_CITY_CENTER } from "@/lib/overnight-anchor";
 import { haversine } from "@/modules/trip-planner/planner-geography";
 import { formatVietnameseDate } from "@/lib/date-only";
 import { BREAKFAST_MINUTES, LUNCH, MORNING_DEPARTURE_MINUTE, takesLunchAfter } from "@/modules/trip-planner/planner-engine";
+import { buildPlacePreviewExternalUrl } from "@/lib/place-preview-url";
 import type { JourneyPlan } from "@/modules/trip-origin/journey-route-contract";
 import { JOURNEY_MISSING_LABELS, missingJourneyFields, type TripJourney } from "@/modules/trip-origin/trip-origin-contract";
 import {
@@ -17,6 +18,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Calendar,
+  Check,
   CheckCircle2,
   Coffee,
   ChevronRight,
@@ -78,14 +80,80 @@ export function ItineraryBreakfast() {
   </li>;
 }
 
-export function ItineraryNightRest({ fromMinute }: { fromMinute: number }) {
+export type PlannerChosenLodging = { placeId: string; name: string };
+type NearbyHomestay = { placeId: string; name: string; distanceKm: number; areaName: string; minVndPerNight: number | null; maxVndPerNight: number | null; roomSummary: string | null };
+/** The distance is to the stay's area, not its door, so it is worded that way and never shown as "0 km". */
+const areaText = (item: NearbyHomestay) => item.distanceKm < 1
+  ? `Khu ${item.areaName} · cùng khu điểm cuối ngày`
+  : `Khu ${item.areaName} · khu cách điểm cuối ngày khoảng ${Math.round(item.distanceKm)} km`;
+const mapsUrl = (item: NearbyHomestay) => buildPlacePreviewExternalUrl({ kind: "GOOGLE_PLACE", name: item.name, placeId: item.placeId });
+const vndShort = (vnd: number) => `${Math.round(vnd / 1000).toLocaleString("vi-VN")}k`;
+const priceText = (item: NearbyHomestay) => item.minVndPerNight == null
+  ? "chưa có giá"
+  : item.maxVndPerNight != null && item.maxVndPerNight !== item.minVndPerNight
+    ? `${vndShort(item.minVndPerNight)}–${vndShort(item.maxVndPerNight)}/đêm`
+    : `${vndShort(item.minVndPerNight)}/đêm`;
+
+/**
+ * Night pause with up to three crawled homestays near the day's last stop. Choosing one is a note for the saved trip,
+ * never a booking and never a Validator input; choosing it again clears it.
+ */
+export function ItineraryNightRest({ fromMinute, near, chosen, onChoose }: {
+  fromMinute: number;
+  near?: { latitude: number; longitude: number } | null;
+  chosen?: PlannerChosenLodging | null;
+  onChoose?: (lodging: PlannerChosenLodging | null) => void;
+}) {
+  const [state, setState] = useState<{ status: "idle" | "loading" | "ready" | "error"; items: NearbyHomestay[] }>({ status: "idle", items: [] });
+  const latitude = near?.latitude, longitude = near?.longitude;
+  useEffect(() => {
+    if (!onChoose || latitude == null || longitude == null) return;
+    const controller = new AbortController();
+    setState({ status: "loading", items: [] });
+    fetch(`/api/trips/nearby-homestays?lat=${latitude}&lng=${longitude}`, { signal: controller.signal })
+      .then(response => response.json())
+      .then((body: { success?: boolean; data?: { items?: NearbyHomestay[] } }) => setState(body.success && body.data?.items ? { status: "ready", items: body.data.items } : { status: "error", items: [] }))
+      .catch(() => { if (!controller.signal.aborted) setState({ status: "error", items: [] }); });
+    return () => controller.abort();
+  }, [latitude, longitude, onChoose]);
+
   return <li className="planner-stop planner-stop-pause">
     <div className="planner-stop-node-col">
       <span className="planner-stop-number" aria-hidden="true"><Moon size={13} /></span>
       <span className="planner-stop-stem" aria-hidden="true" />
     </div>
     <div className="planner-stop-body">
-      <p className="planner-break"><strong>Nghỉ tối</strong> {nightRestText(fromMinute)} · chưa chọn nơi nghỉ</p>
+      <p className="planner-break"><strong>Nghỉ tối</strong> {nightRestText(fromMinute)} · {chosen ? <>nghỉ tại <strong>{chosen.name}</strong></> : "chưa chọn nơi nghỉ"}</p>
+      {onChoose && state.status === "loading" && <p className="planner-lodging-note" role="status">Đang tìm homestay gần đây…</p>}
+      {onChoose && state.status === "error" && <p className="planner-lodging-note" role="status">Chưa tải được gợi ý homestay. Bạn vẫn có thể lưu và chọn chỗ nghỉ sau.</p>}
+      {onChoose && state.status === "ready" && (state.items.length
+        ? <div className="planner-lodging" role="group" aria-label="Gợi ý homestay cho đêm này">
+            <div className="planner-lodging-head">
+              <span className="planner-lodging-title">Chọn chỗ nghỉ đêm nay</span>
+              {/* One area for every card: say it once here instead of three times. */}
+              {new Set(state.items.map(areaText)).size === 1 && <span className="planner-lodging-area">{areaText(state.items[0]!)}</span>}
+            </div>
+            <ul className="planner-lodging-list">
+              {state.items.map(item => {
+                const selected = chosen?.placeId === item.placeId;
+                const url = mapsUrl(item);
+                return <li key={item.placeId} className="planner-lodging-row">
+                  <button type="button" className="planner-lodging-option" aria-pressed={selected}
+                    onClick={() => onChoose(selected ? null : { placeId: item.placeId, name: item.name })}>
+                    <span className="planner-lodging-check" aria-hidden="true">{selected && <Check size={14} strokeWidth={3} />}</span>
+                    <span className="planner-lodging-name">{item.name}</span>
+                    <span className="planner-lodging-price">{priceText(item)}</span>
+                    {new Set(state.items.map(areaText)).size > 1 && <span className="planner-lodging-meta">{areaText(item)}</span>}
+                  </button>
+                  {url && <a className="planner-lodging-map" href={url} target="_blank" rel="noopener noreferrer" aria-label={`Xem ${item.name} trên Google Maps (mở tab mới)`}>
+                    <MapPin size={16} aria-hidden="true" /><span className="planner-lodging-map-text">Bản đồ</span>
+                  </a>}
+                </li>;
+              })}
+            </ul>
+            <span className="planner-lodging-note">Giá tham khảo, chưa đặt phòng. Vị trí chỉ theo khu, xem “Bản đồ” để biết chỗ thật.</span>
+          </div>
+        : <p className="planner-lodging-note">Chưa có homestay trong dữ liệu gần điểm này.</p>)}
     </div>
   </li>;
 }

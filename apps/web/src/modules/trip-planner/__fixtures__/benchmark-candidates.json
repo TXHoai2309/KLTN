@@ -1,0 +1,2849 @@
+{
+ "capturedAt": "2026-12-02",
+ "candidates": [
+  {
+   "id": "cmvgb1hht000107lh49mnzwtv",
+   "name": "Cao nguyên đá Đồng Văn",
+   "area": "khu vực hà giang",
+   "category": "công viên địa chất",
+   "address": "Khu vực Hà Giang cũ, nay thuộc tỉnh Tuyên Quang, Việt Nam",
+   "latitude": 23.260343,
+   "longitude": 105.257262,
+   "googleMapsUrl": "https://www.google.com/maps/place/Cao+nguy%C3%AAn+%C4%91%C3%A1+%C4%90%E1%BB%93ng+V%C4%83n/@23.2603479,105.2546871,17z/data=!3m1!4b1!4m6!3m5!1s0x36cbe4f0576b54ab:0x1892488b5947bc4!8m2!3d23.260343!4d105.257262!16s%2Fg%2F11bwbwvlzx?entry=ttu",
+   "visibility": "VISIBLE",
+   "revision": "47:2026-11-27T08:42:47.060Z",
+   "suggestedDurationMinutes": null,
+   "minimumDurationMinutes": null,
+   "isOutdoor": true,
+   "bestVisitTime": "Mùa khô tháng 10–4 trời trong, ít mưa; tháng 10–11 mùa hoa tam giác mạch, tháng 12–1 lạnh và hay có sương mù (theo lịch mùa, tùy từng năm).",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 0,
+       "closesAtMinute": 1440
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 0,
+       "closesAtMinute": 1440
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 0,
+       "closesAtMinute": 1440
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 0,
+       "closesAtMinute": 1440
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 0,
+       "closesAtMinute": 1440
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 0,
+       "closesAtMinute": 1440
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 0,
+       "closesAtMinute": 1440
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmvhqavct000107l6hcnk5iux",
+   "name": "Di tích Căng Bắc Mê",
+   "area": "khu vực hà giang",
+   "category": "di tích lịch sử – kiến trúc",
+   "address": "Thôn Cốc Phát, xã Yên Cường, tỉnh Tuyên Quang, Xã Yên Cường, Tỉnh Tuyên Quang",
+   "latitude": 22.7308573,
+   "longitude": 105.3745508,
+   "googleMapsUrl": "https://www.google.com/maps/place/Di+t%C3%ADch+C%C4%83ng+B%E1%BA%AFc+M%C3%AA/@22.7308622,105.3719759,17z/data=!3m1!4b1!4m6!3m5!1s0x36cb98cc8b8c1ce9:0xa86a2cc1c4cff988!8m2!3d22.7308573!4d105.3745508!16s%2Fg%2F11hck1nqng?entry=ttu&g_ep=EgoyMDI2MTAxOC4wIKXMDSoASAFQAw%3D%3D",
+   "visibility": "VISIBLE",
+   "revision": "14:2026-11-06T17:25:21.001Z",
+   "suggestedDurationMinutes": 60,
+   "minimumDurationMinutes": 45,
+   "isOutdoor": false,
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmvhsmjbm000107jvtt9zzfju",
+   "name": "Làng văn hóa du lịch cộng đồng Hạ Thành",
+   "area": "khu vực hà giang",
+   "category": "làng du lịch – bản làng",
+   "address": "Phường Hà Giang 1, Tỉnh Tuyên Quang",
+   "latitude": 22.845004,
+   "longitude": 104.9405561,
+   "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=22.845004%2C104.9405561",
+   "visibility": "VISIBLE",
+   "revision": "14:2026-11-27T08:42:44.382Z",
+   "suggestedDurationMinutes": 120,
+   "minimumDurationMinutes": 60,
+   "isOutdoor": false,
+   "bestVisitTime": "Chiều muộn sau khi tới TP Hà Giang hoặc sáng sớm trước khi lên cung đường, vì làng ở gần trung tâm thành phố.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmvjbevrj000107l5pkc1kp4q",
+   "name": "Chợ tình Khâu Vai",
+   "area": "khu vực hà giang",
+   "category": "chợ phiên",
+   "address": "Thôn Khâu Vai, xã Khâu Vai, tỉnh Tuyên Quang, Xã Khâu Vai, Tỉnh Tuyên Quang",
+   "latitude": 23.0937925,
+   "longitude": 105.4920907,
+   "googleMapsUrl": "https://www.google.com/maps/search/?api=1&query=23.0937925,105.4920907",
+   "visibility": "VISIBLE",
+   "revision": "13:2026-11-27T08:42:46.290Z",
+   "suggestedDurationMinutes": 45,
+   "minimumDurationMinutes": 30,
+   "isOutdoor": false,
+   "bestVisitTime": "Chỉ họp một lần mỗi năm vào ngày 27/3 âm lịch (thường rơi vào tháng 4 hoặc tháng 5 dương lịch tùy năm); kiểm tra lịch chính thức trước khi đi.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmvjczq9j000108jphmm6mrri",
+   "name": "Lô Lô Chải",
+   "area": "khu vực hà giang",
+   "category": "làng du lịch – bản làng",
+   "address": "Lô Lô Chải, Lũng Cú, khu vực Hà Giang cũ, tỉnh Tuyên Quang, Việt Nam, Xã Lũng Cú, Tỉnh Tuyên Quang",
+   "latitude": 23.3622129,
+   "longitude": 105.3127078,
+   "googleMapsUrl": "https://www.google.com/maps/place/L%C3%B4+L%C3%B4+Ch%E1%BA%A3i,+L%C5%A9ng+C%C3%BA,+Tuy%C3%AAn+Quang,+Vi%E1%BB%87t+Nam/@23.3622178,105.3101329,17z/data=!3m1!4b1!4m6!3m5!1s0x36cbe1f6006b5c17:0xea39945a524e7971!8m2!3d23.3622129!4d105.3127078!16s%2Fg%2F11cn9kx5p4?entry=ttu&g_ep=EgoyMDI2MTAxOS4wIKXMDSoASAFQAw%3D%3D",
+   "visibility": "VISIBLE",
+   "revision": "15:2026-11-27T08:42:42.576Z",
+   "suggestedDurationMinutes": 90,
+   "minimumDurationMinutes": 45,
+   "isOutdoor": false,
+   "bestVisitTime": "Sáng 8h–10h hoặc chiều 15h–17h khi nắng dịu, hợp dạo làng và chụp ảnh nhà trình tường.",
+   "visitNotes": "Nằm ngay dưới chân Cột cờ Lũng Cú, thuận ghép chung một buổi.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmvklqp7c000108jvi06hb4wu",
+   "name": "Cổng trời Quản Bạ",
+   "area": "khu vực hà giang",
+   "category": "thiên nhiên – thắng cảnh",
+   "address": "Xã Quản Bạ, tỉnh Tuyên Quang, Xã Quản Bạ, Tỉnh Tuyên Quang",
+   "latitude": 23.0492816,
+   "longitude": 104.9926772,
+   "googleMapsUrl": "https://www.google.com/maps/place/C%E1%BB%95ng+Tr%E1%BB%9Di+Qu%E1%BA%A3n+B%E1%BA%A1/@23.0492865,104.9901023,17z/data=!3m1!4b1!4m6!3m5!1s0x36cc0ad0bf6c067b:0x67d865ad9b9da91d!8m2!3d23.0492816!4d104.9926772!16s%2Fg%2F11b8_64k5z",
+   "visibility": "VISIBLE",
+   "revision": "10:2026-11-27T08:42:40.743Z",
+   "suggestedDurationMinutes": 60,
+   "minimumDurationMinutes": 30,
+   "isOutdoor": true,
+   "bestVisitTime": "Khoảng 8h30–11h hoặc 14h–16h khi sương đã tan để nhìn rõ thung lũng Quản Bạ và Núi Đôi; sáng sớm tháng 11–2 thường có sương mù, đôi khi có biển mây.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmvkptfr5000107l55q80hi5g",
+   "name": "Làng Văn hóa du lịch cộng đồng Nặm Đăm",
+   "area": "khu vực hà giang",
+   "category": "làng du lịch – bản làng",
+   "address": "Thôn Nặm Đăm, xã Quản Bạ, tỉnh Tuyên Quang, Xã Quản Bạ, Tỉnh Tuyên Quang",
+   "latitude": 23.047639,
+   "longitude": 105.01172,
+   "googleMapsUrl": "https://maps.app.goo.gl/o7fkwq4cWVj24kZx5",
+   "visibility": "VISIBLE",
+   "revision": "15:2026-11-27T08:42:43.640Z",
+   "suggestedDurationMinutes": 120,
+   "minimumDurationMinutes": 60,
+   "isOutdoor": false,
+   "bestVisitTime": "Ban ngày trong khung đón khách 07:00–17:00; buổi chiều hợp dạo làng và tìm hiểu văn hóa người Dao.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmvkqrffm000107lbz5et5fyl",
+   "name": "Pả Vi Hạ – Làng Văn hóa du lịch cộng đồng dân tộc Mông Pả Vi",
+   "area": "khu vực hà giang",
+   "category": "làng du lịch – bản làng",
+   "address": "Pả Vi, Mèo Vạc, Hà Giang, Xã Mèo Vạc, Tỉnh Tuyên Quang",
+   "latitude": 23.2058469,
+   "longitude": 105.4153661,
+   "googleMapsUrl": "https://maps.app.goo.gl/BCfzeu8ibSooYGRZA",
+   "visibility": "VISIBLE",
+   "revision": "14:2026-11-27T08:42:44.825Z",
+   "suggestedDurationMinutes": 120,
+   "minimumDurationMinutes": 60,
+   "isOutdoor": false,
+   "bestVisitTime": "Ban ngày trong khung 07:00–17:00; thuận ghé trước hoặc sau khi qua đèo Mã Pì Lèng.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmvksuz4w000h08jwpl5fxr4z",
+   "name": "Pả Vi Thượng",
+   "area": "khu vực hà giang",
+   "category": "thiên nhiên – thắng cảnh",
+   "address": "Pả Vi Thượng, Giàng Chu Phìn, Mèo Vạc, Hà Giang, Xã Mèo Vạc, Tỉnh Tuyên Quang",
+   "latitude": 23.2125762,
+   "longitude": 105.4375609,
+   "googleMapsUrl": "https://maps.app.goo.gl/dDRtPzdDSLsDExGc7",
+   "visibility": "VISIBLE",
+   "revision": "11:2026-11-27T08:42:45.188Z",
+   "suggestedDurationMinutes": 45,
+   "minimumDurationMinutes": 20,
+   "isOutdoor": true,
+   "bestVisitTime": "Xuất phát buổi sáng để đủ thời gian đi bộ khoảng 5 km mỗi chiều và về trước khi trời tối.",
+   "visitNotes": "Tuyến đi bộ dài khoảng 5 km một chiều, bắt đầu từ khu Pả Vi Hạ gần Quốc lộ 4C; nên mang giày bám tốt và nước uống.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmvku7fq4000108jss7z5wdil",
+   "name": "Cột cờ Lũng Cú",
+   "area": "khu vực hà giang",
+   "category": "di tích lịch sử – kiến trúc",
+   "address": "Xã Lũng Cú, tỉnh Tuyên Quang (trước đây thuộc huyện Đồng Văn, tỉnh Hà Giang), Xã Lũng Cú, Tỉnh Tuyên Quang",
+   "latitude": 23.3634061,
+   "longitude": 105.3163001,
+   "googleMapsUrl": "https://www.google.com/maps/place/C%E1%BB%99t+C%E1%BB%9D+L%C5%A9ng+C%C3%BA/@23.363411,105.3137252,17z/data=!3m1!4b1!4m6!3m5!1s0x36cbe1f68a0c33c7:0x302c4d0acbe9911f!8m2!3d23.3634061!4d105.3163001!16s%2Fg%2F122g3_c1?entry=ttu&g_ep=EgoyMDI2MTAxOS4wIKXMDSoASAFQAw%3D%3D",
+   "visibility": "VISIBLE",
+   "revision": "10:2026-11-30T17:04:37.708Z",
+   "suggestedDurationMinutes": 120,
+   "minimumDurationMinutes": 90,
+   "isOutdoor": true,
+   "ticketPrice": "30.000 đ/lượt",
+   "bestVisitTime": "Khoảng 8h–11h hoặc 14h–16h khi trời quang để ngắm toàn cảnh; nên lên trước 16h để kịp xuống trước giờ đóng cửa 17h.",
+   "visitNotes": "Từ chân núi phải đi bộ lên nhiều bậc đá tới chân cột cờ; người yếu chân nên đi chậm và nghỉ giữa chừng. Làng Lô Lô Chải ngay dưới chân núi, thuận ghép chung một buổi.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmvl82s8j000108jkkharnlgv",
+   "name": "Dinh thự họ Vương",
+   "area": "khu vực hà giang",
+   "category": "di tích lịch sử – kiến trúc",
+   "address": "Thôn Sà Phìn, xã Sà Phìn, tỉnh Tuyên Quang (trước đây thuộc huyện Đồng Văn, tỉnh Hà Giang), Xã Sà Phìn, Tỉnh Tuyên Quang",
+   "latitude": 23.2562848,
+   "longitude": 105.2621257,
+   "googleMapsUrl": "https://www.google.com/maps/place/Dinh+th%E1%BB%B1+h%E1%BB%8D+V%C6%B0%C6%A1ng/@23.2562897,105.2595508,17z/data=!4m6!3m5!1s0x36cbe5007d0717d1:0xe6c551f5b1ea33e0!8m2!3d23.2562848!4d105.2621257!16s%2Fg%2F11n4s5nm6d?entry=ttu&g_ep=EgoyMDI2MTAxOS4wIKXMDSoASAFQAw%3D%3D",
+   "visibility": "VISIBLE",
+   "revision": "14:2026-11-30T17:04:37.708Z",
+   "suggestedDurationMinutes": 90,
+   "minimumDurationMinutes": 60,
+   "isOutdoor": false,
+   "ticketPrice": "30.000 đ/người lớn, 10.000 đ/trẻ em",
+   "bestVisitTime": "Khoảng 8h–11h hoặc 13h30–16h; tránh đến sát 17h vì cần khoảng 1,5 giờ để xem kiến trúc và các gian nhà.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmvor08h1000207ldzmta1v09",
+   "name": "Làng dệt lanh Lùng Tám",
+   "area": "khu vực hà giang",
+   "category": "văn hóa",
+   "address": "Thôn Hợp Tiến, xã Lùng Tám, tỉnh Tuyên Quang, Xã Lùng Tám, Tỉnh Tuyên Quang",
+   "latitude": 23.0444107,
+   "longitude": 105.0674317,
+   "googleMapsUrl": "https://www.google.com/maps/place/L%C3%B9ng+T%C3%A1m,+H%C3%A0+Giang,+Vi%E1%BB%87t+Nam/@23.0442166,105.004272,13.04z/data=!4m10!1m2!2m1!1sLang+det+lanh+Lung+Tam!3m6!1s0x36cbf4d150c4d6d7:0x55b41a33ca3fbeb3!8m2!3d23.0444107!4d105.0674317!15sChZMYW5nIGRldCBsYW5oIEx1bmcgVGFtkgEUYWRtaW5pc3RyYXRpdmVfYXJlYTLgAQA!16s%2Fg%2F1hb_g8s7b?entry=ttu&g_ep=EgoyMDI2MTAyMC4wIKXMDSoASAFQAw%3D%3D",
+   "visibility": "VISIBLE",
+   "revision": "15:2026-11-27T08:42:44.022Z",
+   "suggestedDurationMinutes": 60,
+   "minimumDurationMinutes": 45,
+   "isOutdoor": false,
+   "bestVisitTime": "Ban ngày trong giờ làm việc của hợp tác xã (07:00–17:00) để xem trực tiếp các công đoạn dệt lanh.",
+   "visitNotes": "Thời lượng xem quy trình se lanh, nhuộm chàm, vẽ sáp ong và trải nghiệm tại hợp tác xã dệt lanh Lùng Tám.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmvsa4ob3000108l8upj3ccfu",
+   "name": "Đèo Mã Pì Lèng",
+   "area": "khu vực hà giang",
+   "category": "thiên nhiên – thắng cảnh",
+   "address": "Quốc lộ 4C (Đường Hạnh Phúc), tuyến Đồng Văn – Mèo Vạc, Xã Đồng Văn, Tỉnh Tuyên Quang",
+   "latitude": 23.24,
+   "longitude": 105.4,
+   "googleMapsUrl": "https://www.google.com/maps/place/%C4%90%C3%A8o+M%C3%A3+P%C3%AD+L%C3%A8ng/@23.240019,105.3897003,15z/data=!3m1!4b1!4m6!3m5!1s0x36cbe77b910dabfd:0xcfeb25a7dd0331da!8m2!3d23.24!4d105.4!16s%2Fm%2F0n52znk?entry=ttu&g_ep=EgoyMDI2MTAyMC4wIKXMDSoASAFQAw%3D%3D",
+   "visibility": "VISIBLE",
+   "revision": "11:2026-11-30T17:04:37.708Z",
+   "suggestedDurationMinutes": 90,
+   "minimumDurationMinutes": 60,
+   "isOutdoor": true,
+   "bestVisitTime": "Khoảng 8h30–15h30 khi trời quang để nhìn rõ hẻm Tu Sản và sông Nho Quế; sáng sớm mùa đông dễ có sương mù, tránh chạy đèo khi trời tối.",
+   "visitNotes": "Chỉ dừng ngắm ở điểm dừng chân an toàn, không dừng xe giữa khúc cua. Có thể kết hợp đi thuyền trên sông Nho Quế phía dưới.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1110
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmvt6u44w000108l362px0r9x",
+   "name": "Đỉnh Chiêu Lầu Thi",
+   "area": "khu vực hà giang",
+   "category": "thiên nhiên – thắng cảnh",
+   "address": "ỉnh Chiêu Lầu Thi, xã Hồ Thầu, tỉnh Tuyên Quang, Xã Hồ Thầu, Tỉnh Tuyên Quang",
+   "latitude": 22.6610671,
+   "longitude": 104.6028488,
+   "googleMapsUrl": "https://www.google.com/maps/place/Chi%C3%AAu+L%E1%BA%A7u+Thi/@22.661072,104.6002739,17z/data=!3m1!4b1!4m6!3m5!1s0x36ccf5ad07805bdf:0x6406ee0c66eba06a!8m2!3d22.6610671!4d104.6028488!16s%2Fg%2F11g6j9kk54?entry=ttu&g_ep=EgoyMDI2MTAyMC4wIKXMDSoASAFQAw%3D%3D",
+   "visibility": "VISIBLE",
+   "revision": "13:2026-11-30T17:04:37.708Z",
+   "suggestedDurationMinutes": 180,
+   "minimumDurationMinutes": 120,
+   "isOutdoor": true,
+   "bestVisitTime": "Săn mây vào sáng sớm, nhất là tháng 12–1 khi thời tiết thuận lợi (theo lịch mùa); cần xuất phát sớm vì leo núi mất nhiều giờ.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1020
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmvtbpn09000108l8y4t9luc2",
+   "name": "Phố cổ Đồng Văn",
+   "area": "khu vực hà giang",
+   "category": "văn hóa",
+   "address": "Xã Đồng Văn, tỉnh Tuyên Quang (trước đây thuộc thị trấn Đồng Văn, huyện Đồng Văn, tỉnh Hà Giang), Xã Đồng Văn, Tỉnh Tuyên Quang",
+   "latitude": 23.2782612,
+   "longitude": 105.361378,
+   "googleMapsUrl": "https://maps.app.goo.gl/Vv9EHFzM8V1FeaWJA",
+   "visibility": "VISIBLE",
+   "revision": "12:2026-11-27T08:42:41.871Z",
+   "suggestedDurationMinutes": 120,
+   "minimumDurationMinutes": 60,
+   "isOutdoor": false,
+   "bestVisitTime": "Sáng sớm khi phố còn yên tĩnh hoặc cuối chiều; sáng Chủ nhật có thể kết hợp chợ phiên Đồng Văn.",
+   "visitNotes": "Buổi tối khu phố cổ là nơi dạo phố, ăn uống của du khách nghỉ đêm ở Đồng Văn; giờ 07:00–17:00 trong dữ liệu là khung tham quan ban ngày.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmvtdsbz1000108jumr696xmd",
+   "name": "Sông Nho Quế",
+   "area": "khu vực hà giang",
+   "category": "thiên nhiên – thắng cảnh",
+   "address": "Khu vực bến thuyền Nho Quế 1, xã Mèo Vạc, tỉnh Tuyên Quang, Xã Mèo Vạc, Tỉnh Tuyên Quang",
+   "latitude": 23.1907068,
+   "longitude": 105.4694776,
+   "googleMapsUrl": "https://maps.app.goo.gl/RRMy4B2j3k8UK3De9",
+   "visibility": "VISIBLE",
+   "revision": "13:2026-11-27T08:07:37.882Z",
+   "suggestedDurationMinutes": 180,
+   "minimumDurationMinutes": 120,
+   "isOutdoor": true,
+   "bestVisitTime": "Khoảng 9h–14h khi trời quang để nắng chiếu xuống hẻm vực và thấy rõ màu xanh ngọc của nước; sáng sớm mùa đông dễ có sương mù che tầm nhìn.",
+   "visitNotes": "Gồm thời gian di chuyển xuống bến thuyền, chờ thuyền và đi thuyền ngắm hẻm Tu Sản trên sông Nho Quế. Có hai cách trải nghiệm: (1) ngắm từ trên đèo Mã Pì Lèng, góc nhìn bao quát, hợp chụp ảnh phong cảnh; (2) đi thuyền trên lòng hồ Thủy điện Nho Quế 1 qua hẻm Tu Sản để thấy rõ quy mô vách đá. Màu nước thay đổi theo ánh sáng và mùa.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1020
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmvuho815000108l9pi6zc4zm",
+   "name": "Ruộng bậc thang Hoàng Su Phì",
+   "area": "khu vực hà giang",
+   "category": "thiên nhiên – thắng cảnh",
+   "address": "Khu vực Hoàng Su Phì, phía tây tỉnh Tuyên Quang (trước đây thuộc huyện Hoàng Su Phì, tỉnh Hà Giang, Xã Hoàng Su Phì, Tỉnh Tuyên Quang",
+   "latitude": 22.7005514,
+   "longitude": 104.6530222,
+   "googleMapsUrl": "https://www.google.com/maps/place/Ru%E1%BB%99ng+B%E1%BA%ADc+Thang+Ho%C3%A0ng+Su+Ph%C3%AC+(x%C3%A3+S%C3%A1n+S%E1%BA%A3+H%E1%BB%93)/@22.7005563,104.6504473,17z/data=!3m1!4b1!4m6!3m5!1s0x36ccf568fb47dcb1:0xe3073d270fff2898!8m2!3d22.7005514!4d104.6530222!16s%2Fg%2F11f75z4l3k?entry=ttu",
+   "visibility": "VISIBLE",
+   "revision": "15:2026-11-27T08:42:45.545Z",
+   "suggestedDurationMinutes": 240,
+   "minimumDurationMinutes": 120,
+   "isOutdoor": true,
+   "bestVisitTime": "Mùa lúa chín đẹp nhất khoảng 15/9–30/9, mùa nước đổ tháng 5–6 (theo lịch mùa, tùy từng năm); trong ngày, sáng sớm và chiều muộn cho ánh sáng đẹp trên ruộng bậc thang.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1020
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmw588e041cd155bf3a51de77",
+   "name": "Núi Đôi Cô Tiên",
+   "area": "khu vực hà giang",
+   "category": "thiên nhiên – thắng cảnh",
+   "address": "Quản Bạ, Hà Giang",
+   "latitude": 23.064215,
+   "longitude": 105.000816,
+   "visibility": "VISIBLE",
+   "revision": "5:2026-11-25T02:46:35.580Z",
+   "suggestedDurationMinutes": 45,
+   "minimumDurationMinutes": 20,
+   "isOutdoor": true,
+   "visitNotes": "Điểm đến tạm thời, nội dung, tọa độ và giờ mở cửa chưa được xác minh.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmw588fcnc9d4d6220d5c499e",
+   "name": "Rừng thông Yên Minh",
+   "area": "khu vực hà giang",
+   "category": "thiên nhiên – thắng cảnh",
+   "address": "Yên Minh, Hà Giang",
+   "latitude": 23.120806,
+   "longitude": 105.144534,
+   "visibility": "VISIBLE",
+   "revision": "10:2026-11-25T02:46:35.580Z",
+   "suggestedDurationMinutes": 30,
+   "minimumDurationMinutes": 15,
+   "isOutdoor": true,
+   "visitNotes": "Điểm đến tạm thời, nội dung, tọa độ và giờ mở cửa chưa được xác minh.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmw588gaq325631f0e9497dc0",
+   "name": "Thị trấn Mèo Vạc",
+   "area": "khu vực hà giang",
+   "category": "văn hóa",
+   "address": "Mèo Vạc, Hà Giang",
+   "latitude": 23.163832,
+   "longitude": 105.409104,
+   "visibility": "VISIBLE",
+   "revision": "6:2026-11-25T02:46:35.580Z",
+   "suggestedDurationMinutes": 60,
+   "minimumDurationMinutes": 30,
+   "isOutdoor": false,
+   "visitNotes": "Điểm đến tạm thời, nội dung, tọa độ và giờ mở cửa chưa được xác minh.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cmw588h6i623ed27349209914",
+   "name": "Sủng Là (Nhà của Pao)",
+   "area": "khu vực hà giang",
+   "category": "làng du lịch – bản làng",
+   "address": "Sủng Là, Đồng Văn, Hà Giang",
+   "latitude": 23.227137,
+   "longitude": 105.20236,
+   "visibility": "VISIBLE",
+   "revision": "4:2026-11-30T17:04:37.708Z",
+   "suggestedDurationMinutes": 60,
+   "minimumDurationMinutes": 30,
+   "isOutdoor": false,
+   "ticketPrice": "10.000 đ/khách",
+   "visitNotes": "Điểm đến tạm thời, nội dung, tọa độ và giờ mở cửa chưa được xác minh.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hg-data02-ruong-bac-thang-ban-phung",
+   "name": "Ruộng bậc thang Bản Phùng",
+   "area": "Hoàng Su Phì",
+   "category": "thiên nhiên – điểm ngắm cảnh",
+   "address": null,
+   "latitude": 22.787874,
+   "longitude": 104.5851111,
+   "visibility": "VISIBLE",
+   "revision": "7:2026-12-01T03:17:17.761Z",
+   "suggestedDurationMinutes": 90,
+   "minimumDurationMinutes": 45,
+   "isOutdoor": true,
+   "bestVisitTime": "Bình minh (từ khoảng 5 giờ); lúa chín khoảng đầu tháng 9 đến đầu tháng 10",
+   "visitNotes": "Không giẫm lên các mỏm đá như sừng trâu trên ruộng: đó là mộ của người La Chí.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 1110
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hg-data02-thon-tha",
+   "name": "Làng du lịch cộng đồng thôn Tha",
+   "area": "TP Hà Giang",
+   "category": "làng du lịch – bản làng",
+   "address": null,
+   "latitude": 22.8341861,
+   "longitude": 104.947372,
+   "visibility": "VISIBLE",
+   "revision": "6:2026-12-01T03:17:00.133Z",
+   "suggestedDurationMinutes": 120,
+   "minimumDurationMinutes": 60,
+   "isOutdoor": false,
+   "visitNotes": "Biểu diễn văn nghệ cần hẹn trước với hợp tác xã của thôn.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hg-seed-cho-phien-dong-van",
+   "name": "Chợ phiên Đồng Văn",
+   "area": "Đồng Văn",
+   "category": "chợ phiên",
+   "address": null,
+   "latitude": 23.2769,
+   "longitude": 105.361,
+   "visibility": "VISIBLE",
+   "revision": "9:2026-11-30T17:04:37.708Z",
+   "suggestedDurationMinutes": 90,
+   "minimumDurationMinutes": 30,
+   "isOutdoor": false,
+   "bestVisitTime": "Sáng Chủ nhật",
+   "visitNotes": "Giờ họp chợ 06:00–12:00 là ước lượng.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "CLOSED",
+     "intervals": []
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "CLOSED",
+     "intervals": []
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "CLOSED",
+     "intervals": []
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "CLOSED",
+     "intervals": []
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "CLOSED",
+     "intervals": []
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "CLOSED",
+     "intervals": []
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 720
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hg-seed-cho-phien-meo-vac",
+   "name": "Chợ phiên Mèo Vạc",
+   "area": "Mèo Vạc",
+   "category": "chợ phiên",
+   "address": null,
+   "latitude": 23.1644,
+   "longitude": 105.4088,
+   "visibility": "VISIBLE",
+   "revision": "6:2026-11-30T17:04:37.708Z",
+   "suggestedDurationMinutes": 120,
+   "minimumDurationMinutes": 30,
+   "isOutdoor": false,
+   "bestVisitTime": "Sáng Chủ nhật",
+   "visitNotes": "Giờ họp chợ 06:00–12:00 là ước lượng.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "CLOSED",
+     "intervals": []
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "CLOSED",
+     "intervals": []
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "CLOSED",
+     "intervals": []
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "CLOSED",
+     "intervals": []
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "CLOSED",
+     "intervals": []
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "CLOSED",
+     "intervals": []
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 300,
+       "closesAtMinute": 720
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hg-seed-doc-bac-sum",
+   "name": "Dốc Bắc Sum",
+   "area": "Quản Bạ",
+   "category": "thiên nhiên – điểm ngắm cảnh",
+   "address": null,
+   "latitude": 22.9882,
+   "longitude": 104.9359,
+   "visibility": "VISIBLE",
+   "revision": "6:2026-11-30T17:04:37.708Z",
+   "suggestedDurationMinutes": 20,
+   "minimumDurationMinutes": 10,
+   "isOutdoor": true,
+   "bestVisitTime": "Sáng sớm hoặc chiều muộn",
+   "visitNotes": "Dừng ở lề an toàn; không đỗ giữa khúc cua.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hg-seed-doc-chin-khoanh",
+   "name": "Dốc Chín Khoanh",
+   "area": "Phố Bảng",
+   "category": "thiên nhiên – điểm ngắm cảnh",
+   "address": null,
+   "latitude": 23.2099,
+   "longitude": 105.1952,
+   "visibility": "VISIBLE",
+   "revision": "6:2026-11-30T17:04:37.708Z",
+   "suggestedDurationMinutes": 15,
+   "minimumDurationMinutes": 10,
+   "isOutdoor": true,
+   "bestVisitTime": "Ban ngày khi trời quang; sáng sớm mùa đông có thể có sương che các vòng cua.",
+   "visitNotes": "Dừng ở lề an toàn; không đỗ giữa khúc cua.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hg-seed-doc-tham-ma",
+   "name": "Dốc Thẩm Mã",
+   "area": "Phố Bảng",
+   "category": "thiên nhiên – điểm ngắm cảnh",
+   "address": null,
+   "latitude": 23.169,
+   "longitude": 105.1942,
+   "visibility": "VISIBLE",
+   "revision": "5:2026-11-30T17:04:37.708Z",
+   "suggestedDurationMinutes": 20,
+   "minimumDurationMinutes": 10,
+   "isOutdoor": true,
+   "bestVisitTime": "Sáng hoặc chiều",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hg-seed-hang-lung-khuy",
+   "name": "Hang Lùng Khúy",
+   "area": "Quản Bạ",
+   "category": "thiên nhiên – hang động",
+   "address": null,
+   "latitude": 23.0788,
+   "longitude": 105.0199,
+   "visibility": "VISIBLE",
+   "revision": "7:2026-11-30T17:04:37.708Z",
+   "suggestedDurationMinutes": 120,
+   "minimumDurationMinutes": 75,
+   "isOutdoor": false,
+   "ticketPrice": "30.000 đ/người (trẻ em 15.000 đ)",
+   "bestVisitTime": "Ban ngày; hợp cả khi trời mưa",
+   "visitNotes": "Gồm thời gian đi bộ dốc khoảng 25–30 phút hai chiều lên cửa hang và tham quan bên trong hang.",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hg-seed-lang-pho-cao",
+   "name": "Làng Phố Cáo",
+   "area": "Phố Bảng",
+   "category": "làng du lịch – bản làng",
+   "address": null,
+   "latitude": 23.2008,
+   "longitude": 105.1759,
+   "visibility": "VISIBLE",
+   "revision": "6:2026-11-27T08:42:43.297Z",
+   "suggestedDurationMinutes": 45,
+   "minimumDurationMinutes": 20,
+   "isOutdoor": true,
+   "bestVisitTime": "Ban ngày khi trời quang; tháng 10–12 có thể còn hoa tam giác mạch, tháng 1–2 có hoa đào, hoa mận (theo lịch mùa, tùy từng năm).",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hg-seed-nui-cam",
+   "name": "Núi Cấm",
+   "area": "TP Hà Giang",
+   "category": "thiên nhiên – điểm ngắm cảnh",
+   "address": null,
+   "latitude": 22.824,
+   "longitude": 104.9782,
+   "visibility": "VISIBLE",
+   "revision": "5:2026-11-25T09:26:05.600Z",
+   "suggestedDurationMinutes": 45,
+   "minimumDurationMinutes": 30,
+   "isOutdoor": true,
+   "bestVisitTime": "Chiều muộn",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hg-seed-pho-bang",
+   "name": "Phố cổ Phố Bảng",
+   "area": "Phố Bảng",
+   "category": "văn hóa",
+   "address": null,
+   "latitude": 23.2540971,
+   "longitude": 105.1835024,
+   "visibility": "VISIBLE",
+   "revision": "7:2026-11-30T17:04:37.708Z",
+   "suggestedDurationMinutes": 45,
+   "minimumDurationMinutes": 30,
+   "isOutdoor": false,
+   "bestVisitTime": "Ban ngày khi trời quang để xem nhà trình tường; tháng 1–2 có hoa đào, hoa mận (theo lịch mùa, tùy từng năm).",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 360,
+       "closesAtMinute": 1110
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "hg-seed-thac-du-gia",
+   "name": "Thác Du Già",
+   "area": "Du Già",
+   "category": "thiên nhiên – thắng cảnh",
+   "address": null,
+   "latitude": 22.9255,
+   "longitude": 105.1977,
+   "visibility": "VISIBLE",
+   "revision": "5:2026-11-25T09:32:21.691Z",
+   "suggestedDurationMinutes": 60,
+   "minimumDurationMinutes": 30,
+   "isOutdoor": true,
+   "bestVisitTime": "Ban ngày",
+   "openingDays": [
+    {
+     "dayOfWeek": "MONDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "TUESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "WEDNESDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "THURSDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "FRIDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SATURDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    },
+    {
+     "dayOfWeek": "SUNDAY",
+     "status": "OPEN",
+     "intervals": [
+      {
+       "opensAtMinute": 420,
+       "closesAtMinute": 1020
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

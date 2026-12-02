@@ -39,7 +39,9 @@ for (const [query, ids] of [
   assert.deepEqual(data.items.map(item => item.id), ids);
   assert.equal(f.queries.length, Object.keys(parsePublicListQuery(new URLSearchParams(query))).length ? 2 : 1);
   for (const input of f.queries) assert.equal(input.where.visibility, "VISIBLE");
-  assert.deepEqual(f.queries[0].select, publicLocationSelect);
+  const { description, ...select } = f.queries[0].select;
+  assert.deepEqual(select, publicLocationSelect);
+  assert.equal(description, query.includes("q=") && parsePublicListQuery(new URLSearchParams(query)).q ? true : undefined);
   assert.deepEqual(f.queries[0].orderBy, [{ name: "asc" }, { id: "asc" }]);
   assert.equal(f.queries[0].skip, undefined); assert.equal(f.queries[0].take, undefined);
   assert.deepEqual((data as any).filters, { categories: ["Thiên nhiên", "Văn hóa - lịch sử"], regions: ["dong-van", "meo-vac"] });
@@ -68,11 +70,31 @@ test("technical failure is sanitized shared500, never successful empty", async (
     assert.deepEqual(await response.json(), { success: false, error: { code: "INTERNAL_SERVER_ERROR", message: "Đã xảy ra lỗi hệ thống" } });
   } finally { console.error = old; }
 });
-test("keyword wildcard characters are literal substring characters, not ILIKE patterns", async () => {
-  const f = fixture();
-  await listPublicLocations({ q: "100%_\\" }, f.database);
-  assert.deepEqual(f.queries[0].where.OR, [
-    { name: { contains: "100\\%\\_\\\\", mode: "insensitive" } },
-    { description: { contains: "100\\%\\_\\\\", mode: "insensitive" } },
-  ]);
+test("keyword never reaches SQL, so wildcard characters stay literal", async () => {
+  const f = fixture([...rows, { id: "pct", name: "Giảm 100% vé", description: "", category: "x", interests: [], area: "x", visibility: "VISIBLE", latitude: 23, longitude: 105 }]);
+  const ids = async (q: string) => (await listPublicLocations({ q }, f.database)).items.map(item => item.id);
+  assert.deepEqual(await ids("100%"), ["pct"]);
+  assert.deepEqual(await ids("1_0"), []);
+  assert.equal(f.queries[0].where.OR, undefined);
+});
+const plateau = [
+  { id: "market", name: "Chợ phiên Đồng Văn", description: "Phiên chợ Chủ nhật", category: "market", interests: [], area: "dong-van", visibility: "VISIBLE", latitude: 23, longitude: 105 },
+  { id: "old-town", name: "Phố cổ Đồng Văn", description: "Phố cổ dưới chân núi", category: "heritage", interests: [], area: "dong-van", visibility: "VISIBLE", latitude: 23, longitude: 105 },
+  { id: "quan-ba", name: "Cổng trời Quản Bạ", description: "Cửa ngõ cao nguyên đá Đồng Văn", category: "nature", interests: [], area: "quan-ba", visibility: "VISIBLE", latitude: 23, longitude: 105 },
+];
+for (const q of ["đồng văn", "dong van", "DONG VAN", "Đồng  Văn"]) test(`accent-insensitive name match first: ${q}`, async () => {
+  const data = await listPublicLocations(parsePublicListQuery(new URLSearchParams({ q })), fixture(plateau).database);
+  assert.deepEqual(data.items.map(item => item.id), ["market", "old-town"]);
+});
+for (const q of ["đồng vân", "đông văn", "đong van"]) test(`typed accents must match: ${q}`, async () => {
+  const data = await listPublicLocations({ q }, fixture(plateau).database);
+  assert.deepEqual(data.items.map(item => item.id), []);
+});
+test("old and new tone placement are the same word", async () => {
+  const f = fixture([{ id: "v", name: "Làng Văn hoá Thủy", description: "", category: "x", interests: [], area: "x", visibility: "VISIBLE", latitude: 23, longitude: 105 }]);
+  for (const q of ["văn hóa", "Văn hoá", "thuỷ", "van hoa"]) assert.deepEqual((await listPublicLocations({ q }, f.database)).items.map(item => item.id), ["v"], q);
+});
+test("descriptions are searched only when no name matches", async () => {
+  const data = await listPublicLocations({ q: "cua ngo" }, fixture(plateau).database);
+  assert.deepEqual(data.items.map(item => item.id), ["quan-ba"]);
 });

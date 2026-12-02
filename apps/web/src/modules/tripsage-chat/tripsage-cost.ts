@@ -28,8 +28,12 @@ export const COST_CATEGORIES = ["transport", "lodging", "food", "activities", "o
 export const COST_CATEGORY_LABELS: Record<(typeof COST_CATEGORIES)[number], string> = { transport: "Đi lại", lodging: "Lưu trú", food: "Ăn uống", activities: "Vé & vui chơi", other: "Khác" };
 const vnd = z.number().int().min(0).max(1_000_000_000);
 
-export const LODGING_TIERS = ["DORM", "HOMESTAY", "HOTEL"] as const;
+/** Three homestay price segments (owner decision 2026-12-02: no hotel tier; Hà Giang lodging is mostly homestays). */
+export const LODGING_TIERS = ["BUDGET", "STANDARD", "PREMIUM"] as const;
 export type LodgingTier = (typeof LODGING_TIERS)[number];
+/** Tiers saved before the homestay segments: dorm → budget, private room → standard, hotel → premium. */
+const LEGACY_LODGING_TIERS: Readonly<Record<string, LodgingTier>> = { DORM: "BUDGET", HOMESTAY: "STANDARD", HOTEL: "PREMIUM" };
+const persistedLodgingTierSchema = z.preprocess(value => (typeof value === "string" && LEGACY_LODGING_TIERS[value]) || value, z.enum(LODGING_TIERS));
 export const MEAL_TIERS = ["BUDGET", "STANDARD", "COMFORT"] as const;
 export type MealTier = (typeof MEAL_TIERS)[number];
 export const RENTAL_TIERS = [
@@ -45,9 +49,10 @@ export type RentalTier = (typeof RENTAL_TIERS)[number];
 /** Midpoint rates grounded in docs/fixtures/price-reference-ha-giang.md (2026-11-21). */
 export const SERVER_COST_RATES = {
   lodging: {
-    DORM: { label: "Homestay phòng tập thể", unitPrice: 125_000, perRoom: false },
-    HOMESTAY: { label: "Homestay phòng riêng", unitPrice: 450_000, perRoom: true },
-    HOTEL: { label: "Khách sạn 2–3 sao", unitPrice: 750_000, perRoom: true },
+    // Fallbacks only: the trip cost estimate prices each night from crawled homestays near the stop.
+    BUDGET: { label: "Homestay tiết kiệm", unitPrice: 200_000, perRoom: true },
+    STANDARD: { label: "Homestay tầm trung", unitPrice: 350_000, perRoom: true },
+    PREMIUM: { label: "Homestay cao cấp", unitPrice: 600_000, perRoom: true },
   },
   meal: {
     BUDGET: { label: "Ăn uống tiết kiệm", perPersonPerDay: 190_000 },
@@ -74,7 +79,7 @@ export const costLineInputSchema = z.object({
 export type CostLineInput = z.infer<typeof costLineInputSchema>;
 
 export const costSelectionsSchema = z.object({
-  lodgingTier: z.enum(LODGING_TIERS).default("HOMESTAY").describe("Hạng lưu trú: DORM (tập thể 125k/người/đêm), HOMESTAY (phòng riêng 450k/phòng/đêm), HOTEL (khách sạn 2-3 sao 750k/phòng/đêm)."),
+  lodgingTier: z.enum(LODGING_TIERS).default("STANDARD").describe("Hạng homestay: BUDGET (tiết kiệm 200k/phòng/đêm), STANDARD (tầm trung 350k/phòng/đêm), PREMIUM (cao cấp 600k/phòng/đêm). Không có hạng khách sạn."),
   mealTier: z.enum(MEAL_TIERS).default("STANDARD").describe("Mức ăn uống: BUDGET (190k/người/ngày), STANDARD (270k/người/ngày), COMFORT (400k/người/ngày)."),
   rentalTier: z.enum(RENTAL_TIERS).optional().describe("Phương án xe: OWN_VEHICLE (tự lái xe nhà / xe cá nhân từ nhà — KHÔNG tính tiền thuê, 0đ), SEMI_AUTO (thuê xe máy số 175k/xe/ngày), MANUAL (thuê xe máy côn 300k/xe/ngày), EASY_RIDER (thuê xe máy có tài xế 850k/người/ngày), CAR_SELF_DRIVE (THUÊ ô tô tự lái 900k/xe/ngày — CHỈ chọn khi khách nói rõ muốn thuê ô tô/thuê xe), CAR_DRIVER (thuê ô tô có tài xế 1.500k/xe/ngày). Khách tự lái ô tô/xe máy của nhà từ nơi ở (không đi chặng tiếp cận) PHẢI chọn OWN_VEHICLE."),
   extras: z.array(costLineInputSchema).max(6).optional().describe("CHỈ thêm khoản phát sinh đặc biệt ngoài lưu trú, ăn uống, thuê xe, gửi xe, vé danh mục, xăng và chặng tiếp cận."),
@@ -82,7 +87,7 @@ export const costSelectionsSchema = z.object({
 export type CostSelectionsInput = z.infer<typeof costSelectionsSchema>;
 
 export const costPersistedSelectionsSchema = z.object({
-  lodgingTier: z.enum(LODGING_TIERS),
+  lodgingTier: persistedLodgingTierSchema,
   mealTier: z.enum(MEAL_TIERS),
   rentalTier: z.enum(RENTAL_TIERS),
   extras: z.array(costLineInputSchema).max(6).optional(),

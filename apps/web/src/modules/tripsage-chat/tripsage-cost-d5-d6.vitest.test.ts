@@ -36,7 +36,7 @@ describe("D5 & D6: server-computed tiered cost & automatic cross-turn recomputat
       tripEndDate: "2026-12-26",
       distanceKm: 320,
       usesLocalRental: true,
-      lodgingTier: "HOMESTAY",
+      lodgingTier: "STANDARD",
       mealTier: "STANDARD",
       rentalTier: "SEMI_AUTO",
       stopTickets: [{ name: "Dinh họ Vương", perPersonVnd: 30_000 }],
@@ -50,7 +50,7 @@ describe("D5 & D6: server-computed tiered cost & automatic cross-turn recomputat
     expect(lodgingLine).toBeDefined();
     expect(lodgingLine!.basis).toContain("5 đêm");
     expect(lodgingLine!.basis).toContain("5 phòng");
-    expect(lodgingLine!.amount).toBe(5 * 5 * 450_000);
+    expect(lodgingLine!.amount).toBe(5 * 5 * 350_000);
 
     // Food includes both travel days (20/12 & 26/12) => 7 days
     const foodLine = cost.lines.find(l => l.category === "food");
@@ -78,7 +78,7 @@ describe("D5 & D6: server-computed tiered cost & automatic cross-turn recomputat
     expect(cost.sightseeingDays).toBe(5);
     expect(cost.perPersonPerDay).toBe(Math.round(cost.total / (10 * 7)));
     expect(cost.accessLegId).toBe(leg.id);
-    expect(cost.selections).toMatchObject({ lodgingTier: "HOMESTAY", mealTier: "STANDARD", rentalTier: "SEMI_AUTO" });
+    expect(cost.selections).toMatchObject({ lodgingTier: "STANDARD", mealTier: "STANDARD", rentalTier: "SEMI_AUTO" });
   });
 
   it("parses ticket prices cleanly from DB strings", () => {
@@ -120,7 +120,7 @@ describe("D5 & D6: server-computed tiered cost & automatic cross-turn recomputat
       emitCost: c => emittedTurn1.push(c),
     });
 
-    await tools1.estimateCosts.execute!({ lodgingTier: "HOMESTAY", mealTier: "STANDARD", rentalTier: "SEMI_AUTO", budgetCap: 15_000_000 }, options);
+    await tools1.estimateCosts.execute!({ lodgingTier: "STANDARD", mealTier: "STANDARD", rentalTier: "SEMI_AUTO", budgetCap: 15_000_000 }, options);
     const priorCost = emittedTurn1.at(-1)!;
     expect(priorCost.accessLegId).toBe(legV1.id);
     expect(priorCost.lines.find(l => l.label === "Vé tham quan trong lịch")?.amount).toBe(4 * 30_000);
@@ -204,7 +204,7 @@ describe("D5 & D6: server-computed tiered cost & automatic cross-turn recomputat
       emitCost: c => ownCarCosts.push(c),
     });
     await ownCarTools.estimateCosts.execute!(
-      { lodgingTier: "HOMESTAY", mealTier: "STANDARD", rentalTier: "CAR_SELF_DRIVE" },
+      { lodgingTier: "STANDARD", mealTier: "STANDARD", rentalTier: "CAR_SELF_DRIVE" },
       options,
     );
     const ownCarCost = ownCarCosts.at(-1)!;
@@ -223,7 +223,7 @@ describe("D5 & D6: server-computed tiered cost & automatic cross-turn recomputat
       emitCost: c => rentalCarCosts.push(c),
     });
     await rentalCarTools.estimateCosts.execute!(
-      { lodgingTier: "HOMESTAY", mealTier: "STANDARD", rentalTier: "CAR_SELF_DRIVE" },
+      { lodgingTier: "STANDARD", mealTier: "STANDARD", rentalTier: "CAR_SELF_DRIVE" },
       options,
     );
     const rentalCarCost = rentalCarCosts.at(-1)!;
@@ -249,7 +249,7 @@ describe("D5 & D6: server-computed tiered cost & automatic cross-turn recomputat
         latestUserText: "Nhóm mình 4 người, xuất phát từ bến xe Mỹ Đình Hà Nội, đi 5 ngày 4 đêm",
         emitCost: c => costs.push(c),
       });
-      await tools.estimateCosts.execute!({ lodgingTier: "HOMESTAY", mealTier: "STANDARD", rentalTier: "SEMI_AUTO" }, options);
+      await tools.estimateCosts.execute!({ lodgingTier: "STANDARD", mealTier: "STANDARD", rentalTier: "SEMI_AUTO" }, options);
       return costs.at(-1)!;
     };
 

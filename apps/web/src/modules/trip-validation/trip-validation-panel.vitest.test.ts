@@ -13,6 +13,7 @@ describe("US-29C result UI", () => {
     const html = renderToStaticMarkup(createElement(TripValidationPanel, { validation: validateItinerary([visit], [], reference), onConfirm: () => undefined }));
     for (const label of ["Giờ hoạt động", "Thời lượng tham quan tối thiểu", "Thời gian di chuyển", "Xung đột thời gian"]) expect(html).toContain(label);
     expect(html.match(/<li\b/g)).toHaveLength(4);
+    expect(html).toContain("Đạt cả 4 mục");
     expect(html).not.toMatch(/<button[^>]*\sdisabled(?:\s|=|>)/);
   });
   it("renders missing data and disables confirmation", () => {
@@ -25,6 +26,7 @@ describe("US-29C result UI", () => {
     const html = renderToStaticMarkup(createElement(TripValidationPanel, { validation: validateItinerary([{ ...visit, minimumDurationMinutes: 90 }], [], reference), onConfirm: () => undefined }));
     expect(html).toContain("day-1-visit-1");
     expect(html).toContain("Vi phạm");
+    expect(html).toContain("1/4 mục vi phạm");
   });
   it("distinguishes routing failure from missing business data", () => {
     const routing = renderToStaticMarkup(createElement(TripValidationPanel, {
@@ -41,5 +43,25 @@ describe("US-29C result UI", () => {
     }));
     expect(business).toContain("Chưa đủ thông tin để kiểm tra");
     expect(business).not.toContain("Dịch vụ định tuyến");
+  });
+  it("names places instead of raw ids and never prints undefined for a finding without ids", () => {
+    const validation = validateItinerary([{ ...visit, minimumDurationMinutes: 90 }], [], reference);
+    validation.groups.travelTime.findings.push({ group: "travelTime", status: "VIOLATION", reasonCode: "X", message: "Chưa khớp." });
+    const html = renderToStaticMarkup(createElement(TripValidationPanel, { validation, placeNames: new Map([["day-1-visit-1", "Cột cờ Lũng Cú"]]) }));
+    expect(html).toContain("Cột cờ Lũng Cú");
+    expect(html).not.toContain("day-1-visit-1");
+    expect(html).not.toContain("undefined");
+  });
+  it("hides its own action when the caller owns the save button", () => {
+    const html = renderToStaticMarkup(createElement(TripValidationPanel, { validation: validateItinerary([visit], [], reference), hideAction: true }));
+    expect(html).toContain("Kiểm tra hành trình");
+    expect(html).not.toContain("<button");
+  });
+  it("shows driving notices in yellow, without turning them into errors", () => {
+    const validation = { ...validateItinerary([visit], [], reference), advisories: [{ reasonCode: "DAILY_DRIVING_LONG", message: "Ngày 1 lái xe máy khoảng 9 giờ.", dayIndex: 1 }] };
+    const html = renderToStaticMarkup(createElement(TripValidationPanel, { validation, hideAction: true }));
+    expect(html).toContain("Lưu ý");
+    expect(html).toContain("Ngày 1 lái xe máy khoảng 9 giờ.");
+    expect(html).not.toContain("Vi phạm");
   });
 });

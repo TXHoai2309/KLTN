@@ -58,3 +58,14 @@ describe("trip-creation-draft session persistence", () => {
     expect(readTripCreationDraft("user-a", store, 6_000)).toBeNull();
   });
 });
+
+describe("budget in the trip creation draft (2026-12-02)", () => {
+  it("keeps the budget text the traveler typed, and reads an older draft without one as empty", () => {
+    const store = createMemoryStorage();
+    const fields = { startDate: "", durationDays: "3", transport: "", companionType: "", companionGroupSize: "", interests: [], pace: "", mobilityFlags: [], mobilityNote: "" };
+    writeTripCreationDraft("u", { fields, journey: null, planner: null, activeTab: "details", budget: "5tr" }, store, 1_000);
+    expect(readTripCreationDraft("u", store, 2_000)?.budget).toBe("5tr");
+    writeTripCreationDraft("u", { fields, journey: null, planner: null, activeTab: "details" }, store, 1_000);
+    expect(readTripCreationDraft("u", store, 2_000)?.budget).toBe("");
+  });
+});

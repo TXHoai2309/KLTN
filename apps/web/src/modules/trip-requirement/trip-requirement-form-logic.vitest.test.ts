@@ -146,10 +146,10 @@ describe("trip requirement form logic", () => {
     expect(validateRequiredFields(fields({ transport: "MOTORCYCLE" }))).toEqual({});
     expect(validateRequiredFields(fields({ transport: "CAR" }))).toEqual({});
     expect(validateRequiredFields(fields({ transport: "" })).transport).toBe(
-      "Vui lòng chọn phương tiện: xe máy hoặc ô tô.",
+      "Vui lòng chọn cách đến Hà Giang trong mục Nơi xuất phát & cách đi.",
     );
     expect(validateRequiredFields(fields({ transport: null })).transport).toBe(
-      "Vui lòng chọn phương tiện: xe máy hoặc ô tô.",
+      "Vui lòng chọn cách đến Hà Giang trong mục Nơi xuất phát & cách đi.",
     );
     for (const transport of ["BICYCLE", "car", "unknown"]) {
       expect(validateRequiredFields(fields({ transport })).transport, transport).toBe(
@@ -163,7 +163,7 @@ describe("trip requirement form logic", () => {
     expect(Object.keys(errors)).toEqual(["durationDays", "transport"]);
     expect(errors).toEqual({
       durationDays: "Vui lòng nhập thời lượng chuyến đi (số ngày).",
-      transport: "Vui lòng chọn phương tiện: xe máy hoặc ô tô.",
+      transport: "Vui lòng chọn cách đến Hà Giang trong mục Nơi xuất phát & cách đi.",
     });
     expect(validateRequiredFields(fields({
       startDate: "",

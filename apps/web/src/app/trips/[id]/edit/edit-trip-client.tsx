@@ -44,6 +44,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 
 import { useUnsavedChanges } from "@/components/admin/use-unsaved-changes";
 import { ItineraryMap } from "@/components/trip-planner/itinerary-map";
+import { TripCostPanel } from "@/components/trip-cost/trip-cost-panel";
+import { costPlanDays } from "@/modules/trip-cost/trip-cost-client";
 import TripJourneyEditor from "@/components/trip-origin/trip-journey-editor";
 import { getDestinationVisual } from "@/lib/destination-visuals";
 import { cleanTravelerDisplay, cleanTravelerProse } from "@/lib/traveler-display-clean";
@@ -1301,6 +1303,21 @@ export default function EditTripClient({
     }
     return map;
   }, [previewState.result?.legs]);
+
+  // Bước 3: cost of the working draft, recomputed after each checked preview (km per day from its legs and journey summary).
+  const costBase = useMemo(() => {
+    if (previewState.status !== "PREVIEWED" || !previewState.result) return null;
+    const summary = previewState.result.journeySummary;
+    const lastDay = workingDraft.days.at(-1)?.dayIndex ?? workingDraft.durationDays;
+    const legs = [
+      ...(previewState.result.legs ?? []).map(leg => ({ day: leg.dayIndex, distanceMeters: leg.status === "VERIFIED" ? leg.distanceMeters : null })),
+      ...(workingDraft.journey?.origin?.confirmed && summary ? [{ day: 1, distanceMeters: summary.outboundDistanceMeters }, { day: lastDay, distanceMeters: summary.returnDistanceMeters }] : []),
+    ];
+    return {
+      requirement: { startDate: workingDraft.startDate, durationDays: workingDraft.durationDays, transport: workingDraft.transport, journey: workingDraft.journey ?? null },
+      plan: { days: costPlanDays(workingDraft.days, legs), accessLeg: null },
+    };
+  }, [previewState, workingDraft]);
 
   const uncheckedItems = previewState.result?.uncheckedItems ?? [];
   const previewCanConfirm =
@@ -2811,6 +2828,8 @@ export default function EditTripClient({
                     </div>
                   </details>
                 )}
+
+                <TripCostPanel base={costBase} />
 
                 {editDirty && (
                   <details className={styles.healthDetails}>

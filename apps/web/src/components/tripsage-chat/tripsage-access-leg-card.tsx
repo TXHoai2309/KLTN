@@ -6,6 +6,7 @@ import {
   buildAccessDirectionSchedule,
   collectAccessLegWarnings,
   formatDurationVi,
+  isSelfPaidSegment,
   type AccessLegPart,
   type TransportOptionSelection,
 } from "@/modules/tripsage-chat/tripsage-access-leg";
@@ -336,6 +337,7 @@ function AccessBookingLinksRow({ links }: { links: readonly ExternalBookingLink[
 }
 
 function segmentPriceLabel(segment: AccessLegPart["outbound"][number]): string {
+  if (isSelfPaidSegment(segment)) return "tự túc, không tính vào chi phí";
   if (segment.priceVndPerPerson === 0 || segment.priceSource === "MISSING") return "chưa có giá tham khảo";
   if (segment.priceSource === "GOOGLE_FLIGHTS") {
     const dateSuffix = segment.priceLookupDate ? ` ngày ${formatDate(segment.priceLookupDate)}` : "";
@@ -662,15 +664,18 @@ export function TripsageAccessLegCard({
           ))}
         </ul>
       )}
-      <p className="text-sm tripsage-access-meta">
-        Tổng tham khảo cả nhóm {leg.travelers} người:{" "}
+      <p className="tripsage-access-sum tripsage-access-meta">
+        <span>Tổng tham khảo cả nhóm {leg.travelers} người:</span>{" "}
         <strong>
           {leg.totalVnd > 0 ? formatVnd(leg.totalVnd) : "chưa có giá"}
         </strong>
-        {leg.missingPriceSegments && leg.missingPriceSegments.length > 0 && (
-          <span className="assistant-muted"> (chưa đầy đủ — thiếu giá {leg.missingPriceSegments.join(", ")})</span>
-        )}
       </p>
+      {leg.missingPriceSegments && leg.missingPriceSegments.length > 0 && (
+        <details className="tripsage-access-missing">
+          <summary>Tổng chưa đầy đủ · thiếu giá {leg.missingPriceSegments.length} chặng</summary>
+          <ul>{leg.missingPriceSegments.map(segment => <li key={segment}>{segment}</li>)}</ul>
+        </details>
+      )}
       <TransitCatalogReferenceBlock
         homeCity={leg.homeCity}
         segments={[...leg.outbound, ...leg.return]}
