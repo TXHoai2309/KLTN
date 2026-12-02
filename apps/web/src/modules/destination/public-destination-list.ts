@@ -62,15 +62,23 @@ export function projectPublicLocationRows(rows: readonly Prisma.DestinationGetPa
     };
   });
 }
+/** Lowercase, accents kept; the old and new tone placement ("hòa" / "hoà", "thủy" / "thuỷ") compare equal. */
+const accentedText = (value: string) => value.toLocaleLowerCase("vi").normalize("NFD")
+  .replace(/(o)([\u0300\u0301\u0303\u0309\u0323])([ae])/g, "$1$3$2")
+  .replace(/(u)([\u0300\u0301\u0303\u0309\u0323])(y)/g, "$1$3$2")
+  .normalize("NFC");
 /**
- * Accent-insensitive ("dong van" = "Đồng Văn"). Names win: descriptions are searched only when no name matches, because
- * most Hà Giang descriptions mention the Đồng Văn plateau and would otherwise flood a name search.
+ * A keyword typed without accents matches any accents ("dong van" finds "Đồng Văn"); one typed with accents must match
+ * them ("đồng vân" does not). Names win: descriptions are searched only when no name matches, because most Hà Giang
+ * descriptions mention the Đồng Văn plateau and would otherwise flood a name search.
  * shortcut: filters the public list in memory (tens of rows); move to Postgres unaccent if it grows to thousands.
  */
 function matchKeyword<T extends { name: string; description: string }>(rows: readonly T[], q: string): T[] {
-  const needle = addressSearchText(q);
-  const byName = rows.filter(row => addressSearchText(row.name).includes(needle));
-  return byName.length ? byName : rows.filter(row => addressSearchText(row.description).includes(needle));
+  const accented = addressSearchText(q) !== q.toLocaleLowerCase("vi").trim();
+  const text = accented ? accentedText : addressSearchText;
+  const needle = text(q);
+  const byName = rows.filter(row => text(row.name).includes(needle));
+  return byName.length ? byName : rows.filter(row => text(row.description).includes(needle));
 }
 function validAxis(value: unknown, limit: number): number | null {
   return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= limit ? value : null;

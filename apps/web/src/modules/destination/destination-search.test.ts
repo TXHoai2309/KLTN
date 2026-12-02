@@ -85,6 +85,14 @@ for (const q of ["đồng văn", "dong van", "DONG VAN", "Đồng  Văn"]) test(
   const data = await listPublicLocations(parsePublicListQuery(new URLSearchParams({ q })), fixture(plateau).database);
   assert.deepEqual(data.items.map(item => item.id), ["market", "old-town"]);
 });
+for (const q of ["đồng vân", "đông văn", "đong van"]) test(`typed accents must match: ${q}`, async () => {
+  const data = await listPublicLocations({ q }, fixture(plateau).database);
+  assert.deepEqual(data.items.map(item => item.id), []);
+});
+test("old and new tone placement are the same word", async () => {
+  const f = fixture([{ id: "v", name: "Làng Văn hoá Thủy", description: "", category: "x", area: "x", visibility: "VISIBLE", latitude: 23, longitude: 105 }]);
+  for (const q of ["văn hóa", "Văn hoá", "thuỷ", "van hoa"]) assert.deepEqual((await listPublicLocations({ q }, f.database)).items.map(item => item.id), ["v"], q);
+});
 test("descriptions are searched only when no name matches", async () => {
   const data = await listPublicLocations({ q: "cua ngo" }, fixture(plateau).database);
   assert.deepEqual(data.items.map(item => item.id), ["quan-ba"]);
