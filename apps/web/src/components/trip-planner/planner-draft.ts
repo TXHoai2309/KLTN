@@ -91,6 +91,7 @@ const SUGGESTIONS: [RegExp, string][] = [
   [/TRAVEL_TIME|ROUTE_SHORT|TRANSFER_TOO_SHORT/,"Lùi giờ bắt đầu điểm này hoặc bớt thời lượng điểm trước để đủ thời gian di chuyển."],
   [/OPENING|CLOSED/, "Đổi giờ vào trong giờ mở cửa hoặc chuyển điểm sang ngày khác."],
   [/MINIMUM_DURATION|VISIT_TOO_SHORT|DURATION/, "Tăng thời lượng dừng ở điểm này."],
+  [/NO_TIME_SLOT/, "Rút thời lượng dừng hoặc bắt đầu sớm hơn để kết thúc trong khung tham quan của ngày."],
   [/OVERLAP|SCHEDULE_CONFLICT/, "Lùi giờ bắt đầu để không trùng với điểm trước."],
   [/DRIVING_LEG_TOO_LONG/, "Nghỉ lại một đêm dọc đường hoặc đi xe khách lên Hà Giang."],
   [/DAILY_DRIVING/, "Thêm ngày, bớt điểm hoặc chuyển điểm sang ngày khác."],

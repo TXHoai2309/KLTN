@@ -3,6 +3,8 @@ import { CHECK_KEYS, travelLegSchema, type CheckStatus, type PlannerCheck, type 
 import type { PlannerCandidate } from "./planner-candidates";
 import { dayWindow, earliestDepartureMinute, openingFor } from "./planner-engine";
 
+const clockOf = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+
 export function validatePlannerDays(requirement: TripRequirementInput, days: readonly PlannerDay[], candidates: readonly PlannerCandidate[], travelOnlyDays: ReadonlySet<number> = new Set()) {
   const checks: PlannerCheck[] = CHECK_KEYS.map(key => ({ key, status: "PASS", issues: [] }));
   const stopStatuses = new Map<string, CheckStatus>();
@@ -32,6 +34,8 @@ export function validatePlannerDays(requirement: TripRequirementInput, days: rea
       else if (stop.visitDurationMinutes < candidate.minimumDurationMinutes) add("MINIMUM_DURATION", "VIOLATION", "VISIT_TOO_SHORT", "Thời lượng tham quan ngắn hơn mức tối thiểu.", day.day, id);
       const hours = candidate && openingFor(candidate, day.date);
       if (hours?.status === "CLOSED") add("OPENING_HOURS", "VIOLATION", "CLOSED", "Điểm đến đóng cửa vào ngày đã chọn.", day.day, id);
+      // A stop that found no slot has no clock to compare: NO_TIME_SLOT below says why, so it is neither "missing data" nor "outside hours".
+      else if (stop.scheduleState === "UNSCHEDULED") { /* reported as NO_TIME_SLOT */ }
       else if (!day.date || !hours || hours.status !== "OPEN" || !hours.intervals.length || stop.arrivalMinute === null || stop.departureMinute === null)
         add("OPENING_HOURS", "INSUFFICIENT_DATA", "OPENING_UNKNOWN", "Cần ngày cụ thể, giờ tham quan và lịch mở cửa để kiểm tra.", day.day, id);
       else if (!hours.intervals.some(interval => interval.opensAtMinute >= 0 && interval.closesAtMinute <= 1440 && interval.opensAtMinute < interval.closesAtMinute && stop.arrivalMinute! >= interval.opensAtMinute && stop.departureMinute! <= interval.closesAtMinute))
@@ -42,7 +46,7 @@ export function validatePlannerDays(requirement: TripRequirementInput, days: rea
         else if (stop.arrivalMinute !== null && stop.arrivalMinute < (departure ?? (requirement.journey ? earliestDepartureMinute(requirement, day.day - 1) : window.startMinute)) + Math.ceil(stop.inbound.durationSeconds! / 60))
           add("TRAVEL_TIME", "VIOLATION", "TRANSFER_TOO_SHORT", "Khoảng thời gian giữa hai điểm dừng không đủ để di chuyển.", day.day, id);
       }
-      if (stop.scheduleState === "UNSCHEDULED") add("SCHEDULE_CONFLICTS", "VIOLATION", "NO_TIME_SLOT", "Không thể bố trí điểm dừng trong khung ngày đề xuất.", day.day, id);
+      if (stop.scheduleState === "UNSCHEDULED") add("SCHEDULE_CONFLICTS", "VIOLATION", "NO_TIME_SLOT", `Không xếp được điểm này trong khung tham quan của ngày (${clockOf(window.startMinute)}–${clockOf(Math.max(window.endMinute, 1080))}): giờ bắt đầu cộng thời lượng dừng vượt khung. Hãy rút thời lượng dừng, bắt đầu sớm hơn hoặc chuyển sang ngày khác.`, day.day, id);
       else if (stop.arrivalMinute === null || stop.departureMinute === null) add("SCHEDULE_CONFLICTS", "INSUFFICIENT_DATA", "TIME_UNKNOWN", "Chưa thể xác định giờ đến/rời vì thiếu dữ liệu di chuyển.", day.day, id);
       else if (stop.arrivalMinute < window.startMinute || stop.departureMinute > Math.max(window.endMinute, 1080) || stop.departureMinute - stop.arrivalMinute !== stop.visitDurationMinutes || (departure !== null && stop.arrivalMinute < departure))
         add("SCHEDULE_CONFLICTS", "VIOLATION", "SCHEDULE_CONFLICT", "Các khung tham quan chồng lấn hoặc vượt khung ngày đề xuất.", day.day, id);
