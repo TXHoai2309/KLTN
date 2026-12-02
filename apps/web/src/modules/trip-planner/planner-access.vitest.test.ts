@@ -1,5 +1,8 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+import { TripsageAccessLegCard } from "@/components/tripsage-chat/tripsage-access-leg-card";
 import { haGiangCityHubOrigin, missingJourneyFields } from "../trip-origin/trip-origin-contract";
 import { tripRequirementInputSchema } from "../trip-requirement/trip-requirement-contract";
 import { planningRequirement } from "./planner-access";
@@ -141,6 +144,17 @@ describe("far origins reach Hà Giang through Hà Nội (2026-12-02)", () => {
     const train = (await service().propose("owner", "far-train-01", far("TRAIN_COACH"))).accessLeg!;
     expect(train.outbound.map(segment => segment.mode)).toEqual(["SHUTTLE", "TRAIN", "SHUTTLE", "SLEEPER_BUS"]);
     expect(train.outbound[0]).toMatchObject({ from: DA_NANG.label, to: "Ga Đà Nẵng" });
+  });
+  it("leaves transfers self-paid: not in the total, not a missing price, labelled 'tự túc'", async () => {
+    const leg = (await service().propose("owner", "far-flight-2", far("FLIGHT_COACH"))).accessLeg!;
+    const missing = leg.missingPriceSegments ?? [];
+    for (const segment of [...leg.outbound, ...leg.return].filter(segment => segment.mode === "SHUTTLE")) {
+      expect(missing.some(label => label.includes(segment.from) && label.includes(segment.to))).toBe(false);
+    }
+    const coach = leg.outbound.find(segment => segment.mode === "SLEEPER_BUS")!;
+    expect(leg.totalVnd).toBe(coach.priceVndPerPerson * 2 * leg.travelers); // only the priced night coaches, both ways
+    const html = renderToStaticMarkup(createElement(TripsageAccessLegCard, { leg }));
+    expect(html).toContain("tự túc, không tính vào chi phí");
   });
   it("keeps the direct night coach for a traveler near Hà Nội", async () => {
     const leg = (await service().propose("owner", "near-coach-1", { ...far("COACH"), journey: { ...far("COACH").journey, origin: HA_NOI } })).accessLeg!;

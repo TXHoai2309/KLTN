@@ -1,7 +1,7 @@
 import { isHubTransferWay } from "../trip-origin/trip-origin-contract";
 import { rentsInHaNoi } from "../trip-planner/planner-access";
 import type { TripRequirementInput } from "../trip-requirement/trip-requirement-contract";
-import { APPROVED_PRICE_REFERENCE_DATE, type AccessLegPart } from "../tripsage-chat/tripsage-access-leg";
+import { APPROVED_PRICE_REFERENCE_DATE, isSelfPaidSegment, type AccessLegPart } from "../tripsage-chat/tripsage-access-leg";
 import {
   formatVnd,
   LODGING_TIERS,
@@ -94,9 +94,11 @@ function referenceLodging(tier: LodgingTier, travelers: number) {
 
 function accessItems(leg: AccessLegPart | null, travelers: number, lastDay: number): CostItem[] {
   if (!leg) return [];
-  const items = (direction: "out" | "back", segments: AccessLegPart["outbound"]) => segments.map((segment, index): CostItem => {
+  // Transfers are self-paid: not an item, not a missing price.
+  const items = (direction: "out" | "back", segments: AccessLegPart["outbound"]) => segments.flatMap((segment, index): CostItem[] => {
+    if (isSelfPaidSegment(segment)) return [];
     const missing = segment.priceSource === "MISSING" || segment.priceVndPerPerson <= 0;
-    return {
+    return [{
       id: `access-${direction}-${index}`,
       day: direction === "out" ? 1 : lastDay,
       category: "transport",
@@ -105,7 +107,7 @@ function accessItems(leg: AccessLegPart | null, travelers: number, lastDay: numb
       basis: missing ? "Chưa có giá đã duyệt cho tuyến này" : `${travelers} người × ${formatVnd(segment.priceVndPerPerson)}`,
       source: segment.priceSource === "GOOGLE_FLIGHTS" ? "Google Flights qua SerpAPI" : missing ? "—" : `Bảng giá tuyến đã duyệt (${APPROVED_PRICE_REFERENCE_DATE.split("-").reverse().join("/")})`,
       fetchedAt: segment.priceSource === "GOOGLE_FLIGHTS" ? segment.priceLookupDate ?? null : missing ? null : APPROVED_PRICE_REFERENCE_DATE,
-    };
+    }];
   });
   return [...items("out", leg.outbound), ...items("back", leg.return)];
 }

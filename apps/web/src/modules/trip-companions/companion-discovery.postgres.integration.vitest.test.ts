@@ -58,21 +58,25 @@ describe.skipIf(!raw)("TC-02 actual disposable PostgreSQL discovery", () => {
     finally { await db?.$disconnect(); }
   });
 
-  it("combines literal public-route/title search, inclusive departure range, transport and remaining places", async () => {
+  it("keeps literal search and remaining places as filters, and ranks departure range and transport by match score", async () => {
     const match = await publication("match", { image: true });
-    await publication("later", { date: "2030-11-16" });
-    await publication("car", { transport: "CAR" });
+    const later = await publication("later", { date: "2030-11-16" });
+    const car = await publication("car", { transport: "CAR" });
     await publication("hidden-route", { destinations: [hidden, deleted] });
     await publication("complete", { completed: true });
     await publication("departing", { date: "2030-11-14" });
     const query = { q: "  ĐỒNG VĂN  ", departureFrom: "2030-11-15", departureTo: "2030-11-15", transport: "MOTORCYCLE", availableOnly: "true" };
     const result = await listPublicCompanions(query, deps(null));
-    expect(result.total).toBe(1);
-    expect(result.items.map(item => item.publicationId)).toEqual([match.id]);
+    // Search still excludes the hidden route; dates and transport only rank: 100, then 1 day off (79), then the car (64).
+    expect(result.items.map(item => [item.publicationId, item.match?.score])).toEqual([[match.id, 100], [later.id, 79], [car.id, 64]]);
     expect(result.items[0]?.introduction).toMatchObject({ availablePlaces: 2, additionalCapacity: 2, image: { alt: "Public image" } });
-    expect((await listPublicCompanions({ departureFrom: "2030-11-15", departureTo: "2030-11-16" }, deps())).total).toBe(4);
-    expect((await listPublicCompanions({ departureFrom: "2030-11-16" }, deps())).total).toBe(1);
-    expect((await listPublicCompanions({ departureTo: "2030-11-14" }, deps())).total).toBe(0);
+    // Wanted destinations count only public ones: a hidden id drops out of the denominator.
+    const byPlace = await listPublicCompanions({ destinations: `${visible},${hidden}` }, deps(null));
+    expect(byPlace.total).toBe(4);
+    expect(byPlace.items[0]?.match).toMatchObject({ score: 100, reasons: ["Có 1/1 điểm bạn muốn: Đồng Văn"] });
+    expect(byPlace.items.at(-1)?.match?.score).toBe(0);
+    // Completed and departing trips stay out whatever the score.
+    expect((await listPublicCompanions({ departureTo: "2030-11-14" }, deps())).total).toBe(4);
   });
 
   it("searches title case-insensitively and treats %, underscore and backslash as literal input", async () => {

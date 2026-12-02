@@ -8,6 +8,8 @@ import { TRIP_HUBS } from "./trip-hubs";
  */
 export const ACCESS_MODES = ["FLIGHT", "SLEEPER_BUS", "TRAIN", "SHUTTLE"] as const;
 export const ACCESS_MODE_LABELS: Record<(typeof ACCESS_MODES)[number], string> = { FLIGHT: "Máy bay", SLEEPER_BUS: "Xe khách giường nằm", TRAIN: "Tàu hỏa", SHUTTLE: "Xe trung chuyển" };
+/** A transfer (taxi, bus, ride-hailing) is paid by the traveler as they choose: never priced, never a missing price. */
+export const isSelfPaidSegment = (segment: { mode: (typeof ACCESS_MODES)[number] }) => segment.mode === "SHUTTLE";
 export const ACCESS_PRICE_SOURCES = ["ESTIMATE", "GOOGLE_FLIGHTS", "MISSING"] as const;
 export type AccessPriceSource = (typeof ACCESS_PRICE_SOURCES)[number];
 
@@ -185,7 +187,7 @@ export function resolveMissingPriceChips(input: {
   const allSegments = [...(input.accessLeg?.outbound ?? []), ...(input.accessLeg?.return ?? [])];
   const usedModes = new Set<(typeof ACCESS_MODES)[number]>(allSegments.map((s) => s.mode));
   const missingSegments = allSegments.filter(
-    (s) => s.priceSource === "MISSING" || s.priceVndPerPerson <= 0,
+    (s) => !isSelfPaidSegment(s) && (s.priceSource === "MISSING" || s.priceVndPerPerson <= 0),
   );
   const missingModes = new Set<(typeof ACCESS_MODES)[number]>(missingSegments.map((s) => s.mode));
 
@@ -257,8 +259,8 @@ export function collectMissingPriceSegments(
   outbound: readonly AccessLegPart["outbound"][number][],
   ret: readonly AccessLegPart["return"][number][],
 ): string[] {
-  const missingOut = outbound.filter(s => s.priceVndPerPerson <= 0 || s.priceSource === "MISSING");
-  const missingRet = ret.filter(s => s.priceVndPerPerson <= 0 || s.priceSource === "MISSING");
+  const missingOut = outbound.filter(s => !isSelfPaidSegment(s) && (s.priceVndPerPerson <= 0 || s.priceSource === "MISSING"));
+  const missingRet = ret.filter(s => !isSelfPaidSegment(s) && (s.priceVndPerPerson <= 0 || s.priceSource === "MISSING"));
   const usedRet = new Set<number>();
   const labels: string[] = [];
   for (const seg of missingOut) {
@@ -438,7 +440,7 @@ export function buildAccessLeg(
   const ret = enrich(rawReturn, returnFlightVnd);
   const missingPriceSegments = collectMissingPriceSegments(outbound, ret);
   const minutes = (segments: AccessLegPart["outbound"]) => segments.reduce((sum, segment) => sum + segment.durationMinutes, 0);
-  const price = [...outbound, ...ret].reduce((sum, segment) => sum + segment.priceVndPerPerson, 0);
+  const price = [...outbound, ...ret].filter(segment => !isSelfPaidSegment(segment)).reduce((sum, segment) => sum + segment.priceVndPerPerson, 0);
   const lateReturnAdvisory = options?.lateReturnAdvisory?.trim() || previousAccessLeg?.lateReturnAdvisory?.trim() || undefined;
   return {
     id: nextAccessLegId(),

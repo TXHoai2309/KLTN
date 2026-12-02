@@ -6,6 +6,7 @@ import {
   buildAccessDirectionSchedule,
   collectAccessLegWarnings,
   formatDurationVi,
+  isSelfPaidSegment,
   type AccessLegPart,
 } from "@/modules/tripsage-chat/tripsage-access-leg";
 import { formatVnd } from "@/modules/tripsage-chat/tripsage-cost";
@@ -52,6 +53,7 @@ function AccessBookingLinksRow({ links }: { links: readonly ExternalBookingLink[
 }
 
 function segmentPriceLabel(segment: AccessLegPart["outbound"][number]): string {
+  if (isSelfPaidSegment(segment)) return "tự túc, không tính vào chi phí";
   if (segment.priceVndPerPerson === 0 || segment.priceSource === "MISSING") return "chưa có giá tham khảo";
   if (segment.priceSource === "GOOGLE_FLIGHTS") {
     const dateSuffix = segment.priceLookupDate ? ` ngày ${formatDate(segment.priceLookupDate)}` : "";
