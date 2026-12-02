@@ -11,13 +11,14 @@ import { getServerCrawlerStore } from "../crawler/crawler-server";
 import { createPetrolimexFuelPrice, createSnapshotFuelPriceLookup } from "../tripsage-chat/tripsage-fuel-price";
 import { estimateTripCost, type CostDeps } from "./trip-cost";
 import { tripCostRequestSchema } from "./trip-cost-contract";
-import { crawledHomestayNightly } from "./trip-cost-lodging";
+import { crawledChosenHomestayNightly, crawledHomestayNightly } from "./trip-cost-lodging";
 import { crawledMotorbikeRental } from "./trip-cost-rentals";
 
 const fuel = createPetrolimexFuelPrice();
 const crawledFuel = createSnapshotFuelPriceLookup({ store: () => getServerCrawlerStore() });
 // Crawled data only: no SerpAPI quota is spent on the estimate.
 const lodgingNightly = crawledHomestayNightly(() => getServerCrawlerStore());
+const chosenLodgingNightly = crawledChosenHomestayNightly(() => getServerCrawlerStore());
 const motorbikeRentalHaGiang = crawledMotorbikeRental(() => getServerCrawlerStore());
 const LOOKUP_TIMEOUT_MS = 6_000;
 
@@ -26,6 +27,7 @@ function costDependencies(): CostDeps {
     fuel: signal => fuel(signal),
     fuelFallback: signal => crawledFuel(signal),
     lodgingNightly,
+    chosenLodgingNightly,
     motorbikeRentalHaGiang,
     destinations: ids => db.destination.findMany({
       where: { id: { in: [...ids] }, deletedAt: null },

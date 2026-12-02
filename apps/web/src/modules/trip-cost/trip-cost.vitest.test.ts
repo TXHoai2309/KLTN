@@ -49,7 +49,7 @@ describe("estimateTripCost on an itinerary", () => {
     expect(lodging1).toMatchObject({ amountVnd: 1_000_000, source: "Homestay KLTN thu thập", fetchedAt: "2026-12-02", basis: expect.stringContaining("5 homestay") });
     expect(estimate.items.find(item => item.id === "lodging-3")).toBeUndefined();
     expect(estimate.items.find(item => item.id === "food-2")).toMatchObject({ amountVnd: 4 * 270_000, source: expect.stringContaining("tham khảo") });
-    expect(estimate.items.find(item => item.id === "tickets-2")).toMatchObject({ amountVnd: 100_000, source: expect.stringContaining("quản trị") });
+    expect(estimate.items.find(item => item.id === "tickets-2")).toMatchObject({ amountVnd: 100_000, source: "Bảng giá tham khảo" });
     expect(estimate.items.find(item => item.id === "tickets-1")).toMatchObject({ amountVnd: 0 });
     expect(estimate.items.find(item => item.id === "rental-1")).toBeUndefined();
     expect(estimate.totalVnd).toBe(estimate.items.reduce((sum, item) => sum + (item.amountVnd ?? 0), 0));
@@ -57,7 +57,8 @@ describe("estimateTripCost on an itinerary", () => {
   it("counts a stop with no ticket entered as free, and says so", async () => {
     const estimate = await estimateTripCost(request({ plan: { days: [{ day: 1, distanceKm: 100, destinationIds: ["d2", "d4"] }] } }), deps());
     const tickets = estimate.items.find(item => item.id === "tickets-1")!;
-    expect(tickets).toMatchObject({ amountVnd: 4 * 25_000, basis: expect.stringContaining("chưa có thông tin: Dốc Thẩm Mã") });
+    expect(tickets).toMatchObject({ amountVnd: 4 * 25_000, basis: expect.stringContaining("miễn phí: Dốc Thẩm Mã") });
+    expect(tickets.basis).not.toContain("chưa có thông tin");
     expect(estimate.missing.some(item => item.startsWith("Vé"))).toBe(false);
   });
   it("never counts a missing price as 0 and names what is missing", async () => {
@@ -66,19 +67,42 @@ describe("estimateTripCost on an itinerary", () => {
     expect(estimate.items.find(item => item.id === "tickets-3")!.amountVnd).toBeNull();
     expect(estimate.missing).toEqual(expect.arrayContaining([expect.stringContaining("Xăng Ngày 3"), expect.stringContaining("Vé: 1 điểm chưa có giá (Ngày 3)")]));
   });
-  it("marks lodging as missing when no priced homestay is near, with the reference figure only as a hint", async () => {
+  it("uses the segment's reference rate, said plainly, when too few priced homestays are near", async () => {
     const estimate = await estimateTripCost(request({ plan }), deps({ lodgingNightly: async () => null }));
     const lodging = estimate.items.find(item => item.id === "lodging-1")!;
-    expect(lodging.amountVnd).toBeNull();
-    expect(lodging.referenceVnd).toBe(2 * 350_000);
-    expect(estimate.missing).toEqual(expect.arrayContaining([expect.stringContaining("Lưu trú đêm 1")]));
+    expect(lodging).toMatchObject({ amountVnd: 2 * 350_000, source: "Bảng giá tham khảo", basis: expect.stringContaining("giá tham khảo") });
+    expect(estimate.missing.some(item => item.includes("Lưu trú"))).toBe(false);
+  });
+  it("prices a night from the homestay the traveler chose, and the area elsewhere", async () => {
+    const chosenLodgingNightly = vi.fn<NonNullable<CostDeps["chosenLodgingNightly"]>>(async () => ({ perNightVnd: 300_000, name: "Nhà của Pao", asOf: "2026-12-03", source: "Giá homestay đã thu thập" }));
+    const estimate = await estimateTripCost(request({ plan: { ...plan, chosenLodgings: [{ nightIndex: 1, placeId: "crawled:lodging:dong-van:pao" }] } }), deps({ chosenLodgingNightly }));
+    expect(chosenLodgingNightly).toHaveBeenCalledWith({ placeId: "crawled:lodging:dong-van:pao", tier: "STANDARD" }, expect.anything());
+    expect(estimate.items.find(item => item.id === "lodging-1")).toMatchObject({ amountVnd: 2 * 300_000, basis: expect.stringContaining("Nhà của Pao, nơi bạn đã chọn") });
+    expect(estimate.items.find(item => item.id === "lodging-2")).toMatchObject({ amountVnd: 2 * 500_000, basis: expect.stringContaining("5 homestay") });
+  });
+  it("falls back to the area price when the chosen homestay has none", async () => {
+    const estimate = await estimateTripCost(request({ plan: { ...plan, chosenLodgings: [{ nightIndex: 1, placeId: "crawled:lodging:x" }] } }), deps({ chosenLodgingNightly: async () => null }));
+    expect(estimate.items.find(item => item.id === "lodging-1")).toMatchObject({ amountVnd: 2 * 500_000 });
+  });
+  it("lists each day in trip order and rounds fuel to the nearest 1.000đ", async () => {
+    const accessLeg = {
+      hubName: "TP Hà Giang (bến xe phía Nam)", homeCity: "Hà Nội", travelers: 1, outboundMinutes: 420, returnMinutes: 420, totalVnd: 325_000,
+      outbound: [{ mode: "SLEEPER_BUS" as const, from: "Hà Nội", to: "TP Hà Giang", durationMinutes: 420, priceVndPerPerson: 325_000, priceSource: "ESTIMATE" as const }],
+      return: [{ mode: "SLEEPER_BUS" as const, from: "TP Hà Giang", to: "Hà Nội", durationMinutes: 420, priceVndPerPerson: 325_000, priceSource: "ESTIMATE" as const }],
+    };
+    const odd = { days: [{ day: 1, distanceKm: 122, destinationIds: ["d1"] }, { day: 2, distanceKm: 50, destinationIds: [] }, { day: 3, distanceKm: 80, destinationIds: [] }], accessLeg };
+    const estimate = await estimateTripCost(request({ plan: odd, journey: { origin: haGiangCityHubOrigin(), departureMinute: 300, returnDepartureMinute: null, wayToHaGiang: "COACH" } }), deps({ fuel: async () => ({ ...FUEL, vndPerLiter: 18_750 }) }));
+    expect(estimate.items.filter(item => item.day === 1).map(item => item.id)).toEqual(["access-out-0", "rental-1", "fuel-1", "tickets-1", "food-1", "lodging-1", "parking-1"]);
+    expect(estimate.items.filter(item => item.day === 3).map(item => item.id).at(-1)).toBe("access-back-0");
+    // 122 km × 2.5 L/100 km × 18.750đ × 2 bikes = 114.375đ
+    expect(estimate.items.find(item => item.id === "fuel-1")!.amountVnd).toBe(114_000);
   });
   it("gives up on a lookup that times out instead of blocking", async () => {
     const hang = () => new Promise<never>(() => {});
     const started = Date.now();
     const estimate = await estimateTripCost(request({ plan }), deps({ lodgingNightly: hang, fuel: hang }));
     expect(Date.now() - started).toBeLessThan(2_000);
-    expect(estimate.items.filter(item => item.category === "lodging").every(item => item.amountVnd === null)).toBe(true);
+    expect(estimate.items.filter(item => item.category === "lodging").every(item => item.source === "Bảng giá tham khảo")).toBe(true);
     expect(estimate.items.filter(item => item.id.startsWith("fuel")).every(item => item.amountVnd === null)).toBe(true);
     expect(estimate.missing.length).toBeGreaterThan(0);
   });

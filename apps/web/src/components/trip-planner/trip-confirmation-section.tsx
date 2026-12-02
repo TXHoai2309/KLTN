@@ -204,8 +204,11 @@ export function TripConfirmationSection({
   // Bước 3: the cost follows the same checked legs (km per day) once the preview of this proposal is back.
   const costBase = useMemo(() => {
     if (!proposal || preview.signature !== signature || preview.kind === "loading") return null;
-    return { requirement: result.requirement, plan: { days: costPlanDays(proposal.days, preview.kind === "ready" ? preview.legs : null), accessLeg: result.accessLeg ?? null } };
-  }, [proposal, preview, signature, result.requirement, result.accessLeg]);
+    return { requirement: result.requirement, plan: {
+      days: costPlanDays(proposal.days, preview.kind === "ready" ? preview.legs : null), accessLeg: result.accessLeg ?? null,
+      chosenLodgings: chosenLodgings.map(({ nightIndex, placeId }) => ({ nightIndex, placeId })),
+    } };
+  }, [proposal, preview, signature, result.requirement, result.accessLeg, chosenLodgings]);
   const canConfirm = isValidationReady && manualSaveReadiness({ validation: preview.validation, unchecked, acknowledged });
   const placeNames = new Map(result.days.flatMap(day => day.stops.map(stop => [stop.destination.id, stop.destination.name] as const)));
   const canSave = Boolean(proposal) && canConfirm && !disabled && saveState !== "pending" && saveState !== "success";

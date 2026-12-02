@@ -31,7 +31,8 @@ export function crawledMotorbikeRental(store: () => CrawlerStore | null): NonNul
     });
     const median = medianMotorbikeRental(active.data.items, active.excludedKeys);
     if (!median) return null;
-    const asOf = active.crawledAt.slice(0, 10);
-    return { ...median, asOf, source: `Cửa hàng thuê xe KLTN thu thập (cập nhật ${formatVietnamDateDdMmYyyy(active.crawledAt)})` };
+    // The snapshot's day in Vietnam: the one date the cost panel shows.
+    const asOf = formatVietnamDateDdMmYyyy(active.crawledAt).split("/").reverse().join("-");
+    return { ...median, asOf, source: "Giá thuê xe đã thu thập" };
   };
 }

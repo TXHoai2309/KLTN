@@ -49,9 +49,9 @@ function ItemRow({ item }: { item: CostItem }) {
         <strong className={item.amountVnd === null ? "trip-cost-missing" : undefined}>{item.amountVnd === null ? "chưa có dữ liệu" : vnd(item.amountVnd)}</strong>
       </div>
       <p className="trip-cost-item-basis">
-        {item.basis}{item.referenceVnd !== undefined ? ` (không cộng vào tổng)` : ""}
+        {item.basis}
         <br />
-        Nguồn: {item.source}{at ? ` · ${at}` : ""}
+        Nguồn: {item.source}{at ? ` · cập nhật ${at}` : ""}
       </p>
     </li>
   );
