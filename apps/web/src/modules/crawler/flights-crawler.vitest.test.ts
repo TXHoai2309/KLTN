@@ -16,8 +16,10 @@ import {
   crawledFlightsCatalogSchema,
   FLIGHT_CORRIDORS,
   FLIGHT_ORIGIN_CODES,
+  getPreCrawlMonths,
 } from "./flights-contract";
 import { computeLowestAllInFlightTotalVnd, createCrawledFlightLookup } from "./flights-lookup";
+import { parseBestPriceMonthlyCalendarJson } from "./flights-monthly-calendar";
 import { parseBestPriceFlightHtml } from "./flights-parser";
 import { createTripsageExtraTools, type PriorFlightLookupRecord } from "../tripsage-chat/tripsage-extra-tools";
 import { parseTripsageChatPriorFlightLookups } from "../tripsage-chat/tripsage-chat-service";
@@ -215,5 +217,167 @@ describe("FLIGHTS 8-airport crawler, honest fare cards & cost injection (Ticket 
     expect(hpBus.missingPriceSegments).toBeUndefined();
     expect(hpBus.outbound[0]!.priceSource).toBe("ESTIMATE");
     expect(hpBus.outbound[0]!.durationMinutes).toBeGreaterThanOrEqual(400);
+  });
+
+  it("computes >= 60-day pre-crawl months and parses BestPrice monthly JSON cleanly", () => {
+    expect(getPreCrawlMonths(new Date("2026-12-02T00:00:00.000Z"))).toEqual(["2026-12", "2027-01"]);
+    expect(getPreCrawlMonths(new Date("2026-12-20T00:00:00.000Z"))).toEqual(["2026-12", "2027-01", "2027-02"]);
+
+    const parsed = parseBestPriceMonthlyCalendarJson(
+      {
+        data_depart: {
+          "10042027": { Airline: "VJ", FlightNumber: "VJ-154", price_last: 490_000, Date: "10/04/2027", is_price_min: 1 },
+          "24042027": { Airline: "VU", FlightNumber: "VU-194", price_last: 1_518_000, Date: "24/04/2027", is_price_min: "" },
+          wrongMonth: { Airline: "VN", FlightNumber: "VN-200", price_last: 1_200_000, Date: "01/05/2027" },
+        },
+      },
+      "2027-04",
+      "2026-12-02T10:00:00.000Z",
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed!.yearMonth).toBe("2027-04");
+    expect(parsed!.days).toHaveLength(2);
+    expect(parsed!.days[0]).toMatchObject({
+      date: "2027-04-10",
+      baseFareVnd: 490_000,
+      airline: "Vietjet Air",
+      flightNumber: "VJ-154",
+      isMonthLowest: true,
+      taxesIncluded: false,
+    });
+    expect(parsed!.days[1]).toMatchObject({
+      date: "2027-04-24",
+      baseFareVnd: 1_518_000,
+      airline: "Vietravel Airlines",
+      taxesIncluded: false,
+    });
+  });
+
+  it("uses Hybrid Tier 1 (60-day pre-crawled) instantly and Tier 2 (on-demand singleflight + 24h DB cache) beyond 60 days", async () => {
+    const fixedNow = new Date("2026-12-02T10:00:00.000Z");
+    const store = createInMemoryCrawlerStore({ now: () => fixedNow });
+    const lock = await store.acquireRunLock({ target: "FLIGHTS", trigger: "ADMIN" });
+    expect(lock.ok).toBe(true);
+    if (!lock.ok) return;
+
+    // Seed snapshot with pre-crawled 2026-12 & 2027-01 on SGN
+    const seededCatalog = {
+      ...CRAWLED_FLIGHTS_CATALOG,
+      corridors: CRAWLED_FLIGHTS_CATALOG.corridors.map(c =>
+        c.originCode === "SGN"
+          ? {
+              ...c,
+              monthlyCalendars: [
+                {
+                  yearMonth: "2027-01",
+                  fetchedAt: fixedNow.toISOString(),
+                  days: [
+                    { date: "2027-01-10", baseFareVnd: 890_000, airline: "Vietjet Air", taxesIncluded: false as const },
+                    { date: "2027-01-24", baseFareVnd: 1_518_000, airline: "Vietravel Airlines", taxesIncluded: false as const },
+                  ],
+                },
+              ],
+            }
+          : c,
+      ),
+    };
+    await store.publishSnapshot({
+      kind: "FLIGHTS",
+      jobId: lock.job.id,
+      payload: seededCatalog,
+      schema: crawledFlightsCatalogSchema,
+      sourceCount: 8,
+      itemCount: 8,
+      carriedForwardSources: 0,
+      crawledAt: fixedNow.toISOString(),
+    });
+
+    const fetchSpy = vi.fn(async ({ yearMonth }: { originCode: string; destinationCode: string; yearMonth: string }) => {
+      await new Promise(resolve => setTimeout(resolve, 20));
+      return {
+        sourceUrl: `https://www.bestprice.vn/ajax-get-flight-cheapest.html?month=${yearMonth}`,
+        calendar: {
+          yearMonth,
+          fetchedAt: fixedNow.toISOString(),
+          days: [
+            { date: `${yearMonth}-10`, baseFareVnd: 490_000, airline: "Vietjet Air", taxesIncluded: false as const },
+            { date: `${yearMonth}-24`, baseFareVnd: 790_000, airline: "Vietnam Airlines", taxesIncluded: false as const },
+          ],
+        },
+      };
+    });
+
+    const lookup = createCrawledFlightLookup({
+      store,
+      monthFetcher: fetchSpy,
+      now: () => fixedNow,
+    });
+
+    // 1) Tier 1: inside 60-day pre-crawled month -> 0 on-demand fetches!
+    const preHit = await lookup({ origin: "SGN", destination: "HAN", departureDate: "2027-01-24", adults: 1 });
+    expect(preHit.status).toBe("RESULTS");
+    if (preHit.status === "RESULTS") {
+      expect(preHit.fareTable?.selectedDepartDateFloor).toMatchObject({
+        date: "2027-01-24",
+        baseFareVnd: 1_518_000,
+        airline: "Vietravel Airlines",
+        monthMinVnd: 890_000,
+        source: "PRE_CRAWLED",
+        taxesIncluded: false,
+      });
+    }
+    expect(fetchSpy).toHaveBeenCalledTimes(0);
+
+    // 2) Tier 2 + Singleflight: 4 concurrent queries for 2027-04 (> 60 days) -> ONLY 1 fetch!
+    const concurrent = await Promise.all([
+      lookup({ origin: "SGN", destination: "HAN", departureDate: "2027-04-10", adults: 1 }),
+      lookup({ origin: "SGN", destination: "HAN", departureDate: "2027-04-10", adults: 2 }),
+      lookup({ origin: "SGN", destination: "HAN", departureDate: "2027-04-24", adults: 1 }),
+      lookup({ origin: "SGN", destination: "HAN", departureDate: "2027-04-24", adults: 1 }),
+    ]);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const firstApril = concurrent[0]!;
+    expect(firstApril.status).toBe("RESULTS");
+    if (firstApril.status === "RESULTS") {
+      expect(firstApril.fareTable?.selectedDepartDateFloor).toMatchObject({
+        date: "2027-04-10",
+        baseFareVnd: 490_000,
+        airline: "Vietjet Air",
+        source: "ON_DEMAND_LIVE",
+        taxesIncluded: false,
+      });
+      // All-in budget fare MUST remain based on airlineFares, never tax-excluded 490k!
+      expect(firstApril.fareTable?.lowestAllInTotalVnd).toBeGreaterThan(1_000_000);
+    }
+
+    // 3) New lookup instance with empty memory cache -> hits persisted 24h DB cache (0 extra fetches)!
+    const secondInstance = createCrawledFlightLookup({
+      store,
+      monthFetcher: fetchSpy,
+      now: () => new Date(fixedNow.getTime() + 60 * 60 * 1000), // +1 hour (< 24h TTL)
+    });
+    const cachedHit = await secondInstance({ origin: "SGN", destination: "HAN", departureDate: "2027-04-24", adults: 1 });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(cachedHit.status).toBe("RESULTS");
+    if (cachedHit.status === "RESULTS") {
+      expect(cachedHit.fareTable?.selectedDepartDateFloor).toMatchObject({
+        date: "2027-04-24",
+        baseFareVnd: 790_000,
+        airline: "Vietnam Airlines",
+        source: "ON_DEMAND_CACHED",
+      });
+    }
+
+    // 4) Prune removes expired cache rows after 24h TTL
+    const pruned = await store.pruneExpiredFlightMonthCache!(new Date(fixedNow.getTime() + 25 * 60 * 60 * 1000));
+    expect(pruned).toBe(1);
+    expect(
+      await store.getFlightMonthCache!({
+        originCode: "SGN",
+        destinationCode: "HAN",
+        yearMonth: "2027-04",
+        now: new Date(fixedNow.getTime() + 25 * 60 * 60 * 1000),
+      }),
+    ).toBeNull();
   });
 });

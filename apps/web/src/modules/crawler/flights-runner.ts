@@ -7,10 +7,13 @@ import type { CrawlerSourceAuditRow, CrawlerSourceDefinition } from "./crawler-c
 import {
   FLIGHT_CORRIDORS,
   crawledFlightsCatalogSchema,
+  getPreCrawlMonths,
   type CrawledFlightCorridor,
   type CrawledFlightsCatalog,
+  type CrawledMonthlyCalendar,
   type FlightCorridorDefinition,
 } from "./flights-contract";
+import { fetchBestPriceMonthlyCalendar } from "./flights-monthly-calendar";
 import { parseBestPriceFlightHtml } from "./flights-parser";
 
 export type FlightSourceDefinition = {
@@ -50,13 +53,16 @@ export async function runFlightsCrawl(options: {
   fetcher?: PoliteFetcher;
   disabledSourceKeys?: ReadonlySet<string>;
   previousCatalog?: CrawledFlightsCatalog | null;
+  /** Override target `YYYY-MM` months to pre-crawl (defaults to 60-day horizon from `now`). Pass `[]` to skip monthly calls in unit tests. */
+  preCrawlMonths?: readonly string[];
   onEvent?: (event: FetcherLogEvent) => void;
   onProgress?: (completed: number, total: number, detail: string) => void;
   now?: () => Date;
 } = {}): Promise<FlightCrawlRunResult> {
   const now = options.now ?? (() => new Date());
   const generatedAt = now().toISOString();
-  const fetcher = options.fetcher ?? new PoliteFetcher({ minDelayMs: 900, timeoutMs: 15_000, onEvent: options.onEvent });
+  const targetMonths = options.preCrawlMonths ?? getPreCrawlMonths(now());
+  const fetcher = options.fetcher ?? new PoliteFetcher({ minDelayMs: 2200, timeoutMs: 15_000, onEvent: options.onEvent });
   const disabled = options.disabledSourceKeys ?? new Set<string>();
   const totalSources = FLIGHT_SOURCE_DEFINITIONS.length;
   let completedSources = 0;
@@ -109,7 +115,43 @@ export async function runFlightsCrawl(options: {
         fetchedAt: generatedAt,
       });
       if (parsed) {
-        corridorsByCode.set(parsed.originCode, parsed);
+        const prevCalendars = new Map<string, CrawledMonthlyCalendar>();
+        for (const cal of previousBySource.get(source.sourceKey)?.monthlyCalendars ?? []) {
+          prevCalendars.set(cal.yearMonth, cal);
+        }
+        const embeddedByMonth = new Map<string, CrawledMonthlyCalendar>();
+        for (const cal of parsed.monthlyCalendars ?? []) {
+          embeddedByMonth.set(cal.yearMonth, cal);
+        }
+        const monthlyCalendars: CrawledMonthlyCalendar[] = [];
+        for (const yearMonth of targetMonths) {
+          const embedded = embeddedByMonth.get(yearMonth);
+          if (embedded && embedded.days.length >= 15) {
+            monthlyCalendars.push(embedded);
+            continue;
+          }
+          const monthRes = await fetchBestPriceMonthlyCalendar({
+            fetcher,
+            originCode: parsed.originCode,
+            destinationCode: parsed.destinationCode,
+            yearMonth,
+            now,
+          });
+          if (monthRes) {
+            monthlyCalendars.push(monthRes.calendar);
+          } else if (embedded) {
+            monthlyCalendars.push(embedded);
+          } else {
+            const carried = prevCalendars.get(yearMonth);
+            if (carried) monthlyCalendars.push(carried);
+          }
+        }
+        const totalCalendarDays = monthlyCalendars.reduce((sum, cal) => sum + cal.days.length, 0);
+        const enriched: CrawledFlightCorridor = {
+          ...parsed,
+          monthlyCalendars,
+        };
+        corridorsByCode.set(enriched.originCode, enriched);
         sourcesOk += 1;
         audit.push({
           sourceKey: source.sourceKey,
@@ -121,11 +163,11 @@ export async function runFlightsCrawl(options: {
           httpStatus: res.httpStatus,
           fetchedAt: generatedAt,
           contentHash: res.contentHash,
-          extractedCount: parsed.airlineFares.length,
+          extractedCount: enriched.airlineFares.length,
           carriedForward: false,
-          detail: `${parsed.originCode}→HAN: ${parsed.airlineFares.length} hãng, ${parsed.calendarDailyFloors.length} ngày sàn`,
+          detail: `${enriched.originCode}→HAN: ${enriched.airlineFares.length} hãng, ${totalCalendarDays > 0 ? `${totalCalendarDays} ngày (${monthlyCalendars.map(c => c.yearMonth).join(", ")})` : `${enriched.calendarDailyFloors.length} ngày sàn`}`,
         });
-        tick(`${parsed.originCode}→HAN: ${parsed.airlineFares.length} hãng`);
+        tick(`${enriched.originCode}→HAN: ${enriched.airlineFares.length} hãng (${monthlyCalendars.length} tháng)`);
         return;
       }
     }

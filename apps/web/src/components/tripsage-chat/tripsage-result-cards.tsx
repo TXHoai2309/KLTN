@@ -199,6 +199,26 @@ function FlightsCard({ data, pins }: { data: FlightsPart; pins?: PinControl }) {
           )}
           {" · "}Cập nhật {fareTable.crawledAt}
         </p>
+        {fareTable.selectedDepartDateFloor && (
+          <p className={styles.detail}>
+            <strong>Ngày đi {dateLabel(fareTable.selectedDepartDateFloor.date)}:</strong> giá đáy tham khảo từ{" "}
+            <strong>{money(fareTable.selectedDepartDateFloor.baseFareVnd, "VND")}</strong>
+            {fareTable.selectedDepartDateFloor.airline && ` (${fareTable.selectedDepartDateFloor.airline})`}
+            {" · "}chưa gồm thuế phí
+            {fareTable.selectedDepartDateFloor.monthMinVnd != null &&
+              fareTable.selectedDepartDateFloor.monthMinVnd < fareTable.selectedDepartDateFloor.baseFareVnd && (
+                <> · thấp nhất tháng từ {money(fareTable.selectedDepartDateFloor.monthMinVnd, "VND")}</>
+              )}
+          </p>
+        )}
+        {fareTable.selectedReturnDateFloor && (
+          <p className={styles.detail}>
+            <strong>Ngày về {dateLabel(fareTable.selectedReturnDateFloor.date)}:</strong> giá đáy tham khảo từ{" "}
+            <strong>{money(fareTable.selectedReturnDateFloor.baseFareVnd, "VND")}</strong>
+            {fareTable.selectedReturnDateFloor.airline && ` (${fareTable.selectedReturnDateFloor.airline})`}
+            {" · "}chưa gồm thuế phí
+          </p>
+        )}
         {fareTable.isStale && (
           <p className={styles.detail}>
             Giá vé máy bay tham khảo có thể đã cũ (&gt; 3 ngày), hãy kiểm tra giá trực tiếp trước khi đặt.
@@ -237,8 +257,9 @@ function FlightsCard({ data, pins }: { data: FlightsPart; pins?: PinControl }) {
             </p>
             <ul className={styles.rows} aria-label="Giá sàn theo ngày chưa gồm thuế phí">
               {floors.slice(0, 10).map(item => (
-                <li key={item.dayOfMonth}>
-                  Ngày {item.dayOfMonth}: {money(item.baseFareVnd, "VND")} (chưa gồm thuế phí)
+                <li key={item.date ?? item.dayOfMonth}>
+                  {item.date ? `Ngày ${dateLabel(item.date)}` : `Ngày ${item.dayOfMonth}`}: {money(item.baseFareVnd, "VND")}
+                  {item.airline ? ` · ${item.airline}` : ""} (chưa gồm thuế phí)
                 </li>
               ))}
             </ul>

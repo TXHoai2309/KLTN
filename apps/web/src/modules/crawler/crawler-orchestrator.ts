@@ -243,12 +243,15 @@ export async function getSnapshotInspection(options: {
   now?: () => Date;
 }) {
   const current = (options.now ?? (() => new Date()))();
-  const [retained, exclusions, selected] = await Promise.all([
+  const [retained, exclusions, selected, flightMonthCaches] = await Promise.all([
     options.store.listSnapshots(options.kind, 10),
     options.store.listExclusions(options.kind),
     options.version != null
       ? options.store.getSnapshotByVersion(options.kind, options.version)
       : options.store.getActiveSnapshot(options.kind),
+    options.kind === "FLIGHTS" && options.store.listFlightMonthCache
+      ? options.store.listFlightMonthCache(current)
+      : Promise.resolve([]),
   ]);
 
   const fallback = staticFallbackForKind(options.kind);
@@ -267,6 +270,7 @@ export async function getSnapshotInspection(options: {
     staleness: computeCatalogStaleness(options.kind, crawledAt, current),
     payload: selected?.payload ?? fallback.payload,
     exclusions,
+    flightMonthCaches,
     retainedSnapshots: retained
       .sort((a, b) => b.version - a.version)
       .map(s => ({
@@ -486,6 +490,10 @@ export async function executeCrawlJob(options: {
           res.sourceAudit,
           res.carriedForwardSources,
         );
+        const prunedCacheCount = await options.store.pruneExpiredFlightMonthCache?.(now()).catch(() => 0);
+        if (prunedCacheCount && prunedCacheCount > 0) {
+          pushLog("info", `Đã dọn ${prunedCacheCount} bản ghi cache lịch vé máy bay quá hạn.`, "FLIGHTS");
+        }
       } else if (kind === "DINING") {
         const prevParsed = prevSnap ? crawledDiningCatalogSchema.safeParse(prevSnap.payload) : null;
         const res = await runDiningCrawl({

@@ -42,7 +42,20 @@ const crawledAirlineFarePartSchema = z.strictObject({
 
 const crawledDailyFloorPartSchema = z.strictObject({
   dayOfMonth: z.number().int().min(1).max(31),
+  date: date.optional(),
   baseFareVnd: z.number().int().min(50_000).max(20_000_000),
+  airline: z.string().min(1).max(80).nullable().optional(),
+});
+
+const crawledSelectedDateFloorPartSchema = z.strictObject({
+  date,
+  baseFareVnd: z.number().int().min(50_000).max(20_000_000),
+  airline: z.string().min(1).max(80).nullable().optional(),
+  flightNumber: z.string().min(2).max(24).nullable().optional(),
+  monthMinVnd: z.number().int().min(50_000).max(20_000_000).nullable().optional(),
+  monthMaxVnd: z.number().int().min(50_000).max(20_000_000).nullable().optional(),
+  source: z.enum(["PRE_CRAWLED", "ON_DEMAND_CACHED", "ON_DEMAND_LIVE"]).optional(),
+  taxesIncluded: z.literal(false),
 });
 
 const crawledFlightFareTableSchema = z.strictObject({
@@ -56,6 +69,9 @@ const crawledFlightFareTableSchema = z.strictObject({
   latestDepartWindow: z.string().min(1).max(32).nullable().optional(),
   airlines: z.array(crawledAirlineFarePartSchema).min(1).max(12),
   dailyFloorsExclTax: z.array(crawledDailyFloorPartSchema).max(31).optional(),
+  selectedDepartDateFloor: crawledSelectedDateFloorPartSchema.nullable().optional(),
+  selectedReturnDateFloor: crawledSelectedDateFloorPartSchema.nullable().optional(),
+  preCrawledMonths: z.array(z.string().regex(/^\d{4}-\d{2}$/u)).max(12).optional(),
   lowestAllInTotalVnd: z.number().int().min(100_000).max(500_000_000).nullable(),
   crawledAt: z.string().min(1).max(32),
   isStale: z.boolean(),

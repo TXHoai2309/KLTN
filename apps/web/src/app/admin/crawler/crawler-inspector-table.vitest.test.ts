@@ -82,6 +82,9 @@ describe("CrawlerInspectorTable per-domain column separation", () => {
     expect(html).toContain("Vietjet Air");
     expect(html).toContain("Vietnam Airlines");
     expect(html).toContain("Ẩn tuyến");
+    expect(html).toContain("Bảng giá theo hãng");
+    expect(html).toContain("Lịch giá 60 ngày");
+    expect(html).toContain("Cache On-Demand");
   });
 
   it("renders DINING with dedicated openingHours, specialties, price, phone columns and no false Bắc Mê Đồng Văn rows", () => {
