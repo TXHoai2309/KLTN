@@ -74,10 +74,10 @@ describe("applying the edited draft to the plan shown above", () => {
   });
 });
 
-describe("'Lưu thay đổi' in the editor", () => {
+describe("'Lưu tạm' in the editor", () => {
   it("waits for the check, refuses while errors remain, and allows otherwise", () => {
     expect(draftApplyBlocked(null)).toBe("Đang kiểm tra lại bản sửa…");
-    expect(draftApplyBlocked(validation([{ status: "VIOLATION" }, { status: "VIOLATION" }]))).toBe("Chưa cập nhật được: còn 2 lỗi (đánh dấu đỏ). Sửa xong rồi bấm “Lưu thay đổi”.");
+    expect(draftApplyBlocked(validation([{ status: "VIOLATION" }, { status: "VIOLATION" }]))).toBe("Chưa cập nhật được: còn 2 lỗi (đánh dấu đỏ). Sửa xong rồi bấm “Lưu tạm”.");
     expect(draftApplyBlocked(validation())).toBeNull();
   });
 });

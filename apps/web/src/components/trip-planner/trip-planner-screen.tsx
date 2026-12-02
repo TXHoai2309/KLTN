@@ -64,7 +64,7 @@ export function TripPlannerScreen({
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [validationSheetOpen, setValidationSheetOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<"itinerary" | "map">("itinerary");
-  // The traveler's edits after "Lưu thay đổi"; the timeline, tabs and map show them instead of the planner's plan.
+  // The traveler's edits after "Lưu tạm"; the timeline, tabs and map show them instead of the planner's plan.
   const [applied, setApplied] = useState<PlannerResult | null>(null);
   const view = applied ?? proposal;
 

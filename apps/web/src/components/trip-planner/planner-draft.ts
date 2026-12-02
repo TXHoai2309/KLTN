@@ -90,11 +90,11 @@ export function findingsForDay(validation: TripValidation, dayIndex: number): (V
   return [...findings, ...advisories];
 }
 
-/** Why "Lưu thay đổi" cannot update the plan above yet; null when it can. */
+/** Why "Lưu tạm" cannot update the plan above yet; null when it can. */
 export function draftApplyBlocked(validation: TripValidation | null): string | null {
   if (!validation) return "Đang kiểm tra lại bản sửa…";
   const errors = Object.values(validation.groups).flatMap(group => group.findings).filter(finding => finding.status === "VIOLATION").length;
-  return errors ? `Chưa cập nhật được: còn ${errors} lỗi (đánh dấu đỏ). Sửa xong rồi bấm “Lưu thay đổi”.` : null;
+  return errors ? `Chưa cập nhật được: còn ${errors} lỗi (đánh dấu đỏ). Sửa xong rồi bấm “Lưu tạm”.` : null;
 }
 
 /**

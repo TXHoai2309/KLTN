@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Calendar, LoaderCircle, RotateCcw, X } from "lucide-react";
+import { Calendar, LoaderCircle, RotateCcw, Save, X } from "lucide-react";
 import type { PlannerResult, PlannerStop } from "@/modules/trip-planner/planner-contract";
 import type { PublicLocation } from "@/modules/destination/public-destination-query";
 import { draftApplyBlocked, draftToDisplay } from "./planner-draft";
@@ -78,7 +78,7 @@ export function TripConfirmationSection({
   onRegenerate?: () => void;
   disabled?: boolean;
   budgetVnd?: number | null;
-  /** "Lưu thay đổi": the edited plan to show above, or null to show the planner's plan again. */
+  /** "Lưu tạm": the edited plan to show above, or null to show the planner's plan again. */
   onApply?: (shown: PlannerResult | null) => void;
 }) {
   const plan = useMemo(() => {
@@ -93,7 +93,7 @@ export function TripConfirmationSection({
   // The traveler's edited copy, when they changed something; Save and the Validator then use it instead of the planner's.
   const [draft, setDraft] = useState<TripProposal | null>(null);
   const [editing, setEditing] = useState(false);
-  // Places added in the editor, the signature of the draft last shown above, and the message next to "Lưu thay đổi".
+  // Places added in the editor, the signature of the draft last shown above, and the message next to "Lưu tạm".
   const [addedPlaces, setAddedPlaces] = useState<ReadonlyMap<string, PlannerStop["destination"]>>(new Map());
   const [appliedSignature, setAppliedSignature] = useState<string | null>(null);
   const [applyNote, setApplyNote] = useState<{ error: boolean; text: string } | null>(null);
@@ -245,7 +245,7 @@ export function TripConfirmationSection({
       <div className="planner-validation-block">
         {editing ? (
           <>
-            {unapplied && <p className="planner-draft-note" role="note">Bấm “Lưu thay đổi” để lịch phía trên hiện bản bạn đang sửa. “Lưu chuyến đi” luôn lưu bản đang sửa.</p>}
+            {unapplied && <p className="planner-draft-note" role="note">Bấm “Lưu tạm” để lịch phía trên hiện bản bạn đang sửa. “Lưu chuyến đi” luôn lưu bản đang sửa.</p>}
             <PlannerDraftEditor
               key={JSON.stringify(plan.proposal)}
               base={plan.proposal}
@@ -256,12 +256,8 @@ export function TripConfirmationSection({
               onChange={changeDraft}
               onAddPlace={addPlace}
               disabled={disabled || isLocked}
-              footer={draft ? (
-                <div className="planner-draft-apply">
-                  {applyNote && <p className={applyNote.error ? "planner-draft-error" : "planner-draft-applied"} role={applyNote.error ? "alert" : "status"}>{applyNote.text}</p>}
-                  <button type="button" className="planner-btn-primary" onClick={applyDraft} disabled={!unapplied || disabled || isLocked}>Lưu thay đổi</button>
-                </div>
-              ) : null}
+              saveButton={<button type="button" className="planner-draft-save" onClick={applyDraft} disabled={!unapplied || disabled || isLocked}><Save size={14} aria-hidden="true" /> Lưu tạm</button>}
+              notice={applyNote && <p className={applyNote.error ? "planner-draft-error" : "planner-draft-applied"} role={applyNote.error ? "alert" : "status"}>{applyNote.text}</p>}
             />
           </>
         ) : (

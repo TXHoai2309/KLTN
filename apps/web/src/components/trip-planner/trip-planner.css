@@ -2102,9 +2102,9 @@
 .planner-draft-tools button:disabled, .planner-draft-actions button:disabled, .planner-draft-add:disabled { opacity: 0.5; cursor: not-allowed; }
 .planner-draft-summary, .planner-draft-error { margin: 0; font-size: 0.875rem; }
 .planner-draft-error { color: var(--destructive); }
-.planner-draft-apply { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; padding-top: 12px; border-top: 1px solid var(--border); }
-.planner-draft-apply p { margin: 0; flex: 1 1 220px; min-width: 0; font-size: 0.875rem; }
-.planner-draft-applied { color: var(--planner-accent); }
+.planner-draft-applied { margin: 0; font-size: 0.875rem; color: var(--planner-accent); }
+.planner-draft-tools .planner-draft-save { border-color: var(--planner-accent); background: var(--planner-accent); color: light-dark(#fff, #0f1f18); font-weight: 600; }
+.planner-draft-tools .planner-draft-save:disabled { border-color: var(--border); background: transparent; color: inherit; font-weight: 400; }
 .planner-draft-fix { display: grid; gap: 6px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px; font-size: 0.875rem; }
 .planner-draft-fix ul, .planner-draft-day ol, .planner-draft-issues { margin: 0; padding-left: 18px; }
 .planner-draft-day { display: grid; gap: 8px; }

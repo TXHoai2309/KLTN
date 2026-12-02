@@ -43,7 +43,7 @@ type Fix = { candidate: EditCandidate; changes: { visitId: string; from: number;
  * caller re-runs the Validator on the result, and a time or duration the traveler typed is locked: only "Tối ưu lại giờ"
  * moves other times, after a preview, and it can be undone.
  */
-export function PlannerDraftEditor({ base, validation, legs, checking, placeNames, onChange, onAddPlace, footer, disabled = false }: {
+export function PlannerDraftEditor({ base, validation, legs, checking, placeNames, onChange, onAddPlace, saveButton, notice, disabled = false }: {
   base: TripProposal;
   validation: TripValidation | null;
   legs: readonly DraftPreviewLeg[];
@@ -52,8 +52,9 @@ export function PlannerDraftEditor({ base, validation, legs, checking, placeName
   onChange: (proposal: TripProposal | null) => void;
   /** A place added from the catalogue, so the plan above can draw it once the changes are applied. */
   onAddPlace?: (place: PublicLocation) => void;
-  /** "Lưu thay đổi" and its message, at the end of the editor. */
-  footer?: ReactNode;
+  /** "Lưu tạm", last in the toolbar, and its message under the summary. */
+  saveButton?: ReactNode;
+  notice?: ReactNode;
   disabled?: boolean;
 }) {
   const [workspace, setWorkspace] = useState(() => createWorkspaceState("draft", proposalToCandidate(base)));
@@ -118,12 +119,14 @@ export function PlannerDraftEditor({ base, validation, legs, checking, placeName
           <button type="button" onClick={redo} disabled={disabled || !workspace.redoStack.length} aria-label="Làm lại"><Redo2 size={14} aria-hidden="true" /> Làm lại</button>
           <button type="button" onClick={previewFix} disabled={disabled}><Wand2 size={14} aria-hidden="true" /> Tối ưu lại giờ</button>
           <button type="button" onClick={reset} disabled={disabled || !workspace.undoStack.length} title="Bỏ mọi chỉnh sửa, quay về lịch hệ thống đã xếp">Bỏ mọi thay đổi</button>
+          {saveButton}
         </div>
       </div>
       <p className="planner-draft-summary" role="status" aria-live="polite">
         {checking ? "Đang kiểm tra lại…" : `Tổng quãng đường ${totals.distanceKm} km · lái khoảng ${Math.floor(totals.drivingMinutes / 60)} giờ ${totals.drivingMinutes % 60} phút${totals.complete ? "" : " (còn chặng chưa có dữ liệu)"}`}
         {locked.size > 0 && ` · ${locked.size} giờ bạn đã chỉnh được giữ nguyên`}
       </p>
+      {notice}
       {error && <p role="alert" className="planner-draft-error">{error}</p>}
 
       {fix && (
@@ -205,7 +208,6 @@ export function PlannerDraftEditor({ base, validation, legs, checking, placeName
           run(() => addVisitToEditSession(session(), input.dayIndex, { visitId, destinationId: input.destination.id, startMinute: input.startMinute, plannedDurationMinutes: input.plannedDurationMinutes }).candidate, { lock: visitId });
         }}
       />
-      {footer}
     </section>
   );
 }
