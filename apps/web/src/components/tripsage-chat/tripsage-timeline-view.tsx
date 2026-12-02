@@ -43,13 +43,21 @@ const isNearbyActivity = (suggestion: TimelineSuggestion) => (suggestion.kind ==
 
 const norm = (value: string) => value.normalize("NFC").toLocaleLowerCase("vi").replace(/\s+/gu, " ").trim();
 
+function isArtificialZeroKm(place: NonNullable<TimelineSuggestion["place"]>): boolean {
+  const isApproxCentroid =
+    place.coordinatesExact === false ||
+    (place.coordinatesExact === undefined && Boolean(place.placeId?.startsWith("crawled:")));
+  return isApproxCentroid && place.distanceKm < 0.1;
+}
+
 /** Formats place metadata without duplicating the suggestion title (e.g. "Homestay A · cách khoảng 0.3 km"). */
 export function formatSuggestionPlaceMeta(title: string, place: NonNullable<TimelineSuggestion["place"]>): string {
   const sameOrIncluded = norm(title) === norm(place.name) || norm(title).includes(norm(place.name));
   const hoursSuffix = place.openingHours ? ` · ${place.openingHours}` : "";
+  const distText = isArtificialZeroKm(place) ? "cùng khu vực" : `cách khoảng ${place.distanceKm} km`;
   return sameOrIncluded
-    ? ` · cách khoảng ${place.distanceKm} km${hoursSuffix}`
-    : ` · ${place.name}, cách khoảng ${place.distanceKm} km${hoursSuffix}`;
+    ? ` · ${distText}${hoursSuffix}`
+    : ` · ${place.name}, ${distText}${hoursSuffix}`;
 }
 
 /** Builds a Place preview target from a timeline VISIT item only when valid coordinates or placeId exist. */
@@ -74,15 +82,21 @@ export function timelineItemPreviewTarget(item: TimelineItem): PlacePreviewTarge
   return null;
 }
 
-/** Builds a Place preview target from a Google Places suggestion only when a valid placeId exists. */
+/** Builds a Place preview target from a Google Places or crawled suggestion only when a valid placeId exists. */
 export function suggestionPreviewTarget(suggestion: TimelineSuggestion): PlacePreviewTarget | null {
-  const placeId = suggestion.place?.placeId;
+  const place = suggestion.place;
+  const placeId = place?.placeId;
   if (!placeId) return null;
-  const rawName = suggestion.place?.name || suggestion.title;
+  const rawName = place?.name || suggestion.title;
   const candidate: PlacePreviewTarget = {
     kind: "GOOGLE_PLACE",
     name: cleanPlaceDisplayName(rawName) || rawName,
     placeId,
+    ...(typeof place.latitude === "number" ? { latitude: place.latitude } : {}),
+    ...(typeof place.longitude === "number" ? { longitude: place.longitude } : {}),
+    ...(place.address ? { address: place.address } : {}),
+    ...(place.googleMapsUrl ? { verifiedGoogleMapsUrl: place.googleMapsUrl } : {}),
+    ...(typeof place.coordinatesExact === "boolean" ? { coordinatesExact: place.coordinatesExact } : {}),
   };
   return canPreviewPlace(candidate) ? candidate : null;
 }
@@ -284,7 +298,7 @@ export function TripsageTimelineView({
                                   <li key={suggestion.place!.placeId ?? suggestion.title}>
                                     <span className="tripsage-nearby-name">{suggestion.title}</span>
                                     <span className="tripsage-suggestion-meta">
-                                      {" "}· {suggestion.place!.distanceKm} km
+                                      {!isArtificialZeroKm(suggestion.place!) ? ` · ${suggestion.place!.distanceKm} km` : ""}
                                       {suggestion.place!.openingHours ? ` · ${suggestion.place!.openingHours}` : ""}
                                     </span>
                                     {target && (
@@ -318,7 +332,7 @@ export function TripsageTimelineView({
                               <li key={suggestion.place!.placeId ?? suggestion.title}>
                                 <span className="tripsage-nearby-name">{suggestion.title}</span>
                                 <span className="tripsage-suggestion-meta">
-                                  {" "}· {suggestion.place!.distanceKm} km
+                                  {!isArtificialZeroKm(suggestion.place!) ? ` · ${suggestion.place!.distanceKm} km` : ""}
                                   {suggestion.place!.openingHours ? ` · ${suggestion.place!.openingHours}` : ""}
                                 </span>
                                 {target && (

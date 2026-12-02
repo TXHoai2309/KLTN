@@ -24,6 +24,9 @@ export type ExternalPlaceSuggestion = {
   name: string;
   latitude: number;
   longitude: number;
+  address?: string | null;
+  googleMapsUrl?: string | null;
+  coordinatesExact?: boolean;
   types?: readonly string[];
   openNow?: boolean;
   openingHours?: readonly string[];

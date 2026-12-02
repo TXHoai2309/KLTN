@@ -1,5 +1,6 @@
 import { decodeHtmlEntities, extractTelLinks, stripHtmlToText } from "../transit-crawler/html-parser";
 import { extractVietnameseHotlines, foldVietnamese } from "../transit-crawler/vi-transit-parser";
+import { buildCrawledGoogleMapsUrl, extractGoogleMapsFromHtml } from "./crawler-geocoder";
 import {
   matchClusterInText,
   resolveClusterAndCoords,
@@ -187,6 +188,9 @@ export function parseLodgingListicleHtml(input: {
     if (seenKeys.has(itemKey)) continue;
     seenKeys.add(itemKey);
 
+    const htmlMaps = extractGoogleMapsFromHtml(sectionHtml, resolved.clusterId);
+    const hasHtmlCoords = htmlMaps.latitude !== null && htmlMaps.longitude !== null;
+
     items.push({
       itemKey,
       name,
@@ -199,8 +203,16 @@ export function parseLodgingListicleHtml(input: {
       roomSummary: extractRoomSummary(sectionText),
       minVndPerNight,
       maxVndPerNight,
-      latitude: resolved.latitude,
-      longitude: resolved.longitude,
+      latitude: hasHtmlCoords ? htmlMaps.latitude! : resolved.latitude,
+      longitude: hasHtmlCoords ? htmlMaps.longitude! : resolved.longitude,
+      googleMapsUrl: buildCrawledGoogleMapsUrl({
+        name,
+        address,
+        clusterName: resolved.clusterName,
+        extractedUrl: htmlMaps.url,
+      }),
+      coordinateSource: hasHtmlCoords ? "HTML_LINK" : "CLUSTER_FALLBACK",
+      geocodedAt: hasHtmlCoords ? input.fetchedAt : null,
       sourceKey: input.sourceKey,
       sourceUrl: input.sourceUrl,
       fetchedAt: input.fetchedAt,
@@ -239,6 +251,8 @@ export function parseOfficialLodgingPageHtml(input: {
   const address = extractAddressFromSection(text) ?? input.fallbackAddress;
   const prices = extractLodgingPricesVnd(text);
   const roomSummary = extractRoomSummary(text);
+  const htmlMaps = extractGoogleMapsFromHtml(body, input.clusterId);
+  const hasHtmlCoords = htmlMaps.latitude !== null && htmlMaps.longitude !== null;
 
   return {
     itemKey: lodgingItemExclusionKey(input.clusterId, input.propertyName),
@@ -252,8 +266,16 @@ export function parseOfficialLodgingPageHtml(input: {
     roomSummary,
     minVndPerNight: prices.length > 0 ? prices[0]! : null,
     maxVndPerNight: prices.length > 0 ? prices[prices.length - 1]! : null,
-    latitude: input.latitude,
-    longitude: input.longitude,
+    latitude: hasHtmlCoords ? htmlMaps.latitude! : input.latitude,
+    longitude: hasHtmlCoords ? htmlMaps.longitude! : input.longitude,
+    googleMapsUrl: buildCrawledGoogleMapsUrl({
+      name: input.propertyName,
+      address,
+      clusterName: input.clusterName,
+      extractedUrl: htmlMaps.url,
+    }),
+    coordinateSource: hasHtmlCoords ? "HTML_LINK" : "CLUSTER_FALLBACK",
+    geocodedAt: hasHtmlCoords ? input.fetchedAt : null,
     sourceKey: input.sourceKey,
     sourceUrl: input.sourceUrl,
     fetchedAt: input.fetchedAt,

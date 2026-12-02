@@ -22,6 +22,8 @@ export type ExclusionActionTarget = {
   itemLabel: string;
 };
 
+type GeoSourceTag = "HTML_LINK" | "OSM_OVERPASS" | "STADIA" | "NOMINATIM" | "CLUSTER_FALLBACK";
+
 type BaseRow = {
   rowKey: string;
   exclusionKey: string;
@@ -30,6 +32,9 @@ type BaseRow = {
   searchHaystack: string;
   sourceUrl: string | null;
   googleMapsSearchUrl: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  coordinateSource?: GeoSourceTag | null;
 };
 
 type CoachRow = BaseRow & {
@@ -155,6 +160,39 @@ function foldSlug(value: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/gu, "-")
     .replace(/^-+|-+$/gu, "");
+}
+
+function isPreciseCoord(source?: GeoSourceTag | null): boolean {
+  return source === "HTML_LINK" || source === "OSM_OVERPASS" || source === "STADIA" || source === "NOMINATIM";
+}
+
+function parseGeoMeta(item: Record<string, unknown>, name: string, address: string, cluster: string): {
+  latitude: number | null;
+  longitude: number | null;
+  coordinateSource: GeoSourceTag;
+  googleMapsSearchUrl: string;
+} {
+  const latitude = typeof item.latitude === "number" && Number.isFinite(item.latitude) ? item.latitude : null;
+  const longitude = typeof item.longitude === "number" && Number.isFinite(item.longitude) ? item.longitude : null;
+  const rawSource = typeof item.coordinateSource === "string" ? item.coordinateSource : null;
+  const coordinateSource: GeoSourceTag =
+    rawSource === "HTML_LINK" ||
+    rawSource === "OSM_OVERPASS" ||
+    rawSource === "STADIA" ||
+    rawSource === "NOMINATIM" ||
+    rawSource === "CLUSTER_FALLBACK"
+      ? rawSource
+      : "CLUSTER_FALLBACK";
+  const persistedUrl =
+    typeof item.googleMapsUrl === "string" && item.googleMapsUrl.trim().startsWith("https://")
+      ? item.googleMapsUrl.trim()
+      : null;
+  return {
+    latitude,
+    longitude,
+    coordinateSource,
+    googleMapsSearchUrl: persistedUrl ?? googleMapsPlaceSearchUrl(name, address !== "Hà Giang" ? address : cluster),
+  };
 }
 
 function googleMapsPlaceSearchUrl(name: string, area?: string | null): string {
@@ -313,6 +351,7 @@ function parseLodgingRows(payload: unknown): LodgingRow[] {
     const checkInOut = typeof item.checkInOut === "string" && item.checkInOut.trim() ? item.checkInOut.trim() : null;
     const phone = typeof item.phone === "string" && item.phone.trim() ? item.phone.trim() : null;
     const itemKey = String(item.itemKey ?? "");
+    const geo = parseGeoMeta(item, name, address, cluster);
     return {
       rowKey: itemKey,
       exclusionKey: itemKey,
@@ -327,8 +366,11 @@ function parseLodgingRows(payload: unknown): LodgingRow[] {
       checkInOut,
       phone,
       sourceUrl: typeof item.sourceUrl === "string" ? item.sourceUrl : null,
-      googleMapsSearchUrl: googleMapsPlaceSearchUrl(name, cluster),
-      searchHaystack: `${name} ${address} ${kindLabel} ${cluster} ${roomSummary} ${priceText} ${checkInOut ?? ""} ${phone ?? ""}`.toLowerCase(),
+      googleMapsSearchUrl: geo.googleMapsSearchUrl,
+      latitude: geo.latitude,
+      longitude: geo.longitude,
+      coordinateSource: geo.coordinateSource,
+      searchHaystack: `${name} ${address} ${kindLabel} ${cluster} ${roomSummary} ${priceText} ${checkInOut ?? ""} ${phone ?? ""} ${geo.coordinateSource}`.toLowerCase(),
     };
   });
 }
@@ -417,6 +459,7 @@ function parseDiningRows(payload: unknown): DiningRow[] {
     const specialties = Array.isArray(item.specialties) ? (item.specialties as string[]).filter(Boolean) : [];
     const phone = typeof item.phone === "string" && item.phone.trim() ? item.phone.trim() : null;
     const itemKey = String(item.itemKey ?? "");
+    const geo = parseGeoMeta(item, name, address, cluster);
     return {
       rowKey: itemKey,
       exclusionKey: itemKey,
@@ -431,8 +474,11 @@ function parseDiningRows(payload: unknown): DiningRow[] {
       priceText,
       phone,
       sourceUrl: typeof item.sourceUrl === "string" ? item.sourceUrl : null,
-      googleMapsSearchUrl: googleMapsPlaceSearchUrl(name, cluster),
-      searchHaystack: `${name} ${address} ${kindLabel} ${cluster} ${openingHours ?? ""} ${specialties.join(" ")} ${priceText} ${phone ?? ""}`.toLowerCase(),
+      googleMapsSearchUrl: geo.googleMapsSearchUrl,
+      latitude: geo.latitude,
+      longitude: geo.longitude,
+      coordinateSource: geo.coordinateSource,
+      searchHaystack: `${name} ${address} ${kindLabel} ${cluster} ${openingHours ?? ""} ${specialties.join(" ")} ${priceText} ${phone ?? ""} ${geo.coordinateSource}`.toLowerCase(),
     };
   });
 }
@@ -456,6 +502,7 @@ function parseActivityRows(payload: unknown): ActivityRow[] {
       typeof item.ticketPrice === "string" && item.ticketPrice.trim() ? item.ticketPrice.trim() : "Tham khảo";
     const highlight = typeof item.highlight === "string" && item.highlight.trim() ? item.highlight.trim() : null;
     const itemKey = String(item.itemKey ?? "");
+    const geo = parseGeoMeta(item, name, address, cluster);
     return {
       rowKey: itemKey,
       exclusionKey: itemKey,
@@ -470,8 +517,11 @@ function parseActivityRows(payload: unknown): ActivityRow[] {
       ticketPrice,
       highlight,
       sourceUrl: typeof item.sourceUrl === "string" ? item.sourceUrl : null,
-      googleMapsSearchUrl: googleMapsPlaceSearchUrl(name, cluster),
-      searchHaystack: `${name} ${address} ${kindLabel} ${cluster} ${scheduleText ?? ""} ${openingHours ?? ""} ${ticketPrice} ${highlight ?? ""}`.toLowerCase(),
+      googleMapsSearchUrl: geo.googleMapsSearchUrl,
+      latitude: geo.latitude,
+      longitude: geo.longitude,
+      coordinateSource: geo.coordinateSource,
+      searchHaystack: `${name} ${address} ${kindLabel} ${cluster} ${scheduleText ?? ""} ${openingHours ?? ""} ${ticketPrice} ${highlight ?? ""} ${geo.coordinateSource}`.toLowerCase(),
     };
   });
 }
@@ -500,6 +550,7 @@ function parseRentalRows(payload: unknown): RentalRow[] {
     const busStationDelivery = item.busStationDelivery === true;
     const phone = typeof item.phone === "string" && item.phone.trim() ? item.phone.trim() : null;
     const itemKey = String(item.itemKey ?? "");
+    const geo = parseGeoMeta(item, name, address, cluster);
     return {
       rowKey: itemKey,
       exclusionKey: itemKey,
@@ -515,8 +566,11 @@ function parseRentalRows(payload: unknown): RentalRow[] {
       busStationDelivery,
       phone,
       sourceUrl: typeof item.sourceUrl === "string" ? item.sourceUrl : null,
-      googleMapsSearchUrl: googleMapsPlaceSearchUrl(name, cluster),
-      searchHaystack: `${name} ${address} ${cluster} ${vehicleModels.join(" ")} ${priceText} ${openingHours ?? ""} ${earlyRestFree ? "nghi tam mien phi sang som" : ""} ${busStationDelivery ? "giao ben xe" : ""} ${phone ?? ""}`.toLowerCase(),
+      googleMapsSearchUrl: geo.googleMapsSearchUrl,
+      latitude: geo.latitude,
+      longitude: geo.longitude,
+      coordinateSource: geo.coordinateSource,
+      searchHaystack: `${name} ${address} ${cluster} ${vehicleModels.join(" ")} ${priceText} ${openingHours ?? ""} ${earlyRestFree ? "nghi tam mien phi sang som" : ""} ${busStationDelivery ? "giao ben xe" : ""} ${phone ?? ""} ${geo.coordinateSource}`.toLowerCase(),
     };
   });
 }
@@ -646,15 +700,30 @@ function PhoneCell({ phone }: { phone: string | null }) {
   );
 }
 
+const GEO_SOURCE_LABELS: Record<GeoSourceTag, string> = {
+  HTML_LINK: "Đã định vị · HTML",
+  OSM_OVERPASS: "Đã định vị · OSM",
+  STADIA: "Đã định vị · Stadia",
+  NOMINATIM: "Đã định vị · Nominatim",
+  CLUSTER_FALLBACK: "Tâm cụm",
+};
+
 function RowTitle({
   title,
   subtitle,
   isExcluded,
+  latitude,
+  longitude,
+  coordinateSource,
 }: {
   title: string;
   subtitle?: string | null;
   isExcluded: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
+  coordinateSource?: GeoSourceTag | null;
 }) {
+  const precise = isPreciseCoord(coordinateSource);
   return (
     <div>
       <div className="flex items-center gap-1.5">
@@ -668,6 +737,22 @@ function RowTitle({
         )}
       </div>
       {subtitle && <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{subtitle}</p>}
+      {coordinateSource && latitude != null && longitude != null && (
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          <span
+            className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium ${
+              precise
+                ? "border border-emerald-600/30 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+                : "border border-amber-500/30 bg-amber-50/70 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+            }`}
+          >
+            {GEO_SOURCE_LABELS[coordinateSource]}
+          </span>
+          <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
+            {latitude.toFixed(5)}, {longitude.toFixed(5)}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -896,6 +981,7 @@ export function CrawlerInspectorTable({
   onToggleExclusion: (target: ExclusionActionTarget, isExcluded: boolean) => void;
 }) {
   const [transitModeFilter, setTransitModeFilter] = useState<"ALL" | "COACH" | "RAIL">("ALL");
+  const [geoFilter, setGeoFilter] = useState<"ALL" | "PRECISE" | "FALLBACK">("ALL");
   const [flightSubView, setFlightSubView] = useState<"AIRLINES" | "CALENDAR_60D" | "ON_DEMAND_CACHE">("AIRLINES");
   const [selectedCalendarCorridor, setSelectedCalendarCorridor] = useState<string>("SGN");
   const [selectedCalendarMonth, setSelectedCalendarMonth] = useState<string>("");
@@ -938,9 +1024,21 @@ export function CrawlerInspectorTable({
     [allBaseRows],
   );
 
+  const isPlaceDomain =
+    parsed.kind === "LODGING" ||
+    parsed.kind === "DINING" ||
+    parsed.kind === "ACTIVITIES" ||
+    parsed.kind === "RENTALS";
+  const preciseCount = isPlaceDomain
+    ? allBaseRows.filter(r => isPreciseCoord(r.coordinateSource)).length
+    : 0;
+  const fallbackCount = isPlaceDomain ? allBaseRows.length - preciseCount : 0;
+
   const q = searchQuery.trim().toLowerCase();
   const matches = (row: BaseRow) => {
     if (groupFilter !== "ALL" && row.group !== groupFilter) return false;
+    if (isPlaceDomain && geoFilter === "PRECISE" && !isPreciseCoord(row.coordinateSource)) return false;
+    if (isPlaceDomain && geoFilter === "FALLBACK" && isPreciseCoord(row.coordinateSource)) return false;
     if (!q) return true;
     return row.searchHaystack.includes(q);
   };
@@ -991,6 +1089,30 @@ export function CrawlerInspectorTable({
                 onClick={() => setTransitModeFilter(opt.id)}
                 className={`rounded-md px-2.5 py-1 font-medium transition ${
                   transitModeFilter === opt.id
+                    ? "bg-emerald-700 text-white"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {isPlaceDomain && totalCount > 0 && (
+          <div className="inline-flex items-center rounded-lg border border-border bg-card p-0.5 text-xs">
+            {(
+              [
+                { id: "ALL", label: `Tất cả (${totalCount})` },
+                { id: "PRECISE", label: `Đã định vị (${preciseCount})` },
+                { id: "FALLBACK", label: `Chưa định vị (${fallbackCount})` },
+              ] as const
+            ).map(opt => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setGeoFilter(opt.id)}
+                className={`rounded-md px-2 py-1 font-medium transition ${
+                  geoFilter === opt.id
                     ? "bg-emerald-700 text-white"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
@@ -1200,7 +1322,14 @@ export function CrawlerInspectorTable({
                   return (
                     <tr key={row.rowKey} className={isExcluded ? "bg-muted/30 opacity-65" : "hover:bg-muted/20"}>
                       <td className="min-w-[180px] max-w-[260px] px-2.5 py-2.5 align-top">
-                        <RowTitle title={row.name} subtitle={row.address} isExcluded={isExcluded} />
+                        <RowTitle
+                          title={row.name}
+                          subtitle={row.address}
+                          isExcluded={isExcluded}
+                          latitude={row.latitude}
+                          longitude={row.longitude}
+                          coordinateSource={row.coordinateSource}
+                        />
                       </td>
                       <td className={tdCompact}>
                         <span className="inline-flex rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium text-foreground">
@@ -1538,7 +1667,14 @@ export function CrawlerInspectorTable({
                   return (
                     <tr key={row.rowKey} className={isExcluded ? "bg-muted/30 opacity-65" : "hover:bg-muted/20"}>
                       <td className="min-w-[180px] max-w-[260px] px-2.5 py-2.5 align-top">
-                        <RowTitle title={row.name} subtitle={row.address} isExcluded={isExcluded} />
+                        <RowTitle
+                          title={row.name}
+                          subtitle={row.address}
+                          isExcluded={isExcluded}
+                          latitude={row.latitude}
+                          longitude={row.longitude}
+                          coordinateSource={row.coordinateSource}
+                        />
                       </td>
                       <td className={tdCompact}>
                         <span className="inline-flex rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium text-foreground">
@@ -1600,7 +1736,14 @@ export function CrawlerInspectorTable({
                   return (
                     <tr key={row.rowKey} className={isExcluded ? "bg-muted/30 opacity-65" : "hover:bg-muted/20"}>
                       <td className="min-w-[180px] max-w-[250px] px-2.5 py-2.5 align-top">
-                        <RowTitle title={row.name} subtitle={row.address} isExcluded={isExcluded} />
+                        <RowTitle
+                          title={row.name}
+                          subtitle={row.address}
+                          isExcluded={isExcluded}
+                          latitude={row.latitude}
+                          longitude={row.longitude}
+                          coordinateSource={row.coordinateSource}
+                        />
                       </td>
                       <td className={tdCompact}>
                         <span className="inline-flex rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium text-foreground">
@@ -1675,7 +1818,14 @@ export function CrawlerInspectorTable({
                   return (
                     <tr key={row.rowKey} className={isExcluded ? "bg-muted/30 opacity-65" : "hover:bg-muted/20"}>
                       <td className="min-w-[180px] max-w-[240px] px-2.5 py-2.5 align-top">
-                        <RowTitle title={row.name} subtitle={row.address} isExcluded={isExcluded} />
+                        <RowTitle
+                          title={row.name}
+                          subtitle={row.address}
+                          isExcluded={isExcluded}
+                          latitude={row.latitude}
+                          longitude={row.longitude}
+                          coordinateSource={row.coordinateSource}
+                        />
                       </td>
                       <td className={`${tdCompact} font-medium text-foreground`}>
                         {row.cluster}

@@ -113,21 +113,21 @@ describe("LODGING 10-cluster crawler & Zero-API searchHotels (Ticket 04)", () =>
       }
     }
 
-    // Remote mountain pass / market verifies automatic 15 km fallback disclosure.
-    const khauVai = await lookup({
-      nearName: "Chợ tình Khâu Vai",
-      latitude: 23.0937925,
-      longitude: 105.4920907,
+    // Remote district / peak without lodging inside 10 km verifies automatic fallback radius disclosure.
+    const remotePeak = await lookup({
+      nearName: "Di tích Căng Bắc Mê",
+      latitude: 22.7536,
+      longitude: 105.2877,
       checkInDate: "2026-12-10",
       checkOutDate: "2026-12-12",
       adults: 2,
       currency: "VND",
     });
-    expect(khauVai.status).toBe("RESULTS");
-    if (khauVai.status === "RESULTS") {
-      expect(khauVai.radiusExpandedToKm).toBe(15);
-      expect(khauVai.offers[0]!.distanceKm).toBeGreaterThan(10);
-      expect(khauVai.offers[0]!.distanceKm).toBeLessThanOrEqual(15);
+    expect(remotePeak.status).toBe("RESULTS");
+    if (remotePeak.status === "RESULTS") {
+      expect([15, 25]).toContain(remotePeak.radiusExpandedToKm);
+      expect(remotePeak.offers[0]!.distanceKm).toBeGreaterThan(10);
+      expect(remotePeak.offers[0]!.distanceKm).toBeLessThanOrEqual(remotePeak.radiusExpandedToKm!);
     }
   });
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { foldVietnamese } from "../transit-crawler/vi-transit-parser";
+import { crawledCoordinateSourceSchema } from "./crawler-geocoder";
 import { haGiangClusterIdSchema, type HaGiangClusterId } from "./ha-giang-clusters";
 
 export const CRAWLED_LODGING_KINDS = ["HOMESTAY", "HOTEL", "GUESTHOUSE"] as const;
@@ -17,8 +18,11 @@ export const crawledLodgingItemSchema = z.object({
   roomSummary: z.string().trim().max(160).nullable(),
   minVndPerNight: z.number().int().min(50_000).max(15_000_000).nullable(),
   maxVndPerNight: z.number().int().min(50_000).max(15_000_000).nullable(),
-  latitude: z.number().finite().min(22.3).max(23.5),
-  longitude: z.number().finite().min(104.3).max(105.7),
+  latitude: z.number().finite().min(22.0).max(23.5),
+  longitude: z.number().finite().min(104.2).max(105.7),
+  googleMapsUrl: z.string().url().max(1000).nullable().optional(),
+  coordinateSource: crawledCoordinateSourceSchema.nullable().optional(),
+  geocodedAt: z.string().datetime().nullable().optional(),
   sourceKey: z.string().min(1).max(128),
   sourceUrl: z.string().url(),
   fetchedAt: z.string().datetime(),
@@ -32,7 +36,7 @@ export type CrawledLodgingItem = z.infer<typeof crawledLodgingItemSchema>;
 export const crawledLodgingCatalogSchema = z.object({
   schemaVersion: z.literal("1.0"),
   generatedAt: z.string().datetime(),
-  items: z.array(crawledLodgingItemSchema).min(1).max(250),
+  items: z.array(crawledLodgingItemSchema).min(1).max(600),
 }).strict();
 export type CrawledLodgingCatalog = z.infer<typeof crawledLodgingCatalogSchema>;
 

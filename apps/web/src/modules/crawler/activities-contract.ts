@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { crawlerSourceAuditRowSchema } from "./crawler-contract";
+import { crawledCoordinateSourceSchema } from "./crawler-geocoder";
 import { HA_GIANG_CLUSTER_IDS } from "./ha-giang-clusters";
 
 export const CRAWLED_ACTIVITY_KINDS = [
@@ -14,7 +15,7 @@ export type CrawledActivityKind = (typeof CRAWLED_ACTIVITY_KINDS)[number];
 export const crawledActivityItemSchema = z.object({
   /** Stable non-Google identifier (`crawled:activity:<cluster>:<slug>`, <= 96 chars). */
   itemKey: z.string().min(3).max(96),
-  name: z.string().min(2).max(100),
+  name: z.string().min(2).max(120),
   kind: z.enum(CRAWLED_ACTIVITY_KINDS),
   clusterId: z.enum(HA_GIANG_CLUSTER_IDS),
   clusterName: z.string().min(1).max(80),
@@ -25,6 +26,9 @@ export const crawledActivityItemSchema = z.object({
   highlight: z.string().min(1).max(200).nullable(),
   latitude: z.number().min(22.0).max(23.5),
   longitude: z.number().min(104.2).max(105.7),
+  googleMapsUrl: z.string().url().max(1000).nullable().optional(),
+  coordinateSource: crawledCoordinateSourceSchema.nullable().optional(),
+  geocodedAt: z.string().datetime().nullable().optional(),
   sourceKey: z.string().min(1).max(120),
   sourceUrl: z.string().url(),
   fetchedAt: z.string().min(10),

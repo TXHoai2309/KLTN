@@ -52,6 +52,10 @@ export type HotelOffer = {
   phone?: string | null;
   address?: string | null;
   checkInOut?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  googleMapsUrl?: string | null;
+  coordinatesExact?: boolean;
 };
 
 export type HotelOutcome =
