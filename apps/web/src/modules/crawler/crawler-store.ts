@@ -80,7 +80,12 @@ export type FlightMonthCacheRecord = {
 };
 
 export type GeocodeCacheStatus = "HIT" | "MISS";
-export type GeocodeCacheProvider = "STADIA" | "NOMINATIM" | "OSM_OVERPASS" | "HTML_LINK";
+export type GeocodeCacheProvider =
+  | "GOOGLE_PLACES"
+  | "STADIA"
+  | "NOMINATIM"
+  | "OSM_OVERPASS"
+  | "HTML_LINK";
 
 export type CrawlerGeocodeCacheRecord = {
   queryHash: string;
@@ -91,6 +96,8 @@ export type CrawlerGeocodeCacheRecord = {
   latitude: number | null;
   longitude: number | null;
   displayName: string | null;
+  googlePlaceId?: string | null;
+  googleMapsUrl?: string | null;
   fetchedAt: string;
   expiresAt: string;
 };
@@ -104,8 +111,37 @@ export type CrawlerGeocodeCacheUpsertInput = {
   latitude: number | null;
   longitude: number | null;
   displayName: string | null;
+  googlePlaceId?: string | null;
+  googleMapsUrl?: string | null;
   fetchedAt: string;
   expiresAt: string;
+};
+
+export type CrawlerItemOverrideRecord = {
+  id: string;
+  kind: CrawlerKind;
+  itemKey: string;
+  itemLabel: string;
+  googleMapsUrl: string;
+  googlePlaceId: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  note: string | null;
+  updatedById: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type CrawlerItemOverrideUpsertInput = {
+  kind: CrawlerKind;
+  itemKey: string;
+  itemLabel: string;
+  googleMapsUrl: string;
+  googlePlaceId?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  note?: string | null;
+  updatedById?: string | null;
 };
 
 export type CrawlerStore = {
@@ -183,6 +219,12 @@ export type CrawlerStore = {
   upsertGeocodeCache?(records: readonly CrawlerGeocodeCacheUpsertInput[]): Promise<void>;
 
   pruneExpiredGeocodeCache?(now?: Date): Promise<number>;
+
+  listItemOverrides?(kind?: CrawlerKind): Promise<CrawlerItemOverrideRecord[]>;
+
+  upsertItemOverride?(input: CrawlerItemOverrideUpsertInput): Promise<CrawlerItemOverrideRecord>;
+
+  removeItemOverride?(kind: CrawlerKind, itemKey: string): Promise<boolean>;
 };
 
 function toJobRecord(row: {
@@ -784,6 +826,8 @@ export function createPrismaCrawlerStore(db: Database): CrawlerStore {
           latitude: row.latitude ?? null,
           longitude: row.longitude ?? null,
           displayName: row.displayName ?? null,
+          googlePlaceId: row.googlePlaceId ?? null,
+          googleMapsUrl: row.googleMapsUrl ?? null,
           fetchedAt: row.fetchedAt.toISOString(),
           expiresAt: row.expiresAt.toISOString(),
         });
@@ -805,6 +849,8 @@ export function createPrismaCrawlerStore(db: Database): CrawlerStore {
             latitude: rec.latitude,
             longitude: rec.longitude,
             displayName: rec.displayName ? rec.displayName.slice(0, 300) : null,
+            googlePlaceId: rec.googlePlaceId ? rec.googlePlaceId.slice(0, 300) : null,
+            googleMapsUrl: rec.googleMapsUrl ? rec.googleMapsUrl.slice(0, 1000) : null,
             fetchedAt: new Date(rec.fetchedAt),
             expiresAt: new Date(rec.expiresAt),
           },
@@ -816,6 +862,8 @@ export function createPrismaCrawlerStore(db: Database): CrawlerStore {
             latitude: rec.latitude,
             longitude: rec.longitude,
             displayName: rec.displayName ? rec.displayName.slice(0, 300) : null,
+            googlePlaceId: rec.googlePlaceId ? rec.googlePlaceId.slice(0, 300) : null,
+            googleMapsUrl: rec.googleMapsUrl ? rec.googleMapsUrl.slice(0, 1000) : null,
             fetchedAt: new Date(rec.fetchedAt),
             expiresAt: new Date(rec.expiresAt),
           },
@@ -829,6 +877,94 @@ export function createPrismaCrawlerStore(db: Database): CrawlerStore {
         where: { expiresAt: { lte: now } },
       });
       return res.count;
+    },
+
+    async listItemOverrides(kind) {
+      if (!db.crawlerItemOverride) return [];
+      const rows = await db.crawlerItemOverride.findMany({
+        where: kind ? { kind } : undefined,
+        orderBy: { updatedAt: "desc" },
+      });
+      return rows.map(row => ({
+        id: row.id,
+        kind: row.kind as CrawlerKind,
+        itemKey: row.itemKey,
+        itemLabel: row.itemLabel,
+        googleMapsUrl: row.googleMapsUrl,
+        googlePlaceId: row.googlePlaceId ?? null,
+        latitude: row.latitude ?? null,
+        longitude: row.longitude ?? null,
+        note: row.note ?? null,
+        updatedById: row.updatedById ?? null,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      }));
+    },
+
+    async upsertItemOverride(input) {
+      if (!db.crawlerItemOverride) {
+        const nowIso = new Date().toISOString();
+        return {
+          id: randomUUID(),
+          kind: input.kind,
+          itemKey: input.itemKey.slice(0, 200),
+          itemLabel: input.itemLabel.slice(0, 200),
+          googleMapsUrl: input.googleMapsUrl.slice(0, 1000),
+          googlePlaceId: input.googlePlaceId ? input.googlePlaceId.slice(0, 300) : null,
+          latitude: input.latitude ?? null,
+          longitude: input.longitude ?? null,
+          note: input.note ? input.note.slice(0, 400) : null,
+          updatedById: input.updatedById ?? null,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+      }
+      const row = await db.crawlerItemOverride.upsert({
+        where: { kind_itemKey: { kind: input.kind, itemKey: input.itemKey.slice(0, 200) } },
+        create: {
+          id: randomUUID(),
+          kind: input.kind,
+          itemKey: input.itemKey.slice(0, 200),
+          itemLabel: input.itemLabel.slice(0, 200),
+          googleMapsUrl: input.googleMapsUrl.slice(0, 1000),
+          googlePlaceId: input.googlePlaceId ? input.googlePlaceId.slice(0, 300) : null,
+          latitude: input.latitude ?? null,
+          longitude: input.longitude ?? null,
+          note: input.note ? input.note.slice(0, 400) : null,
+          updatedById: input.updatedById ?? null,
+        },
+        update: {
+          itemLabel: input.itemLabel.slice(0, 200),
+          googleMapsUrl: input.googleMapsUrl.slice(0, 1000),
+          googlePlaceId: input.googlePlaceId ? input.googlePlaceId.slice(0, 300) : null,
+          latitude: input.latitude ?? null,
+          longitude: input.longitude ?? null,
+          note: input.note ? input.note.slice(0, 400) : null,
+          updatedById: input.updatedById ?? null,
+        },
+      });
+      return {
+        id: row.id,
+        kind: row.kind as CrawlerKind,
+        itemKey: row.itemKey,
+        itemLabel: row.itemLabel,
+        googleMapsUrl: row.googleMapsUrl,
+        googlePlaceId: row.googlePlaceId ?? null,
+        latitude: row.latitude ?? null,
+        longitude: row.longitude ?? null,
+        note: row.note ?? null,
+        updatedById: row.updatedById ?? null,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+      };
+    },
+
+    async removeItemOverride(kind, itemKey) {
+      if (!db.crawlerItemOverride) return false;
+      const deleted = await db.crawlerItemOverride.deleteMany({
+        where: { kind, itemKey },
+      });
+      return deleted.count > 0;
     },
   };
 }
@@ -845,6 +981,7 @@ export function createInMemoryCrawlerStore(options: { now?: () => Date } = {}): 
   const exclusions = new Map<string, CrawlerItemExclusionRecord>();
   const flightMonthCache = new Map<string, FlightMonthCacheRecord>();
   const geocodeCache = new Map<string, CrawlerGeocodeCacheRecord>();
+  const itemOverrides = new Map<string, CrawlerItemOverrideRecord>();
 
   return {
     async acquireRunLock(input) {
@@ -1139,6 +1276,38 @@ export function createInMemoryCrawlerStore(options: { now?: () => Date } = {}): 
         }
       }
       return count;
+    },
+
+    async listItemOverrides(kind) {
+      return [...itemOverrides.values()]
+        .filter(o => !kind || o.kind === kind)
+        .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+    },
+
+    async upsertItemOverride(input) {
+      const mapKey = `${input.kind}:${input.itemKey}`;
+      const existing = itemOverrides.get(mapKey);
+      const nowIso = nowFn().toISOString();
+      const rec: CrawlerItemOverrideRecord = {
+        id: existing?.id ?? randomUUID(),
+        kind: input.kind,
+        itemKey: input.itemKey.slice(0, 200),
+        itemLabel: input.itemLabel.slice(0, 200),
+        googleMapsUrl: input.googleMapsUrl.slice(0, 1000),
+        googlePlaceId: input.googlePlaceId ? input.googlePlaceId.slice(0, 300) : null,
+        latitude: input.latitude ?? null,
+        longitude: input.longitude ?? null,
+        note: input.note ? input.note.slice(0, 400) : null,
+        updatedById: input.updatedById ?? null,
+        createdAt: existing?.createdAt ?? nowIso,
+        updatedAt: nowIso,
+      };
+      itemOverrides.set(mapKey, rec);
+      return { ...rec };
+    },
+
+    async removeItemOverride(kind, itemKey) {
+      return itemOverrides.delete(`${kind}:${itemKey}`);
     },
   };
 }

@@ -1,6 +1,11 @@
 import { decodeHtmlEntities, extractTelLinks, stripHtmlToText } from "../transit-crawler/html-parser";
 import { extractVietnameseHotlines, foldVietnamese } from "../transit-crawler/vi-transit-parser";
-import { buildCrawledGoogleMapsUrl, extractGoogleMapsFromHtml } from "./crawler-geocoder";
+import {
+  buildCrawledGoogleMapsUrl,
+  extractGoogleMapsFromHtml,
+  isJunkCrawledPlaceName,
+  stripEditorialTagline,
+} from "./crawler-geocoder";
 import { extractOpeningHours } from "./dining-parser";
 import { resolveClusterAndCoords, type HaGiangClusterId } from "./ha-giang-clusters";
 import {
@@ -71,6 +76,7 @@ function cleanRentalShopName(rawTitle: string): string | null {
     .trim();
   if (decoded.length < 3 || decoded.length > 80) return null;
   if (decoded.split(" ").length > 10) return null;
+  if (isJunkCrawledPlaceName(decoded)) return null;
   const folded = foldVietnamese(decoded);
   if (NOISE_HEADING_RE.test(folded) || NON_HA_GIANG_RE.test(folded)) return null;
   if (/^ben\s+xe\s+ha\s+giang\s*[-–]/u.test(folded)) {

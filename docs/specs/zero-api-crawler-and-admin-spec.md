@@ -227,3 +227,15 @@ Khắc phục 3 hạn chế của bản `ADR-69` ban đầu trên 4 miền đị
   - `PlacePreviewModal` tự fallback sang iframe không cần API key khi không có `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`: nhúng theo `lat,lng` đối với `Geocoded coordinate` và theo `Tên, Địa chỉ/Cụm, Hà Giang` đối với `Cluster fallback coordinate`.
   - `/admin/crawler` dùng trực tiếp `googleMapsUrl` từ DB, hiển thị tọa độ + huy hiệu `Đã định vị` / `Tâm cụm` và bộ lọc nhanh *"Chưa định vị"*.
   - Bảo toàn tuyệt đối ranh giới `ADR-69`: không biến `Crawled reference item` thành `Scheduled visit`, không đi qua `Constraint Validator` và không vẽ thêm marker chưa kiểm định lên `ItineraryMap`.
+
+---
+
+## Phụ lục 3: Khóa ghim tuyệt đối bằng Google Places Text Search Pro, lọc rác & Ghim đè tay cho Admin (`ADR-72`)
+
+- **Mục tiêu:** Loại bỏ hiện tượng lệch 100–550m giữa ghim OSM và Google Maps, mở thẳng đúng 1 thẻ địa điểm duy nhất thay vì danh sách kết quả, xóa lỗi mở rỗng do xung đột tên tỉnh cũ (`Hà Giang` ↔ `Tuyên Quang`), lọc bản ghi rác blog/OSM và cho phép Quản trị viên ghim đè link Google Maps thủ công bền vững qua các lần cào sau.
+- **Thứ tự ưu tiên định vị (`coordinateSource`):**
+  1. `ADMIN_PIN`: Bản ghi `crawler_item_override` do Admin dán tay trên `/admin/crawler` (hiệu lực ngay khi đọc `readActiveCatalog` & bảo toàn ở Bước `-1` mọi lần cào sau).
+  2. `GOOGLE_PLACES`: Đối chiếu 1 lần bằng **Google Places API (New) Text Search Pro** (`places.id, displayName, formattedAddress, location, googleMapsUri, types`, nằm trong **5.000 lượt miễn phí/tháng = \$0**), khoanh vùng bằng `locationRestriction.rectangle` theo cụm để không bị ảnh hưởng bởi thay đổi tên hành chính `Hà Giang` / `Tuyên Quang`. Lưu `googlePlaceId` và link chính chủ `query_place_id` vĩnh viễn; `lat/lng` từ Google áp TTL 30 ngày trong `crawler_geocode_cache` đúng Google Maps Platform ToS; giới hạn tối đa **40 lượt/lần chạy web/Cron**.
+  3. `HTML_LINK` → `OSM_OVERPASS` → `STADIA` → `NOMINATIM` → `CLUSTER_FALLBACK` (giữ nguyên toàn bộ lớp dự phòng `ADR-71`).
+- **Chống link mở không ra:** Nếu mục có `googlePlaceId`, dùng `https://www.google.com/maps/search/?api=1&query=<Tên>&query_place_id=<id>`. Nếu Google Places xác nhận không có thẻ quán nhưng đã có tọa độ GPS thật (OSM/Stadia/HTML), mở thẳng tọa độ `query=<lat>,<lng>` thay vì tìm chữ rỗng. Với mục `CLUSTER_FALLBACK`, rút gọn query còn `<Tên sạch>, <Tên cụm>`.
+- **API quản trị:** `PUT /api/admin/crawler/overrides` và `DELETE /api/admin/crawler/overrides` (yêu cầu quyền `admin`, kiểm tra same-origin, tự giải mã link rút gọn `maps.app.goo.gl` theo danh sách host Google an toàn chống SSRF, trích tự động tọa độ `!3d...!4d...` / `@lat,lng` trong khung Hà Giang, xóa cache tức thì).

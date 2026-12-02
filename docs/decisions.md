@@ -1831,3 +1831,37 @@ Crawled place catalogs (`LODGING`, `DINING`, `ACTIVITIES`, `RENTALS`) relied sol
 - Requires one additive Prisma migration (`crawler_geocode_cache`) and one-time backfill across the 4 place domains (`LODGING`, `DINING`, `ACTIVITIES`, `RENTALS`).
 - Dramatically expands Hà Giang coverage across all 10 clusters (eliminating empty clusters like Bắc Mê dining) with 0 paid Google API calls and 0 runtime geocoding during user chat.
 - Unpriced OSM items supplement geographic coverage while priced blog records keep ranking priority on traveler cards.
+
+## ADR-72 — Google Places Text Search Pro Pin Resolution, Catalog Junk Filtering & Admin Map Pin Overrides (2026-12-03)
+
+- **Status:** Accepted by the owner (2026-12-03). Extends `ADR-71` without changing `Constraint Validator`, `Scheduled visit`, or Stadia basemap separation invariants. Terms recorded in [GLOSSARY.md](../GLOSSARY.md).
+- **Date:** 2026-12-03
+
+### Context
+
+Live Admin inspection after `ADR-71` surfaced two remaining UX gaps:
+1. OpenStreetMap POIs in rural Hà Giang can drift 100–550m from official Google Maps pins (e.g., `Má Lé Homestay`), and search-by-text URLs (`?api=1&query=Name, Address`) open multi-result lists instead of a single canonical place card.
+2. Some fallback URLs returned empty Google Maps searches because verbose legacy administrative chains (`Tổ/Thôn/Xã/Huyện/Hà Giang`) clashed with Google Maps' 2025/2026 provincial merger (`Hà Giang` → `Tuyên Quang`), and a handful of editorial blog headings / spam OSM nodes slipped into the crawled catalogs.
+
+### Decision
+
+1. **Google Places API (New) Text Search Pro (`GOOGLE_PLACES`) as top automatic pin layer (within 5,000 free req/month):**
+   - Query `POST https://places.googleapis.com/v1/places:searchText` server-side using existing `GOOGLE_MAPS_API_KEY` with Pro-tier FieldMask (`places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.types`), bounded strictly by cluster `locationRestriction.rectangle` (eliminating provincial name clashes between `Hà Giang` and `Tuyên Quang`).
+   - Apply the 4-layer Sanity Gate (Hà Giang bbox, non-administrative concrete POI, cluster/OSM proximity check, distinctive name-token ranking that penalizes individual Booking.com room sub-listings).
+   - Store `googlePlaceId` and canonical `https://www.google.com/maps/search/?api=1&query=<Name>&query_place_id=<googlePlaceId>` permanently in snapshots and `crawler_geocode_cache` (indefinitely cacheable per Google Maps Platform Terms of Service). Enforce a 30-day TTL for Google-sourced `latitude`/`longitude` in `crawler_geocode_cache` (ToS Section 3.2.3b), cap web/Cron live Google lookups to **40 items/run** (0 runtime calls during user chat), and fall back to OSM/Stadia/Nominatim when no key is set or quota is deferred.
+
+2. **Catalog junk filtering & zero-empty fallback URLs:**
+   - Reject listicle blog headings (`Những Homestay... 2020`, `Đặc sản... nổi tiếng`), strip editorial taglines after `–`, and drop spam OSM nodes (`1 cave ngay đg`, `100 year old tree`) across parsers and `osm-overpass.ts`.
+   - Tighten `matchLocalOsmPoi` so commune/village names alone cannot cross-match neighboring homestays.
+   - When Google Places confirms no listing exists under that name yet precise OSM/Stadia/HTML coordinates exist, build `https://www.google.com/maps/search/?api=1&query=<lat>,<lng>` so clicking `Maps ↗` always lands on the exact spot instead of returning zero results; for `CLUSTER_FALLBACK` items, use a concise `<CleanName>, <ClusterName>` query.
+
+3. **Persistent `Admin map pin override` (`crawler_item_override`):**
+   - Add Prisma table `crawler_item_override` keyed by `(kind, itemKey)` storing Admin-pasted `googleMapsUrl`, optional `googlePlaceId`, `latitude`, `longitude`, and `note`.
+   - Server-side `PUT/DELETE /api/admin/crawler/overrides` safely resolves `maps.app.goo.gl` / `goo.gl/maps` redirects (strict Google host allowlist, SSRF-safe) and auto-extracts `!3d...!4d...` / `@lat,lng` coordinates inside the Hà Giang bbox.
+   - Overrides apply immediately at read time (`readActiveCatalog` + `getSnapshotInspection` with instant `invalidateCrawlerCache`) and survive all future crawls as highest-priority `coordinateSource = "ADMIN_PIN"`.
+
+### Consequences
+
+- Requires one additive Prisma migration (`crawler_geocode_cache` columns `googlePlaceId`/`googleMapsUrl` + `crawler_item_override` table).
+- Stays at `$0` under Google Places Text Search Pro's 5,000 free monthly requests (~700 items ≈ 14% of one month's free cap for initial backfill, near-zero ongoing Cron cost thanks to DB cache).
+- Preserves all `ADR-69` / `ADR-71` invariants (`Crawled reference item`s never enter `Constraint Validator` or `ItineraryMap`).

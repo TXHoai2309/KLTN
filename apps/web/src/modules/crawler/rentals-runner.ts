@@ -6,8 +6,11 @@ import {
 import type { CrawlerSourceAuditRow, CrawlerSourceDefinition } from "./crawler-contract";
 import {
   DEFAULT_GEOCODE_BUDGET_PER_RUN,
+  DEFAULT_GOOGLE_PLACES_BUDGET_PER_RUN,
   enrichCrawledPlacesWithGeocoding,
+  isJunkCrawledPlaceName,
   isPreciseCoordinateSource,
+  stripEditorialTagline,
   type GeocodeProviders,
 } from "./crawler-geocoder";
 import type { CrawlerStore } from "./crawler-store";
@@ -91,6 +94,7 @@ export async function runRentalsCrawl(options: {
   osmFetcher?: typeof fetch;
   enableLiveGeocoding?: boolean;
   geocodeProviders?: GeocodeProviders;
+  maxGooglePlacesLookups?: number;
   maxLiveGeocodeLookups?: number;
   onLog?: (message: string) => void;
   onEvent?: (event: FetcherLogEvent) => void;
@@ -304,15 +308,22 @@ export async function runRentalsCrawl(options: {
   }
 
   const sortedItems = [...itemsByKey.values()]
+    .filter(item => !isJunkCrawledPlaceName(item.name))
+    .map(item => ({ ...item, name: stripEditorialTagline(item.name) }))
     .sort((a, b) => a.clusterId.localeCompare(b.clusterId) || a.name.localeCompare(b.name, "vi"))
     .slice(0, 180);
 
+  const adminOverrides = options.store?.listItemOverrides
+    ? await options.store.listItemOverrides("RENTALS").catch(() => [])
+    : [];
   const enriched = await enrichCrawledPlacesWithGeocoding({
     items: sortedItems,
     previousItems: options.previousCatalog?.items,
     osmPois,
+    overrides: adminOverrides,
     store: options.store,
     providers: options.geocodeProviders,
+    maxGooglePlacesLookups: options.maxGooglePlacesLookups ?? DEFAULT_GOOGLE_PLACES_BUDGET_PER_RUN,
     maxLiveLookups: options.maxLiveGeocodeLookups ?? DEFAULT_GEOCODE_BUDGET_PER_RUN,
     disableLiveGeocoding: !options.enableLiveGeocoding && !options.geocodeProviders,
     now,

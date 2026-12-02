@@ -42,10 +42,14 @@ import type {
   CrawlerStreamEvent,
   MergedSourceRule,
 } from "@/modules/crawler/crawler-orchestrator";
-import type { FlightMonthCacheRecord } from "@/modules/crawler/crawler-store";
+import type {
+  CrawlerItemOverrideRecord,
+  FlightMonthCacheRecord,
+} from "@/modules/crawler/crawler-store";
 import {
   CrawlerInspectorTable,
   type ExclusionActionTarget,
+  type PinOverrideActionTarget,
 } from "./crawler-inspector-table";
 
 type SnapshotInspectionPayload = {
@@ -66,6 +70,7 @@ type SnapshotInspectionPayload = {
   };
   payload: unknown;
   exclusions: CrawlerItemExclusionRecord[];
+  overrides?: CrawlerItemOverrideRecord[];
   flightMonthCaches?: FlightMonthCacheRecord[];
   retainedSnapshots: Array<{
     id: string;
@@ -164,6 +169,15 @@ export default function CrawlerAdminClient() {
   // Crawl History detail drawer (Ticket 08)
   const [selectedJob, setSelectedJob] = useState<CrawlJobRecord | null>(null);
 
+  // Admin manual Google Maps pin override modal (ADR-72)
+  const [editingPin, setEditingPin] = useState<PinOverrideActionTarget | null>(null);
+  const [pinUrl, setPinUrl] = useState("");
+  const [pinLat, setPinLat] = useState("");
+  const [pinLng, setPinLng] = useState("");
+  const [pinNote, setPinNote] = useState("");
+  const [pinSaving, setPinSaving] = useState(false);
+  const [pinError, setPinError] = useState<string | null>(null);
+
   const loadOverview = useCallback(async () => {
     try {
       const res = await fetch("/api/admin/crawler/overview", { cache: "no-store" });
@@ -214,16 +228,17 @@ export default function CrawlerAdminClient() {
   }, [logs, logPanelVisible, logPanelCollapsed]);
 
   useEffect(() => {
-    if (!showRawJson && !selectedJob) return;
+    if (!showRawJson && !selectedJob && !editingPin) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setShowRawJson(false);
         setSelectedJob(null);
+        setEditingPin(null);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showRawJson, selectedJob]);
+  }, [showRawJson, selectedJob, editingPin]);
 
   const appendLog = useCallback((level: LogEntry["level"], message: string, kind?: CrawlerKind, at?: string) => {
     // Capture incremented sequence synchronously before React batches state updaters across multi-frame SSE chunks.
@@ -441,6 +456,111 @@ export default function CrawlerAdminClient() {
   };
 
   const excludedSet = useMemo(() => new Set((inspection?.exclusions ?? []).map(e => e.itemKey)), [inspection]);
+  const overrideByKey = useMemo(
+    () => new Map((inspection?.overrides ?? []).map(o => [o.itemKey, o])),
+    [inspection],
+  );
+  const overriddenSet = useMemo(() => new Set(overrideByKey.keys()), [overrideByKey]);
+
+  const openEditPin = (target: PinOverrideActionTarget) => {
+    const existing = overrideByKey.get(target.itemKey);
+    setEditingPin(target);
+    setPinUrl(existing?.googleMapsUrl ?? target.currentUrl ?? "");
+    setPinLat(existing?.latitude != null ? String(existing.latitude) : "");
+    setPinLng(existing?.longitude != null ? String(existing.longitude) : "");
+    setPinNote(existing?.note ?? "");
+    setPinError(null);
+  };
+
+  const handleSavePinOverride = async () => {
+    if (!editingPin) return;
+    const trimmedUrl = pinUrl.trim();
+    if (!trimmedUrl) {
+      setPinError("Vui lòng dán đường dẫn Google Maps hợp lệ.");
+      return;
+    }
+    const latText = pinLat.trim();
+    const lngText = pinLng.trim();
+    let latVal: number | null = null;
+    let lngVal: number | null = null;
+    if (latText || lngText) {
+      latVal = Number(latText);
+      lngVal = Number(lngText);
+      if (!Number.isFinite(latVal) || !Number.isFinite(lngVal)) {
+        setPinError("Tọa độ nhập tay phải là số hợp lệ (hoặc để trống để tự động trích từ link).");
+        return;
+      }
+    }
+
+    setPinSaving(true);
+    setPinError(null);
+    setBannerError(null);
+    try {
+      const res = await fetch("/api/admin/crawler/overrides", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: inspectorKind,
+          itemKey: editingPin.itemKey,
+          itemLabel: editingPin.itemLabel,
+          googleMapsUrl: trimmedUrl,
+          latitude: latVal,
+          longitude: lngVal,
+          note: pinNote.trim() || null,
+        }),
+      });
+      const json = (await res.json()) as {
+        success: boolean;
+        data?: { override?: CrawlerItemOverrideRecord };
+        error?: { message: string };
+      };
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message ?? "Không lưu được ghim Google Maps.");
+      }
+      const saved = json.data?.override;
+      setBannerSuccess(
+        `Đã ghim link Google Maps cho "${editingPin.itemLabel}"${
+          saved?.latitude != null && saved?.longitude != null
+            ? ` (${saved.latitude.toFixed(5)}, ${saved.longitude.toFixed(5)})`
+            : ""
+        } — có hiệu lực ngay và giữ nguyên qua các lần thu thập sau.`,
+      );
+      setEditingPin(null);
+      await loadInspection(inspectorKind, selectedVersion);
+    } catch (err) {
+      setPinError(err instanceof Error ? err.message : "Lỗi lưu ghim Google Maps.");
+    } finally {
+      setPinSaving(false);
+    }
+  };
+
+  const handleRemovePinOverride = async () => {
+    if (!editingPin) return;
+    setPinSaving(true);
+    setPinError(null);
+    setBannerError(null);
+    try {
+      const res = await fetch("/api/admin/crawler/overrides", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          kind: inspectorKind,
+          itemKey: editingPin.itemKey,
+        }),
+      });
+      const json = (await res.json()) as { success: boolean; error?: { message: string } };
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message ?? "Không gỡ được ghim tay.");
+      }
+      setBannerSuccess(`Đã gỡ ghim tay cho "${editingPin.itemLabel}" — khôi phục về định vị tự động.`);
+      setEditingPin(null);
+      await loadInspection(inspectorKind, selectedVersion);
+    } catch (err) {
+      setPinError(err instanceof Error ? err.message : "Lỗi gỡ ghim tay.");
+    } finally {
+      setPinSaving(false);
+    }
+  };
 
   const filteredSources = useMemo(() => {
     const list = overview?.sources ?? [];
@@ -809,12 +929,14 @@ export default function CrawlerAdminClient() {
             flightMonthCaches={inspection?.flightMonthCaches ?? []}
             loading={inspectionLoading}
             excludedSet={excludedSet}
+            overriddenSet={overriddenSet}
             mutatingKey={mutatingKey}
             searchQuery={searchQuery}
             onSearchQueryChange={setSearchQuery}
             groupFilter={groupFilter}
             onGroupFilterChange={setGroupFilter}
             onToggleExclusion={(target, isExcluded) => void handleToggleExclusion(target, isExcluded)}
+            onEditPin={openEditPin}
           />
         </section>
       )}
@@ -1126,6 +1248,145 @@ export default function CrawlerAdminClient() {
                   </pre>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ADMIN MANUAL GOOGLE MAPS PIN OVERRIDE MODAL (ADR-72) */}
+      {editingPin && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onClick={() => !pinSaving && setEditingPin(null)}
+        >
+          <div
+            className="w-full max-w-lg overflow-hidden rounded-xl border border-border bg-card shadow-2xl"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-border bg-muted/30 px-5 py-3.5">
+              <div className="min-w-0">
+                <h2 className="truncate text-sm font-bold text-foreground">
+                  Ghim link Google Maps chính chủ
+                </h2>
+                <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                  {editingPin.itemLabel}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={pinSaving}
+                onClick={() => setEditingPin(null)}
+                className="rounded p-1 hover:bg-muted disabled:opacity-50"
+                aria-label="Đóng"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3.5 p-5 text-xs">
+              <p className="rounded-lg border border-emerald-600/25 bg-emerald-50/60 px-3 py-2 text-[11px] leading-relaxed text-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+                Dán trực tiếp link từ thanh địa chỉ Google Maps (<code>google.com/maps/place/...</code>) hoặc link chia sẻ rút gọn (<code>maps.app.goo.gl/...</code>). Hệ thống tự giải mã link, trích tọa độ Hà Giang và <strong>giữ nguyên ghim này xuyên qua mọi lần thu thập sau</strong>.
+              </p>
+
+              {pinError && (
+                <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-destructive">
+                  {pinError}
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="block font-semibold text-foreground" htmlFor="crawler-pin-url">
+                  Đường dẫn Google Maps chính chủ *
+                </label>
+                <input
+                  id="crawler-pin-url"
+                  type="url"
+                  value={pinUrl}
+                  onChange={e => setPinUrl(e.target.value)}
+                  placeholder="https://www.google.com/maps/place/... hoặc https://maps.app.goo.gl/..."
+                  className="h-9 w-full rounded-lg border border-border bg-background px-3 font-mono text-[11px] text-foreground placeholder:text-muted-foreground"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="block font-medium text-foreground" htmlFor="crawler-pin-lat">
+                    Vĩ độ (tùy chọn — tự trích từ link)
+                  </label>
+                  <input
+                    id="crawler-pin-lat"
+                    type="text"
+                    inputMode="decimal"
+                    value={pinLat}
+                    onChange={e => setPinLat(e.target.value)}
+                    placeholder={editingPin.latitude != null ? editingPin.latitude.toFixed(5) : "23.27830"}
+                    className="h-8 w-full rounded-lg border border-border bg-background px-2.5 font-mono text-[11px] text-foreground placeholder:text-muted-foreground"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="block font-medium text-foreground" htmlFor="crawler-pin-lng">
+                    Kinh độ (tùy chọn — tự trích từ link)
+                  </label>
+                  <input
+                    id="crawler-pin-lng"
+                    type="text"
+                    inputMode="decimal"
+                    value={pinLng}
+                    onChange={e => setPinLng(e.target.value)}
+                    placeholder={editingPin.longitude != null ? editingPin.longitude.toFixed(5) : "105.36140"}
+                    className="h-8 w-full rounded-lg border border-border bg-background px-2.5 font-mono text-[11px] text-foreground placeholder:text-muted-foreground"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="block font-medium text-foreground" htmlFor="crawler-pin-note">
+                  Ghi chú (tùy chọn)
+                </label>
+                <input
+                  id="crawler-pin-note"
+                  type="text"
+                  value={pinNote}
+                  onChange={e => setPinNote(e.target.value)}
+                  placeholder="Ví dụ: Đã kiểm tra ghim chính chủ Google Maps"
+                  className="h-8 w-full rounded-lg border border-border bg-background px-2.5 text-xs text-foreground placeholder:text-muted-foreground"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                <div>
+                  {overriddenSet.has(editingPin.itemKey) && (
+                    <button
+                      type="button"
+                      disabled={pinSaving}
+                      onClick={() => void handleRemovePinOverride()}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-600/35 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100 disabled:opacity-50 dark:bg-rose-950/50 dark:text-rose-300"
+                    >
+                      <Trash2 className="size-3.5" />
+                      Gỡ ghim tay
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={pinSaving}
+                    onClick={() => setEditingPin(null)}
+                    className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pinSaving}
+                    onClick={() => void handleSavePinOverride()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                  >
+                    {pinSaving && <Loader2 className="size-3.5 animate-spin" />}
+                    Lưu ghim Maps
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>

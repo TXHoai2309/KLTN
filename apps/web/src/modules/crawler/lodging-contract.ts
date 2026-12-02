@@ -20,6 +20,7 @@ export const crawledLodgingItemSchema = z.object({
   maxVndPerNight: z.number().int().min(50_000).max(15_000_000).nullable(),
   latitude: z.number().finite().min(22.0).max(23.5),
   longitude: z.number().finite().min(104.2).max(105.7),
+  googlePlaceId: z.string().min(4).max(300).nullable().optional(),
   googleMapsUrl: z.string().url().max(1000).nullable().optional(),
   coordinateSource: crawledCoordinateSourceSchema.nullable().optional(),
   geocodedAt: z.string().datetime().nullable().optional(),

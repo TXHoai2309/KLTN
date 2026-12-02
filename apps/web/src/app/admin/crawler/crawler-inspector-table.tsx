@@ -10,6 +10,7 @@ import {
   EyeOff,
   Loader2,
   MapPin,
+  Pencil,
   Phone,
   Search,
   TrainFront,
@@ -22,7 +23,23 @@ export type ExclusionActionTarget = {
   itemLabel: string;
 };
 
-type GeoSourceTag = "HTML_LINK" | "OSM_OVERPASS" | "STADIA" | "NOMINATIM" | "CLUSTER_FALLBACK";
+export type GeoSourceTag =
+  | "ADMIN_PIN"
+  | "GOOGLE_PLACES"
+  | "HTML_LINK"
+  | "OSM_OVERPASS"
+  | "STADIA"
+  | "NOMINATIM"
+  | "CLUSTER_FALLBACK";
+
+export type PinOverrideActionTarget = {
+  itemKey: string;
+  itemLabel: string;
+  currentUrl: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  coordinateSource: GeoSourceTag | null;
+};
 
 type BaseRow = {
   rowKey: string;
@@ -163,7 +180,18 @@ function foldSlug(value: string): string {
 }
 
 function isPreciseCoord(source?: GeoSourceTag | null): boolean {
-  return source === "HTML_LINK" || source === "OSM_OVERPASS" || source === "STADIA" || source === "NOMINATIM";
+  return (
+    source === "ADMIN_PIN" ||
+    source === "GOOGLE_PLACES" ||
+    source === "HTML_LINK" ||
+    source === "OSM_OVERPASS" ||
+    source === "STADIA" ||
+    source === "NOMINATIM"
+  );
+}
+
+function isGoogleLockedCoord(source?: GeoSourceTag | null): boolean {
+  return source === "ADMIN_PIN" || source === "GOOGLE_PLACES";
 }
 
 function parseGeoMeta(item: Record<string, unknown>, name: string, address: string, cluster: string): {
@@ -176,6 +204,8 @@ function parseGeoMeta(item: Record<string, unknown>, name: string, address: stri
   const longitude = typeof item.longitude === "number" && Number.isFinite(item.longitude) ? item.longitude : null;
   const rawSource = typeof item.coordinateSource === "string" ? item.coordinateSource : null;
   const coordinateSource: GeoSourceTag =
+    rawSource === "ADMIN_PIN" ||
+    rawSource === "GOOGLE_PLACES" ||
     rawSource === "HTML_LINK" ||
     rawSource === "OSM_OVERPASS" ||
     rawSource === "STADIA" ||
@@ -701,12 +731,27 @@ function PhoneCell({ phone }: { phone: string | null }) {
 }
 
 const GEO_SOURCE_LABELS: Record<GeoSourceTag, string> = {
+  ADMIN_PIN: "Ghim Admin",
+  GOOGLE_PLACES: "Google Maps ✓",
   HTML_LINK: "Đã định vị · HTML",
   OSM_OVERPASS: "Đã định vị · OSM",
   STADIA: "Đã định vị · Stadia",
   NOMINATIM: "Đã định vị · Nominatim",
   CLUSTER_FALLBACK: "Tâm cụm",
 };
+
+function geoBadgeClasses(source: GeoSourceTag): string {
+  if (source === "ADMIN_PIN") {
+    return "border border-indigo-600/35 bg-indigo-50 text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300";
+  }
+  if (source === "GOOGLE_PLACES") {
+    return "border border-emerald-700/40 bg-emerald-100/80 text-emerald-900 dark:bg-emerald-950/70 dark:text-emerald-200";
+  }
+  if (isPreciseCoord(source)) {
+    return "border border-emerald-600/30 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300";
+  }
+  return "border border-amber-500/30 bg-amber-50/70 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300";
+}
 
 function RowTitle({
   title,
@@ -723,7 +768,6 @@ function RowTitle({
   longitude?: number | null;
   coordinateSource?: GeoSourceTag | null;
 }) {
-  const precise = isPreciseCoord(coordinateSource);
   return (
     <div>
       <div className="flex items-center gap-1.5">
@@ -740,11 +784,7 @@ function RowTitle({
       {coordinateSource && latitude != null && longitude != null && (
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
           <span
-            className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium ${
-              precise
-                ? "border border-emerald-600/30 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
-                : "border border-amber-500/30 bg-amber-50/70 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
-            }`}
+            className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium ${geoBadgeClasses(coordinateSource)}`}
           >
             {GEO_SOURCE_LABELS[coordinateSource]}
           </span>
@@ -760,17 +800,21 @@ function RowTitle({
 function ActionCell({
   row,
   isExcluded,
+  isOverridden = false,
   hideLabel = "Ẩn mục",
   allowHide = true,
   mutatingKey,
   onToggleExclusion,
+  onEditPin,
 }: {
   row: BaseRow;
   isExcluded: boolean;
+  isOverridden?: boolean;
   hideLabel?: string;
   allowHide?: boolean;
   mutatingKey: string | null;
   onToggleExclusion: (target: ExclusionActionTarget, isExcluded: boolean) => void;
+  onEditPin?: (target: PinOverrideActionTarget) => void;
 }) {
   return (
     <td className="w-[1%] px-2.5 py-2.5 align-top text-right whitespace-nowrap">
@@ -784,6 +828,30 @@ function ActionCell({
           >
             <MapPin className="size-3" /> Maps <ExternalLink className="size-2.5" />
           </a>
+        )}
+        {onEditPin && row.coordinateSource && (
+          <button
+            type="button"
+            disabled={mutatingKey === row.exclusionKey}
+            onClick={() =>
+              onEditPin({
+                itemKey: row.exclusionKey,
+                itemLabel: row.exclusionLabel,
+                currentUrl: row.googleMapsSearchUrl,
+                latitude: row.latitude ?? null,
+                longitude: row.longitude ?? null,
+                coordinateSource: row.coordinateSource ?? null,
+              })
+            }
+            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium transition disabled:opacity-50 ${
+              isOverridden
+                ? "border border-indigo-600/40 bg-indigo-50 text-indigo-800 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:text-indigo-300"
+                : "border border-border bg-background text-foreground hover:bg-muted"
+            }`}
+            title="Dán link Google Maps chính chủ để ghim đè vĩnh viễn"
+          >
+            <Pencil className="size-2.5" /> {isOverridden ? "Đã ghim" : "Sửa Maps"}
+          </button>
         )}
         {row.sourceUrl && (
           <a
@@ -961,27 +1029,31 @@ export function CrawlerInspectorTable({
   flightMonthCaches = [],
   loading,
   excludedSet,
+  overriddenSet,
   mutatingKey,
   searchQuery,
   onSearchQueryChange,
   groupFilter,
   onGroupFilterChange,
   onToggleExclusion,
+  onEditPin,
 }: {
   kind: CrawlerKind;
   payload: unknown;
   flightMonthCaches?: readonly FlightMonthCacheRecord[];
   loading: boolean;
   excludedSet: ReadonlySet<string>;
+  overriddenSet?: ReadonlySet<string>;
   mutatingKey: string | null;
   searchQuery: string;
   onSearchQueryChange: (value: string) => void;
   groupFilter: string;
   onGroupFilterChange: (value: string) => void;
   onToggleExclusion: (target: ExclusionActionTarget, isExcluded: boolean) => void;
+  onEditPin?: (target: PinOverrideActionTarget) => void;
 }) {
   const [transitModeFilter, setTransitModeFilter] = useState<"ALL" | "COACH" | "RAIL">("ALL");
-  const [geoFilter, setGeoFilter] = useState<"ALL" | "PRECISE" | "FALLBACK">("ALL");
+  const [geoFilter, setGeoFilter] = useState<"ALL" | "GOOGLE" | "NON_GOOGLE" | "FALLBACK">("ALL");
   const [flightSubView, setFlightSubView] = useState<"AIRLINES" | "CALENDAR_60D" | "ON_DEMAND_CACHE">("AIRLINES");
   const [selectedCalendarCorridor, setSelectedCalendarCorridor] = useState<string>("SGN");
   const [selectedCalendarMonth, setSelectedCalendarMonth] = useState<string>("");
@@ -1029,15 +1101,19 @@ export function CrawlerInspectorTable({
     parsed.kind === "DINING" ||
     parsed.kind === "ACTIVITIES" ||
     parsed.kind === "RENTALS";
-  const preciseCount = isPlaceDomain
-    ? allBaseRows.filter(r => isPreciseCoord(r.coordinateSource)).length
+  const googleLockedCount = isPlaceDomain
+    ? allBaseRows.filter(r => isGoogleLockedCoord(r.coordinateSource)).length
     : 0;
-  const fallbackCount = isPlaceDomain ? allBaseRows.length - preciseCount : 0;
+  const nonGoogleCount = isPlaceDomain ? allBaseRows.length - googleLockedCount : 0;
+  const fallbackCount = isPlaceDomain
+    ? allBaseRows.filter(r => !isPreciseCoord(r.coordinateSource)).length
+    : 0;
 
   const q = searchQuery.trim().toLowerCase();
   const matches = (row: BaseRow) => {
     if (groupFilter !== "ALL" && row.group !== groupFilter) return false;
-    if (isPlaceDomain && geoFilter === "PRECISE" && !isPreciseCoord(row.coordinateSource)) return false;
+    if (isPlaceDomain && geoFilter === "GOOGLE" && !isGoogleLockedCoord(row.coordinateSource)) return false;
+    if (isPlaceDomain && geoFilter === "NON_GOOGLE" && isGoogleLockedCoord(row.coordinateSource)) return false;
     if (isPlaceDomain && geoFilter === "FALLBACK" && isPreciseCoord(row.coordinateSource)) return false;
     if (!q) return true;
     return row.searchHaystack.includes(q);
@@ -1103,8 +1179,9 @@ export function CrawlerInspectorTable({
             {(
               [
                 { id: "ALL", label: `Tất cả (${totalCount})` },
-                { id: "PRECISE", label: `Đã định vị (${preciseCount})` },
-                { id: "FALLBACK", label: `Chưa định vị (${fallbackCount})` },
+                { id: "GOOGLE", label: `Google Maps ✓ (${googleLockedCount})` },
+                { id: "NON_GOOGLE", label: `Chưa khớp Google (${nonGoogleCount})` },
+                { id: "FALLBACK", label: `Tâm cụm (${fallbackCount})` },
               ] as const
             ).map(opt => (
               <button
@@ -1354,8 +1431,10 @@ export function CrawlerInspectorTable({
                       <ActionCell
                         row={row}
                         isExcluded={isExcluded}
+                        isOverridden={overriddenSet?.has(row.exclusionKey) ?? false}
                         mutatingKey={mutatingKey}
                         onToggleExclusion={onToggleExclusion}
+                        onEditPin={onEditPin}
                       />
                     </tr>
                   );
@@ -1699,8 +1778,10 @@ export function CrawlerInspectorTable({
                       <ActionCell
                         row={row}
                         isExcluded={isExcluded}
+                        isOverridden={overriddenSet?.has(row.exclusionKey) ?? false}
                         mutatingKey={mutatingKey}
                         onToggleExclusion={onToggleExclusion}
+                        onEditPin={onEditPin}
                       />
                     </tr>
                   );
@@ -1780,8 +1861,10 @@ export function CrawlerInspectorTable({
                       <ActionCell
                         row={row}
                         isExcluded={isExcluded}
+                        isOverridden={overriddenSet?.has(row.exclusionKey) ?? false}
                         mutatingKey={mutatingKey}
                         onToggleExclusion={onToggleExclusion}
+                        onEditPin={onEditPin}
                       />
                     </tr>
                   );
@@ -1855,8 +1938,10 @@ export function CrawlerInspectorTable({
                       <ActionCell
                         row={row}
                         isExcluded={isExcluded}
+                        isOverridden={overriddenSet?.has(row.exclusionKey) ?? false}
                         mutatingKey={mutatingKey}
                         onToggleExclusion={onToggleExclusion}
+                        onEditPin={onEditPin}
                       />
                     </tr>
                   );
@@ -1957,8 +2042,10 @@ export function CrawlerInspectorTable({
                       <ActionCell
                         row={row}
                         isExcluded={isExcluded}
+                        isOverridden={overriddenSet?.has(row.exclusionKey) ?? false}
                         mutatingKey={mutatingKey}
                         onToggleExclusion={onToggleExclusion}
+                        onEditPin={onEditPin}
                       />
                     </tr>
                   );

@@ -5,7 +5,7 @@ import {
   type CatalogStalenessInfo,
   type CrawlerKind,
 } from "./crawler-contract";
-import type { CrawlerStore } from "./crawler-store";
+import type { CrawlerItemOverrideRecord, CrawlerStore } from "./crawler-store";
 
 export type ResolvedActiveCatalog<T> = {
   data: T;
@@ -16,6 +16,43 @@ export type ResolvedActiveCatalog<T> = {
   staleness: CatalogStalenessInfo;
   excludedKeys: ReadonlySet<string>;
 };
+
+const PLACE_OVERRIDE_KINDS = new Set<CrawlerKind>(["LODGING", "DINING", "ACTIVITIES", "RENTALS"]);
+
+/**
+ * Overlays persistent Admin map pin overrides (`ADMIN_PIN`, ADR-72) onto a catalog payload's
+ * `items[]` array without mutating the source object. Works identically on both live reads
+ * and `/admin/crawler` snapshot inspection.
+ */
+export function applyItemOverridesToPayload<T>(
+  payload: T,
+  overrides: readonly CrawlerItemOverrideRecord[],
+): T {
+  if (!payload || typeof payload !== "object" || overrides.length === 0) return payload;
+  const obj = payload as Record<string, unknown>;
+  if (!Array.isArray(obj.items)) return payload;
+  const byKey = new Map(overrides.map(o => [o.itemKey, o]));
+  let touched = false;
+  const nextItems = obj.items.map(raw => {
+    if (!raw || typeof raw !== "object") return raw;
+    const item = raw as Record<string, unknown>;
+    const key = typeof item.itemKey === "string" ? item.itemKey : "";
+    const ov = key ? byKey.get(key) : undefined;
+    if (!ov) return raw;
+    touched = true;
+    return {
+      ...item,
+      googleMapsUrl: ov.googleMapsUrl,
+      ...(ov.googlePlaceId ? { googlePlaceId: ov.googlePlaceId } : {}),
+      ...(typeof ov.latitude === "number" && typeof ov.longitude === "number"
+        ? { latitude: ov.latitude, longitude: ov.longitude }
+        : {}),
+      coordinateSource: "ADMIN_PIN",
+      geocodedAt: ov.updatedAt,
+    };
+  });
+  return touched ? ({ ...obj, items: nextItems } as T) : payload;
+}
 
 type CacheEntry = {
   expiresAt: number;
@@ -55,19 +92,25 @@ export async function readActiveCatalog<T>(options: {
   }
 
   let excludedKeys = new Set<string>();
+  let overrides: CrawlerItemOverrideRecord[] = [];
   if (options.store) {
     try {
-      const [snapshot, exclusions] = await Promise.all([
+      const [snapshot, exclusions, fetchedOverrides] = await Promise.all([
         options.store.getActiveSnapshot<unknown>(options.kind),
         options.store.listExclusions(options.kind),
+        PLACE_OVERRIDE_KINDS.has(options.kind) && options.store.listItemOverrides
+          ? options.store.listItemOverrides(options.kind).catch(() => [])
+          : Promise.resolve([]),
       ]);
       excludedKeys = new Set(exclusions.map(item => item.itemKey));
+      overrides = fetchedOverrides;
 
       if (snapshot) {
         const parsed = options.schema.safeParse(snapshot.payload);
         if (parsed.success) {
+          const dataWithOverrides = applyItemOverridesToPayload(parsed.data, overrides);
           const resolved: ResolvedActiveCatalog<T> = {
-            data: parsed.data,
+            data: dataWithOverrides,
             source: "DB",
             version: snapshot.version,
             snapshotId: snapshot.id,
@@ -89,7 +132,7 @@ export async function readActiveCatalog<T>(options: {
   }
 
   const fallbackResolved: ResolvedActiveCatalog<T> = {
-    data: options.fallback.data,
+    data: applyItemOverridesToPayload(options.fallback.data, overrides),
     source: "STATIC_FALLBACK",
     version: null,
     snapshotId: null,
