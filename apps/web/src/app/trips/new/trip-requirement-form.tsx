@@ -179,6 +179,8 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
     saveState !== "success" && (hasTripRequirementChanges(fields, INITIAL_FIELDS) || naturalLanguageDirty || !!review || !!planner),
     saveState === "pending" || saveState === "unknown",
     ".trip-shell",
+    // "Rời trang" promises the changes are lost, so the session draft must not bring them back next time.
+    () => clearTripCreationDraft(userId),
   );
   const handleSaveStateChange = useCallback((state: SaveState) => {
     if (state === "success") {

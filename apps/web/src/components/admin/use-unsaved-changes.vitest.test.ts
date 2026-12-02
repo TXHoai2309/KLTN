@@ -28,7 +28,8 @@ describe("unsaved-change unload guard", () => {
     vi.stubGlobal("window", browser); vi.stubGlobal("Element", Node); vi.stubGlobal("HTMLElement", Node);
     vi.stubGlobal("location", new URL("http://localhost/trips/fixture/edit"));
     vi.stubGlobal("document", { activeElement: anchor, createElement: () => new Node(), querySelector: () => root });
-    useUnsavedChanges(true, busy);
+    const leaves: number[] = [];
+    useUnsavedChanges(true, busy, ".af-root", () => leaves.push(navigations));
     const cleanup = effects.run!();
     const click = () => {
       const event = new Event("click", { cancelable: true });
@@ -39,12 +40,14 @@ describe("unsaved-change unload guard", () => {
     };
     const first = click();
     first.children[2]!.children[0]!.dispatchEvent(new Event("click")); // Stay
-    expect(first.removed).toBe(true); expect(navigations).toBe(0);
+    expect(first.removed).toBe(true); expect(navigations).toBe(0); expect(leaves).toEqual([]);
     const second = click(); // Stay did not clear dirty/busy state.
     expect(second.children[2]!.children).toHaveLength(busy ? 1 : 2);
     if (!busy) {
       second.children[2]!.children[1]!.dispatchEvent(new Event("click"));
       expect(navigations).toBe(1);
+      // onLeave ran once, before the navigation resumed (e.g. the trip draft is gone before the next page loads).
+      expect(leaves).toEqual([0]);
     }
     if (typeof cleanup === "function") cleanup();
   });
