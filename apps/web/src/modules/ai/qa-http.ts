@@ -5,11 +5,14 @@ import type { QaPrincipal } from "./qa-runtime-contract";
 import type { QaCompletedTurn } from "./qa-contract";
 import { qaReportFailure, qaStage, type QaDiagnostics } from "./qa-diagnostics";
 import { withQaRequestBudget } from "./qa-request-budget";
+import { applyAiQuotaHeaders, extractAiQuotaBlockDetails } from "../ai-quota/ai-quota-contract";
+import type { AiQuotaGuard, AiQuotaReservation } from "../ai-quota/ai-quota-service";
 
 export type QaHttpDependencies = {
   enabled: () => boolean;
   diagnostics?: QaDiagnostics;
   resolve: (headers: Headers) => Promise<QaPrincipal>;
+  quota?: AiQuotaGuard;
   ask: (principal: QaPrincipal, key: string, request: QaRequest, signal?: AbortSignal) => Promise<{ data: QaCompletedTurn; replayed: boolean }>;
   history: (principal: QaPrincipal, id: string) => Promise<unknown>;
   get?: (principal: QaPrincipal, id: string) => Promise<{ conversation: unknown; turns: unknown[] }>;
@@ -23,8 +26,21 @@ export function qaJson(body: unknown, status = 200, extra: Record<string, string
   return Response.json(body, { status, headers: { "Cache-Control": "no-store", ...extra } });
 }
 export function qaHttpError(error: unknown) {
+  if (error instanceof AppError && error.code === "AI_QUOTA_UNAVAILABLE") {
+    return qaJson({ success: false, operationStatus: "FAILED", error: { code: "AI_UNAVAILABLE", message: error.message } }, 503);
+  }
   if (error instanceof AppError && error.code in QA_ERROR_HTTP_STATUS && error.code !== "OPERATION_STATUS_UNKNOWN") {
     const code = error.code as keyof typeof QA_ERROR_HTTP_STATUS;
+    if (code === "RATE_LIMITED") {
+      const quota = extractAiQuotaBlockDetails(error.details);
+      if (quota) {
+        return qaJson(
+          { success: false, operationStatus: "FAILED", error: { code, message: error.message, details: { quota } } },
+          429,
+          quota.retryAfterSeconds >= 1 ? { "Retry-After": String(quota.retryAfterSeconds) } : {},
+        );
+      }
+    }
     // Never reflect provider/SQL/user exception messages or arbitrary details.
     return qaJson({ success: false, operationStatus: "FAILED", error: { code, message: `Không thể xử lý yêu cầu (${code}).` } }, QA_ERROR_HTTP_STATUS[code]);
   }
@@ -68,6 +84,7 @@ export function createQaHttpHandlers(deps: QaHttpDependencies) {
   return {
     async ask(request: Request) {
       const work = () => withQaRequestBudget(request.signal, async signal => {
+      let quotaReservation: AiQuotaReservation | null = null;
       try {
         guard(); assertQaSameOrigin(request);
         const rawKey = request.headers.get("Idempotency-Key");
@@ -78,11 +95,25 @@ export function createQaHttpHandlers(deps: QaHttpDependencies) {
         qaStage("REQUEST_ACCEPTED");
         const principal = await readOnly(() => deps.resolve(request.headers));
         qaStage("PRINCIPAL_RESOLVED");
+        if (deps.quota) {
+          quotaReservation = await deps.quota.reserve({
+            principalKind: principal.kind,
+            principalId: principal.id,
+            role: principal.role ?? (principal.kind === "GUEST" ? "GUEST" : "TRAVELER"),
+            endpoint: "ai_ask",
+            networkId: principal.networkId ?? null,
+            requestKey: key.data,
+          });
+        }
         const result = await deps.ask(principal, key.data, input, signal);
+        await quotaReservation?.commit();
         qaStage("HTTP_RESPONSE_VALIDATION");
         const body = qaCompletedResponseSchema.parse({ success: true, operationStatus: "SUCCESS", data: result.data });
-        return qaJson(body, 200, result.replayed ? { "Idempotency-Replayed": "true" } : {});
+        const response = qaJson(body, 200, result.replayed ? { "Idempotency-Replayed": "true" } : {});
+        applyAiQuotaHeaders(response.headers, quotaReservation?.snapshot);
+        return response;
       } catch (error) {
+        await quotaReservation?.release();
         qaReportFailure(error, error instanceof AppError && error.code in QA_ERROR_HTTP_STATUS ? error.code : "OPERATION_STATUS_UNKNOWN");
         return qaHttpError(error);
       }

@@ -4,9 +4,20 @@ import { readBoundedJsonBody } from "../../server/http/read-json-body";
 import { AppError } from "../../server/http/app-error";
 import { apiFailure, apiSuccess } from "../../server/http/api-response";
 import { createPlanningAdmission } from "./planning-admission";
+import { applyAiQuotaHeaders } from "../ai-quota/ai-quota-contract";
+import type { AiQuotaGuard, AiQuotaReservation } from "../ai-quota/ai-quota-service";
 import { assistantV2RequestSchema, type AssistantV2Request } from "../assistant-agent-v2/http-contract";
 import { createQaDiagnostics } from "../ai/qa-diagnostics";
 const admit = createPlanningAdmission();
+let activePlanningStreams = 0;
+const MAX_CONCURRENT_PLANNING_STREAMS = 12;
+async function admitPlanningConcurrencyOnly<T>(_userId: string, work: () => Promise<T>): Promise<T> {
+  if (activePlanningStreams >= MAX_CONCURRENT_PLANNING_STREAMS) {
+    throw new AppError("RATE_LIMITED", "Hệ thống đang xử lý nhiều yêu cầu cùng lúc. Hãy đợi một chút rồi thử lại.", 429, { retryAfterSeconds: 5 });
+  }
+  activePlanningStreams += 1;
+  try { return await work(); } finally { activePlanningStreams -= 1; }
+}
 
 function extractAssistantReplyText(result: unknown): string {
   if (!result || typeof result !== "object") return "";
@@ -129,7 +140,7 @@ function createPlanningSseResponse(
   });
 }
 
-export async function planningResponse(request: Request, deps: { authorization: AuthorizationDependencies; v2?: (input: AssistantV2Request, key: string, actorId: string, headers: Headers) => Promise<unknown> }) {
+export async function planningResponse(request: Request, deps: { authorization: AuthorizationDependencies; quota?: AiQuotaGuard; v2?: (input: AssistantV2Request, key: string, actorId: string, headers: Headers) => Promise<unknown> }) {
   const noStore = (response: Response) => { response.headers.set("Cache-Control", "private, no-store"); response.headers.set("X-Assistant-Runtime", "v2"); return response; };
   try {
     const actor = await requireTraveler(request.headers, deps.authorization);
@@ -146,15 +157,45 @@ export async function planningResponse(request: Request, deps: { authorization: 
     const parsed = assistantV2RequestSchema.safeParse(body);
     if (!parsed.success) throw invalid;
     if (!deps.v2) throw new AppError("ASSISTANT_UNAVAILABLE", "Phiên trợ lý tạm thời không khả dụng.", 503);
+    const chargesQuota = Boolean(deps.quota) && (parsed.data.operation === "TURN" || parsed.data.operation === "LOCATION");
+    let reservation: AiQuotaReservation | null = null;
+    if (chargesQuota) {
+      reservation = await deps.quota!.reserve({
+        principalKind: "USER",
+        principalId: actor.userId,
+        role: actor.role === "ADMIN" ? "ADMIN" : "TRAVELER",
+        endpoint: "ai_planning",
+        requestKey: key,
+      });
+    }
     const diagnostics = createQaDiagnostics({ nodeEnv: process.env.NODE_ENV, vercelEnv: process.env.VERCEL_ENV });
-    const run = () => admit(actor.userId, () => diagnostics.run(() => deps.v2!(parsed.data, key, actor.userId, request.headers)));
+    const admitFn = deps.quota ? admitPlanningConcurrencyOnly : admit;
+    const run = async () => {
+      try {
+        const result = await admitFn(actor.userId, () => diagnostics.run(() => deps.v2!(parsed.data, key, actor.userId, request.headers)));
+        await reservation?.commit();
+        return result;
+      } catch (runError) {
+        await reservation?.release();
+        throw runError;
+      }
+    };
     if (request.headers.get("accept")?.includes("text/event-stream")) {
-      return createPlanningSseResponse(parsed.data, run);
+      const sseResponse = createPlanningSseResponse(parsed.data, run);
+      applyAiQuotaHeaders(sseResponse.headers, reservation?.snapshot);
+      return sseResponse;
     }
     const result = await run();
-    return noStore(apiSuccess(result));
+    const response = noStore(apiSuccess(result));
+    applyAiQuotaHeaders(response.headers, reservation?.snapshot);
+    return response;
   } catch (error) {
-    if (error instanceof AppError) return noStore(apiFailure(error.code, error.message, error.status));
+    if (error instanceof AppError) {
+      const response = noStore(apiFailure(error.code, error.message, error.status, error.status === 429 ? error.details : undefined));
+      const wait = (error.details as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds;
+      if (error.status === 429 && typeof wait === "number" && Number.isInteger(wait) && wait >= 1) response.headers.set("Retry-After", String(wait));
+      return response;
+    }
     // Never serialize provider, database or private request details.
     return noStore(apiFailure("PLANNING_UNAVAILABLE", "Chức năng lập hành trình tạm thời không khả dụng. Hãy giữ nội dung và thử lại.", 503));
   }

@@ -1,10 +1,40 @@
 import { z } from "zod";
 import { configurableChatModelIds } from "./openai-model-catalog";
 
-export const runtimeServiceSchema = z.enum(["APPLICATION", "MAPS", "QA", "OPENAI", "CLOUDINARY", "STADIA"]);
+export const runtimeServiceSchema = z.enum(["APPLICATION", "AI_LIMITS", "MAPS", "QA", "OPENAI", "CLOUDINARY", "STADIA"]);
 export type RuntimeService = z.infer<typeof runtimeServiceSchema>;
 
 const model = z.enum(configurableChatModelIds);
+const quotaCount = z.number().int().min(0).max(100_000);
+const quotaWindowHours = z.number().int().min(1).max(168);
+
+export const aiLimitsSettingsSchema = z.object({
+  enabled: z.boolean(),
+  guestMaxMessages: quotaCount,
+  guestWindowHours: quotaWindowHours,
+  guestNetworkMaxMessages: quotaCount,
+  travelerMaxMessages: quotaCount,
+  travelerWindowHours: quotaWindowHours,
+  adminMaxMessages: quotaCount,
+  adminWindowHours: quotaWindowHours,
+  globalDailyMaxMessages: quotaCount,
+  burstPerMinute: quotaCount,
+}).strict();
+export type AiLimitsSettings = z.infer<typeof aiLimitsSettingsSchema>;
+
+export const DEFAULT_AI_LIMITS_SETTINGS: AiLimitsSettings = {
+  enabled: true,
+  guestMaxMessages: 100,
+  guestWindowHours: 5,
+  guestNetworkMaxMessages: 200,
+  travelerMaxMessages: 300,
+  travelerWindowHours: 5,
+  adminMaxMessages: 0,
+  adminWindowHours: 5,
+  globalDailyMaxMessages: 10_000,
+  burstPerMinute: 8,
+};
+
 export const applicationSettingsSchema = z.object({
   chatEnabled: z.boolean(),
   budget: z.boolean(),
@@ -39,6 +69,7 @@ export type MapSettings = z.infer<typeof mapSettingsSchema>;
 
 export const settingSchemas = {
   APPLICATION: applicationSettingsSchema.partial(),
+  AI_LIMITS: aiLimitsSettingsSchema.partial(),
   MAPS: mapSettingsSchema.partial(),
   QA: qaSettingsSchema.partial(),
   OPENAI: z.object({
@@ -58,6 +89,7 @@ export const settingSchemas = {
 
 export const updateSchema = z.discriminatedUnion("service", [
   z.object({ service: z.literal("APPLICATION"), changes: settingSchemas.APPLICATION, saveCurrent: z.literal(true).optional() }),
+  z.object({ service: z.literal("AI_LIMITS"), changes: settingSchemas.AI_LIMITS, saveCurrent: z.literal(true).optional() }),
   z.object({ service: z.literal("MAPS"), changes: settingSchemas.MAPS, saveCurrent: z.literal(true).optional() }),
   z.object({ service: z.literal("QA"), changes: settingSchemas.QA, saveCurrent: z.literal(true).optional() }),
   z.object({ service: z.literal("OPENAI"), changes: settingSchemas.OPENAI.omit({ apiKey: true }), saveCurrent: z.literal(true).optional(), useEnvironmentCredentials: z.literal(true).optional() }),

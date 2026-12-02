@@ -4393,3 +4393,47 @@
   color: var(--tv-danger);
   font-weight: 600;
 }
+
+.assistant-composer-footer span.assistant-quota-hint {
+  color: #854d0e;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.dark .assistant-composer-footer span.assistant-quota-hint {
+  color: #fcd34d;
+}
+
+.assistant-quota-blocked {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #f1c7c2;
+  background: #fdf2f0;
+  color: #8c2e22;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.dark .assistant-quota-blocked {
+  border-color: rgba(248, 113, 113, 0.35);
+  background: rgba(127, 29, 29, 0.28);
+  color: #fecaca;
+}
+
+.assistant-quota-blocked-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.assistant-quota-blocked-actions .assistant-planning-login {
+  margin-block: 0;
+  min-height: 36px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+}

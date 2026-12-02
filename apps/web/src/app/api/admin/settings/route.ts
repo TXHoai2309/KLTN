@@ -5,6 +5,7 @@ import { handleApiError } from "@/server/http/error-handler";
 import { requireIdempotencyKey } from "@/server/http/idempotency";
 import { AppError } from "@/server/http/app-error";
 import { configurationHistory, configurationOverview, rewrapConfiguration, updateConfiguration } from "@/modules/runtime-config/runtime-config-service";
+import { getRuntimeAiQuotaUsage24h } from "@/modules/ai-quota/ai-quota-runtime";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,7 +14,12 @@ const MAX_SETTINGS_BODY_BYTES = 8 * 1024;
 export async function GET(request: Request) {
   try {
     await requireActor(request.headers, authorizationDependencies, "admin");
-    const response = apiSuccess({ ...(await configurationOverview()), history: await configurationHistory() });
+    const [overview, history, aiQuotaUsage24h] = await Promise.all([
+      configurationOverview(),
+      configurationHistory(),
+      getRuntimeAiQuotaUsage24h().catch(() => null),
+    ]);
+    const response = apiSuccess({ ...overview, history, ...(aiQuotaUsage24h ? { aiQuotaUsage24h } : {}) });
     response.headers.set("Cache-Control", "private, no-store");
     return response;
   } catch (error) { return handleApiError(error); }

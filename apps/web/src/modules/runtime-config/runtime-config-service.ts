@@ -3,7 +3,7 @@ import type { Database } from "@KLTN/db";
 import { AppError } from "@/server/http/app-error";
 import { executeIdempotentWrite } from "@/server/http/idempotency";
 import { decryptConfig, encryptConfig } from "./runtime-config-crypto";
-import { applicationSettingsSchema, mapSettingsSchema, qaSettingsSchema, runtimeServiceSchema, settingSchemas, updateSchema, secretKeys, type ApplicationSettings, type MapSettings, type QaSettings, type RuntimeService } from "./runtime-config-contract";
+import { aiLimitsSettingsSchema, applicationSettingsSchema, DEFAULT_AI_LIMITS_SETTINGS, mapSettingsSchema, qaSettingsSchema, runtimeServiceSchema, settingSchemas, updateSchema, secretKeys, type AiLimitsSettings, type ApplicationSettings, type MapSettings, type QaSettings, type RuntimeService } from "./runtime-config-contract";
 import { mapsProviderFromEnv } from "../map/maps-provider";
 import { isConfigurableChatModel } from "./openai-model-catalog";
 
@@ -28,6 +28,7 @@ function envDefaults(service: RuntimeService): Record<string, SettingValue | und
     amadeusEnvironment: process.env.AMADEUS_ENV === "production" ? "production" : "test",
     tripAssistantAgentEnabled: process.env.TRIP_ASSISTANT_AGENT !== "off",
   };
+  if (service === "AI_LIMITS") return { ...DEFAULT_AI_LIMITS_SETTINGS };
   if (service === "MAPS") return { provider: mapsProviderFromEnv(), googleMapId: process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID?.trim() ?? "" };
   if (service === "QA") {
     const scope = runtimeScope();
@@ -96,6 +97,10 @@ export async function runtimeSetting(service: RuntimeService, name: string): Pro
 
 export async function applicationSettings(database?: Pick<Database, "runtimeConfig">): Promise<ApplicationSettings> {
   return applicationSettingsSchema.parse(await effectiveConfig("APPLICATION", database));
+}
+
+export async function aiLimitsSettings(database?: Pick<Database, "runtimeConfig">): Promise<AiLimitsSettings> {
+  return aiLimitsSettingsSchema.parse(await effectiveConfig("AI_LIMITS", database));
 }
 
 export async function mapSettings(): Promise<MapSettings> {

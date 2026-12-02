@@ -38,7 +38,7 @@ vi.mock("@/services", () => {
 });
 
 import { decryptConfig, encryptConfig } from "./runtime-config-crypto";
-import { configurationOverview, effectiveConfig, mapSettings, qaSettings, runtimeScope, updateConfiguration } from "./runtime-config-service";
+import { aiLimitsSettings, configurationOverview, effectiveConfig, mapSettings, qaSettings, runtimeScope, updateConfiguration } from "./runtime-config-service";
 
 const key = "11".repeat(32);
 afterEach(() => { fixture.rows.clear(); fixture.ids.clear(); fixture.audits.length = 0; fixture.role = "ADMIN"; vi.unstubAllEnvs(); });
@@ -177,5 +177,43 @@ describe("Admin runtime configuration vault", () => {
     expect(await updateConfiguration("admin-1", "move-key", { service: "OPENAI", changes: {}, useEnvironmentCredentials: true })).toMatchObject({ status: "SUCCESS" });
     expect(await effectiveConfig("OPENAI")).toMatchObject({ apiKey: "env-key-fixture", qaModel: "gpt-6-luna" });
     expect(JSON.stringify(fixture.audits)).not.toContain("key-fixture");
+  });
+
+  it("persists AI_LIMITS defaults, bounds, audit history and scope isolation", async () => {
+    vi.stubEnv("RUNTIME_CONFIG_ENCRYPTION_KEY", key);
+    vi.stubEnv("VERCEL_ENV", "");
+    expect(await aiLimitsSettings()).toEqual({
+      enabled: true,
+      guestMaxMessages: 100,
+      guestWindowHours: 5,
+      guestNetworkMaxMessages: 200,
+      travelerMaxMessages: 300,
+      travelerWindowHours: 5,
+      adminMaxMessages: 0,
+      adminWindowHours: 5,
+      globalDailyMaxMessages: 10_000,
+      burstPerMinute: 8,
+    });
+    const updated = await updateConfiguration("admin-1", "ai-limits-1", {
+      service: "AI_LIMITS",
+      changes: { enabled: false, guestMaxMessages: 20, travelerMaxMessages: 80, adminMaxMessages: 50 },
+    });
+    expect(updated).toMatchObject({ status: "SUCCESS", data: { service: "AI_LIMITS", version: 1 } });
+    expect(await aiLimitsSettings()).toMatchObject({
+      enabled: false,
+      guestMaxMessages: 20,
+      travelerMaxMessages: 80,
+      adminMaxMessages: 50,
+    });
+    expect(JSON.stringify(fixture.audits)).toContain("adminMaxMessages,enabled,guestMaxMessages,travelerMaxMessages");
+    const overview = await configurationOverview();
+    expect(overview.services.find(group => group.service === "AI_LIMITS")?.fields).toContainEqual({
+      name: "travelerMaxMessages",
+      configured: true,
+      source: "CMS",
+      value: 80,
+    });
+    vi.stubEnv("VERCEL_ENV", "preview");
+    expect((await aiLimitsSettings()).travelerMaxMessages).toBe(300);
   });
 });

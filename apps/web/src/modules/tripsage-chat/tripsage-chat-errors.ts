@@ -2,23 +2,44 @@
  * Client-safe error vocabulary for the tripsage chat. It is imported by both the server stream (for the texts it
  * writes into the stream) and the browser (to turn any failure into a Vietnamese notice). It must not import
  * server modules, env or provider code. A notice is built from the HTTP status and a few known texts only; the raw
- * `error.message` of a failure is never shown, so provider text or keys cannot reach the screen through it.
+ * `error.message` of a failure is never shown (except validated structured ADR-68 AI quota 429 notices), so provider
+ * text or keys cannot reach the screen through it.
  */
+import {
+  extractAiQuotaBlockDetails,
+  formatAiQuotaBlockedMessage,
+  readAiQuotaHeaders,
+  type AiQuotaBlockDetails,
+  type AiQuotaSnapshot,
+} from "../ai-quota/ai-quota-contract";
+
 export const TRIPSAGE_PROVIDER_UNAVAILABLE_TEXT = "Trợ lý tạm thời không khả dụng. Nội dung của bạn vẫn được giữ, hãy thử lại sau ít phút.";
 export const TRIPSAGE_PROVIDER_LIMIT_TEXT = "Dịch vụ AI tạm thời không khả dụng do đang giới hạn lượt dùng hoặc hết hạn mức. Hãy thử lại sau ít phút.";
 
 export type ChatNoticeKind = "RATE_LIMITED" | "UNAUTHENTICATED" | "FORBIDDEN" | "DISABLED" | "INVALID" | "UNAVAILABLE" | "INTERRUPTED";
 export type ChatNotice = { kind: ChatNoticeKind; message: string; retryAfterSeconds?: number; canResend: boolean };
 
-/** Thrown by the chat fetch wrapper for a non-2xx answer; carries only status, error code and a validated Retry-After. */
+/** Thrown by the chat fetch wrapper for a non-2xx answer; carries only status, error code, Retry-After and validated quota metadata. */
 export class TripsageChatHttpError extends Error {
   readonly status: number;
   readonly code: string | null;
   readonly retryAfterSeconds?: number;
-  constructor(status: number, code: string | null, retryAfterSeconds?: number) {
+  readonly quota?: AiQuotaBlockDetails;
+  readonly quotaMessage?: string;
+  constructor(
+    status: number,
+    code: string | null,
+    retryAfterSeconds?: number,
+    quota?: AiQuotaBlockDetails,
+    quotaMessage?: string,
+  ) {
     super(`tripsage chat http ${status}`);
     this.name = "TripsageChatHttpError";
-    this.status = status; this.code = code; this.retryAfterSeconds = retryAfterSeconds;
+    this.status = status;
+    this.code = code;
+    this.retryAfterSeconds = retryAfterSeconds;
+    this.quota = quota;
+    this.quotaMessage = quotaMessage;
   }
 }
 
@@ -36,6 +57,7 @@ export type TripsageChatFetchOptions = {
   idleTimeoutMs?: number;
   onConversationId?: (conversationId: string) => void;
   onChunkReceived?: () => void;
+  onQuota?: (snapshot: AiQuotaSnapshot | null) => void;
 };
 
 /** Wraps fetch so a non-2xx answer becomes a typed error and stalled SSE streams fail cleanly instead of hanging forever. */
@@ -47,9 +69,27 @@ export function createTripsageChatFetch(
     const response = await base(input, init);
     if (!response.ok) {
       let code: string | null = null;
-      try { const body = await response.json() as { error?: { code?: unknown } }; if (typeof body?.error?.code === "string") code = body.error.code.slice(0, 64); } catch { /* body is optional */ }
-      throw new TripsageChatHttpError(response.status, code, parseChatRetryAfter(response.headers.get("Retry-After")));
+      let quota: AiQuotaBlockDetails | undefined;
+      let quotaMessage: string | undefined;
+      try {
+        const body = await response.json() as { error?: { code?: unknown; message?: unknown; details?: unknown } };
+        if (typeof body?.error?.code === "string") code = body.error.code.slice(0, 64);
+        if (response.status === 429) {
+          const parsedQuota = extractAiQuotaBlockDetails(body?.error?.details);
+          if (parsedQuota) {
+            quota = parsedQuota;
+            if (typeof body?.error?.message === "string" && body.error.message.trim().length > 0) {
+              quotaMessage = body.error.message.trim().slice(0, 400);
+            }
+          }
+        }
+      } catch { /* body is optional */ }
+      const retryAfterSeconds = quota
+        ? Math.max(1, quota.retryAfterSeconds)
+        : parseChatRetryAfter(response.headers.get("Retry-After"));
+      throw new TripsageChatHttpError(response.status, code, retryAfterSeconds, quota, quotaMessage);
     }
+    options?.onQuota?.(readAiQuotaHeaders(response.headers));
     const headerConversationId = response.headers.get("X-Assistant-Conversation-Id")?.trim();
     if (headerConversationId) {
       options?.onConversationId?.(headerConversationId);
@@ -121,7 +161,12 @@ export function classifyChatError(error: unknown): ChatNotice | null {
   if (error instanceof Error && error.name === "AbortError") return null;
   if (error instanceof TripsageChatHttpError) {
     const { status } = error;
-    if (status === 429) return notice("RATE_LIMITED", error.retryAfterSeconds ? `Bạn đang gửi yêu cầu quá nhanh. Hãy đợi khoảng ${error.retryAfterSeconds} giây rồi gửi lại.` : "Bạn đang gửi yêu cầu quá nhanh. Hãy đợi một chút rồi gửi lại.", true, error.retryAfterSeconds);
+    if (status === 429) {
+      if (error.quota) {
+        return notice("RATE_LIMITED", error.quotaMessage ?? formatAiQuotaBlockedMessage(error.quota), true, error.retryAfterSeconds);
+      }
+      return notice("RATE_LIMITED", error.retryAfterSeconds ? `Bạn đang gửi yêu cầu quá nhanh. Hãy đợi khoảng ${error.retryAfterSeconds} giây rồi gửi lại.` : "Bạn đang gửi yêu cầu quá nhanh. Hãy đợi một chút rồi gửi lại.", true, error.retryAfterSeconds);
+    }
     if (status === 401) return notice("UNAUTHENTICATED", "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại để tiếp tục.", false);
     if (status === 403) return notice("FORBIDDEN", "Bạn không có quyền dùng trợ lý lập hành trình này.", false);
     if (status === 404) return notice("DISABLED", "Trợ lý lập hành trình hiện chưa khả dụng.", false);

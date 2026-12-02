@@ -49,4 +49,4 @@ export interface QaRetriever {
   recheck(evidence: readonly QaEvidence[]): Promise<boolean>;
 }
 export interface QaGenerator { generate(input: QaGenerationInput): Promise<QaAnswer> }
-export type QaPrincipal = { kind: "GUEST" | "USER"; id: string; networkId?: string };
+export type QaPrincipal = { kind: "GUEST" | "USER"; id: string; role?: "GUEST" | "TRAVELER" | "ADMIN"; networkId?: string };

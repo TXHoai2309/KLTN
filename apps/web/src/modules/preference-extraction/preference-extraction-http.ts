@@ -16,6 +16,8 @@ import {
 } from "./preference-extraction-service";
 import type { PreferenceExtractionServerDependencies } from "./preference-extraction-server";
 import { deriveClarificationsFromExtraction } from "../trip-requirement/trip-clarification-rules";
+import { applyAiQuotaHeaders } from "../ai-quota/ai-quota-contract";
+import type { AiQuotaReservation } from "../ai-quota/ai-quota-service";
 
 export const MAX_ANALYZE_BODY_BYTES = 8 * 1024;
 
@@ -128,7 +130,7 @@ export async function analyzePreferencesResponse(
   try {
     // Auth is deliberately first: denied callers must not read body bytes,
     // validate Content-Type, invoke the LLM or touch any persistence layer.
-    await requireTraveler(request.headers, dependencies.authorization);
+    const actor = await requireTraveler(request.headers, dependencies.authorization);
     startedAt = clockMs(dependencies);
     assertSameOriginPost(request);
     if (
@@ -159,11 +161,30 @@ export async function analyzePreferencesResponse(
       );
     }
 
-    const result = await extractPreferences(parsed.data.text, dependencies);
-    return privateResponse(apiSuccess({
-      result,
-      clarificationRequests: deriveClarificationsFromExtraction(result),
-    }));
+    let reservation: AiQuotaReservation | null = null;
+    if (dependencies.quota) {
+      reservation = await dependencies.quota.reserve({
+        principalKind: "USER",
+        principalId: actor.userId,
+        role: actor.role === "ADMIN" ? "ADMIN" : "TRAVELER",
+        endpoint: "trip_req_analyze",
+        requestKey: request.headers.get("Idempotency-Key"),
+      });
+    }
+
+    try {
+      const result = await extractPreferences(parsed.data.text, dependencies);
+      await reservation?.commit();
+      const response = privateResponse(apiSuccess({
+        result,
+        clarificationRequests: deriveClarificationsFromExtraction(result),
+      }));
+      applyAiQuotaHeaders(response.headers, reservation?.snapshot);
+      return response;
+    } catch (extractError) {
+      await reservation?.release();
+      throw extractError;
+    }
   } catch (error) {
     const safeError = publicError(error);
     logSafeError(

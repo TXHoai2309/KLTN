@@ -52,7 +52,7 @@ describe.skipIf(!enabled)("CMS real isolated PostgreSQL and Better Auth", { time
     expect(await requireActor(headers(aCookie), deps(), "admin")).toHaveProperty("role", "ADMIN");
     await db.user.update({ where: { id: a }, data: { role: "TRAVELER" } });
     await expect(requireActor(headers(aCookie), deps(), "admin")).rejects.toMatchObject({ status: 403 });
-    expect(await requireTraveler(headers(aCookie), deps())).toEqual({ userId: a });
+    expect(await requireTraveler(headers(aCookie), deps())).toEqual({ userId: a, role: "TRAVELER" });
     await db.user.update({ where: { id: a }, data: { status: "LOCKED" } });
     await expect(requireActor(headers(aCookie), deps(), "traveler")).rejects.toMatchObject({ status: 403 });
     await db.user.delete({ where: { id: b } });
@@ -81,7 +81,7 @@ describe.skipIf(!enabled)("CMS real isolated PostgreSQL and Better Auth", { time
     expect(await requireActor(headers(bCookie), deps(), "admin")).toHaveProperty("role", "ADMIN");
     expect(await mutateAdminUser(headers(aCookie), deps(), b, "role", { role: "TRAVELER" }, randomUUID())).toMatchObject({ status: "SUCCESS" });
     await expect(requireActor(headers(bCookie), deps(), "admin")).rejects.toMatchObject({ status: 403 });
-    expect(await requireTraveler(headers(bCookie), deps())).toEqual({ userId: b });
+    expect(await requireTraveler(headers(bCookie), deps())).toEqual({ userId: b, role: "TRAVELER" });
     const logs = await readAdminUsers(new Headers(), fake(a), "audit", { pageSize: "1" }, b) as any;
     expect(logs.items).toHaveLength(1); expect(logs.hasMore).toBe(true); expect(logs.items[0].details).toMatchObject({ oldRole: "ADMIN", newRole: "TRAVELER" });
   });

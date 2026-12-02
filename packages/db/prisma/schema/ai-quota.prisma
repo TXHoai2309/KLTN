@@ -1,0 +1,19 @@
+model AiMessageQuotaEvent {
+  id            String   @id
+  principalKind String   @db.VarChar(16)
+  principalId   String   @db.VarChar(128)
+  networkId     String?  @db.Char(64)
+  role          String   @db.VarChar(16)
+  endpoint      String   @db.VarChar(48)
+  requestKey    String?  @db.VarChar(200)
+  status        String   @db.VarChar(16)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt     DateTime @db.Timestamptz(3)
+
+  @@index([principalKind, principalId, status, createdAt])
+  @@index([networkId, role, status, createdAt])
+  @@index([role, status, createdAt])
+  @@index([status, createdAt])
+  @@index([expiresAt])
+  @@map("ai_message_quota_event")
+}

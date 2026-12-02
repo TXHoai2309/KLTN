@@ -14,6 +14,7 @@ import { composePlanningReply } from "./planning-reply";
 import { createAssistantV2HttpService } from "../assistant-agent-v2/http-service";
 import { createProposalWeatherEvaluator } from "../assistant-agent-v2/proposal-weather-advisories";
 import { createSessionHeadStore } from "../assistant-agent-v2/session-head-store";
+import { aiQuotaRuntimeGuard } from "../ai-quota/ai-quota-runtime";
 
 export const planningDependencies = {
   authorization: authorizationDependencies,
@@ -37,6 +38,7 @@ export const planningDependencies = {
 // Worker-independent encrypted state with shared owner/version/CAS metadata.
 export const assistantPlanningHttpDependencies = {
   ...planningDependencies,
+  quota: aiQuotaRuntimeGuard(),
   v2: createAssistantV2HttpService({
     ...planningDependencies,
     heads: createSessionHeadStore(db),

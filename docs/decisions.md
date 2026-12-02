@@ -1610,3 +1610,62 @@ Production testing surfaced seven tightly coupled flaws:
 - No Prisma migration required: `wayToHaGiang`, `accessLeg`, `tripInfo`, `advisories`, and persisted `AssistantConversation` data parts live in existing JSON structures and client-safe contracts (backward-compatible with existing saved trips).
 - SerpApi airport route verification on `/trips/suggested/[slug]` uses a bounded server-side cache keyed by `(originAirport, date)` so changing group size or vehicle does not re-query SerpApi.
 - Existing tests asserting separate `Ngày đi / Ngày về` tabs, `00:00` zero-filled clock behavior, or 2-option-only `WayToHaGiang` must be updated alongside new regression tests.
+
+## ADR-68 — CMS-managed role-based AI message quota across user-facing AI routes (2026-12-02)
+
+- **Status:** Accepted by the owner (`Q1–Q14` grill, 2026-12-02). Spec: [cms-ai-message-quota-spec.md](specs/cms-ai-message-quota-spec.md). Supersedes the hardcoded `100_000_000` Q&A ask ceilings in `qa-runtime.ts` / `qa-abuse.ts` and replaces the in-memory-only per-instance rate cap as the primary multi-hour quota authority for user-facing AI calls.
+- **Date:** 2026-12-02
+
+### Context
+
+Previously, AI message limits were fragmented and not controllable per role from Admin CMS:
+- `POST /api/ai/chat` used an in-memory per-instance `8 req / 60 s` limiter (`planning-admission.ts`), which resets on Vercel serverless cold starts and has no multi-hour ceiling.
+- `POST /api/ai/ask` (used by `GUEST` and Q&A flows) had durable PostgreSQL buckets (`qa_abuse_bucket`), but production hardcoded `100_000_000` ceilings so effectively no quota was enforced.
+- Three other user-facing OpenAI endpoints (`POST /api/trips/[id]/edits/ai`, `POST /api/trips/[id]/in-trip/replan`, `POST /api/trip-requirements/analyze`) and legacy `POST /api/ai/planning` were not governed by any unified user quota.
+- Administrators had no way in `/admin/settings` to tune per-role message caps, rolling window hours, or global daily spend ceilings without editing code and redeploying.
+
+### Decision
+
+1. **Dedicated `AI_LIMITS` section inside Admin System Settings (`/admin/settings`):**
+   - Extend `runtimeServiceSchema` with `AI_LIMITS` stored in the existing encrypted `runtime_config` table (scoped per `LOCAL` / `PREVIEW` / `PRODUCTION`) and audited in `runtime_config_audit`.
+   - Fields and owner-approved defaults (`0` means unlimited; hours bounded to `1..168`; counts bounded to `0..100_000`):
+     - `enabled`: `true` (master on/off toggle; disabling immediately bypasses sliding-window quotas for demos/testing).
+     - `guestMaxMessages`: `100`, `guestWindowHours`: `5`, `guestNetworkMaxMessages`: `200` (applies over `guestWindowHours`).
+     - `travelerMaxMessages`: `300`, `travelerWindowHours`: `5`.
+     - `adminMaxMessages`: `0` (unlimited by default), `adminWindowHours`: `5`.
+     - `globalDailyMaxMessages`: `10_000` (rolling 24-hour ceiling across `GUEST` + `TRAVELER`, excluding `ADMIN` when `adminMaxMessages === 0`).
+     - `burstPerMinute`: `8` (rolling 60-second anti-spam cap for `GUEST` and `TRAVELER`, excluding `ADMIN` when `adminMaxMessages === 0`).
+   - `/admin/settings` renders a compact read-only 24-hour usage summary (*"24 giờ qua toàn hệ thống đã dùng X / Y lượt — Guest: A, Traveler: B"*) inside the `AI_LIMITS` card; no per-user manual reset UI is added.
+   - Changes take effect immediately on the next request (raising a cap unblocks capped users immediately; lowering a cap blocks subsequent turns immediately).
+
+2. **Unified scope across all 6 user-facing OpenAI routes (shared per-identity pool, never per-conversation):**
+   - Creating a new conversation, opening multiple tabs, or using the destination contextual assistant panel shares one quota pool per identity (`userId` for `TRAVELER`/`ADMIN`; `guestId` + hashed `networkId` for `GUEST`).
+   - Covered routes:
+     - `GUEST`: `POST /api/ai/ask` (planning requests remain client-gated to sign-in and do not consume quota).
+     - `TRAVELER` / `ADMIN`: `POST /api/ai/chat`, `POST /api/ai/ask`, `POST /api/ai/planning`, `POST /api/trips/[id]/edits/ai`, `POST /api/trips/[id]/in-trip/replan`, and `POST /api/trip-requirements/analyze`.
+   - Excluded: deterministic `POST /api/trip-proposals` (no OpenAI), companion group chat (no AI), and Admin CMS Editorial AI.
+   - When a `GUEST` signs in as a `TRAVELER`, the `TRAVELER` receives their full independent quota without carrying over prior Guest turns.
+
+3. **Durable PostgreSQL sliding-window ledger (`ai_message_quota_event`) with fair reservation/refund:**
+   - Add an additive Prisma table `ai_message_quota_event` storing bounded quota events (`id`, `principalKind`, `principalId`, `networkId`, `role`, `endpoint`, `requestKey`, `status` = `RESERVED | COMMITTED | RELEASED`, `createdAt`, `expiresAt`).
+   - Admission runs atomically under a PostgreSQL transaction advisory lock: checks idempotent `requestKey` replay (never double-charges), checks burst (`60 s`), per-identity sliding window (`windowHours`), Guest network cap (`networkId` over `guestWindowHours`), and global 24-hour ceiling; inserts `RESERVED` before invoking OpenAI, marks `COMMITTED` on normal completion, and marks `RELEASED` (refunded) if the request fails due to server/provider `5xx` or timeout so users do not lose turns on infrastructure errors.
+   - Client validation errors (`400`/`401`/`403`/`429`) and queued messages merged into a single request never consume extra turns.
+   - On `PREVIEW` and `PRODUCTION` (Vercel), Guest `networkId` derives strictly from `x-vercel-forwarded-for` (IPv6 `/64` normalized, HMAC-SHA256 hashed); on `LOCAL`, missing `localNetworkId` falls back safely to `"local-dev"` instead of returning `503`.
+   - Database failures during quota verification fail closed (`503`); missing `AI_LIMITS` config rows fall back to the safe defaults above.
+   - Old hardcoded `100_000_000` ask counters in `qa-conversation-store` and `qa-abuse` are superseded by this single quota ledger while keeping per-conversation active-turn leases and Guest `bootstrap` cookie-flood protection intact.
+
+4. **Non-intrusive UX with exact Vietnam reset clock:**
+   - APIs attach structured quota metadata (`limit`, `remaining`, `resetAt`, `windowHours`, `reason`) in `429` payloads and response headers (`X-AI-Quota-Limit`, `X-AI-Quota-Remaining`, `X-AI-Quota-Reset-At`, `X-AI-Quota-Window-Hours`) so the UI remains clean while plenty of turns remain, shows a gentle warning when `remaining <= 2`, and shows an exact `HH:MM` (`Asia/Ho_Chi_Minh`) unlock clock (+ a Sign-in CTA for `GUEST`) when capped.
+
+### Alternatives
+
+- **Reuse fixed-bucket `qa_abuse_bucket` only:** rejected because fixed calendar buckets allow `2×` burst across window boundaries and cannot cleanly refund individual `5xx` failures or compute exact per-turn rolling reset timestamps.
+- **Enforce only on `/api/ai/chat` and `/api/ai/ask`:** rejected by the owner so users cannot bypass chat quota by spamming `/api/trips/[id]/edits/ai`, `/api/trips/[id]/in-trip/replan`, or `/api/trip-requirements/analyze`.
+- **Keep `GUEST` counted by cookie only:** rejected because clearing cookies or using Incognito would reset the quota; pairing `guestId` with a `2×` `networkId` cap prevents evasion while tolerating shared Wi-Fi.
+- **In-memory limiter for multi-hour windows:** rejected because Vercel serverless instances do not share RAM across cold starts or concurrent lambdas.
+
+### Consequences
+
+- Requires one additive Prisma migration adding `ai_message_quota_event` with indexes on `(principalKind, principalId, status, createdAt)`, `(networkId, status, createdAt)`, `(role, status, createdAt)`, and `(expiresAt)`, plus unique replay scope `(principalKind, principalId, requestKey)` where `requestKey` is non-null.
+- Old events past `expiresAt` (`max(windowHours, 24h)` + retention buffer, capped at `7` days) are pruned opportunistically during admission and cleanup sweeps.
+- `Admin` role must be preserved cleanly from `requireActor` / `requireTraveler` into the quota checker so `ADMIN` bypasses limits by default while `TRAVELER` is governed by `travelerMaxMessages`.

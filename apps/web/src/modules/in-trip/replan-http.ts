@@ -14,6 +14,8 @@ import { editResolutionSchema } from "../trip-edit/edit-clarification";
 import { MAX_REPLAN_NEED_LENGTH } from "./replan-contract";
 import { inTripLocationSchema } from "./in-trip-location";
 import { replanTrip, type ReplanServiceDependencies } from "./replan-service";
+import { applyAiQuotaHeaders } from "../ai-quota/ai-quota-contract";
+import type { AiQuotaGuard, AiQuotaReservation } from "../ai-quota/ai-quota-service";
 
 export const MAX_IN_TRIP_REPLAN_BODY_BYTES = 8 * 1024;
 
@@ -36,6 +38,7 @@ export const inTripReplanRequestSchema = z
 export type InTripReplanHttpDependencies = {
   authorization: AuthorizationDependencies;
   service: ReplanServiceDependencies;
+  quota?: AiQuotaGuard;
   /** Test-only instrumentation; production dependencies do not set it. */
   onBodyRead?: () => void;
 };
@@ -136,8 +139,27 @@ export async function replanResponse(
       );
     }
 
-    const result = await replanTrip(tripId, actor.userId, parsed.data, dependencies.service);
-    return privateResponse(apiSuccess(result));
+    let reservation: AiQuotaReservation | null = null;
+    if (dependencies.quota) {
+      reservation = await dependencies.quota.reserve({
+        principalKind: "USER",
+        principalId: actor.userId,
+        role: actor.role === "ADMIN" ? "ADMIN" : "TRAVELER",
+        endpoint: "in_trip_replan",
+        requestKey: request.headers.get("Idempotency-Key"),
+      });
+    }
+
+    try {
+      const result = await replanTrip(tripId, actor.userId, parsed.data, dependencies.service);
+      await reservation?.commit();
+      const response = privateResponse(apiSuccess(result));
+      applyAiQuotaHeaders(response.headers, reservation?.snapshot);
+      return response;
+    } catch (replanError) {
+      await reservation?.release();
+      throw replanError;
+    }
   } catch (error) {
     return privateResponse(handleApiError(publicError(error)));
   }
