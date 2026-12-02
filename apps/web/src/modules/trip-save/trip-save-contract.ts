@@ -55,3 +55,11 @@ export const tripSaveRequestSchema = z.object({
 });
 
 export type TripSaveRequest = z.infer<typeof tripSaveRequestSchema>;
+
+/** One drive of a previewed draft (`POST /api/trips/validate`), for showing km, minutes and the warnings of that leg. */
+export type DraftPreviewLeg = {
+  kind: "OUTBOUND" | "TRANSFER" | "RETURN"; day: number;
+  fromDestinationId: string | null; toDestinationId: string | null;
+  startMinute: number | null; endMinute: number | null;
+  durationSeconds: number | null; distanceMeters: number | null;
+};

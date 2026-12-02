@@ -1,7 +1,7 @@
 import type { Database } from "@KLTN/db";
 import { describe, expect, it, vi } from "vitest";
 import { tripSaveRequestSchema } from "../trip-save/trip-save-contract";
-import { saveTrip, previewTripValidation, type TripSaveDependencies } from "../trip-save/trip-save-service";
+import { saveTrip, previewTripDraft, previewTripValidation, type TripSaveDependencies } from "../trip-save/trip-save-service";
 import { COMPLETE_JOURNEY_FIXTURE } from "./trip-origin-fixtures";
 import { weekdays } from "../destination/destination-contract";
 import { getMyTrip } from "../trip-read/trip-read-service";
@@ -91,5 +91,40 @@ describe("fresh authoritative journey Save", () => {
       expect(await saveTrip(new Headers(), input(), "unknown-fresh-save", test.deps, now)).toMatchObject({ status: "UNKNOWN", retryWithSameKey: true });
       expect(test.trips).toHaveLength(0); expect(test.receipts).toHaveLength(0);
     } finally { spy.mockRestore(); }
+  });
+});
+
+describe("daily driving limits at the save boundary", () => {
+  it("blocks a motorbike trip leaving at 03:00 with about 9 hours of riding", async () => {
+    const test = fixture();
+    test.deps.getRoute = async () => ({ kind: "ok", provider: "GOOGLE_MAPS", durationSeconds: 9 * 3600, distanceMeters: 300_000 });
+    const payload = input();
+    payload.proposal.transport = "MOTORCYCLE";
+    payload.proposal.journey = { ...COMPLETE_JOURNEY_FIXTURE, departureMinute: 180 };
+    payload.proposal.days[0]!.visits[0]!.startMinute = 960;
+    const validation = await previewTripValidation(new Headers(), payload.proposal, test.deps, now);
+    const codes = validation.groups.travelTime.findings.map(finding => finding.reasonCode);
+    expect(codes).toContain("DAILY_DRIVING_LIMIT");
+    expect(codes).toContain("NIGHT_DRIVING");
+    expect(validation.groups.travelTime.status).toBe("VIOLATION");
+    expect(validation.canConfirm).toBe(false);
+  });
+  it("keeps a short car day saveable", async () => {
+    const test = fixture();
+    const validation = await previewTripValidation(new Headers(), input().proposal, test.deps, now);
+    expect(validation.groups.travelTime.findings.map(finding => finding.reasonCode)).not.toContain("DAILY_DRIVING_LIMIT");
+    expect(validation.canConfirm).toBe(true);
+  });
+});
+
+describe("draft preview legs", () => {
+  it("returns each drive with its day, clock, minutes and distance next to the validation", async () => {
+    const test = fixture();
+    const preview = await previewTripDraft(new Headers(), input().proposal, test.deps, now);
+    expect(preview.validation.canConfirm).toBe(true);
+    expect(preview.legs).toEqual([
+      expect.objectContaining({ kind: "OUTBOUND", day: 1, fromDestinationId: null, toDestinationId: "a", startMinute: 360, durationSeconds: 7200, distanceMeters: 100_000 }),
+      expect.objectContaining({ kind: "RETURN", day: 1, fromDestinationId: "a", toDestinationId: null, durationSeconds: 7200 }),
+    ]);
   });
 });

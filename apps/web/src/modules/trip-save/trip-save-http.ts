@@ -8,7 +8,7 @@ import { handleApiError, handleMutationApiError } from "../../server/http/error-
 import { requireIdempotencyKey } from "../../server/http/idempotency";
 import { tripProposalSchema } from "../trip-validation/trip-proposal-contract";
 import { tripSaveRequestSchema } from "./trip-save-contract";
-import { previewTripValidation, saveTrip, type TripSaveDependencies } from "./trip-save-service";
+import { previewTripDraft, saveTrip, type TripSaveDependencies } from "./trip-save-service";
 
 const previewRequestSchema = z.object({ proposal: tripProposalSchema }).strict();
 async function readTripBody(request: Request): Promise<unknown> {
@@ -24,7 +24,7 @@ export async function previewTripValidationResponse(request: Request, dependenci
     const payload = await readTripBody(request);
     const parsed = previewRequestSchema.safeParse(payload);
     if (!parsed.success) throw new AppError("INVALID_TRIP_INPUT", "Dữ liệu hành trình không hợp lệ.", 400, parsed.error.flatten());
-    const response = apiSuccess({ validation: await previewTripValidation(request.headers, parsed.data.proposal, dependencies, new Date()) });
+    const response = apiSuccess(await previewTripDraft(request.headers, parsed.data.proposal, dependencies, new Date()));
     response.headers.set("Cache-Control", "private, no-store");
     return response;
   } catch (error) {

@@ -15,7 +15,7 @@ import { assertStartDateForFinalConfirmation } from "../trip-requirement/trip-re
 import type { TravelRoute } from "../trip-validation/stadia-route";
 import { blockingAssumedFields, formatAssumedConfirmationMessage, tripDayDate, type TripProposal } from "../trip-validation/trip-proposal-contract";
 import { validateItinerary, type RouteSnapshot, type TripValidation, type ValidationVisit } from "../trip-validation/trip-validation";
-import { tripSaveRequestSchema, type ChosenLodgingSaveItem, type TripSaveRequest } from "./trip-save-contract";
+import { tripSaveRequestSchema, type ChosenLodgingSaveItem, type DraftPreviewLeg, type TripSaveRequest } from "./trip-save-contract";
 import { EXTERNAL_PLACE_ID_PREFIX, isSchedulablePlaceId } from "../trip-planner/planner-candidates";
 import type { PlannerResult } from "../trip-planner/planner-contract";
 import { MAX_EXTERNAL_PLACES_PER_SAVE, type ExternalPlaceResolver, type ResolvedExternalPlace } from "./external-place-resolver";
@@ -181,14 +181,33 @@ function journeyProvider(deps: TripSaveDependencies): RouteProvider {
   return { coordinateRoute, route: async (pair, signal) => ({ ...await coordinateRoute(pair, signal), fromDestinationId: pair.from.id, toDestinationId: pair.to.id }) };
 }
 
-/** Read-only preview. The save boundary repeats these checks against current data. */
-export async function previewTripValidation(headers: Headers, proposal: TripProposal, dependencies: TripSaveDependencies, timeReference: Date): Promise<TripValidation> {
+/** Read-only preview of an edited draft: the same Validator as Save, plus the legs it was checked against. */
+export async function previewTripDraft(headers: Headers, proposal: TripProposal, dependencies: TripSaveDependencies, timeReference: Date): Promise<{ validation: TripValidation; legs: DraftPreviewLeg[] }> {
   await requireTraveler(headers, dependencies);
   assertJourneyCoverage(proposal.journey);
   const destinations = await readDestinations(dependencies.database, proposal);
   if (missingJourneyFields(proposal.journey, proposal.days.at(-1)?.visits.length === 0).length === 0) {
-    return (await freshJourneyValidation(proposal, destinations, journeyProvider(dependencies), timeReference)).validation;
+    const fresh = await freshJourneyValidation(proposal, destinations, journeyProvider(dependencies), timeReference);
+    return {
+      validation: fresh.validation,
+      legs: (fresh.plan?.legs ?? []).map(leg => ({
+        kind: leg.kind, day: leg.day,
+        fromDestinationId: leg.from.kind === "ATTRACTION" ? leg.from.destinationId : null,
+        toDestinationId: leg.to.kind === "ATTRACTION" ? leg.to.destinationId : null,
+        startMinute: leg.startMinute, endMinute: leg.endMinute,
+        durationSeconds: leg.route.durationSeconds, distanceMeters: leg.route.distanceMeters,
+      })),
+    };
   }
+  return { validation: await partialJourneyValidation(proposal, destinations, dependencies, timeReference), legs: [] };
+}
+
+/** Read-only preview. The save boundary repeats these checks against current data. */
+export async function previewTripValidation(headers: Headers, proposal: TripProposal, dependencies: TripSaveDependencies, timeReference: Date): Promise<TripValidation> {
+  return (await previewTripDraft(headers, proposal, dependencies, timeReference)).validation;
+}
+
+async function partialJourneyValidation(proposal: TripProposal, destinations: Awaited<ReturnType<typeof readDestinations>>, dependencies: TripSaveDependencies, timeReference: Date): Promise<TripValidation> {
   const snapshots = await snapshotRoutes(proposal, destinations, dependencies.getRoute, dependencies.interdayDepartureMinute !== undefined);
   const validation = validateItinerary(toVisits(proposal, destinations), validRoutes(destinations, snapshots), timeReference, dependencies.interdayDepartureMinute);
   validation.canConfirm = false;
