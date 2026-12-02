@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Calendar, LoaderCircle, RotateCcw, X } from "lucide-react";
-import type { PlannerResult } from "@/modules/trip-planner/planner-contract";
+import type { PlannerResult, PlannerStop } from "@/modules/trip-planner/planner-contract";
+import type { PublicLocation } from "@/modules/destination/public-destination-query";
+import { draftApplyBlocked, draftToDisplay } from "./planner-draft";
 import { toEditableProposal, toSaveProposal, toUncheckedSavePlan } from "@/modules/trip-save/trip-save-adapter";
 import { requestTripValidation, submitTripSave } from "@/modules/trip-save/trip-save-client";
 import { isTripSaveNavigationLocked, type SaveState } from "@/modules/trip-save/trip-save-state";
@@ -65,6 +67,7 @@ export function TripConfirmationSection({
   onRegenerate,
   disabled = false,
   budgetVnd = null,
+  onApply,
 }: {
   result: PlannerResult;
   onSaved: (tripId: string) => void;
@@ -75,6 +78,8 @@ export function TripConfirmationSection({
   onRegenerate?: () => void;
   disabled?: boolean;
   budgetVnd?: number | null;
+  /** "Lưu thay đổi": the edited plan to show above, or null to show the planner's plan again. */
+  onApply?: (shown: PlannerResult | null) => void;
 }) {
   const plan = useMemo(() => {
     const checked = toSaveProposal(result);
@@ -88,7 +93,11 @@ export function TripConfirmationSection({
   // The traveler's edited copy, when they changed something; Save and the Validator then use it instead of the planner's.
   const [draft, setDraft] = useState<TripProposal | null>(null);
   const [editing, setEditing] = useState(false);
-  useEffect(() => { setDraft(null); setEditing(false); }, [result]);
+  // Places added in the editor, the signature of the draft last shown above, and the message next to "Lưu thay đổi".
+  const [addedPlaces, setAddedPlaces] = useState<ReadonlyMap<string, PlannerStop["destination"]>>(new Map());
+  const [appliedSignature, setAppliedSignature] = useState<string | null>(null);
+  const [applyNote, setApplyNote] = useState<{ error: boolean; text: string } | null>(null);
+  useEffect(() => { setDraft(null); setEditing(false); setAddedPlaces(new Map()); setAppliedSignature(null); setApplyNote(null); }, [result]);
   const proposal = draft ?? plan?.proposal ?? null;
   const unchecked = useMemo(() => {
     const items = plan?.unchecked ?? NO_UNCHECKED;
@@ -202,6 +211,28 @@ export function TripConfirmationSection({
     uncheckedCount: unchecked.length, acknowledged, saveState,
   });
 
+  function changeDraft(next: TripProposal | null) {
+    setDraft(next);
+    setApplyNote(null);
+    if (!next) { setAppliedSignature(null); onApply?.(null); }
+  }
+  function addPlace(place: PublicLocation) {
+    // shortcut: a catalogue place without coordinates is not drawn above (the map needs them); the editor and Save still keep it.
+    if (place.latitude === null || place.longitude === null) return;
+    const destination = { id: place.id, name: place.name, description: "", area: place.area, address: null, category: place.category, latitude: place.latitude, longitude: place.longitude, image: place.image ? { url: place.image.url, alt: place.image.alt, author: null, sourceUrl: null } : null };
+    setAddedPlaces(current => new Map([...current, [place.id, destination]]));
+  }
+  function applyDraft() {
+    if (!draft) return;
+    const ready = preview.signature === signature && preview.kind === "ready" ? preview : null;
+    const blocked = draftApplyBlocked(ready?.validation ?? null);
+    if (blocked || !ready) { setApplyNote({ error: true, text: blocked ?? "" }); return; }
+    onApply?.(draftToDisplay(result, draft, ready.legs, ready.validation, addedPlaces));
+    setAppliedSignature(signature);
+    setApplyNote({ error: false, text: "Đã cập nhật lịch phía trên." });
+  }
+  const unapplied = Boolean(draft) && appliedSignature !== signature;
+
   const totalStops = result.days.reduce((acc, d) => acc + d.stops.length, 0);
   const endDate = result.days.at(-1)?.date;
   const dateSummary = result.requirement.startDate
@@ -214,7 +245,7 @@ export function TripConfirmationSection({
       <div className="planner-validation-block">
         {editing ? (
           <>
-            {draft && <p className="planner-draft-note" role="note">Lịch phía trên là phương án gốc. Bản bạn đang sửa ở đây là bản sẽ được kiểm tra và lưu.</p>}
+            {unapplied && <p className="planner-draft-note" role="note">Bấm “Lưu thay đổi” để lịch phía trên hiện bản bạn đang sửa. “Lưu chuyến đi” luôn lưu bản đang sửa.</p>}
             <PlannerDraftEditor
               key={JSON.stringify(plan.proposal)}
               base={plan.proposal}
@@ -222,8 +253,15 @@ export function TripConfirmationSection({
               legs={isValidationReady ? preview.legs : []}
               checking={!isValidationReady}
               placeNames={placeNames}
-              onChange={setDraft}
+              onChange={changeDraft}
+              onAddPlace={addPlace}
               disabled={disabled || isLocked}
+              footer={draft ? (
+                <div className="planner-draft-apply">
+                  {applyNote && <p className={applyNote.error ? "planner-draft-error" : "planner-draft-applied"} role={applyNote.error ? "alert" : "status"}>{applyNote.text}</p>}
+                  <button type="button" className="planner-btn-primary" onClick={applyDraft} disabled={!unapplied || disabled || isLocked}>Lưu thay đổi</button>
+                </div>
+              ) : null}
             />
           </>
         ) : (

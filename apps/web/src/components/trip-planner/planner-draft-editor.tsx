@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Plus, Redo2, Trash2, Undo2, Wand2 } from "lucide-react";
 
 import AddVisitDrawer from "@/app/trips/[id]/edit/add-visit-drawer";
 import { createClientVisitId } from "@/modules/trip-edit/add-visit-helper";
 import type { EditCandidate } from "@/modules/trip-edit/edit-candidate";
+import type { PublicLocation } from "@/modules/destination/public-destination-query";
 import {
   addVisitToEditSession,
   createEditSession,
@@ -42,13 +43,17 @@ type Fix = { candidate: EditCandidate; changes: { visitId: string; from: number;
  * caller re-runs the Validator on the result, and a time or duration the traveler typed is locked: only "Tối ưu lại giờ"
  * moves other times, after a preview, and it can be undone.
  */
-export function PlannerDraftEditor({ base, validation, legs, checking, placeNames, onChange, disabled = false }: {
+export function PlannerDraftEditor({ base, validation, legs, checking, placeNames, onChange, onAddPlace, footer, disabled = false }: {
   base: TripProposal;
   validation: TripValidation | null;
   legs: readonly DraftPreviewLeg[];
   checking: boolean;
   placeNames: ReadonlyMap<string, string>;
   onChange: (proposal: TripProposal | null) => void;
+  /** A place added from the catalogue, so the plan above can draw it once the changes are applied. */
+  onAddPlace?: (place: PublicLocation) => void;
+  /** "Lưu thay đổi" and its message, at the end of the editor. */
+  footer?: ReactNode;
   disabled?: boolean;
 }) {
   const [workspace, setWorkspace] = useState(() => createWorkspaceState("draft", proposalToCandidate(base)));
@@ -112,7 +117,7 @@ export function PlannerDraftEditor({ base, validation, legs, checking, placeName
           <button type="button" onClick={undo} disabled={disabled || !workspace.undoStack.length} aria-label="Hoàn tác"><Undo2 size={14} aria-hidden="true" /> Hoàn tác</button>
           <button type="button" onClick={redo} disabled={disabled || !workspace.redoStack.length} aria-label="Làm lại"><Redo2 size={14} aria-hidden="true" /> Làm lại</button>
           <button type="button" onClick={previewFix} disabled={disabled}><Wand2 size={14} aria-hidden="true" /> Tối ưu lại giờ</button>
-          <button type="button" onClick={reset} disabled={disabled || !workspace.undoStack.length}>Về phương án gốc</button>
+          <button type="button" onClick={reset} disabled={disabled || !workspace.undoStack.length} title="Bỏ mọi chỉnh sửa, quay về lịch hệ thống đã xếp">Bỏ mọi thay đổi</button>
         </div>
       </div>
       <p className="planner-draft-summary" role="status" aria-live="polite">
@@ -195,10 +200,12 @@ export function PlannerDraftEditor({ base, validation, legs, checking, placeName
         onConfirmAdd={input => {
           setAddingDay(null);
           setAddedNames(current => new Map([...current, [input.destination.id, input.destination.name]]));
+          onAddPlace?.(input.destination);
           const visitId = createClientVisitId(input.destination.id);
           run(() => addVisitToEditSession(session(), input.dayIndex, { visitId, destinationId: input.destination.id, startMinute: input.startMinute, plannedDurationMinutes: input.plannedDurationMinutes }).candidate, { lock: visitId });
         }}
       />
+      {footer}
     </section>
   );
 }

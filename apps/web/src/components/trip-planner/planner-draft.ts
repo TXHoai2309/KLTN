@@ -1,4 +1,7 @@
 import type { EditCandidate } from "@/modules/trip-edit/edit-candidate";
+import type { PlannerResult, PlannerStop, TravelLeg } from "@/modules/trip-planner/planner-contract";
+
+type PlannerDestination = PlannerStop["destination"];
 import type { PreviewLegMetric } from "@/modules/trip-edit/trip-edit-service";
 import type { DraftPreviewLeg } from "@/modules/trip-save/trip-save-contract";
 import type { TripProposal } from "@/modules/trip-validation/trip-proposal-contract";
@@ -85,6 +88,71 @@ export function findingsForDay(validation: TripValidation, dayIndex: number): (V
   const findings = Object.values(validation.groups).flatMap(group => group.findings).filter(finding => finding.dayIndex === dayIndex);
   const advisories = (validation.advisories ?? []).filter(item => item.dayIndex === dayIndex).map(item => ({ ...item, status: "ADVISORY" as const }));
   return [...findings, ...advisories];
+}
+
+/** Why "Lưu thay đổi" cannot update the plan above yet; null when it can. */
+export function draftApplyBlocked(validation: TripValidation | null): string | null {
+  if (!validation) return "Đang kiểm tra lại bản sửa…";
+  const errors = Object.values(validation.groups).flatMap(group => group.findings).filter(finding => finding.status === "VIOLATION").length;
+  return errors ? `Chưa cập nhật được: còn ${errors} lỗi (đánh dấu đỏ). Sửa xong rồi bấm “Lưu thay đổi”.` : null;
+}
+
+/**
+ * The edited draft drawn as a planner result, for the timeline and map above the editor only: display, never Validator or
+ * Save input. A leg the planner already routed between the same two places keeps its route; others come from the preview,
+ * and a preview leg without data stays INSUFFICIENT_DATA. Checks and warnings stay the planner's.
+ */
+export function draftToDisplay(result: PlannerResult, draft: TripProposal, legs: readonly DraftPreviewLeg[], validation: TripValidation, added: ReadonlyMap<string, PlannerDestination>): PlannerResult {
+  const known = new Map(result.days.flatMap(day => day.stops.map(stop => [stop.destination.id, stop] as const)));
+  const statusOf = (id: string) => {
+    const statuses = findingsForVisit(validation, id).map(finding => finding.status);
+    return statuses.includes("VIOLATION") ? "VIOLATION" as const : statuses.includes("INSUFFICIENT_DATA") ? "INSUFFICIENT_DATA" as const : "PASS" as const;
+  };
+  const inboundOf = (day: number, from: string, to: string): TravelLeg => {
+    const old = known.get(to)?.inbound;
+    if (old?.fromDestinationId === from) return old;
+    const leg = legs.find(item => item.kind === "TRANSFER" && item.day === day && item.fromDestinationId === from && item.toDestinationId === to);
+    return leg?.durationSeconds != null && leg.distanceMeters != null
+      ? { fromDestinationId: from, toDestinationId: to, status: "VERIFIED", reason: null, durationSeconds: leg.durationSeconds, distanceMeters: leg.distanceMeters, provider: null }
+      : { fromDestinationId: from, toDestinationId: to, status: "INSUFFICIENT_DATA", reason: "UNAVAILABLE", durationSeconds: null, distanceMeters: null, provider: null };
+  };
+  const days = result.days.map(day => {
+    const visits = draft.days.find(item => item.dayIndex === day.day)?.visits ?? [];
+    const stops = visits.flatMap((visit, index) => {
+      const destination = known.get(visit.destinationId)?.destination ?? added.get(visit.destinationId);
+      if (!destination) return [];
+      const previous = visits[index - 1];
+      return [{
+        order: index + 1, destination,
+        arrivalMinute: visit.startMinute, departureMinute: visit.startMinute + visit.plannedDurationMinutes, visitDurationMinutes: visit.plannedDurationMinutes,
+        ...(visit.userChosenDuration ? { userChosenDuration: true as const } : {}),
+        scheduleState: "PLANNED" as const,
+        inbound: previous ? inboundOf(day.day, previous.destinationId, visit.destinationId) : null,
+        validationStatus: statusOf(visit.destinationId),
+      }];
+    });
+    const dayLegs = stops.flatMap(stop => stop.inbound ? [stop.inbound] : []);
+    const complete = dayLegs.every(leg => leg.durationSeconds !== null && leg.distanceMeters !== null);
+    const kind = day.journeyDayKind === "VISITS" || day.journeyDayKind === "EMPTY" ? { journeyDayKind: stops.length ? "VISITS" as const : "EMPTY" as const } : {};
+    return {
+      ...day, ...kind, stops,
+      distanceMeters: complete ? dayLegs.reduce((sum, leg) => sum + leg.distanceMeters!, 0) : null,
+      travelSeconds: complete ? dayLegs.reduce((sum, leg) => sum + leg.durationSeconds!, 0) : null,
+    };
+  });
+  const journey = result.requirement.journey && draft.journey
+    ? { journey: { ...result.requirement.journey, departureMinute: draft.journey.departureMinute, returnDepartureMinute: draft.journey.returnDepartureMinute } }
+    : {};
+  // The outbound / return clocks follow the edited departure; their routes stay the planner's.
+  const journeyPlan = result.journeyPlan && {
+    ...result.journeyPlan,
+    legs: result.journeyPlan.legs.map(leg => {
+      if (leg.kind === "TRANSFER") return leg;
+      const checked = legs.find(item => item.kind === leg.kind && item.day === leg.day);
+      return checked?.startMinute != null && checked.endMinute != null ? { ...leg, startMinute: checked.startMinute, endMinute: checked.endMinute } : leg;
+    }),
+  };
+  return { ...result, requirement: { ...result.requirement, ...journey }, days, ...(journeyPlan ? { journeyPlan } : {}) };
 }
 
 const SUGGESTIONS: [RegExp, string][] = [

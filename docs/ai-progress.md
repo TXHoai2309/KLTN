@@ -6790,3 +6790,10 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
 - Màn tải đúng cách tạo: "Đang xếp lịch trình…" (planner) và "AI đang tạo hành trình…" (lúc chuyển sang `/assistant`).
 - Thanh "Lưu chuyến đi" nằm trong luồng trang ngay dưới "Kiểm tra hành trình" (bỏ `position: fixed` và đệm đáy 100–120px); khi khóa có lý do cạnh nút (`saveBlockedReason`, gắn `aria-describedby`).
 - Kiểm tra: test `planner-ui-polish.vitest.test.ts`; đo DOM ở 360/768/1440 (không tràn ngang, nhãn một dòng); sáng/tối bằng nút giao diện của trang; chạy cả "Tự xếp lịch" và "Tạo bằng AI". Dự án không có script lint.
+
+## 2026-12-02 — "Lưu thay đổi" trong khung chỉnh sửa lịch (planner)
+
+- **Branch:** `feat/planner-ui-polish` (chưa push). Không đổi Validator, API hay thuật toán xếp lịch.
+- Khung "Chỉnh sửa lịch trước khi lưu" có nút "Lưu thay đổi": bấm thì lịch, tab ngày và bản đồ phía trên hiện bản đang sửa (`draftToDisplay`, chỉ để hiển thị). Còn lỗi (VIOLATION) thì không cập nhật và báo số lỗi cạnh nút; đang kiểm tra lại thì báo chờ (`draftApplyBlocked`).
+- "Về phương án gốc" đổi tên "Bỏ mọi thay đổi" (bỏ hết chỉnh sửa, lịch phía trên về bản hệ thống xếp).
+- "Lưu chuyến đi" vẫn lưu bản đang sửa như trước. Điểm thêm từ danh mục mà không có tọa độ chưa được vẽ ở lịch phía trên.

@@ -64,6 +64,9 @@ export function TripPlannerScreen({
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [validationSheetOpen, setValidationSheetOpen] = useState(false);
   const [mobileTab, setMobileTab] = useState<"itinerary" | "map">("itinerary");
+  // The traveler's edits after "Lưu thay đổi"; the timeline, tabs and map show them instead of the planner's plan.
+  const [applied, setApplied] = useState<PlannerResult | null>(null);
+  const view = applied ?? proposal;
 
   const handleSaveStateChange = useCallback(
     (state: SaveState) => {
@@ -74,7 +77,7 @@ export function TripPlannerScreen({
   );
 
   const heading = useRef<HTMLHeadingElement>(null);
-  const day = proposal.days.find((item) => item.day === dayNumber) ?? proposal.days[0]!;
+  const day = view.days.find((item) => item.day === dayNumber) ?? view.days[0]!;
 
   useEffect(() => {
     setDayNumber(1);
@@ -82,11 +85,12 @@ export function TripPlannerScreen({
     setFocusSelection(false);
     setSaveState("idle");
     setMobileTab("itinerary");
+    setApplied(null);
     heading.current?.focus({ preventScroll: true });
   }, [proposal]);
 
   const select = (id: string) => {
-    const selectedDay = proposal.days.find(item => item.stops.some(stop => stop.destination.id === id));
+    const selectedDay = view.days.find(item => item.stops.some(stop => stop.destination.id === id));
     if (selectedDay) setDayNumber(selectedDay.day);
     setSelectedDestinationId(id);
     setFocusSelection(true);
@@ -95,7 +99,7 @@ export function TripPlannerScreen({
   const changeDay = (number: number) => {
     setDayNumber(number);
     setSelectedDestinationId(
-      proposal.days.find((item) => item.day === number)?.stops[0]?.destination.id ?? null,
+      view.days.find((item) => item.day === number)?.stops[0]?.destination.id ?? null,
     );
     setFocusSelection(false);
   };
@@ -107,8 +111,8 @@ export function TripPlannerScreen({
     <PlannerContainer className="planner-page" lang="vi" aria-busy={busy}>
       {/* 1. Compact Header */}
       <TripSummaryBar
-        requirement={proposal.requirement}
-        days={proposal.days}
+        requirement={view.requirement}
+        days={view.days}
         embedded={embedded}
         onBack={onBack}
         disabled={isTripSaveNavigationLocked(saveState)}
@@ -116,12 +120,12 @@ export function TripPlannerScreen({
 
       {/* 2. Status notice (sr-only for screen readers) */}
       <WarningNoticeRow proposal={proposal} />
-      <JourneyMissingNotice journey={proposal.requirement.journey} returnOnly={proposal.days.at(-1)?.stops.length === 0} onBack={onBack} />
+      <JourneyMissingNotice journey={view.requirement.journey} returnOnly={view.days.at(-1)?.stops.length === 0} onBack={onBack} />
 
       {/* 3. Day Tabs spanning the itinerary view */}
       <div className="planner-day-tabs-wrapper">
         <ItineraryDayTabs
-          days={proposal.days}
+          days={view.days}
           selectedDay={day.day}
           onChange={changeDay}
         />
@@ -165,10 +169,10 @@ export function TripPlannerScreen({
             </h2>
 
             {/* Compact route metrics under day tabs */}
-            <TripOverviewCard day={day} journeyPlan={proposal.journeyPlan} />
-            <TripWeatherPanel days={proposal.days} journeyPlan={proposal.journeyPlan} />
+            <TripOverviewCard day={day} journeyPlan={view.journeyPlan} />
+            <TripWeatherPanel days={view.days} journeyPlan={view.journeyPlan} />
             {/* ADR-64: estimated coach / flight / train to and from TP Hà Giang; never Validator input. */}
-            {proposal.accessLeg && <TripsageAccessLegCard leg={proposal.accessLeg} inlineHeadingLevel={3} departDate={proposal.days[0]?.date ?? null} returnDate={proposal.days.at(-1)?.date ?? null} />}
+            {view.accessLeg && <TripsageAccessLegCard leg={view.accessLeg} inlineHeadingLevel={3} departDate={view.days[0]?.date ?? null} returnDate={view.days.at(-1)?.date ?? null} />}
           </div>
 
           <div
@@ -178,23 +182,23 @@ export function TripPlannerScreen({
           >
             {day.stops.length ? (
               <ol className="planner-timeline">
-                {day.day === 1 && proposal.requirement.journey?.origin && <ItineraryOriginDepartureCard originLabel={proposal.requirement.journey.origin.label} destinationLabel={day.stops[0]?.destination.name ?? null} startMinute={proposal.requirement.journey.departureMinute} outboundLeg={proposal.journeyPlan?.legs.find(l => l.kind === "OUTBOUND")}/>}
-                {proposal.journeyPlan && day.day > 1 && <ItineraryBreakfast />}
+                {day.day === 1 && view.requirement.journey?.origin && <ItineraryOriginDepartureCard originLabel={view.requirement.journey.origin.label} destinationLabel={day.stops[0]?.destination.name ?? null} startMinute={view.requirement.journey.departureMinute} outboundLeg={view.journeyPlan?.legs.find(l => l.kind === "OUTBOUND")}/>}
+                {view.journeyPlan && day.day > 1 && <ItineraryBreakfast />}
                 {day.stops.map((stop, index) => (
                   <ItineraryStopCard
                     key={stop.destination.id}
                     stop={stop}
                     nextStop={day.stops[index + 1]}
-                    lunch={day.stops[index + 1] ? lunchBreakAfter(proposal.journeyPlan, day.stops[index + 1]!.destination.id, stop.departureMinute, day.stops[index + 1]!.arrivalMinute) : null}
+                    lunch={day.stops[index + 1] ? lunchBreakAfter(view.journeyPlan, day.stops[index + 1]!.destination.id, stop.departureMinute, day.stops[index + 1]!.arrivalMinute) : null}
                     selected={stop.destination.id === selectedDestinationId}
                     onSelect={select}
                   />
                 ))}
-                {proposal.journeyPlan && day.day < proposal.days.length && day.stops.at(-1)?.departureMinute != null && <ItineraryNightRest fromMinute={day.stops.at(-1)!.departureMinute!} />}
-                {day.day === proposal.days.length && proposal.requirement.journey?.origin && <ItineraryOriginReturnCard originLabel={proposal.requirement.journey.origin.label} fromLabel={day.stops.at(-1)?.destination.name ?? null} endMinute={proposal.journeyPlan?.legs.find(l => l.kind === "RETURN")?.endMinute ?? null} returnLeg={proposal.journeyPlan?.legs.find(l => l.kind === "RETURN")}/>}
+                {view.journeyPlan && day.day < view.days.length && day.stops.at(-1)?.departureMinute != null && <ItineraryNightRest fromMinute={day.stops.at(-1)!.departureMinute!} />}
+                {day.day === view.days.length && view.requirement.journey?.origin && <ItineraryOriginReturnCard originLabel={view.requirement.journey.origin.label} fromLabel={day.stops.at(-1)?.destination.name ?? null} endMinute={view.journeyPlan?.legs.find(l => l.kind === "RETURN")?.endMinute ?? null} returnLeg={view.journeyPlan?.legs.find(l => l.kind === "RETURN")}/>}
               </ol>
             ) : (
-              day.journeyDayKind === "OUTBOUND_ONLY" || day.journeyDayKind === "RETURN_ONLY" ? <ItineraryTravelOnlyDayCard kind={day.journeyDayKind} originLabel={proposal.requirement.journey?.origin?.label ?? "Nơi xuất phát"} leg={proposal.journeyPlan?.legs.find(l => l.day === day.day && l.kind === (day.journeyDayKind === "OUTBOUND_ONLY" ? "OUTBOUND" : "RETURN"))}/> : <PlannerEmptyState onBack={onBack} />
+              day.journeyDayKind === "OUTBOUND_ONLY" || day.journeyDayKind === "RETURN_ONLY" ? <ItineraryTravelOnlyDayCard kind={day.journeyDayKind} originLabel={view.requirement.journey?.origin?.label ?? "Nơi xuất phát"} leg={view.journeyPlan?.legs.find(l => l.day === day.day && l.kind === (day.journeyDayKind === "OUTBOUND_ONLY" ? "OUTBOUND" : "RETURN"))}/> : <PlannerEmptyState onBack={onBack} />
             )}
           </div>
 
@@ -205,12 +209,12 @@ export function TripPlannerScreen({
         <div className="planner-map-panel">
           <ItineraryMap
             day={day}
-            days={proposal.days}
+            days={view.days}
             selectedDestinationId={selectedDestinationId}
             focusSelection={focusSelection}
             onSelect={select}
-            journeyPlan={proposal.journeyPlan}
-            origin={proposal.requirement.journey?.origin}
+            journeyPlan={view.journeyPlan}
+            origin={view.requirement.journey?.origin}
           />
         </div>
       </div>
@@ -233,6 +237,7 @@ export function TripPlannerScreen({
         onBack={onBack}
         onRegenerate={onRegenerate}
         budgetVnd={budgetVnd}
+        onApply={setApplied}
       />
 
       <p className="planner-selection-status sr-only" role="status" aria-live="polite">
