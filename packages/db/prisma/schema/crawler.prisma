@@ -100,6 +100,8 @@ model CrawlerGeocodeCache {
   latitude       Float?
   longitude      Float?
   displayName    String?  @db.VarChar(300)
+  googlePlaceId  String?  @db.VarChar(300)
+  googleMapsUrl  String?  @db.VarChar(1000)
   fetchedAt      DateTime @db.Timestamptz(3)
   expiresAt      DateTime @db.Timestamptz(3)
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
@@ -108,4 +110,23 @@ model CrawlerGeocodeCache {
   @@index([expiresAt])
   @@index([clusterId, status])
   @@map("crawler_geocode_cache")
+}
+
+model CrawlerItemOverride {
+  id            String   @id
+  kind          String   @db.VarChar(24)
+  itemKey       String   @db.VarChar(200)
+  itemLabel     String   @db.VarChar(200)
+  googleMapsUrl String   @db.VarChar(1000)
+  googlePlaceId String?  @db.VarChar(300)
+  latitude      Float?
+  longitude     Float?
+  note          String?  @db.VarChar(400)
+  updatedById   String?  @db.VarChar(128)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([kind, itemKey])
+  @@index([kind, updatedAt(sort: Desc)])
+  @@map("crawler_item_override")
 }

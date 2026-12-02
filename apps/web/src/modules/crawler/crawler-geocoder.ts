@@ -11,6 +11,8 @@ import type {
 import { CLUSTER_BY_ID, matchClusterInText, type HaGiangClusterId } from "./ha-giang-clusters";
 
 export const CRAWLED_COORDINATE_SOURCES = [
+  "ADMIN_PIN",
+  "GOOGLE_PLACES",
   "HTML_LINK",
   "OSM_OVERPASS",
   "STADIA",
@@ -23,6 +25,8 @@ export const crawledCoordinateSourceSchema = z.enum(CRAWLED_COORDINATE_SOURCES);
 
 export function isPreciseCoordinateSource(source?: CrawledCoordinateSource | null): boolean {
   return (
+    source === "ADMIN_PIN" ||
+    source === "GOOGLE_PLACES" ||
     source === "HTML_LINK" ||
     source === "OSM_OVERPASS" ||
     source === "STADIA" ||
@@ -38,24 +42,100 @@ export const HA_GIANG_GEOCODE_BBOX = {
 } as const;
 
 export const MAX_CLUSTER_DEVIATION_KM = 25;
+/** Google Maps Platform ToS Section 3.2.3b caps cached lat/lng at 30 days; place_id is indefinitely cacheable. */
+export const GOOGLE_PLACES_COORD_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const GEOCODE_HIT_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 export const GEOCODE_MISS_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 export const DEFAULT_GEOCODE_BUDGET_PER_RUN = 45;
+/** Safe default web/Cron cap for Google Places Text Search Pro (5,000 free req/month). */
+export const DEFAULT_GOOGLE_PLACES_BUDGET_PER_RUN = 40;
+export const GOOGLE_PLACES_TEXT_SEARCH_URL = "https://places.googleapis.com/v1/places:searchText";
+export const GOOGLE_PLACES_PRO_FIELD_MASK =
+  "places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.types";
 
 const GOOGLE_MAPS_HOSTS = /^(?:www\.)?google\.com(?:\.vn)?$|^maps\.google\.com(?:\.vn)?$|^maps\.app\.goo\.gl$|^goo\.gl$/iu;
+const GOOGLE_PLACE_ID_RE = /^[A-Za-z0-9_-]{12,300}$/u;
+
+const EDITORIAL_TAGLINE_SUFFIX_RE =
+  /\s*[–—-]\s*(?:khu\s+nghỉ\s+dưỡng\s+(?:mang|đẹp|sang)|địa\s+điểm\s+(?:check[\s-]*in|ăn\s+uống|lưu\s+trú|du\s+lịch)|nơi\s+(?:lưu\s+giữ|dừng\s+chân|nghỉ\s+dưỡng)|mang\s+[“"']|với\s+view\s+).*$/iu;
+
+const JUNK_PLACE_NAME_PATTERNS: readonly RegExp[] = [
+  /^(?:nhung|top\s+\d+|danh\s+sach|tong\s+hop|kinh\s+nghiem|review\s+|goi\s+y|bat\s+mi|kham\s+pha|diem\s+danh|nhac\s+den|mot\s+so\s+|cac\s+(?:homestay|quan|nha\s+hang|dia\s+diem))\b/u,
+  /^dac\s+san\b.*\bnoi\s+tieng\b/u,
+  /\b(?:gia\s+re|ngon\s+bo\s+re|dep\s+nhat|noi\s+tieng)\b.*\b20[12]\d\b/u,
+  /^\d+\s+(?:cave|tree|year|years|ngay|dg|km)\b/u,
+  /\b(?:ngay\s+dg|cong\s+ty\s+co\s+phan|tap\s+hoa|cua\s+hang\s+tien\s+loi|cam\s+do|karaoke|massage|cua\s+hang\s+vat\s+lieu)\b/u,
+];
+
+/**
+ * Strips blog marketing taglines after a dash (e.g. `H'Mong Village – Khu nghỉ dưỡng mang "..."`)
+ * while preserving genuine place subtitles (`Bà Hà - Bánh cuốn nóng`).
+ */
+export function stripEditorialTagline(rawName: string): string {
+  return rawName
+    .normalize("NFC")
+    .replace(EDITORIAL_TAGLINE_SUFFIX_RE, "")
+    .replace(/\s+/gu, " ")
+    .trim();
+}
+
+/**
+ * Detects listicle headings, editorial prose sentences, and spam OSM nodes that should never
+ * enter crawled place catalogs or Google Maps queries (ADR-72).
+ */
+export function isJunkCrawledPlaceName(rawName: string): boolean {
+  const cleaned = stripEditorialTagline(rawName);
+  if (cleaned.length < 3 || cleaned.length > 88) return true;
+  if (cleaned.split(/\s+/u).length > 12) return true;
+  const folded = foldVietnamese(cleaned).replace(/[^a-z0-9\s]+/gu, " ").replace(/\s+/gu, " ").trim();
+  if (!folded || folded.length < 3) return true;
+  return JUNK_PLACE_NAME_PATTERNS.some(re => re.test(folded));
+}
+
+export function isValidGooglePlaceId(value: unknown): value is string {
+  return typeof value === "string" && GOOGLE_PLACE_ID_RE.test(value.trim());
+}
+
+/**
+ * Distinguishes authentic place/pin Google Maps URLs (`/maps/place/...`, `maps.app.goo.gl/...`,
+ * `?cid=...`, `?query_place_id=...`) from synthesized generic text-search URLs.
+ */
+export function isAuthenticGoogleMapsPinUrl(value: unknown): value is string {
+  if (!isValidGoogleMapsHref(value)) return false;
+  try {
+    const parsed = new URL(value.trim());
+    const host = parsed.hostname.toLowerCase();
+    if (host === "maps.app.goo.gl" || host === "goo.gl") return true;
+    if (parsed.searchParams.has("query_place_id") || parsed.searchParams.has("cid") || parsed.searchParams.has("ftid")) {
+      return true;
+    }
+    if (/\/maps\/place\//iu.test(parsed.pathname)) return true;
+    if (/!3d2[23]\.\d+!4d10[45]\.\d+/u.test(value) || /@2[23]\.\d+,10[45]\.\d+/u.test(value)) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
 
 const GENERIC_PLACE_TOKENS = new Set([
-  "homestay", "home", "stay", "hotel", "khach", "san", "nha", "nghi", "hang", "quan",
+  "homestay", "home", "stay", "hotel", "khach", "san", "nha", "nghi", "tro", "hang", "quan",
   "an", "com", "pho", "bun", "lau", "nuong", "cafe", "ca", "phe", "coffee", "tea", "tra",
   "bar", "pub", "resort", "lodge", "ecolodge", "bungalow", "villa", "hostel", "motel",
   "guesthouse", "guest", "house", "village", "garden", "panorama", "view", "retreat",
   "cho", "dem", "phien", "thac", "hang", "dong", "deo", "doc", "nui", "lang", "ban", "thon",
-  "thue", "xe", "may", "o", "to", "motorbike", "bike", "scooter", "rental", "tour",
+  "thue", "xe", "may", "o", "to", "motorbike", "bike", "scooter", "rental", "tour", "tours",
   "ha", "giang", "tuyen", "quang", "viet", "nam", "vietnam", "tinh", "huyen", "xa", "phuong",
   "thi", "tran", "tp", "tt", "khu", "du", "lich", "sinh", "thai", "pho", "co", "trung", "tam",
   "dong", "van", "meo", "vac", "quan", "ba", "yen", "minh", "lung", "cu", "du", "gia",
   "hoang", "su", "phi", "bac", "me", "sung", "la", "bang", "sa", "phin", "pa", "vi",
   "lo", "chai", "nam", "dam", "duong", "so", "ngo", "to", "km", "tai", "o", "va", "cua",
+]);
+
+/** Commune/hamlet place names that should NOT alone merge two differently named OSM venues. */
+const COMMUNE_ONLY_OSM_TOKENS = new Set([
+  "ma", "le", "pho", "cao", "lung", "tam", "quyet", "tien", "thong", "nguyen", "nam", "hong",
+  "thanh", "thuy", "can", "ty", "xin", "man", "coc", "pai", "minh", "ngoc", "trang", "kim",
+  "phuong", "do", "phuong", "thien", "ngoc", "duong", "then", "pa",
 ]);
 
 const REJECTED_STADIA_LAYERS = new Set([
@@ -139,30 +219,66 @@ export function cleanAddressForDisplayOrGeocode(rawAddress?: string | null): str
   return cleaned.slice(0, 200);
 }
 
+function cleanAddressForMapsSearchFallback(rawAddress?: string | null): string | null {
+  const cleanAddr = cleanAddressForDisplayOrGeocode(rawAddress);
+  if (!cleanAddr) return null;
+  // Short, clean addresses (e.g. "31 Phố Cổ, Đồng Văn, Hà Giang") stay intact for search fidelity.
+  const commaParts = cleanAddr.split(/\s*,\s*/u).filter(Boolean);
+  if (cleanAddr.length <= 48 && commaParts.length <= 3) {
+    return cleanAddr;
+  }
+  // Verbose 4-5 level legacy addresses ("Tổ 4, thị trấn Đồng Văn, huyện Đồng Văn, tỉnh Hà Giang")
+  // often return empty on Google Maps after the 2025/2026 Hà Giang -> Tuyên Quang administrative rename.
+  return null;
+}
+
 /**
- * Builds a persisted Google Maps URL stored inside each crawled catalog snapshot (ADR-71).
- * Keeps an authentic extracted Google Maps URL when available; otherwise builds a normalized
- * place search URL (`Name, Address/Cluster, Hà Giang`) so opening Google Maps displays the real
- * venue card (photos, reviews, hours) instead of a bare coordinate pin.
+ * Builds a persisted Google Maps URL stored inside each crawled catalog snapshot (ADR-71/72).
+ *
+ * Priority:
+ * 1. Canonical `query_place_id` URL when a verified Google `place_id` is available (jumps straight to the 1 place card).
+ * 2. Authentic extracted/admin Google Maps pin URL (`/maps/place/...`, `?cid=...`, `maps.app.goo.gl/...`).
+ * 3. Direct coordinate pin (`?api=1&query=lat,lng`) when Google Places confirmed no listing exists
+ *    yet precise GPS coordinates (OSM/Stadia/HTML) are available — eliminates zero-result clicks.
+ * 4. Concise search URL (`<CleanName>, <ShortAddress or Cluster>, Hà Giang`).
  */
 export function buildCrawledGoogleMapsUrl(input: {
   name: string;
   address?: string | null;
   clusterName?: string | null;
   extractedUrl?: string | null;
+  googlePlaceId?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  coordinateSource?: CrawledCoordinateSource | null;
+  preferCoordinatesFallback?: boolean;
 }): string {
-  if (isValidGoogleMapsHref(input.extractedUrl)) {
+  const cleanName = stripEditorialTagline(input.name);
+  if (isValidGooglePlaceId(input.googlePlaceId)) {
+    const queryLabel = cleanName || input.clusterName?.trim() || "Hà Giang";
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(queryLabel)}&query_place_id=${encodeURIComponent(input.googlePlaceId.trim())}`;
+  }
+  if (isAuthenticGoogleMapsPinUrl(input.extractedUrl)) {
     return input.extractedUrl.trim();
   }
+  if (
+    input.preferCoordinatesFallback &&
+    isPreciseCoordinateSource(input.coordinateSource) &&
+    typeof input.latitude === "number" &&
+    typeof input.longitude === "number" &&
+    isInHaGiangBbox(input.latitude, input.longitude)
+  ) {
+    return `https://www.google.com/maps/search/?api=1&query=${roundCoord(input.latitude)},${roundCoord(input.longitude)}`;
+  }
+
   const parts: string[] = [];
-  const name = input.name.replace(/\s+/gu, " ").trim();
-  if (name) parts.push(name);
+  if (cleanName) parts.push(cleanName);
 
-  const cleanAddr = cleanAddressForDisplayOrGeocode(input.address);
-  const foldedName = foldVietnamese(name);
+  const shortAddr = cleanAddressForMapsSearchFallback(input.address);
+  const foldedName = foldVietnamese(cleanName);
 
-  if (cleanAddr && !foldedName.includes(foldVietnamese(cleanAddr))) {
-    parts.push(cleanAddr);
+  if (shortAddr && !foldedName.includes(foldVietnamese(shortAddr))) {
+    parts.push(shortAddr);
   } else if (input.clusterName?.trim()) {
     const cluster = input.clusterName.trim();
     if (!foldedName.includes(foldVietnamese(cluster))) {
@@ -176,6 +292,125 @@ export function buildCrawledGoogleMapsUrl(input: {
   }
 
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(parts.join(", "))}`;
+}
+
+export function extractCoordsFromGoogleMapsUrl(rawUrl: string): {
+  latitude: number;
+  longitude: number;
+} | null {
+  const patterns = [
+    /!3d(2[23]\.\d{3,8})!4d(10[45]\.\d{3,8})/u,
+    /[?&](?:q|ll|destination|query)=(2[23]\.\d{3,8})(?:,|%2C)(10[45]\.\d{3,8})/iu,
+    /@(2[23]\.\d{3,8}),(10[45]\.\d{3,8})/u,
+  ];
+  for (const pat of patterns) {
+    const cm = pat.exec(rawUrl);
+    if (!cm) continue;
+    const lat = Number(cm[1]);
+    const lng = Number(cm[2]);
+    if (isInHaGiangBbox(lat, lng)) {
+      return { latitude: roundCoord(lat), longitude: roundCoord(lng) };
+    }
+  }
+  return null;
+}
+
+export function extractPlaceIdFromGoogleMapsUrl(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    const qp = parsed.searchParams.get("query_place_id")?.trim();
+    if (isValidGooglePlaceId(qp)) return qp;
+  } catch {
+    // ignore malformed
+  }
+  return null;
+}
+
+/**
+ * Safely validates and resolves an Admin-pasted Google Maps URL (including short `maps.app.goo.gl`
+ * links via strict Google-host-only manual redirects) and auto-extracts Hà Giang coordinates + placeId.
+ */
+export async function resolveAdminGoogleMapsOverride(input: {
+  rawUrl: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  fetcher?: typeof fetch;
+}): Promise<
+  | {
+      ok: true;
+      googleMapsUrl: string;
+      googlePlaceId: string | null;
+      latitude: number | null;
+      longitude: number | null;
+    }
+  | { ok: false; reason: string }
+> {
+  const trimmed = input.rawUrl.trim();
+  if (!isValidGoogleMapsHref(trimmed)) {
+    return {
+      ok: false,
+      reason: "Liên kết phải là đường dẫn HTTPS hợp lệ của Google Maps (google.com/maps hoặc maps.app.goo.gl).",
+    };
+  }
+
+  let effectiveUrl = trimmed;
+  try {
+    const host = new URL(trimmed).hostname.toLowerCase();
+    if (host === "maps.app.goo.gl" || host === "goo.gl") {
+      const fetchFn = input.fetcher ?? fetch;
+      let current = trimmed;
+      for (let hop = 0; hop < 4; hop += 1) {
+        const res = await fetchFn(current, {
+          method: "GET",
+          redirect: "manual",
+          signal: AbortSignal.timeout(6_000),
+          headers: { accept: "text/html,application/xhtml+xml,*/*" },
+        });
+        const location = res.headers.get("location");
+        if (!location || res.status < 300 || res.status >= 400) break;
+        const resolvedNext = new URL(location, current).toString();
+        if (!isValidGoogleMapsHref(resolvedNext)) break;
+        current = resolvedNext;
+        effectiveUrl = current;
+        const nextHost = new URL(current).hostname.toLowerCase();
+        if (nextHost !== "maps.app.goo.gl" && nextHost !== "goo.gl") break;
+      }
+    }
+  } catch {
+    // Keep the validated original short link if upstream redirect lookup fails transiently.
+  }
+
+  const extractedCoords = extractCoordsFromGoogleMapsUrl(effectiveUrl);
+  const extractedPlaceId =
+    extractPlaceIdFromGoogleMapsUrl(effectiveUrl) ?? extractPlaceIdFromGoogleMapsUrl(trimmed);
+
+  let latitude: number | null = null;
+  let longitude: number | null = null;
+  if (input.latitude != null || input.longitude != null) {
+    if (
+      typeof input.latitude !== "number" ||
+      typeof input.longitude !== "number" ||
+      !isInHaGiangBbox(input.latitude, input.longitude)
+    ) {
+      return {
+        ok: false,
+        reason: "Tọa độ nhập tay phải nằm trong phạm vi địa lý Hà Giang (vĩ độ 22.0–23.5, kinh độ 104.2–105.7).",
+      };
+    }
+    latitude = roundCoord(input.latitude);
+    longitude = roundCoord(input.longitude);
+  } else if (extractedCoords) {
+    latitude = extractedCoords.latitude;
+    longitude = extractedCoords.longitude;
+  }
+
+  return {
+    ok: true,
+    googleMapsUrl: effectiveUrl.slice(0, 1000),
+    googlePlaceId: extractedPlaceId,
+    latitude,
+    longitude,
+  };
 }
 
 export type ExtractedHtmlMapsInfo = {
@@ -209,25 +444,15 @@ export function extractGoogleMapsFromHtml(
     if (!validUrl && !raw.includes("/embed")) {
       validUrl = raw;
     }
-    const patterns = [
-      /!3d(2[23]\.\d{3,8})!4d(10[45]\.\d{3,8})/u,
-      /[?&](?:q|ll|destination)=(2[23]\.\d{3,8})(?:,|%2C)(10[45]\.\d{3,8})/iu,
-      /@(2[23]\.\d{3,8}),(10[45]\.\d{3,8})/u,
-    ];
-    for (const pat of patterns) {
-      const cm = pat.exec(raw);
-      if (!cm) continue;
-      const lat = Number(cm[1]);
-      const lng = Number(cm[2]);
-      if (!isInHaGiangBbox(lat, lng)) continue;
-      if (cluster && haversine(cluster, { latitude: lat, longitude: lng }) > MAX_CLUSTER_DEVIATION_KM) {
+    const found = extractCoordsFromGoogleMapsUrl(raw);
+    if (found) {
+      if (cluster && haversine(cluster, found) > MAX_CLUSTER_DEVIATION_KM) {
         continue;
       }
-      coords = { latitude: roundCoord(lat), longitude: roundCoord(lng) };
+      coords = found;
       if (!validUrl) validUrl = raw;
       break;
     }
-    if (coords) break;
   }
 
   return {
@@ -470,15 +695,292 @@ const nominatimResponseSchema = z
   .max(10);
 
 export type GeocodeProviders = {
+  googleMapsApiKey?: string | null;
   stadiaApiKey?: string | null;
   nominatimEndpoint?: string;
   nominatimContact?: string | null;
   fetcher?: typeof fetch;
+  /** Polite pacing between Google Places requests (default 80ms, override to 0 in unit tests). */
+  googlePlacesDelayMs?: number;
   /** Polite delay before Nominatim requests (default 1100ms, override to 0 in unit tests). */
   nominatimDelayMs?: number;
   /** Polite pacing between Stadia requests (default 120ms, override to 0 in unit tests). */
   stadiaDelayMs?: number;
 };
+
+const googlePlacesSearchResponseSchema = z.object({
+  places: z
+    .array(
+      z.object({
+        id: z.string().min(4).max(300),
+        displayName: z.object({ text: z.string().max(400) }).optional(),
+        formattedAddress: z.string().max(500).optional(),
+        location: z.object({ latitude: z.number(), longitude: z.number() }),
+        googleMapsUri: z.string().max(1000).optional(),
+        types: z.array(z.string().max(80)).max(30).optional(),
+      }),
+    )
+    .max(10)
+    .optional(),
+});
+
+export type GooglePlaceSearchCandidate = {
+  id: string;
+  displayName: string;
+  formattedAddress: string;
+  latitude: number;
+  longitude: number;
+  googleMapsUri: string | null;
+  types: string[];
+};
+
+const REJECTED_GOOGLE_ONLY_TYPES = new Set([
+  "locality",
+  "sublocality",
+  "sublocality_level_1",
+  "sublocality_level_2",
+  "administrative_area_level_1",
+  "administrative_area_level_2",
+  "administrative_area_level_3",
+  "administrative_area_level_4",
+  "political",
+  "route",
+  "country",
+  "postal_code",
+  "neighborhood",
+  "colloquial_area",
+  "geocode",
+]);
+
+const BOOKING_ROOM_SUBLISTING_RE =
+  /\b(?:double\s+room|twin\s+room|single\s+room|triple\s+room|quadruple\s+room|bed\s+in\s+\d+-bed|shared\s+toilet|dormitory\s+room|private\s+room\s+with|bungalow\s+with\s+mountain|standard\s+room\s+-)\b/iu;
+
+export function computeGooglePlacesQueryHash(input: {
+  name: string;
+  address?: string | null;
+  clusterId: HaGiangClusterId;
+}): { queryHash: string; normalizedText: string } {
+  const cleanName = stripEditorialTagline(input.name);
+  const cleanAddr = cleanAddressForDisplayOrGeocode(input.address) ?? "";
+  const normalizedText = foldVietnamese(`gplaces|${input.clusterId}|${cleanName}|${cleanAddr}`)
+    .replace(/\s+/gu, " ")
+    .trim()
+    .slice(0, 320);
+  const queryHash = createHash("sha256").update(normalizedText).digest("hex");
+  return { queryHash, normalizedText };
+}
+
+export function buildGooglePlacesRectangle(
+  clusterId: HaGiangClusterId,
+  osmAnchor?: { latitude: number; longitude: number } | null,
+): { low: { latitude: number; longitude: number }; high: { latitude: number; longitude: number } } {
+  const clamp = (lat: number, lng: number) => ({
+    latitude: Math.min(HA_GIANG_GEOCODE_BBOX.maxLat, Math.max(HA_GIANG_GEOCODE_BBOX.minLat, lat)),
+    longitude: Math.min(HA_GIANG_GEOCODE_BBOX.maxLng, Math.max(HA_GIANG_GEOCODE_BBOX.minLng, lng)),
+  });
+  if (osmAnchor && isInHaGiangBbox(osmAnchor.latitude, osmAnchor.longitude)) {
+    const dLat = 0.045; // ~5 km
+    const dLng = 0.05;
+    return {
+      low: clamp(osmAnchor.latitude - dLat, osmAnchor.longitude - dLng),
+      high: clamp(osmAnchor.latitude + dLat, osmAnchor.longitude + dLng),
+    };
+  }
+  const cluster = CLUSTER_BY_ID.get(clusterId);
+  if (cluster) {
+    const dLat = 0.24; // ~26 km
+    const dLng = 0.27;
+    return {
+      low: clamp(cluster.latitude - dLat, cluster.longitude - dLng),
+      high: clamp(cluster.latitude + dLat, cluster.longitude + dLng),
+    };
+  }
+  return {
+    low: { latitude: HA_GIANG_GEOCODE_BBOX.minLat, longitude: HA_GIANG_GEOCODE_BBOX.minLng },
+    high: { latitude: HA_GIANG_GEOCODE_BBOX.maxLat, longitude: HA_GIANG_GEOCODE_BBOX.maxLng },
+  };
+}
+
+export function buildGooglePlacesTextQuery(input: {
+  name: string;
+  address?: string | null;
+  clusterName: string;
+}): string {
+  const cleanName = stripEditorialTagline(input.name);
+  const foldedName = foldVietnamese(cleanName);
+  const cluster = input.clusterName.trim();
+  // Keep query concise and province-agnostic (works identically under both "Hà Giang" and 2025/2026 "Tuyên Quang"
+  // since locationRestriction.rectangle already constrains results strictly to the cluster).
+  const cleanAddr = cleanAddressForDisplayOrGeocode(input.address);
+  if (cleanAddr) {
+    const firstSeg = cleanAddr.split(/\s*,\s*/u)[0]?.trim() ?? "";
+    const firstFolded = foldVietnamese(firstSeg);
+    if (
+      firstSeg.length >= 3 &&
+      firstSeg.length <= 28 &&
+      !foldedName.includes(firstFolded) &&
+      !/^(?:to\s+\d+|so\s+\d+|trung\s+tam|pho\s+co|thi\s+tran|huyen|tinh)\b/u.test(firstFolded)
+    ) {
+      return `${cleanName}, ${firstSeg}`;
+    }
+  }
+  if (cluster && !foldedName.includes(foldVietnamese(cluster))) {
+    return `${cleanName}, ${cluster}`;
+  }
+  return cleanName;
+}
+
+export async function queryGooglePlacesTextSearch(
+  textQuery: string,
+  options: {
+    apiKey: string;
+    rectangle: { low: { latitude: number; longitude: number }; high: { latitude: number; longitude: number } };
+    fetcher?: typeof fetch;
+  },
+): Promise<GooglePlaceSearchCandidate[]> {
+  try {
+    const res = await (options.fetcher ?? fetch)(GOOGLE_PLACES_TEXT_SEARCH_URL, {
+      method: "POST",
+      signal: AbortSignal.timeout(10_000),
+      redirect: "error",
+      cache: "no-store",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json",
+        "X-Goog-Api-Key": options.apiKey,
+        "X-Goog-FieldMask": GOOGLE_PLACES_PRO_FIELD_MASK,
+      },
+      body: JSON.stringify({
+        textQuery,
+        languageCode: "vi",
+        regionCode: "VN",
+        pageSize: 5,
+        locationRestriction: { rectangle: options.rectangle },
+      }),
+    });
+    if (!res.ok) return [];
+    const parsed = googlePlacesSearchResponseSchema.safeParse(await res.json());
+    if (!parsed.success) return [];
+
+    return (parsed.data.places ?? [])
+      .filter(p => isValidGooglePlaceId(p.id) && Boolean(p.displayName?.text?.trim()))
+      .map(p => ({
+        id: p.id.trim(),
+        displayName: p.displayName!.text.trim(),
+        formattedAddress: (p.formattedAddress ?? "").trim(),
+        latitude: roundCoord(p.location.latitude),
+        longitude: roundCoord(p.location.longitude),
+        googleMapsUri: isValidGoogleMapsHref(p.googleMapsUri) ? p.googleMapsUri.trim() : null,
+        types: p.types ?? [],
+      }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 4-layer Sanity Gate & ranker for Google Places API (New) Text Search Pro candidates (ADR-72):
+ * 1. Inside Hà Giang bbox.
+ * 2. Concrete establishment/POI (rejects pure locality/political/route centroids).
+ * 3. Within `<= 25 km` of cluster centroid (and `<= 3.5 km` of pure-OSM GPS anchor when present)
+ *    with no incompatible explicit cluster conflict.
+ * 4. Distinctive name-token identity overlap, ranking main properties ahead of Booking.com room sub-listings.
+ */
+export function selectBestGooglePlaceCandidate(
+  candidates: readonly GooglePlaceSearchCandidate[],
+  context: {
+    name: string;
+    clusterId: HaGiangClusterId;
+    osmAnchor?: { latitude: number; longitude: number } | null;
+  },
+): GooglePlaceSearchCandidate | null {
+  if (candidates.length === 0) return null;
+  const cleanName = stripEditorialTagline(context.name);
+  const normItem = foldVietnamese(cleanName).replace(/[^a-z0-9]+/gu, " ").trim();
+  const itemTokens = distinctiveTokens(cleanName);
+  const cluster = CLUSTER_BY_ID.get(context.clusterId);
+
+  let best: GooglePlaceSearchCandidate | null = null;
+  let bestScore = -Infinity;
+
+  for (const cand of candidates) {
+    // Gate 1: Hà Giang BBox
+    if (!isInHaGiangBbox(cand.latitude, cand.longitude)) continue;
+
+    // Gate 2: Reject pure administrative/political/route results
+    const types = cand.types.map(t => t.toLowerCase());
+    if (types.length > 0 && types.every(t => REJECTED_GOOGLE_ONLY_TYPES.has(t))) continue;
+
+    // Gate 3: Cluster proximity <= 25 km (and <= 3.5 km from pure-OSM anchor) + district compatibility
+    let clusterDistKm = 0;
+    if (cluster) {
+      clusterDistKm = haversine(cluster, { latitude: cand.latitude, longitude: cand.longitude });
+      if (clusterDistKm > MAX_CLUSTER_DEVIATION_KM) continue;
+    }
+    let osmDistKm: number | null = null;
+    if (context.osmAnchor) {
+      osmDistKm = haversine(context.osmAnchor, { latitude: cand.latitude, longitude: cand.longitude });
+      if (osmDistKm > 3.5) continue;
+    }
+    const observedCluster = matchClusterInText(cand.formattedAddress);
+    if (observedCluster && !isCompatibleDistrict(context.clusterId, observedCluster.clusterId)) {
+      continue;
+    }
+
+    // Gate 4: Identity match
+    const normCand = foldVietnamese(cand.displayName).replace(/[^a-z0-9]+/gu, " ").trim();
+    const candTokens = distinctiveTokens(cand.displayName);
+    const exactMatch = Boolean(normItem && normCand && normItem === normCand);
+
+    let jaccard = 0;
+    let minRatio = 0;
+
+    if (exactMatch) {
+      jaccard = 1;
+      minRatio = 1;
+    } else if (itemTokens.length === 0 || candTokens.length === 0) {
+      if (!normItem || !normCand) continue;
+      if (!normCand.includes(normItem) && !normItem.includes(normCand)) continue;
+      jaccard = 0.7;
+      minRatio = 0.85;
+    } else {
+      const candSet = new Set(candTokens);
+      const shared = itemTokens.filter(t => candSet.has(t));
+      if (shared.length === 0) continue;
+
+      const union = new Set([...itemTokens, ...candTokens]).size;
+      jaccard = shared.length / union;
+      minRatio = shared.length / Math.min(itemTokens.length, candTokens.length);
+      const maxRatio = shared.length / Math.max(itemTokens.length, candTokens.length);
+
+      let accepted = false;
+      if (itemTokens.length === 1) {
+        accepted =
+          shared.length === 1 &&
+          (candTokens.length === 1 || (candTokens.length === 2 && (normCand.includes(normItem) || osmDistKm !== null)));
+      } else {
+        accepted = minRatio >= 0.6 && maxRatio >= 0.4 && (shared.length >= 2 || itemTokens.length <= 2);
+      }
+      if (!accepted) continue;
+    }
+
+    let score = jaccard * 100 + minRatio * 30;
+    if (exactMatch) score += 25;
+    if (BOOKING_ROOM_SUBLISTING_RE.test(cand.displayName)) score -= 60;
+    if (osmDistKm !== null) {
+      score -= osmDistKm * 4;
+    } else {
+      score -= clusterDistKm * 0.2;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      best = cand;
+    }
+  }
+
+  return best;
+}
 
 async function sleep(ms: number): Promise<void> {
   if (ms <= 0) return;
@@ -595,14 +1097,16 @@ export type LocalOsmMatchCandidate = {
 /**
  * Matches a blog-crawled place against already-fetched Hà Giang OSM POIs in the same cluster
  * using normalized distinctive tokens (`0` external geocode requests).
+ * Tightened in ADR-72 so commune-only overlaps (e.g. `Má Lé`) never cross-match neighboring homestays.
  */
 export function matchLocalOsmPoi(
   item: { name: string; clusterId: HaGiangClusterId },
   osmPois: readonly LocalOsmMatchCandidate[],
 ): LocalOsmMatchCandidate | null {
   if (osmPois.length === 0) return null;
-  const itemFolded = foldVietnamese(item.name).replace(/[^a-z0-9]+/gu, " ").trim();
-  const itemTokens = distinctiveTokens(item.name);
+  const cleanItemName = stripEditorialTagline(item.name);
+  const itemFolded = foldVietnamese(cleanItemName).replace(/[^a-z0-9]+/gu, " ").trim();
+  const itemTokens = distinctiveTokens(cleanItemName);
 
   let best: LocalOsmMatchCandidate | null = null;
   let bestScore = 0;
@@ -622,6 +1126,9 @@ export function matchLocalOsmPoi(
     const union = new Set([...itemTokens, ...poiTokens]).size;
     const jaccard = shared.length / union;
     const minRatio = shared.length / Math.min(itemTokens.length, poiTokens.length);
+    const allSharedAreCommuneOnly = shared.every(t => COMMUNE_ONLY_OSM_TOKENS.has(t));
+    if (allSharedAreCommuneOnly && jaccard < 0.85) continue;
+
     const matches =
       (shared.length >= 2 && minRatio >= 0.75) ||
       (itemTokens.length === 1 && poiTokens.length === 1 && shared.length === 1) ||
@@ -643,14 +1150,28 @@ export type GeocodableCrawledPlace = {
   address: string | null;
   latitude: number;
   longitude: number;
+  googlePlaceId?: string | null;
   googleMapsUrl?: string | null;
   coordinateSource?: CrawledCoordinateSource | null;
   geocodedAt?: string | null;
+  sourceKey?: string;
+};
+
+export type GeocodeAdminPinOverride = {
+  itemKey: string;
+  googleMapsUrl: string;
+  googlePlaceId?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  updatedAt?: string | null;
 };
 
 export type GeocodeEnrichmentStats = {
   total: number;
   preciseCount: number;
+  adminPinned: number;
+  googlePlacesMatched: number;
+  googlePlacesLive: number;
   htmlLinked: number;
   osmMatched: number;
   inheritedFromPrevious: number;
@@ -663,8 +1184,16 @@ export type GeocodeEnrichmentStats = {
 };
 
 export function resolveEnvGeocodeProviders(overrides?: GeocodeProviders): GeocodeProviders {
+  // Guard unit tests passing a custom mock fetcher without googleMapsApiKey from accidentally hitting Google Places.
+  const defaultGoogleKey =
+    overrides?.fetcher === undefined ? (process.env.GOOGLE_MAPS_API_KEY?.trim() || null) : null;
   return {
-    stadiaApiKey: overrides?.stadiaApiKey !== undefined ? overrides.stadiaApiKey : (process.env.STADIA_MAPS_API_KEY?.trim() || null),
+    googleMapsApiKey:
+      overrides?.googleMapsApiKey !== undefined ? overrides.googleMapsApiKey : defaultGoogleKey,
+    stadiaApiKey:
+      overrides?.stadiaApiKey !== undefined
+        ? overrides.stadiaApiKey
+        : (process.env.STADIA_MAPS_API_KEY?.trim() || null),
     nominatimEndpoint:
       overrides?.nominatimEndpoint ??
       (process.env.NOMINATIM_SEARCH_ENDPOINT?.trim() || "https://nominatim.openstreetmap.org/search"),
@@ -673,38 +1202,49 @@ export function resolveEnvGeocodeProviders(overrides?: GeocodeProviders): Geocod
         ? overrides.nominatimContact
         : (process.env.NOMINATIM_CONTACT?.trim() || "https://ha-giang-travel-assistant.local/contact"),
     fetcher: overrides?.fetcher ?? fetch,
+    googlePlacesDelayMs: overrides?.googlePlacesDelayMs ?? 80,
     nominatimDelayMs: overrides?.nominatimDelayMs ?? 1_100,
     stadiaDelayMs: overrides?.stadiaDelayMs ?? 120,
   };
 }
 
 /**
- * Enriches crawled place items with deterministic coordinates and persisted `googleMapsUrl` (ADR-71):
- * 0. Already precise (`HTML_LINK` / `OSM_OVERPASS`) -> keep coords.
- * 1. Carry forward precise coordinates from `previousItems` when `(itemKey, address)` is unchanged.
- * 2. Local name+cluster match against already-fetched OSM POIs (`0` network calls).
- * 3. Batch read persistent DB `crawler_geocode_cache` (90d HIT / 14d MISS).
- * 4. Bounded live lookup (Stadia -> Nominatim) guarded by the 4-layer Sanity Gate, persisting results to cache.
- * 5. Always persists `googleMapsUrl` and `coordinateSource` (`CLUSTER_FALLBACK` when unresolved).
+ * Enriches crawled place items with deterministic coordinates, canonical `googlePlaceId`,
+ * and persisted `googleMapsUrl` (ADR-71 & ADR-72):
+ * -1. Persistent `ADMIN_PIN` overrides (`crawler_item_override`) always win.
+ *  0. Google Places API (New) Text Search Pro (carry-forward <=30d -> DB cache -> bounded live lookup)
+ *     for exact 0m pins & `query_place_id` direct links (within 5,000 free req/month).
+ *  1. Authentic `HTML_LINK` or pure `OSM_OVERPASS` coordinates.
+ *  2. Previous snapshot carry-forward when `(itemKey, address)` is unchanged.
+ *  3. Tightened local OSM match (`0` network calls).
+ *  4. Persistent DB cache + bounded Stadia/Nominatim live geocode guarded by 4-layer Sanity Gate.
+ *  5. Fallback URL uses direct `lat,lng` when Google Places confirmed no listing yet precise GPS exists.
  */
 export async function enrichCrawledPlacesWithGeocoding<T extends GeocodableCrawledPlace>(options: {
   items: readonly T[];
   previousItems?: readonly GeocodableCrawledPlace[] | null;
   osmPois?: readonly LocalOsmMatchCandidate[];
+  overrides?: readonly GeocodeAdminPinOverride[] | null;
   store?: CrawlerStore | null;
   providers?: GeocodeProviders;
-  /** Max uncached live geocode calls in this run (default 60; set Infinity for CLI backfill). */
+  /** Max uncached live Google Places Pro calls in this run (default 40; Infinity for CLI backfill). */
+  maxGooglePlacesLookups?: number;
+  /** Max uncached live Stadia/Nominatim geocode calls in this run (default 45; Infinity for CLI backfill). */
   maxLiveLookups?: number;
-  /** Set true to skip live external geocoders (used in offline tests or when disabled). */
+  /** Set true to skip all live external geocoders (used in offline tests or when disabled). */
   disableLiveGeocoding?: boolean;
   now?: () => Date;
   onLog?: (message: string) => void;
 }): Promise<{ items: T[]; stats: GeocodeEnrichmentStats }> {
   const now = (options.now ?? (() => new Date()))();
+  const nowMs = now.getTime();
   const nowIso = now.toISOString();
   const maxLive = options.disableLiveGeocoding
     ? 0
     : (options.maxLiveLookups ?? DEFAULT_GEOCODE_BUDGET_PER_RUN);
+  const maxGoogleLive = options.disableLiveGeocoding
+    ? 0
+    : (options.maxGooglePlacesLookups ?? DEFAULT_GOOGLE_PLACES_BUDGET_PER_RUN);
   const providers = resolveEnvGeocodeProviders(options.providers);
   const osmPois = options.osmPois ?? [];
 
@@ -712,10 +1252,17 @@ export async function enrichCrawledPlacesWithGeocoding<T extends GeocodableCrawl
   for (const prev of options.previousItems ?? []) {
     prevByKey.set(prev.itemKey, prev);
   }
+  const overrideByKey = new Map<string, GeocodeAdminPinOverride>();
+  for (const ov of options.overrides ?? []) {
+    overrideByKey.set(ov.itemKey, ov);
+  }
 
   const stats: GeocodeEnrichmentStats = {
     total: options.items.length,
     preciseCount: 0,
+    adminPinned: 0,
+    googlePlacesMatched: 0,
+    googlePlacesLive: 0,
     htmlLinked: 0,
     osmMatched: 0,
     inheritedFromPrevious: 0,
@@ -727,28 +1274,319 @@ export async function enrichCrawledPlacesWithGeocoding<T extends GeocodableCrawl
     budgetDeferred: 0,
   };
 
-  // Pre-compute query hashes for items that still need resolution
+  const resolved: T[] = options.items.map(item => ({ ...item }));
+  const lockedIndices = new Set<number>();
+  const googleMissedIndices = new Set<number>();
+  const upserts: CrawlerGeocodeCacheUpsertInput[] = [];
+
+  // Step -1: Persistent Admin manual pin overrides (highest priority — survives every crawl)
+  for (let i = 0; i < resolved.length; i += 1) {
+    const item = resolved[i]!;
+    const ov = overrideByKey.get(item.itemKey);
+    if (!ov || !isValidGoogleMapsHref(ov.googleMapsUrl)) continue;
+    const hasCoords =
+      typeof ov.latitude === "number" &&
+      typeof ov.longitude === "number" &&
+      isInHaGiangBbox(ov.latitude, ov.longitude);
+    stats.adminPinned += 1;
+    lockedIndices.add(i);
+    resolved[i] = {
+      ...item,
+      latitude: hasCoords ? roundCoord(ov.latitude!) : roundCoord(item.latitude),
+      longitude: hasCoords ? roundCoord(ov.longitude!) : roundCoord(item.longitude),
+      googlePlaceId: ov.googlePlaceId ?? item.googlePlaceId ?? null,
+      googleMapsUrl: ov.googleMapsUrl.trim(),
+      coordinateSource: "ADMIN_PIN",
+      geocodedAt: ov.updatedAt ?? nowIso,
+    };
+  }
+
+  // Step 0: Google Places API (New) Text Search Pro (exact Google pin + canonical query_place_id URL)
+  if (providers.googleMapsApiKey && !options.disableLiveGeocoding) {
+    type GooglePendingEntry = {
+      index: number;
+      item: T;
+      queryHash: string;
+      normalizedText: string;
+      osmAnchor: { latitude: number; longitude: number } | null;
+    };
+    const googlePending: GooglePendingEntry[] = [];
+
+    for (let i = 0; i < resolved.length; i += 1) {
+      if (lockedIndices.has(i)) continue;
+      const item = resolved[i]!;
+      const prev = prevByKey.get(item.itemKey);
+      const prevAddrNorm = foldVietnamese(cleanAddressForDisplayOrGeocode(prev?.address) ?? "");
+      const currAddrNorm = foldVietnamese(cleanAddressForDisplayOrGeocode(item.address) ?? "");
+      const prevFetchedMs = prev?.geocodedAt ? Date.parse(prev.geocodedAt) : Number.NaN;
+      const withinGoogleTtl =
+        Number.isFinite(prevFetchedMs) && nowMs - prevFetchedMs < GOOGLE_PLACES_COORD_TTL_MS;
+
+      // Inherit fresh (<=30d) Google Places resolution from previous active snapshot (0 API calls)
+      if (
+        prev &&
+        prev.coordinateSource === "GOOGLE_PLACES" &&
+        isValidGooglePlaceId(prev.googlePlaceId) &&
+        prevAddrNorm === currAddrNorm &&
+        withinGoogleTtl &&
+        isInHaGiangBbox(prev.latitude, prev.longitude)
+      ) {
+        stats.googlePlacesMatched += 1;
+        stats.inheritedFromPrevious += 1;
+        lockedIndices.add(i);
+        resolved[i] = {
+          ...item,
+          latitude: roundCoord(prev.latitude),
+          longitude: roundCoord(prev.longitude),
+          googlePlaceId: prev.googlePlaceId,
+          coordinateSource: "GOOGLE_PLACES",
+          geocodedAt: prev.geocodedAt ?? nowIso,
+          googleMapsUrl: buildCrawledGoogleMapsUrl({
+            name: item.name,
+            address: item.address,
+            clusterName: item.clusterName,
+            googlePlaceId: prev.googlePlaceId,
+            extractedUrl: prev.googleMapsUrl,
+          }),
+        };
+        continue;
+      }
+
+      const { queryHash, normalizedText } = computeGooglePlacesQueryHash({
+        name: item.name,
+        address: item.address,
+        clusterId: item.clusterId,
+      });
+      const isPureOsm =
+        Boolean(item.sourceKey?.includes("osm-overpass")) &&
+        item.coordinateSource === "OSM_OVERPASS" &&
+        isInHaGiangBbox(item.latitude, item.longitude);
+      googlePending.push({
+        index: i,
+        item,
+        queryHash,
+        normalizedText,
+        osmAnchor: isPureOsm ? { latitude: item.latitude, longitude: item.longitude } : null,
+      });
+    }
+
+    // Batch DB cache lookup for Google Places entries
+    const googleCacheMap: Map<string, CrawlerGeocodeCacheRecord> =
+      googlePending.length > 0 && options.store?.getGeocodeCacheBatch
+        ? await options.store
+            .getGeocodeCacheBatch(
+              googlePending.map(p => p.queryHash),
+              now,
+            )
+            .catch(() => new Map<string, CrawlerGeocodeCacheRecord>())
+        : new Map();
+
+    const googleToQueryLive: GooglePendingEntry[] = [];
+    for (const entry of googlePending) {
+      const cached = googleCacheMap.get(entry.queryHash);
+      if (cached) {
+        if (
+          cached.status === "HIT" &&
+          cached.provider === "GOOGLE_PLACES" &&
+          isValidGooglePlaceId(cached.googlePlaceId) &&
+          cached.latitude !== null &&
+          cached.longitude !== null &&
+          isInHaGiangBbox(cached.latitude, cached.longitude)
+        ) {
+          stats.googlePlacesMatched += 1;
+          stats.cacheHits += 1;
+          lockedIndices.add(entry.index);
+          resolved[entry.index] = {
+            ...entry.item,
+            latitude: roundCoord(cached.latitude),
+            longitude: roundCoord(cached.longitude),
+            googlePlaceId: cached.googlePlaceId,
+            coordinateSource: "GOOGLE_PLACES",
+            geocodedAt: cached.fetchedAt,
+            googleMapsUrl: buildCrawledGoogleMapsUrl({
+              name: cached.displayName || entry.item.name,
+              address: entry.item.address,
+              clusterName: entry.item.clusterName,
+              googlePlaceId: cached.googlePlaceId,
+              extractedUrl: cached.googleMapsUrl,
+            }),
+          };
+        } else {
+          googleMissedIndices.add(entry.index);
+        }
+        continue;
+      }
+      googleToQueryLive.push(entry);
+    }
+
+    // Bounded live Google Places Text Search Pro lookups
+    let googleLiveUsed = 0;
+    let lastGoogleAt = 0;
+    const googleInRunMemo = new Map<
+      string,
+      {
+        status: "HIT" | "MISS";
+        latitude: number | null;
+        longitude: number | null;
+        displayName: string | null;
+        googlePlaceId: string | null;
+        googleMapsUrl: string | null;
+      }
+    >();
+
+    for (const entry of googleToQueryLive) {
+      const memo = googleInRunMemo.get(entry.queryHash);
+      if (memo) {
+        if (
+          memo.status === "HIT" &&
+          memo.googlePlaceId &&
+          memo.latitude !== null &&
+          memo.longitude !== null
+        ) {
+          stats.googlePlacesMatched += 1;
+          stats.cacheHits += 1;
+          lockedIndices.add(entry.index);
+          resolved[entry.index] = {
+            ...entry.item,
+            latitude: memo.latitude,
+            longitude: memo.longitude,
+            googlePlaceId: memo.googlePlaceId,
+            coordinateSource: "GOOGLE_PLACES",
+            geocodedAt: nowIso,
+            googleMapsUrl:
+              memo.googleMapsUrl ??
+              buildCrawledGoogleMapsUrl({
+                name: memo.displayName || entry.item.name,
+                clusterName: entry.item.clusterName,
+                googlePlaceId: memo.googlePlaceId,
+              }),
+          };
+        } else {
+          googleMissedIndices.add(entry.index);
+        }
+        continue;
+      }
+
+      if (googleLiveUsed >= maxGoogleLive) {
+        if (maxGoogleLive > 0) stats.budgetDeferred += 1;
+        continue;
+      }
+
+      googleLiveUsed += 1;
+      const wait = (providers.googlePlacesDelayMs ?? 80) - (Date.now() - lastGoogleAt);
+      if (lastGoogleAt > 0 && wait > 0) await sleep(wait);
+      lastGoogleAt = Date.now();
+
+      const textQuery = buildGooglePlacesTextQuery({
+        name: entry.item.name,
+        address: entry.item.address,
+        clusterName: entry.item.clusterName,
+      });
+      const rectangle = buildGooglePlacesRectangle(entry.item.clusterId, entry.osmAnchor);
+      const candidates = await queryGooglePlacesTextSearch(textQuery, {
+        apiKey: providers.googleMapsApiKey,
+        rectangle,
+        fetcher: providers.fetcher,
+      });
+      const matched = selectBestGooglePlaceCandidate(candidates, {
+        name: entry.item.name,
+        clusterId: entry.item.clusterId,
+        osmAnchor: entry.osmAnchor,
+      });
+
+      if (matched) {
+        const canonicalUrl = buildCrawledGoogleMapsUrl({
+          name: matched.displayName || entry.item.name,
+          clusterName: entry.item.clusterName,
+          googlePlaceId: matched.id,
+        });
+        stats.googlePlacesMatched += 1;
+        stats.googlePlacesLive += 1;
+        lockedIndices.add(entry.index);
+        googleInRunMemo.set(entry.queryHash, {
+          status: "HIT",
+          latitude: matched.latitude,
+          longitude: matched.longitude,
+          displayName: matched.displayName,
+          googlePlaceId: matched.id,
+          googleMapsUrl: canonicalUrl,
+        });
+        upserts.push({
+          queryHash: entry.queryHash,
+          normalizedText: entry.normalizedText,
+          clusterId: entry.item.clusterId,
+          status: "HIT",
+          provider: "GOOGLE_PLACES",
+          latitude: matched.latitude,
+          longitude: matched.longitude,
+          displayName: matched.displayName,
+          googlePlaceId: matched.id,
+          googleMapsUrl: canonicalUrl,
+          fetchedAt: nowIso,
+          expiresAt: new Date(nowMs + GOOGLE_PLACES_COORD_TTL_MS).toISOString(),
+        });
+        resolved[entry.index] = {
+          ...entry.item,
+          latitude: matched.latitude,
+          longitude: matched.longitude,
+          googlePlaceId: matched.id,
+          coordinateSource: "GOOGLE_PLACES",
+          geocodedAt: nowIso,
+          googleMapsUrl: canonicalUrl,
+        };
+      } else {
+        googleMissedIndices.add(entry.index);
+        googleInRunMemo.set(entry.queryHash, {
+          status: "MISS",
+          latitude: null,
+          longitude: null,
+          displayName: null,
+          googlePlaceId: null,
+          googleMapsUrl: null,
+        });
+        upserts.push({
+          queryHash: entry.queryHash,
+          normalizedText: entry.normalizedText,
+          clusterId: entry.item.clusterId,
+          status: "MISS",
+          provider: null,
+          latitude: null,
+          longitude: null,
+          displayName: null,
+          googlePlaceId: null,
+          googleMapsUrl: null,
+          fetchedAt: nowIso,
+          expiresAt: new Date(nowMs + GEOCODE_MISS_TTL_MS).toISOString(),
+        });
+      }
+    }
+  }
+
+  // Pre-compute query hashes for items not resolved by Admin Pin or Google Places
   type PendingEntry = {
     index: number;
     item: T;
     queryHash: string;
     normalizedText: string;
   };
-  const resolved: T[] = options.items.map(item => ({ ...item }));
   const pending: PendingEntry[] = [];
 
   for (let i = 0; i < resolved.length; i += 1) {
+    if (lockedIndices.has(i)) continue;
     const item = resolved[i]!;
     const currentSource = item.coordinateSource ?? null;
+    const preferCoords = googleMissedIndices.has(i);
 
-    // Step 0: Already precise from HTML link or OSM Overpass source
+    // Step 1: Already precise from HTML link or OSM Overpass source
     if (currentSource === "HTML_LINK" || currentSource === "OSM_OVERPASS") {
       if (currentSource === "HTML_LINK") stats.htmlLinked += 1;
       else stats.osmMatched += 1;
+      const lat = roundCoord(item.latitude);
+      const lng = roundCoord(item.longitude);
       resolved[i] = {
         ...item,
-        latitude: roundCoord(item.latitude),
-        longitude: roundCoord(item.longitude),
+        latitude: lat,
+        longitude: lng,
         coordinateSource: currentSource,
         geocodedAt: item.geocodedAt ?? nowIso,
         googleMapsUrl: buildCrawledGoogleMapsUrl({
@@ -756,47 +1594,62 @@ export async function enrichCrawledPlacesWithGeocoding<T extends GeocodableCrawl
           address: item.address,
           clusterName: item.clusterName,
           extractedUrl: item.googleMapsUrl,
+          latitude: lat,
+          longitude: lng,
+          coordinateSource: currentSource,
+          preferCoordinatesFallback: preferCoords,
         }),
       };
       continue;
     }
 
-    // Step 1: Inherit precise coords from previous active snapshot when address didn't change
+    // Step 2: Inherit precise non-Google coords from previous active snapshot when address didn't change
     const prev = prevByKey.get(item.itemKey);
     const prevAddrNorm = foldVietnamese(cleanAddressForDisplayOrGeocode(prev?.address) ?? "");
     const currAddrNorm = foldVietnamese(cleanAddressForDisplayOrGeocode(item.address) ?? "");
     if (
       prev &&
+      prev.coordinateSource &&
+      prev.coordinateSource !== "GOOGLE_PLACES" &&
+      prev.coordinateSource !== "ADMIN_PIN" &&
       isPreciseCoordinateSource(prev.coordinateSource) &&
       prevAddrNorm === currAddrNorm &&
       isInHaGiangBbox(prev.latitude, prev.longitude)
     ) {
       stats.inheritedFromPrevious += 1;
+      const lat = roundCoord(prev.latitude);
+      const lng = roundCoord(prev.longitude);
       resolved[i] = {
         ...item,
-        latitude: roundCoord(prev.latitude),
-        longitude: roundCoord(prev.longitude),
-        coordinateSource: prev.coordinateSource!,
+        latitude: lat,
+        longitude: lng,
+        coordinateSource: prev.coordinateSource,
         geocodedAt: prev.geocodedAt ?? nowIso,
         googleMapsUrl: buildCrawledGoogleMapsUrl({
           name: item.name,
           address: item.address,
           clusterName: item.clusterName,
           extractedUrl: item.googleMapsUrl ?? prev.googleMapsUrl,
+          latitude: lat,
+          longitude: lng,
+          coordinateSource: prev.coordinateSource,
+          preferCoordinatesFallback: preferCoords,
         }),
       };
       continue;
     }
 
-    // Step 2: Local match against OSM POIs in the same cluster (0 network calls)
+    // Step 3: Tightened local match against OSM POIs in the same cluster (0 network calls)
     const osmHit = matchLocalOsmPoi(item, osmPois);
     if (osmHit && isInHaGiangBbox(osmHit.latitude, osmHit.longitude)) {
       stats.osmMatched += 1;
+      const lat = roundCoord(osmHit.latitude);
+      const lng = roundCoord(osmHit.longitude);
       resolved[i] = {
         ...item,
         address: item.address ?? osmHit.address ?? null,
-        latitude: roundCoord(osmHit.latitude),
-        longitude: roundCoord(osmHit.longitude),
+        latitude: lat,
+        longitude: lng,
         coordinateSource: "OSM_OVERPASS",
         geocodedAt: nowIso,
         googleMapsUrl: buildCrawledGoogleMapsUrl({
@@ -804,6 +1657,10 @@ export async function enrichCrawledPlacesWithGeocoding<T extends GeocodableCrawl
           address: item.address ?? osmHit.address ?? null,
           clusterName: item.clusterName,
           extractedUrl: item.googleMapsUrl,
+          latitude: lat,
+          longitude: lng,
+          coordinateSource: "OSM_OVERPASS",
+          preferCoordinatesFallback: preferCoords,
         }),
       };
       continue;
@@ -817,18 +1674,21 @@ export async function enrichCrawledPlacesWithGeocoding<T extends GeocodableCrawl
     pending.push({ index: i, item, queryHash, normalizedText });
   }
 
-  // Step 3: Batch DB cache lookup
+  // Step 4: Batch DB cache lookup for Stadia/Nominatim
   const cacheMap: Map<string, CrawlerGeocodeCacheRecord> =
     pending.length > 0 && options.store?.getGeocodeCacheBatch
-      ? await options.store.getGeocodeCacheBatch(
-          pending.map(p => p.queryHash),
-          now,
-        ).catch(() => new Map<string, CrawlerGeocodeCacheRecord>())
+      ? await options.store
+          .getGeocodeCacheBatch(
+            pending.map(p => p.queryHash),
+            now,
+          )
+          .catch(() => new Map<string, CrawlerGeocodeCacheRecord>())
       : new Map();
 
   const toGeocodeLive: PendingEntry[] = [];
   for (const entry of pending) {
     const cached = cacheMap.get(entry.queryHash);
+    const preferCoords = googleMissedIndices.has(entry.index);
     if (cached) {
       if (
         cached.status === "HIT" &&
@@ -838,10 +1698,12 @@ export async function enrichCrawledPlacesWithGeocoding<T extends GeocodableCrawl
         isInHaGiangBbox(cached.latitude, cached.longitude)
       ) {
         stats.cacheHits += 1;
+        const lat = roundCoord(cached.latitude);
+        const lng = roundCoord(cached.longitude);
         resolved[entry.index] = {
           ...entry.item,
-          latitude: roundCoord(cached.latitude),
-          longitude: roundCoord(cached.longitude),
+          latitude: lat,
+          longitude: lng,
           coordinateSource: cached.provider,
           geocodedAt: cached.fetchedAt,
           googleMapsUrl: buildCrawledGoogleMapsUrl({
@@ -849,6 +1711,10 @@ export async function enrichCrawledPlacesWithGeocoding<T extends GeocodableCrawl
             address: entry.item.address,
             clusterName: entry.item.clusterName,
             extractedUrl: entry.item.googleMapsUrl,
+            latitude: lat,
+            longitude: lng,
+            coordinateSource: cached.provider,
+            preferCoordinatesFallback: preferCoords,
           }),
         };
       } else {
@@ -872,14 +1738,23 @@ export async function enrichCrawledPlacesWithGeocoding<T extends GeocodableCrawl
     toGeocodeLive.push(entry);
   }
 
-  // Step 4: Bounded live geocode (Stadia -> Nominatim) with 4-layer Sanity Gate
-  const upserts: CrawlerGeocodeCacheUpsertInput[] = [];
+  // Step 5: Bounded live geocode (Stadia -> Nominatim) with 4-layer Sanity Gate
   let liveUsed = 0;
   let lastStadiaAt = 0;
   let lastNominatimAt = 0;
-  const inRunMemo = new Map<string, { status: "HIT" | "MISS"; provider: GeocodeCacheProvider | null; latitude: number | null; longitude: number | null; displayName: string | null }>();
+  const inRunMemo = new Map<
+    string,
+    {
+      status: "HIT" | "MISS";
+      provider: GeocodeCacheProvider | null;
+      latitude: number | null;
+      longitude: number | null;
+      displayName: string | null;
+    }
+  >();
 
   for (const entry of toGeocodeLive) {
+    const preferCoords = googleMissedIndices.has(entry.index);
     const memo = inRunMemo.get(entry.queryHash);
     if (memo) {
       if (memo.status === "HIT" && memo.latitude !== null && memo.longitude !== null && memo.provider) {
@@ -895,6 +1770,10 @@ export async function enrichCrawledPlacesWithGeocoding<T extends GeocodableCrawl
             address: entry.item.address,
             clusterName: entry.item.clusterName,
             extractedUrl: entry.item.googleMapsUrl,
+            latitude: memo.latitude,
+            longitude: memo.longitude,
+            coordinateSource: memo.provider,
+            preferCoordinatesFallback: preferCoords,
           }),
         };
       } else {
@@ -942,9 +1821,6 @@ export async function enrichCrawledPlacesWithGeocoding<T extends GeocodableCrawl
 
     let accepted: RawGeocodeCandidate | null = null;
 
-    // Layer 3a: Try Stadia Geocoding v2 across the query cascade first (fast, indexes OSM + Pelias + WoF).
-    // For NAME_AND_CLUSTER queries with Vietnamese diacritics, also try an ASCII-folded variant when accented
-    // text misses — Stadia Pelias v2 occasionally fails to match certain accented Vietnamese POI tokens.
     if (providers.stadiaApiKey) {
       for (const q of queries) {
         const variants = [q.text];
@@ -977,9 +1853,6 @@ export async function enrichCrawledPlacesWithGeocoding<T extends GeocodableCrawl
       }
     }
 
-    // Layer 3b: Nominatim/OSM fallback (polite >= 1.1s pacing).
-    // When Stadia is configured, only fall back to Nominatim on the primary query for items with an explicit
-    // cleaned address (since Stadia already indexes OSM POIs); when Stadia is unconfigured, try Nominatim for all items.
     const shouldTryNominatim =
       !accepted &&
       Boolean(providers.nominatimEndpoint && providers.nominatimContact) &&
@@ -1022,7 +1895,7 @@ export async function enrichCrawledPlacesWithGeocoding<T extends GeocodableCrawl
         clusterId: entry.item.clusterId,
         ...cacheEntry,
         fetchedAt: nowIso,
-        expiresAt: new Date(now.getTime() + GEOCODE_HIT_TTL_MS).toISOString(),
+        expiresAt: new Date(nowMs + GEOCODE_HIT_TTL_MS).toISOString(),
       });
       resolved[entry.index] = {
         ...entry.item,
@@ -1035,6 +1908,10 @@ export async function enrichCrawledPlacesWithGeocoding<T extends GeocodableCrawl
           address: entry.item.address,
           clusterName: entry.item.clusterName,
           extractedUrl: entry.item.googleMapsUrl,
+          latitude: accepted.latitude,
+          longitude: accepted.longitude,
+          coordinateSource: accepted.provider,
+          preferCoordinatesFallback: preferCoords,
         }),
       };
     } else {
@@ -1053,7 +1930,7 @@ export async function enrichCrawledPlacesWithGeocoding<T extends GeocodableCrawl
         clusterId: entry.item.clusterId,
         ...cacheEntry,
         fetchedAt: nowIso,
-        expiresAt: new Date(now.getTime() + GEOCODE_MISS_TTL_MS).toISOString(),
+        expiresAt: new Date(nowMs + GEOCODE_MISS_TTL_MS).toISOString(),
       });
       resolved[entry.index] = {
         ...entry.item,
@@ -1084,8 +1961,8 @@ export async function enrichCrawledPlacesWithGeocoding<T extends GeocodableCrawl
   }
 
   options.onLog?.(
-    `Định vị tọa độ & lưu URL bản đồ: ${stats.preciseCount}/${stats.total} mục chính xác ` +
-      `(OSM ${stats.osmMatched}, HTML ${stats.htmlLinked}, cache/kế thừa ${stats.cacheHits + stats.inheritedFromPrevious}, geocode mới ${stats.liveGeocoded}, tâm cụm ${stats.clusterFallback}` +
+    `Định vị tọa độ & khóa link Google Maps: ${stats.preciseCount}/${stats.total} mục chính xác ` +
+      `(Ghim Admin ${stats.adminPinned}, Google Maps ${stats.googlePlacesMatched}, OSM ${stats.osmMatched}, HTML ${stats.htmlLinked}, cache/kế thừa ${stats.cacheHits + stats.inheritedFromPrevious}, geocode mới ${stats.liveGeocoded}, tâm cụm ${stats.clusterFallback}` +
       `${stats.budgetDeferred > 0 ? `, chờ lượt sau ${stats.budgetDeferred}` : ""}).`,
   );
 

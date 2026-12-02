@@ -12,9 +12,19 @@ import {
   buildGeocodeQueries,
   enrichCrawledPlacesWithGeocoding,
   extractGoogleMapsFromHtml,
+  isJunkCrawledPlaceName,
+  matchLocalOsmPoi,
+  resolveAdminGoogleMapsOverride,
+  selectBestGooglePlaceCandidate,
+  stripEditorialTagline,
   validateGeocodeCandidate,
   type GeocodableCrawledPlace,
 } from "./crawler-geocoder";
+import { applyItemOverridesToPayload } from "./crawler-cache";
+import {
+  removeCrawlerItemOverride,
+  upsertCrawlerItemOverride,
+} from "./crawler-orchestrator";
 import { createInMemoryCrawlerStore } from "./crawler-store";
 import {
   fetchHaGiangOsmPois,
@@ -563,5 +573,247 @@ describe("ADR-71: Deterministic 4-layer geocoding Sanity Gate, HTML extractor & 
         coordinatesExact: true,
       }),
     ).toBe(" · cách khoảng 0.4 km");
+  });
+});
+
+describe("ADR-72: Google Places Text Search Pro pins, junk filtering & Admin overrides", () => {
+  it("filters junk blog headings / spam OSM nodes, strips editorial taglines, and prevents commune-only OSM cross-matching", () => {
+    expect(isJunkCrawledPlaceName("Những Homestay Hà Giang giá rẻ ngay trung tâm 2020")).toBe(true);
+    expect(isJunkCrawledPlaceName("Đặc sản bánh cuốn Đồng Văn Hà Giang nổi tiếng")).toBe(true);
+    expect(isJunkCrawledPlaceName("1 cave ngay đg")).toBe(true);
+    expect(isJunkCrawledPlaceName("100 year old tree")).toBe(true);
+    expect(isJunkCrawledPlaceName("Má Lé Homestay")).toBe(false);
+    expect(isJunkCrawledPlaceName("Bà Hà - Bánh cuốn nóng")).toBe(false);
+
+    expect(stripEditorialTagline("H’Mong Village – Khu nghỉ dưỡng mang “Tựa Sơn hướng Thủy”")).toBe(
+      "H’Mong Village",
+    );
+    expect(stripEditorialTagline("Bà Hà - Bánh cuốn nóng")).toBe("Bà Hà - Bánh cuốn nóng");
+
+    // Commune-only token overlap ("ma", "le") must NOT merge "Má Lé Homestay" with "Vieille Maison de Ma Lé"
+    expect(
+      matchLocalOsmPoi(
+        { name: "Má Lé Homestay", clusterId: "dong-van" },
+        [
+          {
+            name: "Vieille Maison de Ma Lé",
+            clusterId: "dong-van",
+            latitude: 23.3078,
+            longitude: 105.30301,
+          },
+        ],
+      ),
+    ).toBeNull();
+  });
+
+  it("ranks main Google Places property ahead of Booking room sub-listings, caches 30d, and falls back to lat,lng on Google miss with OSM coords", async () => {
+    const picked = selectBestGooglePlaceCandidate(
+      [
+        {
+          id: "ChIJY5SKR-bjyzYRWXnc5LDcjgg",
+          displayName: "Ma Le Homestay - Double Room with Shared Toilet",
+          formattedAddress: "Mã Lé, Lũng Cú, Tuyên Quang",
+          latitude: 23.30786,
+          longitude: 105.30288,
+          googleMapsUri: null,
+          types: ["lodging", "establishment"],
+        },
+        {
+          id: "ChIJmQg0aejjyzYRUxJLW0fFQkY",
+          displayName: "Nhà Nghỉ Trọ Homestay Má Lé",
+          formattedAddress: "8852+W4W, Lũng Cú, Tuyên Quang",
+          latitude: 23.30985,
+          longitude: 105.30034,
+          googleMapsUri: null,
+          types: ["private_guest_room", "lodging", "establishment"],
+        },
+      ],
+      { name: "Má Lé Homestay", clusterId: "dong-van" },
+    );
+    expect(picked?.id).toBe("ChIJmQg0aejjyzYRUxJLW0fFQkY");
+
+    const store = createInMemoryCrawlerStore({ now: () => new Date("2026-12-03T04:00:00.000Z") });
+    let googleCalls = 0;
+    const mockFetch = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      googleCalls += 1;
+      const body = JSON.parse(String(init?.body ?? "{}")) as { textQuery?: string };
+      if (body.textQuery?.includes("Má Lé")) {
+        return new Response(
+          JSON.stringify({
+            places: [
+              {
+                id: "ChIJmQg0aejjyzYRUxJLW0fFQkY",
+                displayName: { text: "Nhà Nghỉ Trọ Homestay Má Lé" },
+                formattedAddress: "8852+W4W, Lũng Cú, Tuyên Quang",
+                location: { latitude: 23.3098532, longitude: 105.3003405 },
+                types: ["lodging", "establishment"],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ places: [] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const items: GeocodableCrawledPlace[] = [
+      {
+        itemKey: "lodging:dong-van:ma-le-homestay",
+        name: "Má Lé Homestay",
+        clusterId: "dong-van",
+        clusterName: "Đồng Văn",
+        address: "Má Lé, Đồng Văn, Hà Giang",
+        latitude: 23.3078,
+        longitude: 105.30301,
+        coordinateSource: "OSM_OVERPASS",
+      },
+      {
+        itemKey: "dining:bac-me:quan-bi-mat-osm",
+        name: "Quán Bí Mật OSM",
+        clusterId: "bac-me",
+        clusterName: "Bắc Mê",
+        address: null,
+        latitude: 22.7541,
+        longitude: 105.2882,
+        coordinateSource: "OSM_OVERPASS",
+        sourceKey: "dining:osm-overpass-ha-giang",
+      },
+    ];
+
+    const first = await enrichCrawledPlacesWithGeocoding({
+      items,
+      store,
+      providers: {
+        googleMapsApiKey: "test-google-key",
+        stadiaApiKey: null,
+        nominatimContact: null,
+        fetcher: mockFetch,
+        googlePlacesDelayMs: 0,
+      },
+      now: () => new Date("2026-12-03T04:00:00.000Z"),
+    });
+
+    expect(googleCalls).toBe(2);
+    expect(first.items[0]).toMatchObject({
+      coordinateSource: "GOOGLE_PLACES",
+      googlePlaceId: "ChIJmQg0aejjyzYRUxJLW0fFQkY",
+      latitude: 23.30985,
+      longitude: 105.30034,
+    });
+    expect(first.items[0]!.googleMapsUrl).toContain("query_place_id=ChIJmQg0aejjyzYRUxJLW0fFQkY");
+
+    // Google miss + precise OSM coords -> direct coordinate pin URL (never zero-result text search!)
+    expect(first.items[1]!.coordinateSource).toBe("OSM_OVERPASS");
+    expect(first.items[1]!.googleMapsUrl).toBe(
+      "https://www.google.com/maps/search/?api=1&query=22.7541,105.2882",
+    );
+
+    // Second run hits DB cache -> ZERO live Google Places calls!
+    const second = await enrichCrawledPlacesWithGeocoding({
+      items,
+      store,
+      providers: {
+        googleMapsApiKey: "test-google-key",
+        stadiaApiKey: null,
+        nominatimContact: null,
+        fetcher: mockFetch,
+        googlePlacesDelayMs: 0,
+      },
+      now: () => new Date("2026-12-10T04:00:00.000Z"),
+    });
+    expect(googleCalls).toBe(2);
+    expect(second.items[0]!.coordinateSource).toBe("GOOGLE_PLACES");
+    expect(second.items[0]!.googlePlaceId).toBe("ChIJmQg0aejjyzYRUxJLW0fFQkY");
+  });
+
+  it("resolves Admin manual Google Maps pin overrides (including maps.app.goo.gl), applies immediately, and survives re-crawls", async () => {
+    const fakeRedirectFetch = vi.fn(async () =>
+      new Response(null, {
+        status: 302,
+        headers: {
+          location:
+            "https://www.google.com/maps/place/Nh%C3%A0+Ngh%E1%BB%89+Tr%E1%BB%8D+Homestay+M%C3%A1+L%C3%A9/@23.3098532,105.3078093,17z/data=!3m1!1s0x0!8m2!3d23.3098532!4d105.3003405",
+        },
+      }),
+    ) as unknown as typeof fetch;
+
+    const resolved = await resolveAdminGoogleMapsOverride({
+      rawUrl: "https://maps.app.goo.gl/abc123XYZ",
+      fetcher: fakeRedirectFetch,
+    });
+    expect(resolved.ok).toBe(true);
+    if (resolved.ok) {
+      // Prefers !3d...!4d... exact pin over @lat,lng viewport
+      expect(resolved.latitude).toBe(23.30985);
+      expect(resolved.longitude).toBe(105.30034);
+    }
+
+    // Rejects non-Google host (SSRF protection)
+    const bad = await resolveAdminGoogleMapsOverride({
+      rawUrl: "https://evil.example.com/maps/@23.3,105.3",
+    });
+    expect(bad.ok).toBe(false);
+
+    // End-to-end store persistence + immediate payload overlay + survival through enrichCrawledPlacesWithGeocoding
+    const store = createInMemoryCrawlerStore({ now: () => new Date("2026-12-03T04:10:00.000Z") });
+    const upserted = await upsertCrawlerItemOverride({
+      store,
+      kind: "LODGING",
+      itemKey: "lodging:dong-van:ma-le-homestay",
+      itemLabel: "Má Lé Homestay",
+      googleMapsUrl: "https://maps.app.goo.gl/abc123XYZ",
+      note: "Đã xác nhận đúng vị trí",
+      actorId: "admin-1",
+      fetcher: fakeRedirectFetch,
+    });
+    expect(upserted.ok).toBe(true);
+    if (!upserted.ok) return;
+
+    const overlaid = applyItemOverridesToPayload(
+      {
+        items: [
+          {
+            itemKey: "lodging:dong-van:ma-le-homestay",
+            name: "Má Lé Homestay",
+            latitude: 23.2783,
+            longitude: 105.3614,
+            coordinateSource: "CLUSTER_FALLBACK",
+            googleMapsUrl: "https://www.google.com/maps/search/?api=1&query=old",
+          },
+        ],
+      },
+      [upserted.override],
+    );
+    expect(overlaid.items[0]).toMatchObject({
+      coordinateSource: "ADMIN_PIN",
+      latitude: 23.30985,
+      longitude: 105.30034,
+    });
+
+    const enriched = await enrichCrawledPlacesWithGeocoding<GeocodableCrawledPlace>({
+      items: [
+        {
+          itemKey: "lodging:dong-van:ma-le-homestay",
+          name: "Má Lé Homestay",
+          clusterId: "dong-van",
+          clusterName: "Đồng Văn",
+          address: "Má Lé, Đồng Văn",
+          latitude: 23.2783,
+          longitude: 105.3614,
+        },
+      ],
+      overrides: [upserted.override],
+      disableLiveGeocoding: true,
+    });
+    expect(enriched.items[0]!.coordinateSource).toBe("ADMIN_PIN");
+    expect(enriched.items[0]!.latitude).toBe(23.30985);
+    expect(enriched.stats.adminPinned).toBe(1);
+
+    const removed = await removeCrawlerItemOverride({
+      store,
+      kind: "LODGING",
+      itemKey: "lodging:dong-van:ma-le-homestay",
+    });
+    expect(removed).toBe(true);
   });
 });

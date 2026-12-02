@@ -1,6 +1,11 @@
 import { decodeHtmlEntities, extractTelLinks, stripHtmlToText } from "../transit-crawler/html-parser";
 import { extractVietnameseHotlines, foldVietnamese } from "../transit-crawler/vi-transit-parser";
-import { buildCrawledGoogleMapsUrl, extractGoogleMapsFromHtml } from "./crawler-geocoder";
+import {
+  buildCrawledGoogleMapsUrl,
+  extractGoogleMapsFromHtml,
+  isJunkCrawledPlaceName,
+  stripEditorialTagline,
+} from "./crawler-geocoder";
 import {
   matchClusterInText,
   resolveClusterAndCoords,
@@ -117,12 +122,15 @@ export function extractCheckInOut(sectionText: string): string | null {
 }
 
 function cleanPropertyName(rawHeading: string): string | null {
-  const decoded = decodeHtmlEntities(stripHtmlToText(rawHeading))
-    .replace(/^\d+\s*[.)\-–:]\s*/u, "")
-    .replace(/\s*[:\-–|]\s*(?:địa\s*chỉ|top\s+\d+|view\s+đẹp|cột\s*cờ|thị\s*trấn|tại\s+yên\s+minh).*$/iu, "")
-    .replace(/\s+/gu, " ")
-    .trim();
+  const decoded = stripEditorialTagline(
+    decodeHtmlEntities(stripHtmlToText(rawHeading))
+      .replace(/^\d+\s*[.)\-–:]\s*/u, "")
+      .replace(/\s*[:\-–|]\s*(?:địa\s*chỉ|top\s+\d+|view\s+đẹp|cột\s*cờ|thị\s*trấn|tại\s+yên\s+minh).*$/iu, "")
+      .replace(/\s+/gu, " ")
+      .trim(),
+  );
   if (decoded.length < 3 || decoded.length > 90) return null;
+  if (isJunkCrawledPlaceName(decoded)) return null;
   const folded = foldVietnamese(decoded);
   if (NOISE_HEADING_RE.test(folded) || NON_HA_GIANG_NOISE_RE.test(folded)) return null;
   // Must look like a property or stay name (not a random blog paragraph header)

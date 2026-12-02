@@ -507,3 +507,7 @@ _Avoid_: Tọa độ chính xác, tọa độ bị lỗi, tọa độ trống.
 **Persisted map URL (liên kết bản đồ lưu sẵn)**:
 Liên kết mở Google Maps được chuẩn hóa và lưu trực tiếp cùng mỗi mục tham khảo tự thu thập ngay trong bản chụp danh mục để dùng thống nhất giữa trang quản trị và luồng hành trình.
 _Avoid_: Liên kết dựng tạm ở giao diện quản trị, liên kết đặt chỗ, liên kết tự viết bởi AI.
+
+**Admin map pin override (ghim bản đồ chỉnh tay bởi Quản trị viên)**:
+Bản ghi ghi đè liên kết Google Maps (và tọa độ trích xuất nếu có) do Quản trị viên dán tay cho một mục tham khảo tự thu thập cụ thể trên `/admin/crawler`, có hiệu lực tức thì và được bảo toàn xuyên qua các lần thu thập sau mà không sửa dữ liệu nguồn gốc.
+_Avoid_: Chỉnh sửa tay file JSON, ghi đè toàn bộ bản chụp, xác minh thực địa.

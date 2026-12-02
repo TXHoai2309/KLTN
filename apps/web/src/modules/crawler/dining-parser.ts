@@ -1,6 +1,11 @@
 import { decodeHtmlEntities, extractTelLinks, stripHtmlToText } from "../transit-crawler/html-parser";
 import { extractVietnameseHotlines, foldVietnamese } from "../transit-crawler/vi-transit-parser";
-import { buildCrawledGoogleMapsUrl, extractGoogleMapsFromHtml } from "./crawler-geocoder";
+import {
+  buildCrawledGoogleMapsUrl,
+  extractGoogleMapsFromHtml,
+  isJunkCrawledPlaceName,
+  stripEditorialTagline,
+} from "./crawler-geocoder";
 import { matchClusterInText, resolveClusterAndCoords, type HaGiangClusterId } from "./ha-giang-clusters";
 import {
   diningItemExclusionKey,
@@ -122,13 +127,16 @@ function extractSpecialties(name: string, sectionText: string): string[] {
 }
 
 function cleanVenueName(rawTitle: string): string | null {
-  const decoded = decodeHtmlEntities(stripHtmlToText(rawTitle))
-    .replace(/^\d+\s*[.)\-–:]\s*/u, "")
-    .replace(/\s*[-–—|:]\s*(?:địa\s*chỉ|top\s+\d+|quán\s+ăn\s+ngon|nhà\s+hàng\s+ngon|quán\s+cafe\s+đẹp|món\s+ngon).*$/iu, "")
-    .replace(/\s+/gu, " ")
-    .trim();
+  const decoded = stripEditorialTagline(
+    decodeHtmlEntities(stripHtmlToText(rawTitle))
+      .replace(/^\d+\s*[.)\-–:]\s*/u, "")
+      .replace(/\s*[-–—|:]\s*(?:địa\s*chỉ|top\s+\d+|quán\s+ăn\s+ngon|nhà\s+hàng\s+ngon|quán\s+cafe\s+đẹp|món\s+ngon).*$/iu, "")
+      .replace(/\s+/gu, " ")
+      .trim(),
+  );
   if (decoded.length < 3 || decoded.length > 85) return null;
   if (decoded.split(" ").length > 11) return null;
+  if (isJunkCrawledPlaceName(decoded)) return null;
   const folded = foldVietnamese(decoded);
   if (NOISE_HEADING_RE.test(folded) || PROSE_BODY_TITLE_RE.test(folded) || GENERIC_DISH_ONLY_RE.test(folded) || NON_HA_GIANG_RE.test(folded)) {
     return null;

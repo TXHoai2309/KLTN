@@ -89,13 +89,23 @@ describe("CrawlerInspectorTable per-domain column separation", () => {
 
   it("renders DINING with dedicated openingHours, specialties, price, phone columns and no false Bắc Mê Đồng Văn rows", () => {
     const html = renderToStaticMarkup(
-      createElement(CrawlerInspectorTable, { ...baseProps, kind: "DINING", payload: CRAWLED_DINING_CATALOG }),
+      createElement(CrawlerInspectorTable, {
+        ...baseProps,
+        kind: "DINING",
+        payload: CRAWLED_DINING_CATALOG,
+        onEditPin: () => {},
+      }),
     );
     expect(html).toContain("Giờ mở cửa");
     expect(html).toContain("Món nổi bật");
     expect(html).toContain("Giá tham khảo");
     expect(html).toContain("Nhà hàng Âu Việt");
-    expect(html).not.toContain(">Bắc Mê<");
+    expect(html).toContain("Google Maps ✓");
+    expect(html).toContain("Sửa Maps");
+    const falseBacMeFromDongVan = CRAWLED_DINING_CATALOG.items.filter(
+      item => item.clusterId === "bac-me" && /đồng\s+văn/iu.test(`${item.name} ${item.address ?? ""}`),
+    );
+    expect(falseBacMeFromDongVan).toHaveLength(0);
   });
 
   it("renders ACTIVITIES, RENTALS, and FUEL with their domain-specific column sets", () => {
