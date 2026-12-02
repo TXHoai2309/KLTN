@@ -83,6 +83,11 @@ describe("D5 & D6: server-computed tiered cost & automatic cross-turn recomputat
 
   it("parses ticket prices cleanly from DB strings", () => {
     expect(parseTicketPriceVnd("Miễn phí")).toBe(0);
+    expect(parseTicketPriceVnd("Không bán vé qua đèo")).toBe(0);
+    expect(parseTicketPriceVnd("Không thu phí tham quan".normalize("NFD"))).toBe(0);
+    expect(parseTicketPriceVnd("Không bán vé online, mua tại cổng 30.000đ")).toBe(30_000);
+    expect(parseTicketPriceVnd("Không bán vé online")).toBeNull();
+    expect(parseTicketPriceVnd("Liên hệ ban quản lý")).toBeNull();
     expect(parseTicketPriceVnd("30.000đ/người")).toBe(30_000);
     expect(parseTicketPriceVnd("100.000 - 150.000đ")).toBe(125_000);
     expect(parseTicketPriceVnd("50k")).toBe(50_000);
