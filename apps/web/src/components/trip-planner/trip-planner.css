@@ -2093,7 +2093,8 @@
   text-align: left;
   font-size: 0.875rem;
 }
-.planner-validation-summary-row:hover { border-color: var(--planner-accent, var(--tv-accent)); background: var(--planner-soft, var(--tv-sunken)); }
+/* Only the clickable row (with a details sheet) reacts to hover. */
+button.planner-validation-summary-row:hover { border-color: var(--planner-accent, var(--tv-accent)); background: var(--planner-soft, var(--tv-sunken)); }
 .planner-val-left { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-width: 0; }
 .planner-val-icon { color: var(--planner-accent, var(--tv-accent)); flex-shrink: 0; }
 .planner-val-title { font-weight: 600; color: var(--planner-ink, var(--tv-ink)); }

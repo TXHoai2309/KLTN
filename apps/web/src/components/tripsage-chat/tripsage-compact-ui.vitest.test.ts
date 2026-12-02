@@ -92,19 +92,19 @@ describe("Ticket 07: compact UI, day tabs, deduplicated lodging, budget row, val
   });
 
   it("separates the validation heading from the pass count pill cleanly", () => {
-    const html = renderToStaticMarkup(createElement(ItineraryValidationPanel, {
-      checks: [
+    const checks: Parameters<typeof ItineraryValidationPanel>[0]["checks"] = [
         { key: "OPENING_HOURS", status: "PASS", issues: [] },
         { key: "MINIMUM_DURATION", status: "PASS", issues: [] },
         { key: "TRAVEL_TIME", status: "PASS", issues: [] },
         { key: "SCHEDULE_CONFLICTS", status: "PASS", issues: [] },
         { key: "MOBILITY", status: "VIOLATION", issues: [] },
-      ],
-    }));
-    const plainText = html.replace(/<[^>]+>/g, "");
-    expect(plainText).not.toContain("Kiểm tra lịch trình4");
-    expect(plainText).toContain("Kiểm tra lịch trình 4 đạt");
-    expect(plainText).toContain("Xem chi tiết");
+    ];
+    const text = (onOpenSheet?: () => void) => renderToStaticMarkup(createElement(ItineraryValidationPanel, { checks, onOpenSheet })).replace(/<[^>]+>/g, "");
+    expect(text()).not.toContain("Kiểm tra lịch trình4");
+    expect(text()).toContain("Kiểm tra lịch trình 4 đạt");
+    // No details sheet (the assistant's Kiểm tra tab): no dead "Xem chi tiết" button.
+    expect(text()).not.toContain("Xem chi tiết");
+    expect(text(() => {})).toContain("Xem chi tiết");
   });
   it("embeds outbound and return access inside unified Ngày 1..N tabs without adding separate Ngày đi / Ngày về tabs (ADR-66)", () => {
     const accessLeg = { hubName: "Hà Nội (bến xe Mỹ Đình)", homeCity: "Đà Nẵng", travelers: 10, outboundMinutes: 80, returnMinutes: 80, totalVnd: 46_567_240,

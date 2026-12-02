@@ -613,27 +613,30 @@ export function ItineraryValidationPanel({
   const insufficientCount = checks.filter((c) => c.status === "INSUFFICIENT_DATA").length;
   const needReview = violationCount + insufficientCount;
 
+  const summary = (
+    <div className="planner-val-left">
+      <ShieldCheck size={16} className="planner-val-icon" aria-hidden="true" />
+      <strong className="planner-val-title">Kiểm tra lịch trình</strong>{" "}
+      <span className="planner-val-pill">
+        {passCount} đạt{needReview > 0 ? ` · ${needReview} cần xem lại` : ""}
+      </span>
+    </div>
+  );
+
   return (
     <section className="planner-validation" aria-label="Kiểm tra lịch trình">
-      <button
-        type="button"
-        className="planner-validation-summary-row"
-        onClick={onOpenSheet}
-        aria-haspopup="dialog"
-      >
-        <div className="planner-val-left">
-          <ShieldCheck size={16} className="planner-val-icon" aria-hidden="true" />
-          <strong className="planner-val-title">Kiểm tra lịch trình</strong>{" "}
-          <span className="planner-val-pill">
-            {passCount} đạt{needReview > 0 ? ` · ${needReview} cần xem lại` : ""}
-          </span>
-        </div>
-
-        <div className="planner-val-right">
-          <span>Xem chi tiết</span>
-          <ChevronRight size={15} aria-hidden="true" />
-        </div>
-      </button>
+      {/* "Xem chi tiết" only where a details sheet exists; the assistant's Kiểm tra tab already lists the details. */}
+      {onOpenSheet ? (
+        <button type="button" className="planner-validation-summary-row" onClick={onOpenSheet} aria-haspopup="dialog">
+          {summary}
+          <div className="planner-val-right">
+            <span>Xem chi tiết</span>
+            <ChevronRight size={15} aria-hidden="true" />
+          </div>
+        </button>
+      ) : (
+        <div className="planner-validation-summary-row">{summary}</div>
+      )}
       <p className="planner-sheet-subtitle" data-testid="validation-scope-note">
         {HA_GIANG_VALIDATION_SCOPE_TEXT}
       </p>
