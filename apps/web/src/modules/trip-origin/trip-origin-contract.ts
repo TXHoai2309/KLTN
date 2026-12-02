@@ -86,6 +86,11 @@ const tripJourneyObjectSchema = z.object({
    * not a Validator violation; system-scheduled clocks never plan driving past midnight.
    */
   travelerClocks: z.array(z.enum(TRAVELER_CLOCK_KINDS)).max(2).optional(),
+  /**
+   * True when the traveler explicitly chose an OWN_VEHICLE evening/night departure on the evening BEFORE Day 1
+   * (e.g. 22:00 on 04/12 for a 05–07/12 sightseeing trip), arriving morning of Day 1 without emptying Day 1.
+   */
+  outboundDepartPriorEvening: z.boolean().optional(),
 }).strict();
 /** ADR-63 removed the desired return clock. Saved trips and conversations may still carry `returnDeadlineMinute`; it is dropped on read. */
 function dropRetiredJourneyFields(value: unknown): unknown {

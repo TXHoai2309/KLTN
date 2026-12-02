@@ -32,6 +32,7 @@ import {
 } from "@/modules/trip-edit/ai-edit-session";
 import { MAX_EDIT_INTENT_MESSAGE_LENGTH } from "@/modules/trip-edit/edit-intent-prompt";
 import { TripValidationPanel } from "@/modules/trip-validation/trip-validation-panel";
+import { formatClockMinute } from "@/lib/clock-format";
 import styles from "./ai-edit-panel.module.css";
 
 type Props = {
@@ -43,7 +44,7 @@ type Props = {
 };
 
 function minuteLabel(minute: number): string {
-  return `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+  return formatClockMinute(minute);
 }
 
 function describeVisit(

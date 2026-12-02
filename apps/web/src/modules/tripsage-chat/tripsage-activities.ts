@@ -10,6 +10,7 @@ import {
 export { OVERNIGHT_TOWN_CENTERS };
 import type { ExternalPlaceSuggestion, PlacesSearch } from "./tripsage-places";
 import { EARLY_DAY_END_MINUTE, suggestionSchema, type TimelineSuggestion } from "./tripsage-timeline";
+import { onCrawlerCacheInvalidated } from "../crawler/crawler-cache";
 
 /**
  * Nearby activity suggestions (ADR-45): after a plan is built the server looks up places to visit or play near each
@@ -155,6 +156,12 @@ export function resolveEveningAnchorPoint(input: {
 
 /** shortcut: per-instance memory cache of lookups (keyed by rounded point and kind); upgrade to a shared cache if instances multiply. */
 const cache = new Map<string, { at: number; places: ExternalPlaceSuggestion[] }>();
+
+onCrawlerCacheInvalidated(kind => {
+  if (!kind || kind === "DINING" || kind === "ACTIVITIES" || kind === "LODGING") {
+    cache.clear();
+  }
+});
 
 const norm = (value: string) => value.normalize("NFC").toLocaleLowerCase("vi").replace(/\s+/gu, " ").trim();
 

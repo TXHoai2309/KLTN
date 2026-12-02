@@ -56,9 +56,16 @@ import type { ReferenceItinerarySummaryDto, ReferenceListQuery } from "@/modules
 import { PlacePreviewModal } from "@/components/place-preview/place-preview-modal";
 import { TripCostEstimateSection, TripPinnedSection } from "@/components/trip-pinned/trip-pinned-section";
 import { journeyVisitFingerprint } from "@/modules/trip-origin/journey-saved-contract";
-import { accessLegOutboundDistanceKm } from "@/modules/tripsage-chat/tripsage-access-leg";
+import {
+  accessLegOutboundDistanceKm,
+  applyTransportSelectionToAccessLeg,
+  buildAccessDirectionSchedule,
+  type AccessLegPart,
+  type TransportOptionSelection,
+} from "@/modules/tripsage-chat/tripsage-access-leg";
 import { TripsageAccessLegCard } from "@/components/tripsage-chat/tripsage-access-leg-card";
 import type { PinnedItem } from "@/modules/trip-save/trip-pin-contract";
+import { formatClockMinute, resolveDay1ArrivalGuard } from "@/lib/clock-format";
 import { canPreviewPlace, type PlacePreviewTarget } from "@/lib/place-preview-url";
 
 import {
@@ -229,8 +236,7 @@ function shiftIsoDate(iso: string | undefined, deltaDays: number): string | null
   return date.toISOString().slice(0, 10);
 }
 const shortDayMonth = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "");
-const minuteLabel = (minute: number) =>
-  `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+const minuteLabel = (minute: number) => formatClockMinute(minute);
 const visitLabel = (count: number) => `${count} điểm dừng`;
 
 function normalizeTripSearch(value: string) {
@@ -872,13 +878,30 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
 
   const isOwner = trip.role !== "MEMBER";
   const hasJourney = Boolean(trip.journey && trip.journey.journey.origin);
-  const accessLeg = useMemo(() => {
+  const baseAccessLeg = useMemo(() => {
     if (!isOwner) return null;
     const accessPins = (trip.pinnedItems ?? []).filter(
       (item): item is Extract<PinnedItem, { kind: "ACCESS" }> => item.kind === "ACCESS",
     );
     return accessPins.at(-1)?.leg ?? null;
   }, [isOwner, trip.pinnedItems]);
+  const [accessLegSelection, setAccessLegSelection] = useState<{ tripId: string; leg: AccessLegPart } | null>(null);
+  const accessLeg = useMemo(() => {
+    if (!baseAccessLeg) return null;
+    if (accessLegSelection && accessLegSelection.tripId === trip.id) return accessLegSelection.leg;
+    return baseAccessLeg;
+  }, [baseAccessLeg, accessLegSelection, trip.id]);
+  function handleSelectSavedTripTransport(selection: TransportOptionSelection) {
+    if (!accessLeg) return;
+    setAccessLegSelection({
+      tripId: trip.id,
+      leg: applyTransportSelectionToAccessLeg(accessLeg, selection),
+    });
+  }
+  const outboundAccessSchedule = useMemo(
+    () => (accessLeg ? buildAccessDirectionSchedule(accessLeg.outbound, "outbound") : null),
+    [accessLeg],
+  );
   const accessKm = useMemo(() => accessLegOutboundDistanceKm(accessLeg), [accessLeg]);
   const latestCostPin = useMemo(() => {
     if (!isOwner) return null;
@@ -1719,12 +1742,46 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
 
                 const returnOnlyStart = travelOnlyReturnStartMinute(trip.journey?.plan?.legs, day.dayIndex, trip.days.length, day.visits.length);
 
+                const accessLegEndMinute = (() => {
+                  const label = outboundAccessSchedule?.endClockLabel;
+                  if (!label) return null;
+                  const m = /^(\d{2}):(\d{2})/.exec(label);
+                  if (!m) return null;
+                  return Number(m[1]) * 60 + Number(m[2]) + (outboundAccessSchedule?.endsNextDay ? 1440 : 0);
+                })();
+                const ownOutboundArrival =
+                  outboundPlanLeg?.endMinute
+                  ?? (
+                    trip.journey?.journey.departureMinute != null
+                    && outboundPlanLeg?.route.status === "VERIFIED"
+                    && outboundPlanLeg.route.durationSeconds != null
+                      ? trip.journey.journey.departureMinute
+                        + Math.ceil(outboundPlanLeg.route.durationSeconds / 60)
+                        + (outboundPlanLeg.restMinutes ?? 0)
+                      : null
+                  );
+                const day1ArrivalGuard = resolveDay1ArrivalGuard({
+                  dayIndex: day.dayIndex,
+                  stopsCount: day.visits.length,
+                  outboundDepartPriorEvening: Boolean(trip.journey?.journey.outboundDepartPriorEvening),
+                  ownVehicleArrivalMinute: ownOutboundArrival,
+                  accessLegEndsNextDay: Boolean(outboundAccessSchedule?.endsNextDay),
+                  accessLegEndMinute,
+                  hasAccessLeg,
+                  firstSightseeingDay: trip.days.find((d) => d.visits.length > 0)?.dayIndex ?? 2,
+                  hubLabel: "TP Hà Giang",
+                });
+                const guardedEveningPlan = day1ArrivalGuard.hideCheckin
+                  ? null
+                  : eveningPlan && day1ArrivalGuard.hideDinner
+                    ? { ...eveningPlan, hideDinner: true }
+                    : eveningPlan;
                 const timelineDay: DayTimelineDay = {
                   dayIndex: day.dayIndex,
                   localDate: day.localDate,
                   routeLabel,
-                  totalDistanceMeters: dayHasAnyStopLeg && dayAllLegsVerified && dayVerifiedDistance > 0 ? dayVerifiedDistance : null,
-                  totalTravelSeconds: dayHasAnyStopLeg && dayAllLegsVerified && dayVerifiedDistance > 0 ? dayVerifiedSeconds : null,
+                  totalDistanceMeters: !day1ArrivalGuard.isCrossMidnightTravelOnly && dayHasAnyStopLeg && dayAllLegsVerified && dayVerifiedDistance > 0 ? dayVerifiedDistance : null,
+                  totalTravelSeconds: !day1ArrivalGuard.isCrossMidnightTravelOnly && dayHasAnyStopLeg && dayAllLegsVerified && dayVerifiedDistance > 0 ? dayVerifiedSeconds : null,
                   sunSlot: <DaySun day={day.dayIndex} />,
                   departureCard:
                     day.dayIndex === 1 && trip.journey?.journey.origin ? (
@@ -1746,6 +1803,8 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                           hasAccessLeg,
                         })}
                         hasAccessLeg={hasAccessLeg}
+                        departDate={day.localDate ?? trip.startDate ?? null}
+                        departPriorEvening={Boolean(trip.journey.journey.outboundDepartPriorEvening)}
                       />
                     ) : day.dayIndex > 1 && previousOvernightArea && (day.visits.length > 0 || returnOnlyStart !== null) ? (
                       <ItineraryDayDepartureCard
@@ -1782,7 +1841,7 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                         }
                       />
                     ) : undefined,
-                  chosenLodging: day.dayIndex < trip.days.length && !eveningPlan && chosen
+                  chosenLodging: !day1ArrivalGuard.hideCheckin && day.dayIndex < trip.days.length && !guardedEveningPlan && chosen
                     ? {
                         nightIndex: chosen.nightIndex,
                         name: chosen.name,
@@ -1790,11 +1849,12 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                         previewTarget: { kind: "GOOGLE_PLACE", name: chosen.name, placeId: chosen.placeId },
                       }
                     : null,
-                  eveningPlan,
-                  overnightStayArea: canonicalOvernightArea,
-                  estimatedCheckinTravelMinutes,
-                  checkinRouteSummary,
+                  eveningPlan: guardedEveningPlan,
+                  overnightStayArea: day1ArrivalGuard.hideCheckin ? null : canonicalOvernightArea,
+                  estimatedCheckinTravelMinutes: day1ArrivalGuard.hideCheckin ? null : estimatedCheckinTravelMinutes,
+                  checkinRouteSummary: day1ArrivalGuard.hideCheckin ? null : checkinRouteSummary,
                   freeTimeSuggestions: freeTimeSuggestions.length > 0 ? freeTimeSuggestions : undefined,
+                  ...(day1ArrivalGuard.emptyMessage ? { emptyMessage: day1ArrivalGuard.emptyMessage } : {}),
                 };
 
                 return (
@@ -1808,6 +1868,7 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                           returnDate={trip.endDate}
                           day1IsTravelOnly={trip.days[0]?.visits.length === 0}
                           inlineHeadingLevel={3}
+                          onSelectOption={handleSelectSavedTripTransport}
                         />
                       </div>
                     )}
@@ -1827,6 +1888,7 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                           departDate={trip.startDate}
                           returnDate={trip.endDate}
                           inlineHeadingLevel={3}
+                          onSelectOption={handleSelectSavedTripTransport}
                         />
                       </div>
                     )}

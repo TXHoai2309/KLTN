@@ -1,5 +1,7 @@
 "use client";
 
+import { formatClockMinute } from "@/lib/clock-format";
+
 import { TripWeatherPanel } from "@/modules/trip-weather/trip-weather-panel";import { ItineraryOriginDepartureCard, ItineraryOriginReturnCard, ItineraryTravelOnlyDayCard, TripOverviewCard } from "../trip-planner/planner-presentation";
 import { lazy, Suspense, useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import { PlanningClient, getPlanningClient, confirmPlanningPrincipal, type PlanningMessage } from "./planning-client";
@@ -22,7 +24,7 @@ export function usePlanningClient(identity: string, conversationId: string | nul
   useEffect(() => { if (conversationId) void client.restore(conversationId); }, [client, conversationId]);
   return { client, state };
 }
-const clock = (minute: number | null) => minute === null ? "Chưa rõ giờ" : `${Math.floor(minute / 60).toString().padStart(2, "0")}:${(minute % 60).toString().padStart(2, "0")}`;
+const clock = (minute: number | null) => formatClockMinute(minute, { fallback: "Chưa rõ giờ" });
 const labels: Record<string, string> = { OPENING_HOURS: "Giờ mở cửa", MINIMUM_DURATION: "Thời lượng tham quan", TRAVEL_TIME: "Thời gian di chuyển", SCHEDULE_CONFLICTS: "Lịch không xung đột", MOBILITY: "Khả năng di chuyển", PASS: "Đáp ứng", VIOLATION: "Vi phạm", INSUFFICIENT_DATA: "Chưa đủ dữ liệu" };
 function issueGroups(check: PlannerCheck, names: Record<string, string>) {
   const groups = new Map<string, { message: string; places: string[] }>();

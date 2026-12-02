@@ -1,4 +1,4 @@
-import { Bus, Plane, TrainFront, Van } from "lucide-react";
+import { Bus, Check, Phone, Plane, TrainFront, Van } from "lucide-react";
 import type { ReactNode } from "react";
 
 import {
@@ -7,6 +7,7 @@ import {
   collectAccessLegWarnings,
   formatDurationVi,
   type AccessLegPart,
+  type TransportOptionSelection,
 } from "@/modules/tripsage-chat/tripsage-access-leg";
 import { formatVnd } from "@/modules/tripsage-chat/tripsage-cost";
 import { buildTransitReferenceDisplay } from "@/modules/transit-catalog/transit-catalog-service";
@@ -14,10 +15,13 @@ import { CRAWLED_FLIGHTS_CATALOG } from "@/modules/crawler/crawled-flights-catal
 import { formatVietnamDateDdMmYyyy } from "@/modules/crawler/crawler-contract";
 import { buildAccessLegBookingLinks, type ExternalBookingLink } from "./booking-links";
 import { PinButton, type PinControl } from "./tripsage-pin-button";
-import { ArrivalPrepBlock, BoundaryStop, isHaGiangLabel } from "@/components/trip-planner/planner-presentation";
+import { isHaGiangLabel } from "@/components/trip-planner/planner-presentation";
 
 const ICON: Record<keyof typeof ACCESS_MODE_LABELS, ReactNode> = {
-  FLIGHT: <Plane size={14} aria-hidden="true" />, SLEEPER_BUS: <Bus size={14} aria-hidden="true" />, TRAIN: <TrainFront size={14} aria-hidden="true" />, SHUTTLE: <Van size={14} aria-hidden="true" />,
+  FLIGHT: <Plane size={14} aria-hidden="true" />,
+  SLEEPER_BUS: <Bus size={14} aria-hidden="true" />,
+  TRAIN: <TrainFront size={14} aria-hidden="true" />,
+  SHUTTLE: <Van size={14} aria-hidden="true" />,
 };
 const formatDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const shortDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -27,6 +31,25 @@ function shiftIsoDate(iso: string | null | undefined, deltaDays: number): string
   if (!iso || !ISO_DATE_RE.test(iso)) return null;
   const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
   return new Date(Date.UTC(y, m - 1, d + deltaDays)).toISOString().slice(0, 10);
+}
+
+function foldCompare(value: string | null | undefined): string {
+  if (!value) return "";
+  return value
+    .normalize("NFKD")
+    .replace(/[\p{M}\p{Cf}]/gu, "")
+    .replace(/đ/gu, "d")
+    .replace(/Đ/gu, "D")
+    .toLowerCase()
+    .replace(/^(?:nha xe|xe khach)\s+/u, "")
+    .replace(/[^a-z0-9]+/gu, " ")
+    .trim();
+}
+
+function telHrefOf(hotline: string | null | undefined): string | null {
+  if (!hotline) return null;
+  const digits = hotline.replace(/\D/gu, "");
+  return digits.length >= 8 ? `tel:${digits}` : null;
 }
 
 function matchCrawledFlightCorridor(
@@ -46,45 +69,96 @@ export function TransitCatalogReferenceBlock({
   homeCity,
   segments,
   direction,
+  onSelectOption,
 }: {
   homeCity?: string | null;
   segments: readonly AccessLegPart["outbound"][number][];
   direction?: "outbound" | "return";
+  onSelectOption?: (selection: TransportOptionSelection) => void;
 }) {
   const ref = buildTransitReferenceDisplay({ homeCity, segments, direction });
   const flightCorridor = matchCrawledFlightCorridor(homeCity, segments);
   if ((!ref || (!ref.coachLine && !ref.railLine)) && !flightCorridor) return null;
 
+  const selectedBus = segments.find(s => s.mode === "SLEEPER_BUS");
+  const selectedTrain = segments.find(s => s.mode === "TRAIN");
+  const selectedFlight = segments.find(s => s.mode === "FLIGHT");
+  const selectedCoachKey = foldCompare(selectedBus?.operatorName);
+  const selectedTrainCode = selectedTrain?.trainCode?.toUpperCase() ?? "";
+  const selectedAirlineKey = foldCompare(selectedFlight?.operatorName);
+  const targetDir: "outbound" | "return" | "both" = direction ?? "both";
+  const showPickupHint = Boolean(ref?.pickupHubLine && !selectedBus?.pickupSummary);
+
   return (
     <div className="tripsage-transit-ref" data-testid="transit-catalog-reference">
-      {flightCorridor && (
-        <p className="tripsage-transit-ref-row">
-          <span className="tripsage-transit-ref-k">
-            Vé máy bay tham khảo ({flightCorridor.originCode} ⇄ HAN · Bay ~{flightCorridor.durationText}
-            {flightCorridor.earliestDepartWindow && flightCorridor.latestDepartWindow
-              ? ` · Khung giờ ${flightCorridor.earliestDepartWindow}–${flightCorridor.latestDepartWindow}`
-              : flightCorridor.dailyFrequency
-                ? ` · ${flightCorridor.dailyFrequency}`
-                : ""}
-            {" · "}Cập nhật {formatVietnamDateDdMmYyyy(CRAWLED_FLIGHTS_CATALOG.generatedAt)}):
-          </span>{" "}
-          <span>
-            {flightCorridor.airlineFares
-              .slice(0, 3)
-              .map(f => `${f.airline}${f.oneWayVnd != null ? ` từ ${formatVnd(f.oneWayVnd)}/chiều` : ""}`)
-              .join(" · ")}
-          </span>
-        </p>
-      )}
-      {ref?.pickupHubLine && (
+      {showPickupHint && (
         <p className="tripsage-transit-ref-row">
           <span className="tripsage-transit-ref-k">Điểm đón gợi ý:</span>{" "}
-          <strong>{ref.pickupHubLine}</strong>
-          {ref.matchedDistrict ? ` (khu vực ${ref.matchedDistrict}, ${ref.provinceName})` : ""}
+          <strong>{ref!.pickupHubLine}</strong>
+          {ref!.matchedDistrict ? ` (khu vực ${ref!.matchedDistrict}, ${ref!.provinceName})` : ""}
         </p>
       )}
+
+      {flightCorridor && (
+        <div className="tripsage-transit-group">
+          <p className="tripsage-transit-ref-row">
+            <span className="tripsage-transit-ref-k">
+              Chặng bay {flightCorridor.originCode} ⇄ HAN (Bay ~{flightCorridor.durationText}
+              {flightCorridor.earliestDepartWindow && flightCorridor.latestDepartWindow
+                ? ` · ${flightCorridor.earliestDepartWindow}–${flightCorridor.latestDepartWindow}`
+                : ""}
+              {" · "}cập nhật {formatVietnamDateDdMmYyyy(CRAWLED_FLIGHTS_CATALOG.generatedAt)}):
+            </span>
+          </p>
+          {flightCorridor.airlineFares.length > 0 && (
+            <details className="tripsage-transit-details">
+              <summary className="tripsage-transit-summary">
+                Xem hãng bay &amp; giá tham khảo ({flightCorridor.airlineFares.length} hãng)
+              </summary>
+              <ul className="tripsage-transit-list">
+                {flightCorridor.airlineFares.map(fare => {
+                  const isChosen = selectedAirlineKey.length > 0 && foldCompare(fare.airline) === selectedAirlineKey;
+                  return (
+                    <li
+                      key={fare.airline}
+                      className={`tripsage-transit-list-item${isChosen ? " is-selected" : ""}`}
+                    >
+                      <div className="tripsage-transit-item-main">
+                        <strong>{fare.airline}</strong>
+                        <span className="tripsage-transit-item-meta">
+                          {fare.oneWayVnd != null ? `1 chiều từ ${formatVnd(fare.oneWayVnd)}` : ""}
+                          {fare.roundTripVnd != null ? `${fare.oneWayVnd != null ? " · " : ""}Khứ hồi từ ${formatVnd(fare.roundTripVnd)}` : ""}
+                        </span>
+                      </div>
+                      {onSelectOption && (
+                        <button
+                          type="button"
+                          className={`tripsage-transit-pick-btn${isChosen ? " is-chosen" : ""}`}
+                          aria-pressed={isChosen}
+                          onClick={() =>
+                            onSelectOption({
+                              kind: "FLIGHT",
+                              direction: "both",
+                              airline: fare.airline,
+                              oneWayVnd: fare.oneWayVnd,
+                              roundTripVnd: fare.roundTripVnd,
+                            })
+                          }
+                        >
+                          {isChosen ? <><Check size={12} aria-hidden="true" /> Đang chọn</> : "Chọn"}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+
       {ref?.railLine && (
-        <>
+        <div className="tripsage-transit-group">
           <p className="tripsage-transit-ref-row">
             <span className="tripsage-transit-ref-k">
               Tàu hỏa ({ref.railLine.corridorLabel} · ~{ref.railLine.railDistanceKm.toLocaleString("vi-VN")} km · {ref.railLine.durationText}):
@@ -108,74 +182,129 @@ export function TransitCatalogReferenceBlock({
                 Xem giờ chạy từng chuyến tàu ({ref.railLine.trainItems.length} chuyến)
               </summary>
               <ul className="tripsage-transit-list">
-                {ref.railLine.trainItems.map(item => (
-                  <li key={item.code} className="tripsage-transit-list-item">
-                    <strong>{item.code}</strong>
-                    <span>
-                      {item.departTime}
-                      {item.arriveTime ? ` → ${item.arriveTime}` : ""}
-                      {item.durationText ? ` (${item.durationText})` : ""}
-                    </span>
-                  </li>
-                ))}
+                {ref.railLine.trainItems.map(item => {
+                  const isChosen = selectedTrainCode.length > 0 && item.code.toUpperCase() === selectedTrainCode;
+                  return (
+                    <li
+                      key={item.code}
+                      className={`tripsage-transit-list-item${isChosen ? " is-selected" : ""}`}
+                    >
+                      <div className="tripsage-transit-item-main">
+                        <strong>Tàu {item.code}</strong>
+                        <span className="tripsage-transit-item-meta">
+                          {item.departTime}
+                          {item.arriveTime ? ` → ${item.arriveTime}` : ""}
+                          {item.durationText ? ` (${item.durationText})` : ""}
+                        </span>
+                      </div>
+                      {onSelectOption && (
+                        <button
+                          type="button"
+                          className={`tripsage-transit-pick-btn${isChosen ? " is-chosen" : ""}`}
+                          aria-pressed={isChosen}
+                          onClick={() =>
+                            onSelectOption({
+                              kind: "TRAIN",
+                              direction: targetDir,
+                              trainCode: item.code,
+                              departTime: item.departTime,
+                              durationMinutes: item.durationMinutes,
+                              fareMinVnd: ref.railLine!.minVnd,
+                              fareMaxVnd: ref.railLine!.maxVnd,
+                            })
+                          }
+                        >
+                          {isChosen ? <><Check size={12} aria-hidden="true" /> Đang chọn</> : "Chọn"}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </details>
           )}
-        </>
+        </div>
       )}
+
       {ref?.coachLine && (
-        <>
-          <p className="tripsage-transit-ref-row">
-            <span className="tripsage-transit-ref-k">
-              Xe khách ({ref.coachLine.corridorLabel}
-              {ref.coachLine.distanceKm ? ` · ~${ref.coachLine.distanceKm.toLocaleString("vi-VN")} km` : ""}
-              {ref.coachLine.durationText ? ` · ${ref.coachLine.durationText}` : ""}):
-            </span>{" "}
-            {ref.coachLine.fareRange && <span>{ref.coachLine.fareRange}</span>}
-            {ref.coachLine.clocks && (
-              <>
-                {ref.coachLine.fareRange ? " · " : ""}
-                <span>Khung giờ: {ref.coachLine.clocks}</span>
-              </>
-            )}
-            {ref.coachLine.operators && (
-              <>
-                {" · "}
-                <span>Nhà xe: {ref.coachLine.operators}</span>
-              </>
-            )}
-            {" · "}
-            <a
-              href={ref.coachLine.sourceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="tripsage-transit-ref-src"
-            >
-              {ref.coachLine.sourceLabel} ({ref.coachLine.crawledDate}) ↗
-            </a>
-          </p>
+        <div className="tripsage-transit-group">
+          {!selectedBus?.operatorName && (
+            <p className="tripsage-transit-ref-row">
+              <span className="tripsage-transit-ref-k">
+                Xe khách ({ref.coachLine.corridorLabel}):
+              </span>{" "}
+              {ref.coachLine.fareRange && <span>{ref.coachLine.fareRange}</span>}
+              {" · "}
+              <a
+                href={ref.coachLine.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="tripsage-transit-ref-src"
+              >
+                {ref.coachLine.sourceLabel} ({ref.coachLine.crawledDate}) ↗
+              </a>
+            </p>
+          )}
           {ref.coachLine.operatorItems.length > 0 && (
             <details className="tripsage-transit-details">
               <summary className="tripsage-transit-summary">
-                Xem nhà xe, SĐT & giờ xuất bến ({ref.coachLine.operatorItems.length} nhà xe)
+                Xem nhà xe, SĐT &amp; giờ xuất bến ({ref.coachLine.operatorItems.length} nhà xe)
+                {selectedBus?.operatorName && (
+                  <span className="tripsage-transit-summary-src"> · cập nhật {ref.coachLine.crawledDate}</span>
+                )}
               </summary>
               <ul className="tripsage-transit-list">
-                {ref.coachLine.operatorItems.map(op => (
-                  <li key={op.name} className="tripsage-transit-list-item">
-                    <strong>{op.name}</strong>
-                    {op.hotline && op.telHref && (
-                      <a href={op.telHref} className="tripsage-transit-tel">
-                        {op.hotline}
-                      </a>
-                    )}
-                    {op.clocks && <span>Giờ chạy: {op.clocks}</span>}
-                    {op.fareRange && <span>{op.fareRange}</span>}
-                  </li>
-                ))}
+                {ref.coachLine.operatorItems.map(op => {
+                  const isChosen = selectedCoachKey.length > 0 && foldCompare(op.name) === selectedCoachKey;
+                  return (
+                    <li
+                      key={op.name}
+                      className={`tripsage-transit-list-item${isChosen ? " is-selected" : ""}`}
+                    >
+                      <div className="tripsage-transit-item-main">
+                        <div className="tripsage-transit-item-title">
+                          <strong>{op.name}</strong>
+                          {op.vehicleType && <span className="tripsage-transit-badge">{op.vehicleType}</span>}
+                          {op.hotline && op.telHref && (
+                            <a href={op.telHref} className="tripsage-transit-tel">
+                              {op.hotline}
+                            </a>
+                          )}
+                        </div>
+                        <div className="tripsage-transit-item-meta">
+                          {op.fareRange && <span>{op.fareRange}</span>}
+                          {op.clocks && <span>{op.fareRange ? " · " : ""}Giờ chạy: {op.clocks}</span>}
+                        </div>
+                      </div>
+                      {onSelectOption && (
+                        <button
+                          type="button"
+                          className={`tripsage-transit-pick-btn${isChosen ? " is-chosen" : ""}`}
+                          aria-pressed={isChosen}
+                          onClick={() =>
+                            onSelectOption({
+                              kind: "COACH",
+                              direction: "both",
+                              operatorName: op.name,
+                              hotline: op.hotline,
+                              vehicleType: op.vehicleType,
+                              pickupSummary: op.pickupSummary,
+                              departTime: op.preferredClock,
+                              fareMinVnd: op.minVnd,
+                              fareMaxVnd: op.maxVnd,
+                            })
+                          }
+                        >
+                          {isChosen ? <><Check size={12} aria-hidden="true" /> Đang chọn</> : "Chọn"}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </details>
           )}
-        </>
+        </div>
       )}
     </div>
   );
@@ -212,6 +341,9 @@ function segmentPriceLabel(segment: AccessLegPart["outbound"][number]): string {
     const dateSuffix = segment.priceLookupDate ? ` ngày ${formatDate(segment.priceLookupDate)}` : "";
     return `${formatVnd(segment.priceVndPerPerson)}/người (giá tham khảo từ Google Flights${dateSuffix})`;
   }
+  if (segment.fareMinVnd && segment.fareMaxVnd && segment.fareMaxVnd !== segment.fareMinVnd) {
+    return `${formatVnd(segment.fareMinVnd)}–${formatVnd(segment.fareMaxVnd)}/người`;
+  }
   return `~${formatVnd(segment.priceVndPerPerson)}/người (ước tính)`;
 }
 
@@ -221,7 +353,6 @@ function Segments({
   segments,
   minutes,
   headingLevel = 5,
-  timeline = false,
   departDate = null,
   returnDate = null,
   day1IsTravelOnly = false,
@@ -231,8 +362,6 @@ function Segments({
   segments: AccessLegPart["outbound"];
   minutes: number;
   headingLevel?: 3 | 5;
-  /** Travel-day tab: frame the segments with departure and arrival markers. */
-  timeline?: boolean;
   departDate?: string | null;
   returnDate?: string | null;
   day1IsTravelOnly?: boolean;
@@ -248,85 +377,47 @@ function Segments({
   const isDay1OvernightToDay2 = direction === "outbound" && schedule.endsNextDay && day1IsTravelOnly;
 
   let dayNote: string | null = null;
+  let timingBadge: string | null = null;
   if (direction === "outbound" && departDate && ISO_DATE_RE.test(departDate)) {
     if (isPreDay1Overnight && prevBeforeDay1) {
+      timingBadge = `Tối hôm trước · ${shortDate(prevBeforeDay1)}`;
       dayNote = schedule.startsWithFlight || segments.length > 1
         ? `Di chuyển ngày hôm trước (${shortDate(prevBeforeDay1)}) ra Hà Nội, nối xe đêm → tới TP Hà Giang sáng Ngày 1 (${shortDate(departDate)}) · không thêm ngày vào lịch`
         : `Di chuyển tối hôm trước (${shortDate(prevBeforeDay1)}) → tới TP Hà Giang sáng Ngày 1 (${shortDate(departDate)}) · không thêm ngày vào lịch`;
     } else if (isDay1OvernightToDay2 && nextAfterDay1) {
+      timingBadge = `Đêm Ngày 1 · ${shortDate(departDate)}`;
       dayNote = `Di chuyển trong Ngày 1 (${shortDate(departDate)}) → tới TP Hà Giang sáng Ngày 2 (${shortDate(nextAfterDay1)})`;
+    } else {
+      timingBadge = `Ngày 1 · ${shortDate(departDate)}`;
     }
-  } else if (direction === "return" && returnDate && ISO_DATE_RE.test(returnDate) && schedule.endsNextDay && afterReturn) {
-    dayNote = `Khởi hành cuối Ngày cuối (${shortDate(returnDate)}) → dự kiến về tới nơi sáng hôm sau (${shortDate(afterReturn)}) · không thêm ngày vào lịch`;
+  } else if (direction === "return" && returnDate && ISO_DATE_RE.test(returnDate)) {
+    timingBadge = `Ngày cuối · ${shortDate(returnDate)}`;
+    if (schedule.endsNextDay && afterReturn) {
+      dayNote = `Khởi hành cuối Ngày cuối (${shortDate(returnDate)}) → dự kiến về tới nơi sáng hôm sau (${shortDate(afterReturn)}) · không thêm ngày vào lịch`;
+    }
   }
 
-  let startTimeText = `Xuất phát: ${schedule.startClockLabel ?? "chưa có giờ"}`;
-  let endTimeText = `Đến nơi: ${schedule.endClockLabel ?? "chưa có giờ"}`;
-  if (schedule.startClockLabel && direction === "outbound" && departDate && ISO_DATE_RE.test(departDate)) {
-    if (isPreDay1Overnight && prevBeforeDay1) {
-      startTimeText = `Xuất phát: ${schedule.startClockLabel} (hôm trước, ${shortDate(prevBeforeDay1)})`;
-    } else {
-      startTimeText = `Xuất phát: ${schedule.startClockLabel} (Ngày 1, ${shortDate(departDate)})`;
-    }
-  } else if (schedule.startClockLabel && direction === "return" && returnDate && ISO_DATE_RE.test(returnDate)) {
-    startTimeText = `Xuất phát: ${schedule.startClockLabel} (Ngày cuối, ${shortDate(returnDate)})`;
-  }
-  if (schedule.endClockLabel && direction === "outbound" && departDate && ISO_DATE_RE.test(departDate)) {
-    if (isPreDay1Overnight) {
-      endTimeText = `Đến nơi: ${schedule.endClockLabel} · sáng Ngày 1 (${shortDate(departDate)})`;
-    } else if (isDay1OvernightToDay2 && nextAfterDay1) {
-      endTimeText = `Đến nơi: ${schedule.endClockLabel} · sáng Ngày 2 (${shortDate(nextAfterDay1)})`;
-    } else {
-      endTimeText = `Đến nơi: ${schedule.endClockLabel} (Ngày 1, ${shortDate(departDate)})`;
-    }
-  } else if (schedule.endClockLabel && direction === "return" && returnDate && ISO_DATE_RE.test(returnDate)) {
-    endTimeText = schedule.endsNextDay && afterReturn
-      ? `Đến nơi: ${schedule.endClockLabel} · hôm sau (${shortDate(afterReturn)})`
-      : `Đến nơi: ${schedule.endClockLabel} (Ngày cuối, ${shortDate(returnDate)})`;
-  }
+  const showTotalWithLayover =
+    schedule.totalSpanMinutes !== null
+    && schedule.totalSpanMinutes > 0
+    && schedule.totalSpanMinutes !== schedule.travelMinutes;
+
+  const arrivesAtHaGiang = direction === "outbound" && isHaGiangLabel(segments.at(-1)?.to);
 
   return (
     <div className="tripsage-access-direction">
-      <Heading className="font-semibold">
-        {title}
-        {headingMinutes > 0
-          ? ` · khoảng ${formatDurationVi(headingMinutes)}${schedule.hasMissingDuration ? " (chưa đủ mọi đoạn)" : ""}`
-          : ""}
-      </Heading>
+      <div className="tripsage-access-dir-head">
+        <Heading className="tripsage-access-dir-title">
+          {title}
+          {headingMinutes > 0
+            ? ` · ~${formatDurationVi(headingMinutes)}${schedule.hasMissingDuration ? " (chưa đủ mọi đoạn)" : ""}`
+            : ""}
+        </Heading>
+        {timingBadge && <span className="tripsage-access-timing-pill">{timingBadge}</span>}
+      </div>
       {dayNote && <p className="tripsage-access-day-note">{dayNote}</p>}
-      {timeline ? (
-        <ol className="planner-timeline tripsage-access-timeline">
-          <BoundaryStop
-            time={startTimeText}
-            title={direction === "outbound" ? "Khởi hành · Nơi xuất phát" : "Khởi hành · Điểm tập kết"}
-            originLabel={segments[0]?.from ?? ""}
-            leg={null}
-          />
-          <li className="planner-stop tripsage-access-timeline-legs">
-            <div className="planner-stop-node-col">
-              <span className="planner-stop-number" aria-hidden="true">{segments[0] ? ICON[segments[0].mode] : null}</span>
-              <span className="planner-stop-stem" aria-hidden="true" />
-            </div>
-            <div className="planner-stop-body"><ScheduleSteps schedule={schedule} /></div>
-          </li>
-          <BoundaryStop
-            time={endTimeText}
-            title={direction === "outbound" ? "Tới điểm tập kết" : "Về tới nơi xuất phát"}
-            originLabel={segments.at(-1)?.to ?? ""}
-            leg={null}
-          >
-            {direction === "outbound" && isHaGiangLabel(segments.at(-1)?.to) && <ArrivalPrepBlock />}
-          </BoundaryStop>
-        </ol>
-      ) : <ScheduleSteps schedule={schedule} />}
-    </div>
-  );
-}
 
-function ScheduleSteps({ schedule }: { schedule: ReturnType<typeof buildAccessDirectionSchedule> }) {
-  return (
-    <>
-      <ol className="tripsage-access-segments tripsage-access-schedule">
+      <ol className="tripsage-access-segments tripsage-access-cards">
         {schedule.steps.map((step, index) => {
           if (step.kind === "CHECKIN") {
             return (
@@ -350,32 +441,70 @@ function ScheduleSteps({ schedule }: { schedule: ReturnType<typeof buildAccessDi
             );
           }
           const segment = step.segment;
+          const hotlineHref = telHrefOf(segment.operatorHotline);
           const kmPart = typeof segment.distanceKm === "number" && segment.distanceKm > 0
-            ? `~${Math.round(segment.distanceKm).toLocaleString("vi-VN")} km · `
-            : "";
+            ? `~${Math.round(segment.distanceKm).toLocaleString("vi-VN")} km`
+            : null;
+          const durPart = segment.durationMinutes > 0 ? formatDurationVi(segment.durationMinutes) : null;
+          const carrierHeading = segment.operatorName ?? ACCESS_MODE_LABELS[segment.mode];
+
           return (
-            <li key={`seg-${step.segmentIndex}`} className="tripsage-access-step">
-              {ICON[segment.mode]}{" "}
-              {step.clockLabel ? <strong className="tripsage-access-clock">{step.clockLabel} · </strong> : null}
-              <strong>{ACCESS_MODE_LABELS[segment.mode]}</strong> {segment.from} → {segment.to}
-              <span className="assistant-muted tripsage-access-meta">
-                {" · "}
-                {kmPart}
-                {segment.durationMinutes > 0 ? `${formatDurationVi(segment.durationMinutes)} · ` : ""}
-                {segmentPriceLabel(segment)}
-              </span>
+            <li key={`seg-${step.segmentIndex}`} className="tripsage-access-seg-card">
+              <div className="tripsage-access-seg-top">
+                <div className="tripsage-access-seg-carrier">
+                  <span className="tripsage-access-seg-icon">{ICON[segment.mode]}</span>
+                  <strong className="tripsage-access-seg-name">{carrierHeading}</strong>
+                  {segment.vehicleType && (
+                    <span className="tripsage-access-seg-badge">{segment.vehicleType}</span>
+                  )}
+                  {segment.operatorHotline && hotlineHref && (
+                    <a href={hotlineHref} className="tripsage-access-seg-tel">
+                      <Phone size={11} aria-hidden="true" />
+                      {segment.operatorHotline}
+                    </a>
+                  )}
+                </div>
+                <span className="tripsage-access-seg-price">{segmentPriceLabel(segment)}</span>
+              </div>
+
+              <div className="tripsage-access-seg-body">
+                {step.clockLabel && (
+                  <span className="tripsage-access-clock-pill">{step.clockLabel}</span>
+                )}
+                <span className="tripsage-access-seg-route">
+                  {segment.from} → {segment.to}
+                </span>
+                {(kmPart || durPart) && (
+                  <span className="tripsage-access-seg-metrics">
+                    {[kmPart, durPart].filter(Boolean).join(" · ")}
+                  </span>
+                )}
+              </div>
+
+              {segment.pickupSummary && (
+                <p className="tripsage-access-seg-pickup">
+                  Điểm đón/trả: {segment.pickupSummary}
+                </p>
+              )}
             </li>
           );
         })}
       </ol>
-      {schedule.totalSpanMinutes !== null && schedule.totalSpanMinutes > 0 && (
+
+      {showTotalWithLayover && (
         <p className="tripsage-access-total">
-          Tổng {formatDurationVi(schedule.totalSpanMinutes)}{" "}
+          Tổng {formatDurationVi(schedule.totalSpanMinutes!)}{" "}
           {schedule.startsWithFlight ? "từ lúc cất cánh" : "từ lúc khởi hành"}
           {schedule.travelMinutes > 0 ? ` (trong đó ${formatDurationVi(schedule.travelMinutes)} di chuyển)` : ""}
         </p>
       )}
-    </>
+
+      {arrivesAtHaGiang && (
+        <p className="tripsage-access-prep-inline">
+          Tới TP Hà Giang: gửi đồ/nhận xe máy, nghỉ nhẹ ăn sáng trước khi xuất phát (khung giờ linh động).
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -391,6 +520,7 @@ export function TripsageAccessLegCard({
   departDate = null,
   returnDate = null,
   day1IsTravelOnly = false,
+  onSelectOption,
 }: {
   leg: AccessLegPart;
   only?: "outbound" | "return";
@@ -402,6 +532,7 @@ export function TripsageAccessLegCard({
   departDate?: string | null;
   returnDate?: string | null;
   day1IsTravelOnly?: boolean;
+  onSelectOption?: (selection: TransportOptionSelection) => void;
 }) {
   const connectionWarnings = collectAccessLegWarnings(leg, { lastSightseeingEndMinute, returnDepartsSameDay });
   const outboundSchedule = buildAccessDirectionSchedule(leg.outbound, "outbound");
@@ -409,6 +540,7 @@ export function TripsageAccessLegCard({
     outboundSchedule.endsNextDay && !day1IsTravelOnly
       ? (shiftIsoDate(departDate, -1) ?? departDate)
       : departDate;
+
   if (only) {
     const dirSegments = only === "outbound" ? leg.outbound : leg.return;
     const dirWarnings = connectionWarnings.filter(w =>
@@ -430,8 +562,29 @@ export function TripsageAccessLegCard({
         aria-label={only === "outbound" ? "Chặng đi tới điểm tập kết" : "Chặng về nhà"}
       >
         {only === "outbound"
-          ? <Segments title={`Chặng đi · ${leg.homeCity} → ${leg.hubName}`} direction="outbound" segments={leg.outbound} minutes={leg.outboundMinutes} headingLevel={inlineHeadingLevel} timeline departDate={departDate} returnDate={returnDate} day1IsTravelOnly={day1IsTravelOnly} />
-          : <Segments title={`Chặng về · ${leg.hubName} → ${leg.homeCity}`} direction="return" segments={leg.return} minutes={leg.returnMinutes} headingLevel={inlineHeadingLevel} timeline departDate={departDate} returnDate={returnDate} day1IsTravelOnly={day1IsTravelOnly} />}
+          ? (
+            <Segments
+              title={`Chặng đi · ${leg.homeCity} → ${leg.hubName}`}
+              direction="outbound"
+              segments={leg.outbound}
+              minutes={leg.outboundMinutes}
+              headingLevel={inlineHeadingLevel}
+              departDate={departDate}
+              returnDate={returnDate}
+              day1IsTravelOnly={day1IsTravelOnly}
+            />
+          ) : (
+            <Segments
+              title={`Chặng về · ${leg.hubName} → ${leg.homeCity}`}
+              direction="return"
+              segments={leg.return}
+              minutes={leg.returnMinutes}
+              headingLevel={inlineHeadingLevel}
+              departDate={departDate}
+              returnDate={returnDate}
+              day1IsTravelOnly={day1IsTravelOnly}
+            />
+          )}
         {only === "return" && leg.lateReturnAdvisory && (
           <p className="tripsage-access-advisory" data-testid="late-return-advisory" role="note">
             {leg.lateReturnAdvisory}
@@ -444,11 +597,17 @@ export function TripsageAccessLegCard({
             ))}
           </ul>
         )}
-        <TransitCatalogReferenceBlock homeCity={leg.homeCity} segments={dirSegments} direction={only} />
+        <TransitCatalogReferenceBlock
+          homeCity={leg.homeCity}
+          segments={dirSegments}
+          direction={only}
+          onSelectOption={onSelectOption}
+        />
         <AccessBookingLinksRow links={links} />
       </section>
     );
   }
+
   const hasGoogleFlights = [...leg.outbound, ...leg.return].some(segment => segment.priceSource === "GOOGLE_FLIGHTS");
   const allLinks = buildAccessLegBookingLinks({
     segments: [...leg.outbound, ...leg.return],
@@ -473,8 +632,24 @@ export function TripsageAccessLegCard({
           pins && <PinButton item={{ kind: "ACCESS", leg }} control={pins} label="chặng tiếp cận" />
         )}
       </div>
-      <Segments title="Chiều đi (đầu Ngày 1)" direction="outbound" segments={leg.outbound} minutes={leg.outboundMinutes} departDate={departDate} returnDate={returnDate} day1IsTravelOnly={day1IsTravelOnly} />
-      <Segments title="Chiều về (cuối Ngày cuối)" direction="return" segments={leg.return} minutes={leg.returnMinutes} departDate={departDate} returnDate={returnDate} day1IsTravelOnly={day1IsTravelOnly} />
+      <Segments
+        title="Chiều đi (đầu Ngày 1)"
+        direction="outbound"
+        segments={leg.outbound}
+        minutes={leg.outboundMinutes}
+        departDate={departDate}
+        returnDate={returnDate}
+        day1IsTravelOnly={day1IsTravelOnly}
+      />
+      <Segments
+        title="Chiều về (cuối Ngày cuối)"
+        direction="return"
+        segments={leg.return}
+        minutes={leg.returnMinutes}
+        departDate={departDate}
+        returnDate={returnDate}
+        day1IsTravelOnly={day1IsTravelOnly}
+      />
       {leg.lateReturnAdvisory && (
         <p className="tripsage-access-advisory" data-testid="late-return-advisory" role="note">
           {leg.lateReturnAdvisory}
@@ -496,7 +671,12 @@ export function TripsageAccessLegCard({
           <span className="assistant-muted"> (chưa đầy đủ — thiếu giá {leg.missingPriceSegments.join(", ")})</span>
         )}
       </p>
-      <TransitCatalogReferenceBlock homeCity={leg.homeCity} segments={[...leg.outbound, ...leg.return]} direction="outbound" />
+      <TransitCatalogReferenceBlock
+        homeCity={leg.homeCity}
+        segments={[...leg.outbound, ...leg.return]}
+        direction="outbound"
+        onSelectOption={onSelectOption}
+      />
       <AccessBookingLinksRow links={allLinks} />
       {hasGoogleFlights && (
         <p className="assistant-muted text-xs">Giá tham khảo từ Google (qua SerpApi), có thể thay đổi. Ứng dụng không đặt chỗ.</p>

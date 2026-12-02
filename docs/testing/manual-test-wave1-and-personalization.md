@@ -17,8 +17,9 @@
      [hybrid-optimizer] {"surface":"chat","mode":"v2","initialScore":...,"finalScore":...,"dpStatesEvaluated":...,"dpCacheHits":...,"movesAccepted":{...},"spatialSource":"POSTGIS",...,"elapsedMs":...}
      ```
 3. Mở thêm **DevTools → tab Console** trên trình duyệt để soi cảnh báo React (đảm bảo **không** còn `Maximum update depth exceeded`).
+4. **Đồng bộ khóa giải mã Neon Dev (nếu làm việc nhóm chung DB Neon Dev):** nếu mở `/assistant` thấy lỗi `Bản đồ chưa khả dụng` hoặc log `CONFIG_VAULT_UNAVAILABLE` / `Cannot decrypt runtime_config`, kiểm tra `RUNTIME_CONFIG_ENCRYPTION_KEY` trong `apps/web/.env` đã khớp khóa với máy lưu cấu hình gần nhất trên Neon Dev chưa (hoặc điền khóa cũ vào `RUNTIME_CONFIG_ENCRYPTION_KEY_PREVIOUS` rồi lưu lại trong `/admin/settings`).
 
-- [ ] App khởi động bình thường, đăng nhập tài khoản user (và chuẩn bị sẵn tài khoản admin nếu muốn soi `/admin/assistant-traces`).
+- [ ] App khởi động bình thường, đăng nhập tài khoản user (và chuẩn bị sẵn tài khoản admin nếu muốn soi `/admin/assistant-traces` và `/admin/crawler`).
 
 ---
 
@@ -195,6 +196,84 @@
 1. Mở DevTools → **Network** & **Console**, soi response của `/api/ai/chat`, `/api/trips/...` và bundle JS.
 2. **Kiểm tra:**
    - [ ] Tuyệt đối không thấy giá trị `OPENAI_API_KEY`, `STADIA_MAPS_API_KEY` hay `DATABASE_URL` xuất hiện ở browser, response hay console.
+
+---
+
+## Luồng 6 — Kho Dữ Liệu Cào Zero-API (Pha 1 & Pha 2: `lookupTravelLogistics`, Live Snapshot & Nhãn Nguồn Trung Thực)
+
+### Case 6A — Hỏi chi tiết xe khách / tàu hỏa (`TRANSIT`) & kiểm tra chống bịa số liệu
+1. Mở đoạn chat mới tại `/assistant`.
+2. Gửi câu:
+   > `Từ Hà Nội lên TP Hà Giang có những nhà xe giường nằm/cabin nào uy tín, giờ chạy và giá vé khoảng bao nhiêu? Nếu đi từ Đà Nẵng thì tàu hỏa hay máy bay tiện hơn?`
+3. **Kiểm tra:**
+   - [ ] Trong `/admin/assistant-traces` (hoặc stream), AI gọi `lookupTravelLogistics` với `kind: "TRANSIT"` (không gọi web search / API ngoài).
+   - [ ] AI liệt kê đúng tên nhà xe, khung giờ xuất phát, hotline và khoảng giá tham khảo từ kho tổng hợp công khai kèm ngày cập nhật (`DD/MM/YYYY`), nêu rõ **ứng dụng không đặt vé hộ**.
+4. Hỏi thử 1 tỉnh **chưa có** trong kho 6 tỉnh:
+   > `Có xe khách chạy thẳng từ Cà Mau lên Hà Giang không? Cho mình tên nhà xe và giá vé cụ thể.`
+5. **Kiểm tra:**
+   - [ ] AI nói trung thực là **chưa có dữ liệu nhà xe/giá vé chi tiết cho Cà Mau** trong kho tổng hợp (không bịa tên nhà xe hay số hotline).
+
+---
+
+### Case 6B — Hỏi thuê xe máy Hà Giang có nghỉ/tắm sáng sớm (`RENTALS`)
+1. Tiếp tục (hoặc mở chat mới tại `/assistant`), hỏi:
+   > `Mình đi xe đêm từ Hà Nội lên TP Hà Giang khoảng 4h sáng, gợi ý mấy chỗ thuê xe máy ở TP Hà Giang có chỗ nghỉ/tắm miễn phí sáng sớm và giá thuê khoảng bao nhiêu?`
+2. **Kiểm tra:**
+   - [ ] AI gọi `lookupTravelLogistics` với `kind: "RENTALS"`, `area: "TP Hà Giang"`, `earlyRestOnly: true`.
+   - [ ] Danh sách trả về có tên cơ sở, giá tham khảo/ngày, dòng xe, địa chỉ/hotline và ghi chú tiện ích nghỉ/tắm sáng sớm khớp kho tổng hợp công khai (không gọi Google Places / SerpApi).
+
+---
+
+### Case 6C — Hỏi chợ phiên theo thứ trong tuần (`ACTIVITIES`) & kiểm tra ranh giới điểm Khám phá
+1. Trên `/assistant`, hỏi:
+   > `Thứ Sáu và Thứ Bảy ở Hà Giang có chợ phiên nào gần Du Già hoặc Quản Bạ không?`
+2. **Kiểm tra:**
+   - [ ] AI gọi `lookupTravelLogistics` với `kind: "ACTIVITIES"`, `marketsOnly: true` và `dayOfWeek: "FRIDAY"` / `"SATURDAY"`.
+   - [ ] AI nêu đúng lịch họp chợ phiên tham khảo (ví dụ Chợ phiên Du Già Thứ Sáu, Chợ phiên Quyết Tiến Thứ Bảy…).
+   - [ ] **Quan trọng (ranh giới Domain):** AI **không** tự nhét các điểm/chợ phiên phụ này vào `proposeItinerary` như điểm Khám phá chính thức (trừ khi đã có sẵn trong danh mục Khám phá).
+
+---
+
+### Case 6D — Đồng bộ Live từ `/admin/crawler` & Nhãn nguồn trung thực (không còn ghi nhầm "Google Maps / SerpApi")
+1. Mở `/admin/crawler` bằng tài khoản admin → mở bảng dữ liệu **Thuê xe (`RENTALS`)** hoặc **Xe khách (`TRANSIT`)**.
+2. Chọn 1 mục (ví dụ 1 cơ sở thuê xe ở TP Hà Giang hoặc 1 nhà xe tuyến Hà Nội) → bấm **Ẩn (Loại trừ)**.
+3. Quay lại `/assistant`, mở đoạn chat mới và hỏi lại đúng mục vừa ẩn (ví dụ: *"Gợi ý các chỗ thuê xe máy ở TP Hà Giang có nghỉ sáng sớm"*).
+4. **Kiểm tra:**
+   - [ ] Mục vừa bị Admin ẩn **biến mất ngay** khỏi câu trả lời và bảng tham khảo của AI (không phải chờ restart server hay build lại).
+   - [ ] Khi hỏi gợi ý chỗ nghỉ nhiều khu vực (vd *"Gợi ý homestay ở cả Đồng Văn và Mèo Vạc"*): AI nêu nguồn là **kho tổng hợp công khai** (không còn câu *"dữ liệu trực tiếp từ Google (qua SerpApi)"*).
+   - [ ] Trên timeline của 1 lịch trình đã lập, rê chuột vào biểu tượng `i` ở dòng **Gần đây** (điểm phụ/quán ăn lấy từ kho cào): tooltip hiển thị **Từ tổng hợp công khai Hà Giang · Chưa kiểm tra · Không nằm trong lịch** (không còn gắn nhãn sai *"Từ Google Maps"* khi dữ liệu đến từ kho cào).
+   - [ ] Sau khi test xong, quay lại `/admin/crawler` bấm **Bỏ ẩn** mục vừa thử để khôi phục dữ liệu.
+
+---
+
+### Case 6E — Chọn đích danh nhà xe / mác tàu / hãng bay, AI chủ động gợi ý & Giao diện thẻ Chặng đi/Chặng về mới
+1. **Gắn đúng nhà xe khách yêu cầu:** Mở `/assistant`, nhắn:
+   > `Lập lịch đi Hà Giang 3 ngày từ Hà Nội bằng xe máy cuối tuần này, lên Hà Giang bằng nhà xe Quang Tuyến đi đêm hôm trước`
+   - [ ] Thẻ **Chặng đi** ở đầu Ngày 1 hiển thị rõ **Nhà xe Quang Tuyến**, badge loại xe, nút gọi **SĐT hotline `0588.235.235`**, khung giờ `21:00 → ...` và khoảng giá của đúng Quang Tuyến (`300.000–350.000đ/người`), **không** còn 2 thông số km/giờ đá nhau hay xả danh sách giờ sáng `05:50, 06:00` ra ngoài.
+   - [ ] Ngày 1 có lịch tham quan bình thường từ sáng (KHÔNG bị trống 0 điểm hay xếp nhận phòng/ăn tối 19:00 vô lý).
+2. **Đổi nhà xe trực tiếp bằng nút `Chọn` trên thẻ (tương tự chọn Homestay):**
+   - [ ] Bấm mở **`Xem nhà xe, SĐT & giờ xuất bến`** → bấm nút **Chọn** ở một nhà xe khác (vd *Nhà xe Bằng Phấn*).
+   - [ ] Thẻ **Chặng đi** đổi ngay sang **Nhà xe Bằng Phấn** (đổi SĐT, giờ xuất bến, giá), nút chuyển sang **Đang chọn**, và tab **Chi phí** tự cập nhật ngay tổng chi phí + ghi chú `Xe khách (Bằng Phấn)` theo thời gian thực.
+3. **Chuyển từ tự chạy sang xe khách (hồi quy Ảnh 2):**
+   - [ ] Trên 1 lịch tự chạy xe máy 3 ngày từ Hà Nội, bấm nút **`Đi xe khách lên Hà Giang`**.
+   - [ ] Hệ thống tự xếp **xe đêm hôm trước** (kèm 1 nhà xe gợi ý cụ thể + AI chủ động gợi ý thêm 1–2 nhà xe/giờ chạy hoặc đổi xe sáng Ngày 1), Ngày 1 được xếp điểm tham quan đầy đủ từ sáng (không còn Ngày 1 trống + ăn tối 19:00 ở Hà Giang trong khi 22:00 mới lên xe ở Mỹ Đình).
+4. **Tương tự với Tàu hỏa & Máy bay + đồng bộ màn `/trips/[id]`:**
+   - [ ] Thử lập lịch từ **Đà Nẵng** chọn **đi tàu hỏa (`SE1`)** hoặc **máy bay (`Vietnam Airlines`)** → thẻ **Chặng đi/Chặng về** gắn đúng `Tàu SE1` / `Vietnam Airlines` và có mục mở rộng **`Xem giờ chạy từng chuyến tàu`** / **`Xem hãng bay & giá tham khảo`** kèm nút **Chọn / Đang chọn**.
+   - [ ] Bấm **Lưu chuyến**, mở `/trips/[id]` → thẻ **Chặng đi/Chặng về** dùng đúng giao diện mới gọn gàng và có thể mở danh sách bấm **Chọn** đổi nhà xe/tàu/hãng bay tương tự.
+
+---
+
+### Case 6F — Tự lái từ tối hôm trước (`22:00`), tới muộn (`>= 21:00`) & chống lỗi giờ `~30:04` / ăn tối `~19:00` vô lý
+1. **Tự chạy xe máy/ô tô từ tối hôm trước:** Trên một lịch tự chạy xe máy 3 ngày từ Hà Nội (`5–7/12`), nhắn:
+   > `chỉnh cho tôi xuất phát từ 10h đêm ngày hôm trước`
+   - [ ] Header và thẻ khởi hành Ngày 1 **khớp ngày 100%**: thẻ ghi **`Xuất phát: 22:00 (tối hôm trước, 04/12)`** và **`Dự kiến tới khu vực cửa ngõ Hà Giang: ~06:04 (sáng Ngày 1, 05/12)`** — **tuyệt đối không còn `~30:04`** hay `25:xx` ở bất kỳ màn nào.
+   - [ ] Ngày 1 (`05/12`) vẫn được xếp điểm tham quan bình thường từ sáng (KHÔNG bị trống `0 điểm` hay cắt bớt điểm sang ngày khác, không còn hiện khối `Ăn tối ~19:00` ở TP Hà Giang trong khi khách đang chạy xe).
+   - [ ] Thẻ khởi hành hiển thị **banner cảnh báo an toàn lái xe xuyên đêm nổi bật** (và AI cũng cảnh báo rủi ro lái đêm + gợi ý đổi sang xe khách đêm hoặc đi sáng sớm), vẫn cho phép **Lưu chuyến** (ADR-65).
+2. **Tới muộn trong Ngày 1 (`21:00–23:59`):** Thử nhắn:
+   > `cho mình tự chạy xe máy từ Hà Nội lúc 14h chiều Ngày 1` *(dự kiến tới TP Hà Giang khoảng `22:00`)*
+   - [ ] Ngày 1 giữ **Nhận phòng · TP Hà Giang**, nhưng **ẩn khối `~19:00 Ăn tối gần chỗ nghỉ`** (không còn hiển thị ăn tối lúc 19:00 trước khi khách tới nơi).
+3. **Đồng bộ sau khi Lưu chuyến (`/trips/[id]`):**
+   - [ ] Bấm **Lưu chuyến** ở bước 1 → mở `/trips/[id]` thấy Ngày 1 vẫn hiển thị đúng `22:00 (tối hôm trước, 04/12)`, `~06:04 (sáng Ngày 1, 05/12)` (không tràn `>= 24:00`) và giữ nguyên banner cảnh báo an toàn lái xuyên đêm.
 
 ---
 

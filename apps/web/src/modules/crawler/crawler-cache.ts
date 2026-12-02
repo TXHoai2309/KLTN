@@ -24,12 +24,27 @@ type CacheEntry = {
 };
 
 const cacheByKind = new Map<CrawlerKind, CacheEntry>();
+const invalidationListeners = new Set<(kind?: CrawlerKind) => void>();
+
+export function onCrawlerCacheInvalidated(listener: (kind?: CrawlerKind) => void): () => void {
+  invalidationListeners.add(listener);
+  return () => {
+    invalidationListeners.delete(listener);
+  };
+}
 
 export function invalidateCrawlerCache(kind?: CrawlerKind): void {
   if (kind) {
     cacheByKind.delete(kind);
   } else {
     cacheByKind.clear();
+  }
+  for (const listener of invalidationListeners) {
+    try {
+      listener(kind);
+    } catch {
+      // Never let a cache listener break invalidation.
+    }
   }
 }
 

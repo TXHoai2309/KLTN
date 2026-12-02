@@ -355,6 +355,8 @@ export interface DayTimelineEveningPlan {
     previewTarget?: PlacePreviewTarget | null;
   }[];
   eveningPlaces: readonly DayTimelineNearbyItem[];
+  /** Suppresses the ~19:00 dinner suggestion block when traveler arrives late (>= 21:00) on Day 1. */
+  hideDinner?: boolean;
 }
 
 export interface DayTimelineDay {

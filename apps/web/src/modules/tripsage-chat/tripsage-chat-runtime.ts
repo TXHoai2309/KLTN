@@ -125,3 +125,6 @@ export function tripsageHotelRuntime(): HotelLookup {
 
 /** Owner-scoped saved-trip reads for the chat's listMyTrips / getMyTrip tools. */
 export const tripsageTripReadRuntime = () => tripReadDependencies;
+
+/** Active Neon crawled catalog store for live prompt transport tables and `lookupTravelLogistics` (ADR-69). */
+export const tripsageCrawlerStoreRuntime = () => getServerCrawlerStore();

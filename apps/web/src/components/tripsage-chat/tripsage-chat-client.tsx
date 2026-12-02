@@ -10,8 +10,17 @@ import { cleanPlaceDisplayName } from "@/lib/traveler-display-clean";
 import type { QaContext } from "@/modules/ai/qa-contract";
 import { formatAiQuotaLowRemainingMessage, type AiQuotaSnapshot } from "@/modules/ai-quota/ai-quota-contract";
 import { conversationMetaPartSchema, extractSuggestRepliesDirectives } from "@/modules/tripsage-chat/assistant-conversation-contract";
-import { accessLegPartSchema, isCurrentAccessLeg, reconcileAccessPins, resolveTravelDaysContext } from "@/modules/tripsage-chat/tripsage-access-leg";
-import { resolveBudgetSavingsChips } from "@/modules/tripsage-chat/tripsage-cost";
+import {
+  accessLegPartSchema,
+  applyTransportSelectionToAccessLeg,
+  formatAccessLegCostBasis,
+  isCurrentAccessLeg,
+  reconcileAccessPins,
+  resolveTravelDaysContext,
+  type AccessLegPart,
+  type TransportOptionSelection,
+} from "@/modules/tripsage-chat/tripsage-access-leg";
+import { resolveBudgetSavingsChips, type CostPart } from "@/modules/tripsage-chat/tripsage-cost";
 import { buildTripsageChatBody, summarizeItinerary } from "@/modules/tripsage-chat/tripsage-chat-context";
 import { classifyChatError, createTripsageChatFetch } from "@/modules/tripsage-chat/tripsage-chat-errors";
 import {
@@ -480,9 +489,52 @@ export function TripsageChatClient({
     return null;
   }, [messages]);
 
+  const [accessLegOverride, setAccessLegOverride] = useState<{ baseId: string | null; leg: AccessLegPart } | null>(null);
+  const effectiveAccessLeg = useMemo(() => {
+    const base = state.accessLeg?.data ?? null;
+    if (!base) return null;
+    const baseKey = base.id ?? null;
+    if (accessLegOverride && accessLegOverride.baseId === baseKey) return accessLegOverride.leg;
+    return base;
+  }, [state.accessLeg?.data, accessLegOverride]);
+
+  const effectiveCost = useMemo<CostPart | null>(() => {
+    const baseCost = state.cost?.data ?? null;
+    const baseLeg = state.accessLeg?.data ?? null;
+    if (!baseCost || !baseLeg || !effectiveAccessLeg || effectiveAccessLeg === baseLeg) return baseCost;
+    const accessLineIdx = baseCost.lines.findIndex(line => /ch[aặ]ng\s+ti[eế]p\s+c[aậ]n/iu.test(line.label));
+    if (accessLineIdx < 0) return baseCost;
+    const nextLines = baseCost.lines.map((line, idx) =>
+      idx === accessLineIdx
+        ? { ...line, amount: effectiveAccessLeg.totalVnd, basis: formatAccessLegCostBasis(effectiveAccessLeg) }
+        : line,
+    );
+    const nextTotal = nextLines.reduce((sum, line) => sum + line.amount, 0);
+    const denom = Math.max(1, baseCost.travelers * baseCost.days);
+    const nextPerPersonPerDay = Math.round(nextTotal / denom);
+    const budgetCap = baseCost.budgetCap ?? null;
+    const nextWithinCap = budgetCap != null ? nextTotal <= budgetCap : baseCost.withinCap;
+    const nextOverBy = budgetCap != null ? Math.max(0, nextTotal - budgetCap) : baseCost.overBy;
+    return {
+      ...baseCost,
+      lines: nextLines,
+      total: nextTotal,
+      perPersonPerDay: nextPerPersonPerDay,
+      withinCap: nextWithinCap,
+      overBy: nextOverBy,
+    };
+  }, [state.cost?.data, state.accessLeg?.data, effectiveAccessLeg]);
+
+  function handleSelectTransportOption(selection: TransportOptionSelection) {
+    if (!effectiveAccessLeg) return;
+    const baseKey = state.accessLeg?.data.id ?? null;
+    const updated = applyTransportSelectionToAccessLeg(effectiveAccessLeg, selection);
+    setAccessLegOverride({ baseId: baseKey, leg: updated });
+  }
+
   const reconciledPinned = useMemo(
-    () => reconcileAccessPins(pinned, state.accessLeg?.data),
-    [pinned, state.accessLeg?.data],
+    () => reconcileAccessPins(pinned, effectiveAccessLeg),
+    [pinned, effectiveAccessLeg],
   );
 
   const preselectedTripInfo = useMemo(() => {
@@ -1330,9 +1382,10 @@ export function TripsageChatClient({
                           )}
                           {!planEntry && accessLeg && isTextDone && (
                             <TripsageAccessLegCard
-                              leg={accessLeg}
+                              leg={isStaleAccessLeg ? accessLeg : (effectiveAccessLeg ?? accessLeg)}
                               isStale={isStaleAccessLeg}
                               pins={isStaleAccessLeg ? undefined : pinControl}
+                              onSelectOption={isStaleAccessLeg ? undefined : handleSelectTransportOption}
                             />
                           )}
                           {isTextDone && <TripsageSourcesView sources={sources} />}
@@ -1346,8 +1399,8 @@ export function TripsageChatClient({
                                 chosenLodgings={chosenLodgings}
                                 suggestions={state.suggestions}
                                 pinnedItems={reconciledPinned}
-                                latestCost={state.cost?.data ?? null}
-                                accessLeg={state.accessLeg?.data ?? null}
+                                latestCost={effectiveCost}
+                                accessLeg={effectiveAccessLeg}
                                 primaryLabel="Lưu chuyến"
                                 buttonSize="md"
                                 outdatedReason={planOutdated ? STALE_ITINERARY_MESSAGE : null}
@@ -1585,8 +1638,8 @@ export function TripsageChatClient({
             proposal={latestItinerary}
             timeline={state.timeline}
             suggestions={state.suggestions}
-            cost={state.cost?.data ?? null}
-            accessLeg={state.accessLeg?.data ?? null}
+            cost={effectiveCost}
+            accessLeg={effectiveAccessLeg}
             travel={travelDays}
             tripInfo={state.tripInfo}
             chosenLodgings={chosenLodgings}
@@ -1607,6 +1660,7 @@ export function TripsageChatClient({
             onPanelModeChange={handlePlanPanelModeChange}
             onCloseDrawer={() => setPlanDrawerOpen(false)}
             onToggleChosenLodging={handleToggleChosenLodging}
+            onSelectTransportOption={handleSelectTransportOption}
             onRequestMeals={day => submitOrQueuePrompt(`Tìm giúp mình quán ăn trưa cho ngày ${day}.`)}
             onAskAccess={() =>
               submitOrQueuePrompt(

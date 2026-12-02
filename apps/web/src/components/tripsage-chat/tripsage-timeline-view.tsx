@@ -266,7 +266,10 @@ export function TripsageTimelineView({
                   )}
                   {(() => {
                     const nearby = (bySlot.get(item.slotId) ?? []).filter(isNearbyActivity);
-                    const tooltip = "Từ Google Maps · Chưa kiểm tra · Không nằm trong lịch";
+                    const allCrawled = nearby.length > 0 && nearby.every(s => s.place?.placeId?.startsWith("crawled:"));
+                    const tooltip = allCrawled
+                      ? "Từ tổng hợp công khai Hà Giang · Chưa kiểm tra · Không nằm trong lịch"
+                      : "Từ Google Maps · Chưa kiểm tra · Không nằm trong lịch";
                     if (item.kind === "OVERNIGHT") {
                       return (
                         <div className="tripsage-nearby" data-testid={`evening-plan-day-${activeDay.day}`}>

@@ -27,7 +27,7 @@ import { buildDayTimeline, SUGGESTION_KINDS, suggestionSchema, timelineSlotIds, 
 import { computeBudgetSavingsChips, computeCostDateSpan, computeTieredTripCost, costSelectionsSchema, parseTicketPriceVnd, type CostPart, type CostSelectionsInput, type RentalTier } from "./tripsage-cost";
 import { buildGroundedPreferenceLabels, detectStatedPreferences, preferenceLabelsToSuggestions } from "./tripsage-preference-labels";
 import { addCalendarDaysIso, itineraryDistanceKm } from "./tripsage-chat-context";
-import { accessLegInputSchema, applyFlightOverrideToAccessLeg, buildAccessLeg, formatAccessLegCostBasis, isHaNoiOriginOrHome, isHubOrigin, resolveMissingPriceChips, sameAccessPlace, shouldSuggestHub, type AccessLegPart, type FlightPriceOverride } from "./tripsage-access-leg";
+import { accessLegInputSchema, applyFlightOverrideToAccessLeg, buildAccessLeg, extractRequestedCarriersFromText, formatAccessLegCostBasis, isHaNoiOriginOrHome, isHubOrigin, resolveMissingPriceChips, sameAccessPlace, shouldSuggestHub, type AccessLegBuildOptions, type AccessLegPart, type FlightPriceOverride } from "./tripsage-access-leg";
 import { domainOf, isSafePublicHttpsUrl, WEB_DATA_MARKER, type WebLookup } from "./tripsage-web";
 import { formatDocumentSourceTitle, isItineraryActionChipWithoutPlan, isOutOfScopeDestinationChip, quickRepliesPartSchema, resolveEffectiveJourney, tripInfoSchema, withTripInfoDefaults, type ChatSourceItem, type OriginCandidatesPart, type TripsageItinerarySummary, type TripsageTripInfo } from "./tripsage-chat-context";
 import {
@@ -85,6 +85,13 @@ import { createTripsageExtraTools, type PriorFlightLookupRecord, type PriorHotel
 import { createMemoryTools, type MemoryToolContext } from "../tripsage-memory/memory-tools";
 import { TRIP_HUBS } from "./trip-hubs";
 import { createTripsageInfoTools, type TripsageInfoToolContext } from "./tripsage-info-tools";
+import type { CrawlerStore } from "../crawler/crawler-store";
+import { readActiveCatalog } from "../crawler/crawler-cache";
+import { crawledTransitCatalogSchema } from "../transit-catalog/transit-catalog-contract";
+import { CRAWLED_TRANSIT_CATALOG } from "../transit-catalog/crawled-transit-catalog.generated";
+import { crawledFlightsCatalogSchema } from "../crawler/flights-contract";
+import { CRAWLED_FLIGHTS_CATALOG } from "../crawler/crawled-flights-catalog.generated";
+import { LOGISTICS_KINDS, LOGISTICS_WEEKDAYS, lookupTravelLogistics } from "../crawler/travel-logistics-lookup";
 import {
   arrangeSelectionForOvernightAreas,
   evaluateOvernightConstraints,
@@ -108,7 +115,7 @@ import {
 } from "./tripsage-knowledge-sources";
 
 /** Base allow-list. Optional tools are registered only for the request's enabled feature groups. */
-export const TRIPSAGE_CHAT_TOOL_NAMES = ["recordTripInfo", "findOrigin", "confirmOrigin", "suggestReplies", "listDestinations", "getDestinationInfo", "estimateRoute", "proposeItinerary", "searchPlaces", "addSuggestions", "lookupLocalKnowledge", "estimateCosts", "planAccessLeg", "webSearch", "fetchPage"] as const;
+export const TRIPSAGE_CHAT_TOOL_NAMES = ["recordTripInfo", "findOrigin", "confirmOrigin", "suggestReplies", "listDestinations", "getDestinationInfo", "estimateRoute", "proposeItinerary", "searchPlaces", "addSuggestions", "lookupLocalKnowledge", "lookupTravelLogistics", "estimateCosts", "planAccessLeg", "webSearch", "fetchPage"] as const;
 export type TripsageChatToolName = (typeof TRIPSAGE_CHAT_TOOL_NAMES)[number];
 
 /** Per-turn caps (ADR-42 §6): 12 steps inside 280 s, under the route's `maxDuration` 300. */
@@ -741,6 +748,8 @@ export type TripsageToolContext = {
   memory?: MemoryToolContext;
   /** Read-only weather forecast and saved-trip tools; absent means those tools are not offered. */
   info?: Omit<TripsageInfoToolContext, "now">;
+  /** Active Neon crawled catalog store (ADR-69); falls back cleanly to bundled `.generated.ts` when absent. */
+  crawlerStore?: () => CrawlerStore | null;
   maxFlightCalls?: number; maxHotelCalls?: number
 } & TripsageResultEmitters;
 export type WebSourcePart = { domain: string };
@@ -2355,6 +2364,32 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         const effectiveWay: WayToHaGiang = candidateTripInfo.wayToHaGiang ?? candidateJourney.wayToHaGiang ?? (explicitlySelfDrive ? "OWN_VEHICLE" : "COACH");
         const isHubWay = isHubTransferWay(effectiveWay);
         const alreadyAtHgHub = Boolean(homeOrigin && isNearHaGiangHub(homeOrigin));
+        const chosenDepartureEarly = candidateTripInfo.departureMinute ?? null;
+        const mentionsPriorEvening = (text: string) =>
+          /(?:t[oố]i|đ[eê]m|chi[eề]u|ng[aà]y)\s+h[oô]m\s+tr[uư][oớ]c|tr[uư][oớ]c\s+1\s+ng[aà]y|đ[eê]m\s+tr[uư][oớ]c/iu.test(text);
+        const isOwnVehiclePriorEvening = Boolean(
+          effectiveWay === "OWN_VEHICLE"
+          && !alreadyAtHgHub
+          && chosenDepartureEarly !== null
+          && chosenDepartureEarly >= 18 * 60
+          && (
+            Boolean(effectiveJourney?.outboundDepartPriorEvening)
+            || Boolean(candidateTripInfo.tripStartDate && effective.startDate && candidateTripInfo.tripStartDate < effective.startDate)
+            || mentionsPriorEvening(context.latestUserText ?? "")
+            || mentionsPriorEvening(userHistoryCombined)
+          ),
+        );
+        if (isOwnVehiclePriorEvening && effective.startDate) {
+          const priorIso = addCalendarDaysIso(effective.startDate, -1);
+          if (candidateTripInfo.tripStartDate !== priorIso) {
+            candidateTripInfo.tripStartDate = priorIso;
+            addedAssumption = true;
+          }
+        }
+        const isDirectOvernightCoach =
+          effectiveWay === "COACH"
+          && !alreadyAtHgHub
+          && (chosenDepartureEarly === null || chosenDepartureEarly >= 18 * 60 || chosenDepartureEarly < 5 * 60);
         const hasRemoteTransitContext =
           Boolean(latestAccessLeg)
           || effectiveWay === "FLIGHT_COACH"
@@ -2363,7 +2398,9 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         const hasLeadingEmptyTransitDay =
           rawResolvedDays.length >= 3
           && rawResolvedDays[0]!.length === 0
-          && hasRemoteTransitContext;
+          && hasRemoteTransitContext
+          && !isDirectOvernightCoach
+          && !isOwnVehiclePriorEvening;
         const hasTrailingEmptyTransitDay =
           rawResolvedDays.length >= 3
           && rawResolvedDays.at(-1)!.length === 0
@@ -2395,6 +2432,12 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         const travelerClockNotes: string[] = [];
         if (chosenCoachOutbound && !chosenCoachOutbound.overnight && chosenCoachOutbound.arriveMinute >= 17 * 60) {
           travelerClockNotes.push(`Xe khách ${minuteToHHMM(chosenCoachOutbound.departMinute)} tới TP Hà Giang khoảng ${minuteToHHMM(chosenCoachOutbound.arriveMinute)}, nên Ngày 1 gần như chỉ đi đường (giờ xe dự kiến).`);
+        }
+        if (isOwnVehiclePriorEvening && chosenDeparture !== null) {
+          const priorDateText = effective.startDate ? addCalendarDaysIso(effective.startDate, -1) : "hôm trước";
+          travelerClockNotes.push(
+            `Đã đặt giờ tự lái xuất phát từ ${minuteToHHMM(chosenDeparture)} tối hôm trước (${priorDateText}) để sáng Ngày 1 (${effective.startDate ?? "Ngày 1"}) bắt đầu tham quan trọn vẹn. CẢNH BÁO AN TOÀN: tự lái xuyên đêm qua nửa đêm có rủi ro mệt mỏi, hạn chế tầm nhìn và sương mù đường đèo — hãy nêu rõ cảnh báo và gợi ý đổi sang xe khách đêm hoặc đi sáng sớm 06:00 (kèm nút giữ nguyên giờ đã chọn).`,
+          );
         }
         const computeSystemJourneyForStop = async (firstStop: { latitude: number; longitude: number } | undefined): Promise<TripJourney | null> => {
           if (!homeOrigin?.confirmed) return effectiveJourney;
@@ -2434,6 +2477,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             departureMinute: dep,
             returnDepartureMinute: ownReturn,
             ...(travelerClocks.length ? { travelerClocks } : {}),
+            ...(isOwnVehiclePriorEvening ? { outboundDepartPriorEvening: true } : {}),
           };
         };
         const resolvedRequirementJourney = isLegacyClockJourney
@@ -2935,7 +2979,62 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             const coachHomeOrigin = alreadyAtHgHub && latestAccessLeg
               ? { ...homeOrigin, label: latestAccessLeg.homeCity }
               : homeOrigin;
-            if (!latestAccessLeg || accessLegAutoCoach) {
+            const [liveTransit, liveFlights] = await Promise.all([
+              readActiveCatalog({
+                kind: "TRANSIT",
+                store: context.crawlerStore?.() ?? null,
+                schema: crawledTransitCatalogSchema,
+                fallback: { data: CRAWLED_TRANSIT_CATALOG, crawledAt: CRAWLED_TRANSIT_CATALOG.generatedAt },
+                now,
+              }),
+              readActiveCatalog({
+                kind: "FLIGHTS",
+                store: context.crawlerStore?.() ?? null,
+                schema: crawledFlightsCatalogSchema,
+                fallback: { data: CRAWLED_FLIGHTS_CATALOG, crawledAt: CRAWLED_FLIGHTS_CATALOG.generatedAt },
+                now,
+              }),
+            ]);
+            const latestRequested = extractRequestedCarriersFromText(context.latestUserText ?? "", {
+              transitCatalog: liveTransit.data,
+              flightsCatalog: liveFlights.data,
+            });
+            const historyRequested = (() => {
+              const reversed = [...(context.userHistoryTexts ?? [])].reverse();
+              let coachOperator: string | null = latestRequested.coachOperator;
+              let trainCode: string | null = latestRequested.trainCode;
+              let airline: string | null = latestRequested.airline;
+              for (const msg of reversed) {
+                if (coachOperator && trainCode && airline) break;
+                const found = extractRequestedCarriersFromText(msg, {
+                  transitCatalog: liveTransit.data,
+                  flightsCatalog: liveFlights.data,
+                });
+                coachOperator ??= found.coachOperator;
+                trainCode ??= found.trainCode;
+                airline ??= found.airline;
+              }
+              return { coachOperator, trainCode, airline };
+            })();
+            const carrierOptions: Omit<AccessLegBuildOptions, "lateReturnAdvisory"> = {
+              transitCatalog: liveTransit.data,
+              transitExcludedKeys: liveTransit.excludedKeys,
+              flightsCatalog: liveFlights.data,
+              flightsExcludedKeys: liveFlights.excludedKeys,
+              preferredCoachOperator: historyRequested.coachOperator,
+              preferredTrainCode: historyRequested.trainCode,
+              preferredAirline: historyRequested.airline,
+              autoFillDefaultCarrier: true,
+            };
+            const carrierChangedThisTurn = Boolean(
+              latestAccessLeg
+              && (
+                (latestRequested.coachOperator && !latestAccessLeg.outbound.some(s => s.operatorName === latestRequested.coachOperator))
+                || (latestRequested.trainCode && !latestAccessLeg.outbound.some(s => s.trainCode === latestRequested.trainCode))
+                || (latestRequested.airline && !latestAccessLeg.outbound.some(s => s.operatorName === latestRequested.airline))
+              ),
+            );
+            if (!latestAccessLeg || accessLegAutoCoach || carrierChangedThisTurn) {
               const returnLeg = rawResult.journeyPlan?.legs.find(l => l.kind === "RETURN");
               const arrivalAtHubMinute =
                 returnLeg?.route.status === "VERIFIED" && returnLeg.endMinute != null ? returnLeg.endMinute : null;
@@ -2957,6 +3056,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
                     roadDurationMinutes: routedCoachRoad?.durationMinutes ?? null,
                   }
                   : { haNoiToHgRoad: routedCoachRoad }),
+                carrierOptions,
               });
               // ADR-65: a same-day return coach the drive back cannot reach is the traveler's call; warn, keep the clock.
               if (chosenReturn !== null && !coach.return.nextMorning && !coach.return.departNextDay && arrivalAtHubMinute !== null && chosenReturn < arrivalAtHubMinute + SYSTEM_SCHEDULED_DEFAULTS.coachReturnBufferMinutes) {
@@ -2969,15 +3069,21 @@ export function createTripsageChatTools(context: TripsageToolContext) {
               candidateTripInfo.tripStartDate = startIso;
               candidateTripInfo.tripEndDate = coach.return.nextMorning ? addCalendarDaysIso(sightEndIso, 1) : sightEndIso;
               addedAssumption = true;
+              const selectedCarriers = accessLeg.outbound
+                .map(s => s.operatorName ? `${s.operatorName}${s.departTime ? ` (${s.departTime})` : ""}${s.fareMinVnd ? ` ~${s.fareMinVnd.toLocaleString("vi-VN")}${s.fareMaxVnd && s.fareMaxVnd !== s.fareMinVnd ? `–${s.fareMaxVnd.toLocaleString("vi-VN")}` : ""}đ/lượt` : ""}` : null)
+                .filter(Boolean);
+              const carrierSummary = selectedCarriers.length > 0
+                ? ` Phương tiện đang chọn trên thẻ Chặng đi: ${selectedCarriers.join(" + ")} (người dùng có thể bấm 'Chọn' để đổi nhà xe/tàu/hãng bay ngay trên thẻ). Chủ động gợi ý ngắn thêm 1–2 lựa chọn nhà xe/giờ chạy thay thế (hoặc xe sáng Ngày 1 nếu không muốn đi đêm).`
+                : "";
               const kmSuffix = coach.outbound.distanceKm ? ` (~${coach.outbound.distanceKm} km)` : "";
               const outboundText = `${minuteToHHMM(coach.outbound.departMinute)} ${coach.outbound.departDate === startIso ? "Ngày 1" : "tối hôm trước"} từ ${coachHomeOrigin.label}${kmSuffix} → ${minuteToHHMM(coach.outbound.arriveMinute)} TP Hà Giang`;
               if (coach.return.lateReturnAdvisory) {
                 lateReturnAdvisoryText = coach.return.lateReturnAdvisory;
-                coachReturnNote = ` Xe khách chiều đi (dự kiến): ${outboundText}; chiều về dự kiến ${coach.return.label}. LƯU Ý VỀ MUỘN RẠNG SÁNG: ${coach.return.lateReturnAdvisory} Hãy giữ lịch trong ${resolvedDurationDays} ngày, nêu rõ lưu ý này và hỏi người dùng có muốn rút gọn ngày cuối để về sớm hơn không.`;
+                coachReturnNote = ` Xe khách chiều đi (dự kiến): ${outboundText}; chiều về dự kiến ${coach.return.label}.${carrierSummary} LƯU Ý VỀ MUỘN RẠNG SÁNG: ${coach.return.lateReturnAdvisory} Hãy giữ lịch trong ${resolvedDurationDays} ngày, nêu rõ lưu ý này và hỏi người dùng có muốn rút gọn ngày cuối để về sớm hơn không.`;
               } else {
                 coachReturnNote = coach.return.nextMorning
-                  ? ` Xe khách chiều đi (dự kiến): ${outboundText}; chiều về dự kiến ${coach.return.label} (nghỉ thêm 1 đêm tại TP Hà Giang theo yêu cầu, giờ xe dự kiến, kiểm tra với nhà xe).`
-                  : ` Xe khách chiều đi (dự kiến): ${outboundText}; chiều về dự kiến ${coach.return.label} (gói gọn trong ${resolvedDurationDays} ngày, giờ xe dự kiến, kiểm tra với nhà xe).`;
+                  ? ` Xe khách chiều đi (dự kiến): ${outboundText}; chiều về dự kiến ${coach.return.label} (nghỉ thêm 1 đêm tại TP Hà Giang theo yêu cầu, giờ xe dự kiến, kiểm tra với nhà xe).${carrierSummary}`
+                  : ` Xe khách chiều đi (dự kiến): ${outboundText}; chiều về dự kiến ${coach.return.label} (gói gọn trong ${resolvedDurationDays} ngày, giờ xe dự kiến, kiểm tra với nhà xe).${carrierSummary}`;
               }
             }
           }
@@ -3657,14 +3763,56 @@ export function createTripsageChatTools(context: TripsageToolContext) {
   };
 
   const planAccessLeg = tool({
-    description: "Ước tính chặng tiếp cận cho người ở xa: luôn đi liền từ thành phố nhà (homeCity) tới điểm tập kết (HA_NOI hoặc HA_GIANG_CITY) và chiều về tới homeCity, KHÔNG được bỏ đoạn từ homeCity tới điểm trung chuyển. Gồm các đoạn máy bay, xe khách giường nằm, tàu, xe trung chuyển với giờ và thời lượng. Giá từng đoạn do HỆ THỐNG xác định tất định theo thứ tự: (1) giá Google Flights đã tra khớp tuyến & ngày (±1 ngày), (2) bảng giá tham khảo đã duyệt (lấy mức giữa nếu bạn truyền 0), (3) 'chưa có giá' — không bịa giá; nếu chặng tiếp cận không đổi khi chỉnh lịch, không cần gọi lại hoặc nếu gọi lại hệ thống tự giữ giá đã tra.",
+    description: "Ước tính chặng tiếp cận cho người ở xa: luôn đi liền từ thành phố nhà (homeCity) tới điểm tập kết (HA_NOI hoặc HA_GIANG_CITY) và chiều về tới homeCity, KHÔNG được bỏ đoạn từ homeCity tới điểm trung chuyển. Gồm các đoạn máy bay, xe khách giường nằm, tàu, xe trung chuyển với giờ, thời lượng và nhà xe/mác tàu/hãng bay cụ thể (operatorName, trainCode) từ kho tổng hợp công khai khi người dùng yêu cầu hoặc để gợi ý chuyến cụ thể. Giá từng đoạn do HỆ THỐNG xác định tất định từ kho dữ liệu chuẩn / Google Flights — không bịa giá.",
     inputSchema: accessLegInputSchema,
     execute: async input => {
       const { info } = withTripInfoDefaults(tripInfo);
       if (!info.homeCity) return { ok: false as const, code: "MISSING_HOME_CITY", message: "Hỏi người dùng đang ở thành phố nào rồi ghi bằng recordTripInfo (homeCity)." };
+      const [liveTransit, liveFlights] = await Promise.all([
+        readActiveCatalog({
+          kind: "TRANSIT",
+          store: context.crawlerStore?.() ?? null,
+          schema: crawledTransitCatalogSchema,
+          fallback: { data: CRAWLED_TRANSIT_CATALOG, crawledAt: CRAWLED_TRANSIT_CATALOG.generatedAt },
+          now,
+        }),
+        readActiveCatalog({
+          kind: "FLIGHTS",
+          store: context.crawlerStore?.() ?? null,
+          schema: crawledFlightsCatalogSchema,
+          fallback: { data: CRAWLED_FLIGHTS_CATALOG, crawledAt: CRAWLED_FLIGHTS_CATALOG.generatedAt },
+          now,
+        }),
+      ]);
+      const requestedCarriers = (() => {
+        const texts = [context.latestUserText ?? "", ...[...(context.userHistoryTexts ?? [])].reverse()];
+        let coachOperator: string | null = null;
+        let trainCode: string | null = null;
+        let airline: string | null = null;
+        for (const t of texts) {
+          if (coachOperator && trainCode && airline) break;
+          const hit = extractRequestedCarriersFromText(t, {
+            transitCatalog: liveTransit.data,
+            flightsCatalog: liveFlights.data,
+          });
+          coachOperator ??= hit.coachOperator;
+          trainCode ??= hit.trainCode;
+          airline ??= hit.airline;
+        }
+        return { coachOperator, trainCode, airline };
+      })();
       const flightOverride = findMatchingFlightOverride(info);
       const previousForReuse = canReusePreviousAccessLegPrices(info) ? latestAccessLeg : null;
-      latestAccessLeg = buildAccessLeg(input, info.homeCity, info.travelers, flightOverride, previousForReuse);
+      latestAccessLeg = buildAccessLeg(input, info.homeCity, info.travelers, flightOverride, previousForReuse, {
+        transitCatalog: liveTransit.data,
+        transitExcludedKeys: liveTransit.excludedKeys,
+        flightsCatalog: liveFlights.data,
+        flightsExcludedKeys: liveFlights.excludedKeys,
+        preferredCoachOperator: requestedCarriers.coachOperator,
+        preferredTrainCode: requestedCarriers.trainCode,
+        preferredAirline: requestedCarriers.airline,
+        autoFillDefaultCarrier: true,
+      });
       accessLegAutoCoach = false;
       if (info.startDate && info.durationDays) {
         const span = computeCostDateSpan({
@@ -3687,11 +3835,15 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       context.emitAccessLeg?.(latestAccessLeg);
       await syncCostIfTracked();
       const missingSegs = latestAccessLeg.missingPriceSegments ?? [];
+      const selectedCarriers = latestAccessLeg.outbound
+        .map(s => s.operatorName ? { mode: s.mode, name: s.operatorName, departTime: s.departTime ?? null, hotline: s.operatorHotline ?? null, priceVndPerPerson: s.priceVndPerPerson } : null)
+        .filter(Boolean);
       return {
         ok: true as const, outboundMinutes: latestAccessLeg.outboundMinutes, returnMinutes: latestAccessLeg.returnMinutes, totalVnd: latestAccessLeg.totalVnd,
         usedGoogleFlightsPrice: [...latestAccessLeg.outbound, ...latestAccessLeg.return].some(s => s.priceSource === "GOOGLE_FLIGHTS"),
+        ...(selectedCarriers.length ? { selectedCarriers } : {}),
         ...(missingSegs.length ? { missingPriceSegments: missingSegs } : {}),
-        note: `Chặng tiếp cận đã hiện cho người dùng (gắn ở đầu Ngày 1 và cuối Ngày cuối trong lịch). ${isHubOrigin(currentJourney?.origin?.label) ? "" : "Điểm xuất phát hiện chưa phải điểm tập kết: mời người dùng xác nhận điểm tập kết (hub:HA_NOI hoặc hub:HA_GIANG_CITY) để lập lịch phần đi xe."}${missingSegs.length ? ` CẢNH BÁO: còn đoạn chưa có giá (${missingSegs.join(", ")}) nên tổng chặng tiếp cận chưa đầy đủ; KHÔNG kết luận nằm trong ngân sách và KHÔNG hỏi người dùng tự đặt giá.` : ""} estimateCosts sẽ tự cộng chặng này vào nhóm đi lại.`
+        note: `Chặng tiếp cận đã hiện cho người dùng (gắn ở đầu Ngày 1 và cuối Ngày cuối trong lịch) kèm danh sách nhà xe/tàu/hãng bay có nút Chọn để đổi trực tiếp. ${selectedCarriers.length ? "Hãy nêu rõ chuyến/nhà xe/tàu/hãng bay đang gắn trên lịch và chủ động gợi ý thêm 1–2 lựa chọn giờ hoặc nhà xe thay thế phù hợp." : ""} ${isHubOrigin(currentJourney?.origin?.label) ? "" : "Điểm xuất phát hiện chưa phải điểm tập kết: mời người dùng xác nhận điểm tập kết (hub:HA_NOI hoặc hub:HA_GIANG_CITY) để lập lịch phần đi xe."}${missingSegs.length ? ` CẢNH BÁO: còn đoạn chưa có giá (${missingSegs.join(", ")}) nên tổng chặng tiếp cận chưa đầy đủ; KHÔNG kết luận nằm trong ngân sách và KHÔNG hỏi người dùng tự đặt giá.` : ""} estimateCosts sẽ tự cộng chặng này vào nhóm đi lại.`
       };
     },
   });
@@ -3716,6 +3868,43 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       if (outcome.status === "NO_RESULTS") return { ok: true as const, count: 0, results: [], note: "Không tìm thấy kết quả phù hợp." };
       for (const hit of outcome.results) { searchedUrls.add(hit.url); addSource(hit.url); }
       return { ok: true as const, count: outcome.results.length, note: WEB_NOTE, results: outcome.results };
+    },
+  });
+
+  const lookupTravelLogisticsTool = tool({
+    description:
+      "Tra cứu nhanh kho dữ liệu tổng hợp công khai trong DB (0 lượt gọi API ngoài) cho 3 nhóm: (1) TRANSIT — nhà xe khách giường nằm chạy thẳng lên TP Hà Giang & tàu hỏa về Ga Hà Nội (giờ đi–về, SĐT nhà xe, giá tham khảo, điểm đón theo tỉnh/thành); (2) RENTALS — cơ sở thuê xe máy/ô tô tại Hà Giang (giá/ngày, tiện ích nghỉ/tắm miễn phí sáng sớm sau xe đêm, giao bến xe); (3) ACTIVITIES — chợ phiên vùng cao theo thứ trong tuần (Thứ Sáu Du Già, Thứ Bảy Quyết Tiến, Chủ Nhật Hoàng Su Phì/Xín Mần…) & điểm check-in phụ quanh điểm dừng (đã lọc trùng với danh mục Khám phá). Kết quả chỉ để tham khảo/gợi ý bên lề, KHÔNG đưa vào proposeItinerary.",
+    inputSchema: z.object({
+      kind: z.enum(LOGISTICS_KINDS).describe("TRANSIT (xe khách/tàu hỏa), RENTALS (thuê xe Hà Giang), hoặc ACTIVITIES (chợ phiên & điểm check-in phụ)."),
+      origin: z.string().trim().min(2).max(80).nullable().optional().describe("Chỉ dùng với TRANSIT: tên tỉnh/thành hoặc quận/huyện xuất phát (ví dụ 'Hà Nội', 'Thái Bình', 'Đà Nẵng', 'TP Hồ Chí Minh'). Để null để xem tất cả."),
+      transitMode: z.enum(["ALL", "COACH", "RAIL"]).nullable().optional().describe("Chỉ dùng với TRANSIT: COACH (xe khách), RAIL (tàu hỏa), hoặc ALL. Để null nếu không lọc."),
+      area: z.string().trim().min(2).max(80).nullable().optional().describe("Dùng với RENTALS hoặc ACTIVITIES: tên khu vực/cụm ở Hà Giang (ví dụ 'TP Hà Giang', 'Đồng Văn', 'Du Già', 'Hoàng Su Phì'). Để null nếu không lọc."),
+      earlyRestOnly: z.boolean().nullable().optional().describe("Chỉ dùng với RENTALS: true nếu người dùng cần chỗ nghỉ/tắm miễn phí sáng sớm sau xe đêm. Để null nếu không lọc."),
+      vehicleKind: z.enum(["ALL", "MOTORBIKE", "CAR", "EASY_RIDER"]).nullable().optional().describe("Chỉ dùng với RENTALS: loại xe cần thuê. Để null nếu không lọc."),
+      dayOfWeek: z.enum(LOGISTICS_WEEKDAYS).nullable().optional().describe("Chỉ dùng với ACTIVITIES: thứ trong tuần để lọc chợ phiên họp đúng ngày (ví dụ FRIDAY, SATURDAY, SUNDAY). Để null nếu không lọc."),
+      marketsOnly: z.boolean().nullable().optional().describe("Chỉ dùng với ACTIVITIES: true nếu chỉ tìm chợ phiên vùng cao. Để null nếu không lọc."),
+      nearDestinationId: z.string().trim().min(1).max(160).nullable().optional().describe("Tùy chọn với RENTALS/ACTIVITIES: mã ngắn (D1, D2…) hoặc id điểm đến trong lịch/danh mục để xếp theo khoảng cách gần nhất."),
+    }).strict(),
+    execute: async (input) => {
+      try {
+        const nearPoint = input.nearDestinationId ? await destinationPoint(input.nearDestinationId) : null;
+        return await lookupTravelLogistics(
+          {
+            kind: input.kind,
+            origin: input.origin ?? null,
+            transitMode: input.transitMode ?? null,
+            area: input.area ?? null,
+            earlyRestOnly: input.earlyRestOnly ?? null,
+            vehicleKind: input.vehicleKind ?? null,
+            dayOfWeek: input.dayOfWeek ?? null,
+            marketsOnly: input.marketsOnly ?? null,
+            near: nearPoint ? { name: nearPoint.name, latitude: nearPoint.latitude, longitude: nearPoint.longitude, radiusKm: 15 } : null,
+          },
+          { store: context.crawlerStore?.() ?? null, now },
+        );
+      } catch (error) {
+        return failure(error);
+      }
     },
   });
 
@@ -3768,5 +3957,5 @@ export function createTripsageChatTools(context: TripsageToolContext) {
   });
   const memory = context.features?.has("memory") ? createMemoryTools(context.memory) : {};
   const info = context.info ? createTripsageInfoTools({ ...context.info, now }) : {};
-  return { recordTripInfo, findOrigin, confirmOrigin, suggestReplies, listDestinations, getDestinationInfo, estimateRoute, proposeItinerary, searchPlaces, addSuggestions, lookupLocalKnowledge, estimateCosts, planAccessLeg, webSearch, fetchPage, ...extra, ...memory, ...info } satisfies ToolSet;
+  return { recordTripInfo, findOrigin, confirmOrigin, suggestReplies, listDestinations, getDestinationInfo, estimateRoute, proposeItinerary, searchPlaces, addSuggestions, lookupLocalKnowledge, lookupTravelLogistics: lookupTravelLogisticsTool, estimateCosts, planAccessLeg, webSearch, fetchPage, ...extra, ...memory, ...info } satisfies ToolSet;
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { formatClockMinute } from "@/lib/clock-format";
+
 import Link from "next/link";
 import type { Route } from "next";
 import { TimeField } from "@KLTN/ui/components/time-field";
@@ -166,7 +168,7 @@ type Props = {
 };
 
 function minuteLabel(minute: number): string {
-  return `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+  return formatClockMinute(minute);
 }
 
 function dateLabel(date: string | null): string {

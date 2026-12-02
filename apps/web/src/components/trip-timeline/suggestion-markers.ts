@@ -230,18 +230,20 @@ export function buildDaySuggestionMarkers(input: {
           ? Math.min(22 * 60, lastStopEndMinute + 30)
           : baseDinnerMinute;
 
-    markers.push({
-      id: `d${input.dayIndex}-marker-dinner`,
-      kind: "DINNER",
-      minute: dinnerMinute,
-      timeText: formatApproximateMinute(dinnerMinute),
-      badgeText: "gợi ý",
-      title: "Ăn tối gần chỗ nghỉ",
-      infoTooltip: "Gợi ý từ Google Maps · Chưa kiểm tra · Không nằm trong lịch",
-      eveningPlaces: input.eveningPlan.eveningPlaces.slice(0, 3),
-      dinnerEmptyText:
-        input.eveningPlan.eveningPlaces.length === 0 ? "Chưa tìm được gợi ý buổi tối" : undefined,
-    });
+    if (!input.eveningPlan.hideDinner) {
+      markers.push({
+        id: `d${input.dayIndex}-marker-dinner`,
+        kind: "DINNER",
+        minute: dinnerMinute,
+        timeText: formatApproximateMinute(dinnerMinute),
+        badgeText: "gợi ý",
+        title: "Ăn tối gần chỗ nghỉ",
+        infoTooltip: "Gợi ý từ Google Maps · Chưa kiểm tra · Không nằm trong lịch",
+        eveningPlaces: input.eveningPlan.eveningPlaces.slice(0, 3),
+        dinnerEmptyText:
+          input.eveningPlan.eveningPlaces.length === 0 ? "Chưa tìm được gợi ý buổi tối" : undefined,
+      });
+    }
   } else if (input.chosenLodging) {
     markers.push({
       id: `d${input.dayIndex}-marker-checkin`,

@@ -3,6 +3,7 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { formatClockHhMm, formatClockMinute } from "@/lib/clock-format";
 import { formatVietnameseDate } from "@/lib/date-only";
 import { BREAKFAST_MINUTES, LUNCH, MORNING_DEPARTURE_MINUTE, takesLunchAfter } from "@/modules/trip-planner/planner-engine";
 import type { JourneyPlan } from "@/modules/trip-origin/journey-route-contract";
@@ -90,9 +91,7 @@ const visitTimeText = (stop: PlannerStop) =>
   stop.arrivalMinute === null && stop.departureMinute === null ? "Chưa xác định giờ" : `${clockText(stop.arrivalMinute)} – ${clockText(stop.departureMinute)}`;
 
 export const clockText = (minute: number | null) =>
-  minute === null
-    ? "Chưa xác định"
-    : `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+  formatClockMinute(minute, { fallback: "Chưa xác định" });
 
 export const durationText = (minutes: number) =>
   `${Math.floor(minutes / 60) ? `${Math.floor(minutes / 60)} giờ ` : ""}${minutes % 60 ? `${minutes % 60} phút` : ""}`.trim();
@@ -736,7 +735,7 @@ export function JourneyMissingNotice({ journey, returnOnly, onBack }: { journey:
 }
 
 type BoundaryLeg = { route: import("@/modules/trip-origin/journey-route-contract").JourneyRoute; restMinutes: number | null };
-const journeyClock = (minute: number | null) => minute == null ? "Chưa đủ dữ liệu" : `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+const journeyClock = (minute: number | null) => formatClockMinute(minute, { fallback: "Chưa đủ dữ liệu" });
 function BoundaryMetrics({ leg }: { leg?: BoundaryLeg }) {
   return <p className="planner-boundary-metrics">{leg?.route.status === "VERIFIED" ? `${durationText(Math.ceil(leg.route.durationSeconds! / 60))} · ${kmText(leg.route.distanceMeters!)}` : "Chưa đủ dữ liệu đường đi"} · nghỉ ven đường: {leg?.restMinutes == null ? "Chưa đủ dữ liệu" : `+${leg.restMinutes} phút`}</p>;
 }
@@ -768,6 +767,14 @@ export function BoundaryStop({ time, title, originLabel, leg, children }: { time
     </div>
   </li>;
 }
+function shiftIsoDateShort(iso: string | null | undefined, deltaDays: number): string | null {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + deltaDays);
+  const next = date.toISOString().slice(0, 10);
+  return `${next.slice(8, 10)}/${next.slice(5, 7)}`;
+}
+
 export function ItineraryOriginDepartureCard({
   originLabel,
   destinationLabel,
@@ -775,6 +782,8 @@ export function ItineraryOriginDepartureCard({
   outboundLeg,
   showArrivalPrep = false,
   hasAccessLeg = false,
+  departDate = null,
+  departPriorEvening = false,
 }: {
   originLabel: string;
   destinationLabel?: string | null;
@@ -782,6 +791,8 @@ export function ItineraryOriginDepartureCard({
   outboundLeg?: BoundaryLeg;
   showArrivalPrep?: boolean;
   hasAccessLeg?: boolean;
+  departDate?: string | null;
+  departPriorEvening?: boolean;
 }) {
   const arrivalMinute =
     startMinute != null && outboundLeg?.route.status === "VERIFIED" && outboundLeg.route.durationSeconds != null
@@ -790,18 +801,38 @@ export function ItineraryOriginDepartureCard({
   const routeText = destinationLabel?.trim()
     ? `${originLabel} → ${destinationLabel.trim()}`
     : originLabel;
+  const isOvernightSelfDrive = Boolean(!hasAccessLeg && arrivalMinute != null && arrivalMinute >= 1440);
+  const priorShort = departPriorEvening ? shiftIsoDateShort(departDate, -1) : null;
+  const day1Short = departPriorEvening ? shiftIsoDateShort(departDate, 0) : null;
+  const departureTimeLabel = departPriorEvening && startMinute != null
+    ? `Xuất phát: ${formatClockHhMm(startMinute)} (tối hôm trước${priorShort ? `, ${priorShort}` : ""})`
+    : `Xuất phát: ${journeyClock(startMinute)}`;
+  const arrivalClockText = arrivalMinute == null
+    ? null
+    : departPriorEvening && arrivalMinute >= 1440
+      ? `~${formatClockHhMm(arrivalMinute)} (sáng Ngày 1${day1Short ? `, ${day1Short}` : ""})`
+      : `~${journeyClock(arrivalMinute)}`;
+
   return (
     <BoundaryStop
-      time={`Xuất phát: ${journeyClock(startMinute)}`}
+      time={departureTimeLabel}
       title={showArrivalPrep ? "Chặng lên Hà Giang · Nơi xuất phát hành trình" : hasAccessLeg ? "Khởi hành · Điểm tập kết" : "Khởi hành · Nơi xuất phát hành trình"}
       originLabel={routeText}
       leg={outboundLeg}
     >
+      {isOvernightSelfDrive && (
+        <div className="planner-overnight-safety-alert" data-testid="overnight-self-drive-warning" role="alert">
+          <AlertTriangle size={14} aria-hidden="true" />
+          <span>
+            <strong>Cảnh báo an toàn lái xe xuyên đêm:</strong> tự lái xe qua nửa đêm có nguy cơ mệt mỏi, hạn chế tầm nhìn và sương mù đường đèo. Bạn nên cân nhắc đổi sang xe khách đêm hoặc khởi hành sáng sớm.
+          </span>
+        </div>
+      )}
       {showArrivalPrep && (
         <ArrivalPrepBlock>
-          {arrivalMinute != null && (
+          {arrivalClockText != null && (
             <p className="planner-boundary-metrics">
-              Dự kiến tới khu vực cửa ngõ Hà Giang: ~{journeyClock(arrivalMinute)}
+              Dự kiến tới khu vực cửa ngõ Hà Giang: {arrivalClockText}
             </p>
           )}
         </ArrivalPrepBlock>
