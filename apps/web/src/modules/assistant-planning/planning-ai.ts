@@ -20,7 +20,7 @@ export const planningUnderstandingSchema = z.object({
   overnightCount: z.number().int().min(0).max(14).nullable().default(null),
   overnightArea: z.object({ afterDay: z.number().int().min(1).max(13).nullable(), name: z.string().min(1).max(100) }).strict().nullable().default(null),
   pace: z.enum(["RELAXED", "MODERATE", "PACKED"]).nullable(),
-  interests: z.array(z.enum(["NATURE", "CULTURE_HISTORY", "ETHNIC_VILLAGES", "PHOTOGRAPHY", "FOOD", "ADVENTURE", "RELAXATION"])).max(7).nullable(),
+  interests: z.array(z.enum(["NATURE", "CULTURE_HISTORY", "ETHNIC_VILLAGES", "ADVENTURE", "RELAXATION"])).max(5).nullable(),
   companions: z.object({ type: z.enum(["SOLO", "COUPLE", "FAMILY", "FRIENDS", "OTHER"]).nullable(), groupSize: z.number().int().min(1).max(20).nullable() }).strict().nullable(),
   mobilityConstraints: z.object({ flags: z.array(z.enum(["AVOID_LONG_WALKING", "NO_STEEP_TERRAIN", "WHEELCHAIR_OR_MOBILITY_AID", "YOUNG_CHILDREN", "SENIORS", "MOTION_SICKNESS"])).max(6), note: z.string().max(500).nullable() }).strict().nullable(),
   destinations: z.array(z.object({ name: z.string().max(160), required: z.boolean(), remove: z.boolean() }).strict()).max(8),

@@ -10,7 +10,6 @@ import { haversine } from "../trip-planner/planner-geography";
 import { estimateSeconds, missingLeg, resolveBoundedRoutes, ROUTING_DEADLINE_MS, type CoordinateRoutePair, type RouteProvider, type RoutePair } from "../trip-planner/planner-routes";
 import { optimizeScheduleForWeather } from "../trip-planner/planner-weather-preference";
 import type { ForecastOptions } from "../trip-weather/forecast";
-import { DAILY_DRIVING_ADVISE_HOURS } from "../trip-validation/driving-limits";
 import { journeyRouteSchema, type JourneyPlan, type JourneyRoute, type OvernightStayAnchor } from "./journey-route-contract";
 import { afterVisitDriving, driveWithRest, restPolicyOf, restProfileOf } from "./rest-policy";
 import { missingJourneyFields } from "./trip-origin-contract";
@@ -238,13 +237,21 @@ export async function planJourney(requirement: TripRequirementInput, selected: r
   if (balanced.length) partitions.push(balanced);
   const score = (result: ReturnType<typeof scheduleJourneyEvidence>) => {
     const checked = validatePlannerDays(requirement, result.days, stops, result.travelOnlyDays);
+    const unplannedStops = result.days.reduce(
+      (sum, day) => sum + day.stops.filter(stop => stop.scheduleState !== "PLANNED").length,
+      0,
+    );
     return (result.check.status === "VIOLATION" ? 100 : result.check.status === "INSUFFICIENT_DATA" ? 10 : 0)
       + checked.checks.reduce((sum, check) => sum + (check.status === "VIOLATION" ? 100 : check.status === "INSUFFICIENT_DATA" ? 10 : 0), 0)
+      + unplannedStops * 100
       + result.days.filter(day => day.journeyDayKind === "EMPTY").length * 100
       + result.days.filter(skippedLunch).length * LUNCH_SKIP_COST
       + journeyPreferenceScore(requirement, result.days, result.journeyPlan, preferences);
   };
-  const compareLoad = preferFullDays || Boolean(preferences?.gentleFamily || preferences?.relaxSpreadAndPullReturn);
+  const compareLoad =
+    preferFullDays
+    || Boolean(requirement.journey?.outboundDepartPriorEvening)
+    || Boolean(preferences?.gentleFamily || preferences?.relaxSpreadAndPullReturn);
   let best = original, bestScore = score(original), bestIdle = idleBeforeLastDay(requirement, original.days, original.journeyPlan, preferences);
   for (const partition of partitions.slice(1)) {
     const result = scheduleJourneyEvidence(requirement, partition, transfer, outbound, returning, undefined, buildOvernightStayAnchors(partition, checkinByFromId));
@@ -314,8 +321,9 @@ function balanceJourneyDays(requirement: TripRequirementInput, stops: readonly P
         restBefore.set(stop.id, 0);
         if (dayIndex === 0) {
           const drive = driveWithRest(outbound.durationSeconds!, 0, restProfileOf(requirement));
-          start = firstDayVisitStart(requirement, journey.departureMinute! + Math.ceil(outbound.durationSeconds! / 60) + drive.restMinutes);
-          driven = drive.accumulatedSeconds;
+          const arrival = journey.departureMinute! + Math.ceil(outbound.durationSeconds! / 60) + drive.restMinutes;
+          start = effectiveDay1StartAfterOutbound(requirement, arrival);
+          driven = journey.outboundDepartPriorEvening && arrival >= 1440 ? 0 : drive.accumulatedSeconds;
         }
       } else {
         const drive = driveWithRest(transfer.get(stop.id)!.durationSeconds!, driven, restProfileOf(requirement));
@@ -354,6 +362,23 @@ function balanceJourneyDays(requirement: TripRequirementInput, stops: readonly P
     return best;
   };
   return solve(0, 0)?.days ?? [];
+}
+
+const PRIOR_EVENING_SELF_DRIVE_PREP_MINUTES = 90;
+
+function effectiveDay1StartAfterOutbound(
+  requirement: TripRequirementInput,
+  outboundArrival: number,
+): number {
+  if (requirement.journey?.outboundDepartPriorEvening && outboundArrival >= 1440) {
+    const morningArrivalOnDay1 = outboundArrival - 1440;
+    const readyAt = Math.max(
+      morningDepartureMinute(requirement, 0),
+      morningArrivalOnDay1 + PRIOR_EVENING_SELF_DRIVE_PREP_MINUTES,
+    );
+    return firstDayVisitStart(requirement, readyAt);
+  }
+  return firstDayVisitStart(requirement, outboundArrival);
 }
 
 /**
@@ -401,10 +426,11 @@ export async function planJourneyFittingStops(requirement: TripRequirementInput,
 /** Owner-approved 2026-11-07. Advisory only: long days are allowed, never silently so. The chat still plans far self-drive days with it. */
 export const DAILY_DRIVING_WARNING_HOURS: Record<TripRequirementInput["transport"], number> = { CAR: 8, MOTORCYCLE: 6 };
 export function journeyDrivingWarnings(requirement: TripRequirementInput, days: readonly PlannerDay[]): PlannerResult["warnings"] {
-  // Planner notice follows the 2026-12-02 threshold (motorbike 8 h), shared with the Save notices.
-  const hours = DAILY_DRIVING_ADVISE_HOURS[requirement.transport];
-  return days.filter(day => (day.travelSeconds ?? 0) > hours * 3600).map(day => ({ code: "LONG_DRIVING_DAY", day: day.day, destinationId: null,
-    message: `Ngày ${day.day} chạy xe khoảng ${Math.round(day.travelSeconds! / 360) / 10} giờ, vượt mức ${hours} giờ nên cân nhắc. Hãy thêm ngày hoặc bớt điểm.` }));
+  const hours = DAILY_DRIVING_WARNING_HOURS[requirement.transport];
+  return days.filter(day => (day.travelSeconds ?? 0) > hours * 3600).map(day => ({
+    code: "LONG_DRIVING_DAY", day: day.day, destinationId: null,
+    message: `Ngày ${day.day} chạy xe khoảng ${Math.round(day.travelSeconds! / 360) / 10} giờ, vượt mức ${hours} giờ nên cân nhắc. Hãy thêm ngày hoặc bớt điểm.`
+  }));
 }
 
 export function scheduleJourneyEvidence(requirement: TripRequirementInput, selected: readonly PlannerCandidate[][], transfer: ReadonlyMap<string, TravelLeg>, outbound: JourneyRoute, returning: JourneyRoute, fixedArrivals?: ReadonlyMap<string, number>, overnightStays?: readonly OvernightStayAnchor[]) {
@@ -439,7 +465,7 @@ export function scheduleJourneyEvidence(requirement: TripRequirementInput, selec
     }
   }
   const outboundArrival = departure === null || outbound.status !== "VERIFIED" ? null : departure + Math.ceil(outbound.durationSeconds! / 60) + (rests.get(first?.id ?? "") ?? 0);
-  starts.set(1, outboundArrival === null ? null : firstDayVisitStart(requirement, outboundArrival));
+  starts.set(1, outboundArrival === null ? null : effectiveDay1StartAfterOutbound(requirement, outboundArrival));
   const days = schedulePlannerDays(requirement, selected, transfer, { starts, restBefore, fixedArrivals });
   if (returnOnly) accumulated = 0;
   const returnRest = returning.status === "VERIFIED" && accumulated !== null ? driveWithRest(returning.durationSeconds!, accumulated, restProfileOf(requirement)).restMinutes : null;
@@ -447,8 +473,10 @@ export function scheduleJourneyEvidence(requirement: TripRequirementInput, selec
   const returnStart = returnOnly ? requirement.journey?.returnDepartureMinute ?? null : finalStop?.departureMinute ?? null;
   const returnEnd = returnStart === null || returning.status !== "VERIFIED" || returnRest === null ? null : returnStart + Math.ceil(returning.durationSeconds! / 60) + returnRest;
   const legs: JourneyPlan["legs"] = [];
-  if (first) legs.push({ kind: "OUTBOUND", day: 1, from: { kind: "ORIGIN" }, to: { kind: "ATTRACTION", destinationId: first.id }, route: outbound,
-    startMinute: departure, endMinute: outboundArrival, restMinutes: rests.get(first.id) ?? null });
+  if (first) legs.push({
+    kind: "OUTBOUND", day: 1, from: { kind: "ORIGIN" }, to: { kind: "ATTRACTION", destinationId: first.id }, route: outbound,
+    startMinute: departure, endMinute: outboundArrival, restMinutes: rests.get(first.id) ?? null
+  });
   for (const [index, current] of stops.entries()) {
     if (index === 0) continue;
     const previous = stops[index - 1]!;
@@ -461,9 +489,11 @@ export function scheduleJourneyEvidence(requirement: TripRequirementInput, selec
     const arrival = day.stops.find(stop => stop.destination.id === current.id)?.arrivalMinute ?? null;
     const latest = arrival === null || route.status !== "VERIFIED" || rest === null ? morningDepartureMinute(requirement, day.day - 1) : arrival - Math.ceil(route.durationSeconds! / 60) - rest;
     const start = sameDay ? previousStop.departureMinute : Math.max(earliestDepartureMinute(requirement, day.day - 1), Math.min(morningDepartureMinute(requirement, day.day - 1), latest));
-    legs.push({ kind: "TRANSFER", day: day.day, from: { kind: "ATTRACTION", destinationId: previous.id }, to: { kind: "ATTRACTION", destinationId: current.id },
+    legs.push({
+      kind: "TRANSFER", day: day.day, from: { kind: "ATTRACTION", destinationId: previous.id }, to: { kind: "ATTRACTION", destinationId: current.id },
       route: { status: route.status, reason: route.reason, durationSeconds: route.durationSeconds, distanceMeters: route.distanceMeters, provider: route.provider, ...(route.geometry ? { geometry: route.geometry } : {}) },
-      startMinute: start, endMinute: start === null || route.status !== "VERIFIED" || rest === null ? null : start + Math.ceil(route.durationSeconds! / 60) + rest, restMinutes: rest });
+      startMinute: start, endMinute: start === null || route.status !== "VERIFIED" || rest === null ? null : start + Math.ceil(route.durationSeconds! / 60) + rest, restMinutes: rest
+    });
   }
   if (last) legs.push({ kind: "RETURN", day: requirement.durationDays, from: { kind: "ATTRACTION", destinationId: last.id }, to: { kind: "ORIGIN" }, route: returning, startMinute: returnStart, endMinute: returnEnd, restMinutes: returnRest });
   const complete = legs.length > 0 && legs.every(leg => leg.route.status === "VERIFIED" && leg.restMinutes !== null);
@@ -496,7 +526,15 @@ export function scheduleJourneyEvidence(requirement: TripRequirementInput, selec
       // ADR-65: on a clock the traveler chose, late driving is their call: warn, never block. System clocks stay a violation.
       const chosen = requirement.journey?.travelerClocks ?? [];
       if ((chosen.includes("DEPARTURE") && leg.day === 1) || (chosen.includes("RETURN") && leg.kind === "RETURN")) {
-        warnings.push({ code: TRAVELER_CLOCK_LATE_DRIVING_CODE, day: leg.day, destinationId: null, message: `Với giờ bạn chọn, chặng ${leg.kind === "RETURN" ? "về" : "di chuyển"} Ngày ${leg.day} kéo qua nửa đêm (lái xe ban đêm, nhất là đường đèo). Nên cân nhắc đi sớm hơn hoặc nghỉ lại một đêm.` });
+        const isPriorEveningOutbound = leg.kind === "OUTBOUND" && Boolean(requirement.journey?.outboundDepartPriorEvening);
+        warnings.push({
+          code: TRAVELER_CLOCK_LATE_DRIVING_CODE,
+          day: leg.day,
+          destinationId: null,
+          message: isPriorEveningOutbound
+            ? "Cảnh báo an toàn lái xe xuyên đêm: tự lái từ tối hôm trước kéo qua nửa đêm tới rạng sáng Ngày 1 có nguy cơ mệt mỏi, hạn chế tầm nhìn và sương mù đường đèo. Nên cân nhắc đổi sang xe khách đêm hoặc đi sáng sớm."
+            : `Với giờ bạn chọn, chặng ${leg.kind === "RETURN" ? "về" : "di chuyển"} Ngày ${leg.day} kéo qua nửa đêm (lái xe ban đêm, nhất là đường đèo). Nên cân nhắc đi sớm hơn hoặc nghỉ lại một đêm.`,
+        });
       } else { violation = true; add("OVERNIGHT_DRIVING_UNSUPPORTED", "Chặng di chuyển kéo sang ngày tiếp theo, ngoài phạm vi hỗ trợ.", leg.day); }
     }
   }
@@ -534,7 +572,11 @@ export function validateJourneyTiming(requirement: TripRequirementInput, days: r
     if (leg.to.kind === "ATTRACTION") {
       const visit = visits.get(leg.to.destinationId);
       const visitDay = days.find(day => day.stops.some(stop => stop.destination.id === (leg.to.kind === "ATTRACTION" ? leg.to.destinationId : "")));
-      if (visitDay?.day === leg.day && visit?.arrivalMinute != null && visit.arrivalMinute < leg.endMinute) add("JOURNEY_ARRIVAL_TOO_EARLY", leg.day, true);
+      const effectiveLegEndOnVisitDay =
+        leg.kind === "OUTBOUND" && requirement.journey?.outboundDepartPriorEvening && leg.endMinute >= 1440
+          ? leg.endMinute - 1440
+          : leg.endMinute;
+      if (visitDay?.day === leg.day && visit?.arrivalMinute != null && visit.arrivalMinute < effectiveLegEndOnVisitDay) add("JOURNEY_ARRIVAL_TOO_EARLY", leg.day, true);
     }
   }
   return { key: "TRAVEL_TIME", status, issues };

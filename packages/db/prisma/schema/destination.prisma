@@ -13,6 +13,15 @@ enum Weekday {
   SUNDAY
 }
 
+/// Explore "loại hình" (2026-12-02): the five trip-form interests; a destination may have several.
+enum DestinationInterest {
+  NATURE
+  CULTURE_HISTORY
+  ETHNIC_VILLAGES
+  ADVENTURE
+  RELAXATION
+}
+
 enum OpeningStatus {
   OPEN
   CLOSED
@@ -24,9 +33,14 @@ model Destination {
   name                     String                @db.VarChar(200)
   description              String                @db.Text
   area                     String                @db.VarChar(100)
+  /// Derived display label of `interests` (lowercase labels joined by ", "); written only alongside `interests`.
   category                 String                @db.VarChar(100)
+  /// Source of truth for Explore filtering and Admin editing; many per destination.
+  interests                DestinationInterest[] @default([])
   latitude                 Float
   longitude                Float
+  /// ADR-67: PostGIS WGS84 geography point kept in sync via BEFORE INSERT OR UPDATE trigger, indexed with GIST.
+  location                 Unsupported("geography(Point, 4326)")?
   suggestedDurationMinutes Int?
   minimumDurationMinutes   Int?
   isOutdoor                Boolean               @default(false)
@@ -57,12 +71,17 @@ model Destination {
   editorial DestinationEditorial?
 
   openingDays              OpeningDay[]
+  /// ADR-71: structured best/avoid time-of-day windows (admin-entered; replaces parsing `bestVisitTime` once a planner story adopts it).
+  timeWindows              DestinationTimeWindow[]
+  /// ADR-71: special calendar (every-N-days markets, lunar/solar yearly events).
+  scheduleRules            DestinationScheduleRule[]
   cultureLinks             CultureDestination[]
   favorites                Favorite[]
   itineraryVisits          ItineraryVisit[]
   travelTimesFrom          DestinationTravelTime[] @relation("TravelTimeFrom")
   travelTimesTo            DestinationTravelTime[] @relation("TravelTimeTo")
   referenceStops           ReferenceItineraryStop[]
+  roadSafetyAlerts         RoadSafetyAlert[]
 
   @@index([area])
   @@index([category])
@@ -87,6 +106,65 @@ model DestinationTravelTime {
   @@id([fromDestinationId, toDestinationId, transport])
   @@index([toDestinationId])
   @@map("destination_travel_time")
+}
+
+enum DestinationTimeWindowKind {
+  BEST
+  AVOID
+}
+
+enum DestinationScheduleRuleKind {
+  EVERY_N_DAYS
+  LUNAR_YEARLY
+  SOLAR_YEARLY
+}
+
+enum DestinationScheduleRuleEffect {
+  /// The place only operates on matching dates (hard constraint), e.g. a once-a-year love market.
+  ONLY_OPEN
+  /// The place is open as usual; matching dates are a reason to go (soft preference), e.g. a village market day.
+  HIGHLIGHT
+}
+
+/// ADR-71: a time-of-day window that is good (BEST) or to be avoided (AVOID); minutes from 00:00, end may be 1440.
+model DestinationTimeWindow {
+  id            String                    @id @default(cuid())
+  destinationId String
+  destination   Destination               @relation(fields: [destinationId], references: [id], onDelete: Cascade)
+  position      Int
+  kind          DestinationTimeWindowKind
+  startMinute   Int
+  endMinute     Int
+  /// Months (1–12) the window applies to; empty = all year.
+  months        Int[]                     @default([])
+  /// Why this window is good or to be avoided; required.
+  reason        String                    @db.VarChar(300)
+
+  @@unique([destinationId, position])
+  @@map("destination_time_window")
+}
+
+/// ADR-71: a date rule. EVERY_N_DAYS uses intervalDays + anchorDate (a confirmed occurrence);
+/// LUNAR_YEARLY / SOLAR_YEARLY use month + day (lunar calendar, UTC+7, non-leap month) and durationDays.
+model DestinationScheduleRule {
+  id            String                        @id @default(cuid())
+  destinationId String
+  destination   Destination                   @relation(fields: [destinationId], references: [id], onDelete: Cascade)
+  position      Int
+  kind          DestinationScheduleRuleKind
+  effect        DestinationScheduleRuleEffect
+  label         String                        @db.VarChar(200)
+  intervalDays  Int?
+  anchorDate    DateTime?                     @db.Date
+  month         Int?
+  day           Int?
+  durationDays  Int                           @default(1)
+  startMinute   Int?
+  endMinute     Int?
+  note          String?                       @db.VarChar(500)
+
+  @@unique([destinationId, position])
+  @@map("destination_schedule_rule")
 }
 
 model OpeningDay {

@@ -216,6 +216,7 @@ export function applyPlanProgress(
   const prev = base.steps[part.step];
   const nextRow: PlanProgressRow = part.detail ? { state: part.state, detail: part.detail } : { state: part.state };
   const changed = prev.state !== nextRow.state || prev.detail !== nextRow.detail;
+  if (current && !changed) return current;
   return {
     steps: {
       ...base.steps,

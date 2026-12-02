@@ -10,6 +10,7 @@ import {
 export { OVERNIGHT_TOWN_CENTERS };
 import type { ExternalPlaceSuggestion, PlacesSearch } from "./tripsage-places";
 import { EARLY_DAY_END_MINUTE, suggestionSchema, type TimelineSuggestion } from "./tripsage-timeline";
+import { onCrawlerCacheInvalidated } from "../crawler/crawler-cache";
 
 /**
  * Nearby activity suggestions (ADR-45): after a plan is built the server looks up places to visit or play near each
@@ -156,6 +157,12 @@ export function resolveEveningAnchorPoint(input: {
 /** shortcut: per-instance memory cache of lookups (keyed by rounded point and kind); upgrade to a shared cache if instances multiply. */
 const cache = new Map<string, { at: number; places: ExternalPlaceSuggestion[] }>();
 
+onCrawlerCacheInvalidated(kind => {
+  if (!kind || kind === "DINING" || kind === "ACTIVITIES" || kind === "LODGING") {
+    cache.clear();
+  }
+});
+
 const norm = (value: string) => value.normalize("NFC").toLocaleLowerCase("vi").replace(/\s+/gu, " ").trim();
 
 /** Anchors in plan order: every stop first (`dN-visit-K`), then free afternoons (`dN-free`), then each night (`dN-overnight`, anchored by lodging → town center → last stop). */
@@ -237,16 +244,25 @@ export async function nearbyActivitySuggestions(input: {
   onEveningDiagnostics?: (details: EveningAnchorDiagnostic[]) => void;
 }): Promise<TimelineSuggestion[]> {
   const now = input.now ?? Date.now;
-  const excluded = input.stopNames.map(name => norm(cleanPlaceDisplayName(name) || name)).filter(Boolean);
+  const excluded = input.stopNames
+    .map(name => {
+      const folded = norm(cleanPlaceDisplayName(name) || name);
+      return { folded, tokens: new Set(folded.split(/\s+/u).filter(t => t.length >= 2)) };
+    })
+    .filter(item => Boolean(item.folded));
   const isStop = (name: string) => {
     const n = norm(cleanPlaceDisplayName(name) || name);
     if (!n) return true;
     const isFoodOrEveningVenue = VENUE_PREFIX_PATTERN.test(n);
-    return excluded.some(stop => {
+    const nTokens = n.split(/\s+/u).filter(t => t.length >= 2);
+    return excluded.some(({ folded: stop, tokens: stopTokens }) => {
       if (n === stop) return true;
       if (stop.includes(n) && n.length >= 4) return true;
       // Do not drop cafes/restaurants/night markets whose name contains a town/stop name (e.g. "Chợ đêm Phố cổ Đồng Văn").
       if (!isFoodOrEveningVenue && n.includes(stop)) return true;
+      // Catch abbreviated catalog duplicates such as "Di tích Căng Bắc Mê" vs "Di tích lịch sử Căng Bắc Mê".
+      if (!isFoodOrEveningVenue && nTokens.length >= 2 && nTokens.every(token => stopTokens.has(token))) return true;
+      if (!isFoodOrEveningVenue && stopTokens.size >= 2 && [...stopTokens].every(token => nTokens.includes(token))) return true;
       return false;
     });
   };

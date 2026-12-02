@@ -29,8 +29,10 @@ const nextConfig: NextConfig = {
     agentUpgrade: "security",
     reactDebugChannel: false,
     // Match the bounded compiler pool on Windows instead of spawning one page
-    // worker per CPU on memory-constrained developer machines.
-    ...(process.platform === "win32" ? { cpus: 2 } : {}),
+    // worker per CPU on memory-constrained developer machines, and avoid
+    // Turbopack's persistent dev disk cache serving stale Prisma Client chunks
+    // or looping HMR hash-mismatch reloads after `prisma generate`.
+    ...(process.platform === "win32" ? { cpus: 2, turbopackFileSystemCacheForDev: false } : {}),
   },
 };
 

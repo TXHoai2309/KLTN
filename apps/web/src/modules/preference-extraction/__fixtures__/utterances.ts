@@ -66,10 +66,10 @@ const nearLimitText = `Đi xe máy 3 ngày ${"x".repeat(1000 - [..."Đi xe máy 
 /** Synthetic, non-identifying Vietnamese utterances for deterministic tests and opt-in evaluation. */
 export const preferenceUtterances: readonly PreferenceUtteranceFixture[] = [
   fixture("full-01", "Ngày 20/12/2026 đi xe máy 3 ngày một mình, thích thiên nhiên và ẩm thực, đi thong thả, hạn chế đi bộ xa.", ["FULL", "MOBILITY"], {
-    startDate: extracted("2026-12-20"), durationDays: extracted(3), transport: extracted("MOTORCYCLE"), companions: extracted({ type: "SOLO", groupSize: 1 }), interests: extracted(["NATURE", "FOOD"]), pace: extracted("RELAXED"), mobilityConstraints: extracted({ flags: ["AVOID_LONG_WALKING"], note: null }),
+    startDate: extracted("2026-12-20"), durationDays: extracted(3), transport: extracted("MOTORCYCLE"), companions: extracted({ type: "SOLO", groupSize: 1 }), interests: extracted(["NATURE"]), pace: extracted("RELAXED"), mobilityConstraints: extracted({ flags: ["AVOID_LONG_WALKING"], note: null }),
   }, "Đầy đủ, ngày tuyệt đối và giá trị chuẩn.") ,
   fixture("full-02", "15/11/2026 di xe may 2n1d voi nhom ban 4 nguoi, thich chup anh va an uong, chill.", ["FULL", "NOISE"], {
-    startDate: extracted("2026-11-15"), durationDays: extracted(2), transport: extracted("MOTORCYCLE"), companions: extracted({ type: "FRIENDS", groupSize: 4 }), interests: extracted(["PHOTOGRAPHY", "FOOD"]), pace: extracted("RELAXED"),
+    startDate: extracted("2026-11-15"), durationDays: extracted(2), transport: extracted("MOTORCYCLE"), companions: extracted({ type: "FRIENDS", groupSize: 4 }), interests: unsupported(), pace: extracted("RELAXED"),
   }, "Không dấu, viết liền 2n1d và tiếng lóng.") ,
   fixture("full-03", "Ngày 20 tháng 12 năm 2026, đi ô tô 7 ngày cùng gia đình 4 người, thích văn hóa lịch sử, nhịp độ vừa phải.", ["FULL", "COMPANIONS", "PACE_INTERESTS"], {
     startDate: extracted("2026-12-20"), durationDays: extracted(7), transport: extracted("CAR"), companions: extracted({ type: "FAMILY", groupSize: 4 }), interests: extracted(["CULTURE_HISTORY"]), pace: extracted("MODERATE"),
@@ -80,7 +80,7 @@ export const preferenceUtterances: readonly PreferenceUtteranceFixture[] = [
 
   fixture("missing-01", "Mình muốn đi ba ngày rồi nghỉ ngơi.", ["MISSING"], { durationDays: extracted(3), pace: extracted("RELAXED") }, "Chỉ có thời lượng và nhịp độ.") ,
   fixture("missing-02", "Đi ô tô quanh Hà Giang, chưa biết mấy ngày.", ["MISSING"], { transport: extracted("CAR") }, "Chỉ có phương tiện.") ,
-  fixture("missing-03", "Mình thích chụp ảnh và ngắm thiên nhiên.", ["MISSING", "PACE_INTERESTS"], { interests: extracted(["NATURE", "PHOTOGRAPHY"]) }, "Chỉ có sở thích.") ,
+  fixture("missing-03", "Mình thích chụp ảnh và ngắm thiên nhiên.", ["MISSING", "PACE_INTERESTS"], { interests: extracted(["NATURE"]) }, "Chỉ có sở thích.") ,
   fixture("missing-04", "Muốn đi Hà Giang chơi, bạn gợi ý giúp nhé.", ["MISSING"], {}, "Không có dữ liệu định lượng để trích xuất.") ,
 
   fixture("ambiguous-01", "Mình đi xe, khoảng vài ngày.", ["AMBIGUOUS"], { transport: ambiguous(), durationDays: ambiguous() }, "Xe không rõ loại; thời lượng không cụ thể.") ,
@@ -111,10 +111,10 @@ export const preferenceUtterances: readonly PreferenceUtteranceFixture[] = [
   fixture("pace-01", "Đi xe máy 3 ngày, chill và nghỉ ngơi, thích thiên nhiên.", ["PACE_INTERESTS"], { durationDays: extracted(3), transport: extracted("MOTORCYCLE"), pace: extracted("RELAXED"), interests: extracted(["NATURE", "RELAXATION"]) }, "Chill map RELAXED.") ,
   fixture("pace-02", "Ô tô 2 ngày, muốn đi thật nhiều điểm, ưu tiên phiêu lưu.", ["PACE_INTERESTS"], { durationDays: extracted(2), transport: extracted("CAR"), pace: extracted("PACKED"), interests: extracted(["ADVENTURE"]) }, "Nhiều điểm map PACKED.") ,
   fixture("pace-03", "Xe máy 3 ngày, quan tâm văn hóa lịch sử và bản làng.", ["PACE_INTERESTS"], { durationDays: extracted(3), transport: extracted("MOTORCYCLE"), interests: extracted(["CULTURE_HISTORY", "ETHNIC_VILLAGES"]) }, "Hai nhóm sở thích văn hóa.") ,
-  fixture("pace-04", "Ô tô 4 ngày, muốn ăn uống và chụp ảnh, có sở thích ngoài danh sách là ngắm sao.", ["PACE_INTERESTS"], { durationDays: extracted(4), transport: extracted("CAR"), interests: extracted(["PHOTOGRAPHY", "FOOD"]) }, "Ngoài taxonomy không được bịa enum.") ,
+  fixture("pace-04", "Ô tô 4 ngày, muốn ăn uống và chụp ảnh, có sở thích ngoài danh sách là ngắm sao.", ["PACE_INTERESTS"], { durationDays: extracted(4), transport: extracted("CAR"), interests: unsupported() }, "Ngoài taxonomy không được bịa enum.") ,
 
   fixture("noise-01", "ĐI XE MÁY 3 NGÀY!!! 😄 thích THIÊN NHIÊN.", ["NOISE"], { durationDays: extracted(3), transport: extracted("MOTORCYCLE"), interests: extracted(["NATURE"]) }, "Viết hoa và emoji.") ,
-  fixture("noise-02", "di xe may 3 ngay\nwith friends, thích food và photo.", ["NOISE"], { durationDays: extracted(3), transport: extracted("MOTORCYCLE"), interests: extracted(["PHOTOGRAPHY", "FOOD"]), companions: ambiguous() }, "Xuống dòng và English xen kẽ.") ,
+  fixture("noise-02", "di xe may 3 ngay\nwith friends, thích food và photo.", ["NOISE"], { durationDays: extracted(3), transport: extracted("MOTORCYCLE"), interests: unsupported(), companions: ambiguous() }, "Xuống dòng và English xen kẽ.") ,
   fixture("noise-03", "Đi xe máyy 3 ngàyy bằng ôtô? thích thiên nhien.", ["NOISE", "AMBIGUOUS"], { durationDays: extracted(3), transport: ambiguous(), interests: extracted(["NATURE"]) }, "Lỗi chính tả gây mơ hồ phương tiện.") ,
   fixture("noise-04", nearLimitText, ["NOISE"], { durationDays: extracted(3), transport: extracted("MOTORCYCLE") }, "Đúng 1000 code point; không cắt âm thầm.") ,
 

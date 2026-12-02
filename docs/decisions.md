@@ -1611,6 +1611,96 @@ Production testing surfaced seven tightly coupled flaws:
 - SerpApi airport route verification on `/trips/suggested/[slug]` uses a bounded server-side cache keyed by `(originAirport, date)` so changing group size or vehicle does not re-query SerpApi.
 - Existing tests asserting separate `Ngày đi / Ngày về` tabs, `00:00` zero-filled clock behavior, or 2-option-only `WayToHaGiang` must be updated alongside new regression tests.
 
+## ADR-67 — Two-stage hybrid itinerary optimization, in-trip Bitmask DP rescheduling, and PostGIS spatial indexing (2026-12-02)
+
+- **Status:** Accepted by the owner (2026-12-02, `/grill-with-docs` rounds Q1–Q13; spec at [hybrid-itinerary-optimizer-spec.md](specs/hybrid-itinerary-optimizer-spec.md)). Extends ADR-55 and ADR-62.
+## ADR-67 — In-trip safety alerts, notification center, opt-in group live location, beacons, and group chat media (2026-12-02)
+
+- **Status:** Accepted at design level by the owner (`Q1–Q19` grill, 2026-12-02). Spec: [in-trip-safety-notifications-and-live-group-spec.md](specs/in-trip-safety-notifications-and-live-group-spec.md). Amends `ADR-23` / `product-spec.md` Travel Companions chat (text-only exclusion) and grants a scoped opt-in exception to the no-persisted-GPS rule for active companion groups only. Implementation pending coding authorization.
+- **Date:** 2026-12-02
+
+### Context
+
+The existing planning pipeline orders stops purely by distance (2-opt/Or-opt), partitions a fixed 1D chain across days (DP), pushes visits as early as possible, and resolves overtime violations primarily by destructive stop deletion or visit trimming. As a result, time-windowed attractions (such as Sunday-only Đồng Văn and Mèo Vạc markets), mountain-pass daylight safety (`isMountainPass`), peak seasonal months (`bestMonths`), editorial best visit windows (`bestVisitTime`), forecast weather, and budget caps (`budgetCap`) are disconnected from route optimization. Furthermore, in-trip replanning lets the language model guess `startTime` values, multi-round overtime repair re-requests unchanged legs from external routing providers, and PostGIS is enabled in PostgreSQL without any spatial column, index, or query.
+
+### Decision
+
+1. **One unified server optimization core fed by two screen-appropriate seed selectors:** Conversational planning uses the language model as a semantic seed selector (qualitative preferences), while form planning uses deterministic seed selection (structured filters, zero token cost). Both feed a single deterministic server engine (`HaGiang-HybridOpt`) implementing a two-stage optimization architecture inspired by Google Research (06/2025):
+   - **Stage 1 — Exact Single-Day Time-Windowed Bitmask DP:** Solves optimal per-day ordering and timing for up to 8 stops per day using two-label Pareto dominance (earliest finish vs. highest quality score) with memoized per-day caching, enforcing opening hours, calibrated mountain driving times, roadside rest, scenic buffers, flexible lunch, and day windows while scoring daylight safety on mountain passes, seasonal fit, best visit windows, and weather.
+   - **Stage 2 — Multi-Day Weighted Set Packing Local Search with Substitute Pool:** Iteratively improves the whole trip within a strict local-computation budget using `InterDayRelocate`, `InterDaySwap`, `SubstituteReplace`, value-per-minute filling, and visit stretching. All substitutions are server-owned and may only replace non-required, unlocked stops (never replacing a `Required stop`, `Locked day` stop, or `Night-area preference` anchor).
+2. **Three-tier lexicographic objective preserving Validator boundaries:**
+   - *Tier 1 (Hard feasibility, `-1,000,000`/violation):* Opening hours, minimum duration, travel/rest reachability, no overlaps/duplicates, required stops — verified independently by the unchanged three-valued Constraint Validator (`PASS / VIOLATION / INSUFFICIENT_DATA`).
+   - *Tier 2 (Heavy soft safety/weather/budget penalties, `-10,000` to `-5,000`):* Mountain passes after sunset, severe weather on outdoor stops, and route-attributable budget overrun (`budgetCap` reduces ticket and fuel-detour costs without silently downgrading user-selected lodging/meal/rental tiers). Guarantees the optimizer always avoids these hazards whenever a feasible alternative exists, while keeping trips saveable with explicit advisories when unavoidable (preserving `GLOSSARY.md` boundaries).
+   - *Tier 3 (Quality & efficiency, `±10` to `±500`):* Interest fit, similarity to initial seed, seasonal months, best visit window, travel time, overnight-town proximity, and afternoon balance.
+3. **Required-stop honesty & bounded real-route repair:** If a required stop is closed on every trip day (e.g., Sunday market on a Tue–Thu trip), the optimizer keeps it so the Validator reports `CLOSED` honestly instead of silently dropping or substituting it. A request-scoped memoized route provider caches `VERIFIED` legs across planning and repair rounds; when real road routes diverge significantly from estimates, one bounded Stage 2 re-optimization runs before falling back to overtime pruning.
+4. **In-trip Stage 1 Bitmask DP with DP-derived drop options:** During `In-trip day rescheduling` with a current location, Stage 1 Bitmask DP deterministically orders and computes `startMinute` for all remaining non-elapsed visits today (preserving `Elapsed visit` immutability, explicit `CHANGE_TIME` pins, and `mandatoryEndpoint` last `<= deadline`). When not all remaining stops fit before the deadline, the system never auto-deletes visits from the saved itinerary; instead it reads maximal feasible sub-masks directly from the already-computed DP table as `DP drop option` suggestions for the traveler to choose.
+5. **PostGIS spatial indexing via trigger-synced geography column:** Add a `geography(Point, 4326)` column on `destination`, backfilled and kept synchronized via a `BEFORE INSERT OR UPDATE OF latitude, longitude` trigger with a `GIST` index (applied to Development only; Production remains manual). Use `ST_DWithin` (25 km default radius, top 12 ordered by KNN `<->`, falling back to full visible catalog when sparse) for Stage 2 substitute pools and in-trip nearby candidate ranking, with automatic offline Haversine fallback when no database is attached.
+6. **Observability boundary:** Surface detailed optimization traces (initial/final score, accepted moves, DP states, latency ms, PostGIS/cache usage) in Admin AI Tool Trace and structured server logs; keep traveler-facing chat prose natural and free of internal algorithmic jargon.
+
+### Alternatives
+
+- External Python MILP / CP-SAT / Z3 SMT solver service: rejected because it adds cross-runtime deployment complexity, latency overhead, and weakens the demonstration of self-authored combinatorial algorithms in the core TypeScript stack.
+- Making weather, mountain-pass sunset, or estimated budget hard Validator save blockers: rejected because forecasts are probabilistic and cost tables are estimates; blocking saves during province-wide rain or tight estimates would create dead-end UX and conflict with `GLOSSARY.md`.
+- PostgreSQL `GENERATED ALWAYS` column for PostGIS `geography`: rejected in favor of a `BEFORE INSERT OR UPDATE` trigger to avoid PostGIS cast-immutability caveats across PostgreSQL/Neon versions while still requiring zero CRUD code changes.
+- Auto-deleting unreachable in-trip visits: rejected to protect saved-itinerary ownership; surfacing zero-cost `DP drop option` subsets from the DP table gives travelers fast recovery without silent deletion.
+
+### Consequences
+
+- Adds one additive Prisma migration (`destination.location` + sync trigger + `GIST` index) for Neon Development; Production migration remains a separate manual promotion step.
+- Keeps `plannerResultSchema`, `tripRequirementInputSchema`, Constraint Validator check groups, and Save re-validation contracts 100% backward-compatible.
+- Exposes an internal `optimizerMode` switch (`v1 | v2`) so Wave 2 (`HaGiang-TravelBench` ablation study per TravelPlanner `arXiv:2402.01622`) can benchmark `M0/M1/M2/M3` cleanly on the exact same codebase once live flows and UI are verified.
+The system already supports in-trip AI replanning for a solo owner (`/trips/[id]/in-trip`) and companion group itinerary reads + text-only chat (`/trip-companions/[id]/group`), but lacks:
+1. A unified in-app **Notification Center** so travelers learn immediately about itinerary edits, companion group events, upcoming departures, SOS alerts, rally points, and affected road hazards without manually polling every page.
+2. Community **Road safety alerts** for Hà Giang mountain passes and stops that match active/upcoming trips automatically and surface nearby rescue/repair/medical points.
+3. Live **in-trip group coordination** (opt-in live location sharing with straggler detection, temporary rally points, and one-tap SOS beacons) plus **unrestricted image & voice messages** throughout group chat using the existing Cloudinary integration.
+
+### Decision
+
+1. **Self-operating community `Road safety alert` (8 categories, no Admin pre-moderation, no auto-TTL, no GPS merging):**
+   - Any signed-in account (`TRAVELER` or `ADMIN` equally, no role-separated creation flow) may create a `Road safety alert` directly across **8 categories**: `LANDSLIDE` (sạt lở đất đá), `ACCIDENT` (tai nạn / sự cố chắn đường), `FOG` (sương mù dày), `ROADWORK` (sửa đường / thi công / tắc đường), `WEATHER_HAZARD` (mưa lớn / ngập / trơn trượt), `CLOSED` (đóng cửa / cấm đường tạm thời), `CONGESTION` (ùn tắc / quá tải cục bộ), and `OTHER` (khác — user-provided short title), with optional single-image attachment and rate limiting (`3 alerts / hour / account`).
+   - Alerts remain `ACTIVE` until explicitly marked resolved (**Alert resolution**): the author resolves immediately on toggle; other signed-in users resolve an alert once at least `2` distinct users mark it resolved; users may also confirm *"Still active"* to refresh its last-confirmed timestamp. Admin retains only an exception post-moderation *"Hide violation"* action for abuse/spam, not a pre-approval queue.
+   - Each report keeps its exact GPS coordinates as an independent record (never merging two distinct GPS points into one); grouping/filtering by alert category happens at the presentation/query layer.
+   - Active alerts display publicly (without leaking reporter emails/private fields), offer a one-tap *"Find nearby repair / medical / rescue"* lookup backed by the existing nearby-service seam, and automatically match `UPCOMING` (within `7` days) and `ONGOING` trips by matching `destinationId` or `<= 5 km` Haversine radius to emit advisory banners and notifications. Like weather (`ADR-36`), alerts are strictly advisory and never change Constraint Validator results or block saving.
+
+2. **Scoped opt-in `Group live location` (latest-point only, zero history):**
+   - Active members and the `Trip host` of a non-canceled, non-completed companion group (`UPCOMING` or `ONGOING`, regardless of `recruitmentOpen` or `WITHDRAWN` listing visibility) may opt in to share their current location with three duration presets: `1 hour`, `End of today (23:59 Asia/Ho_Chi_Minh)` *(default)*, or `End of trip`, plus immediate manual stop.
+   - Persistence stores at most **one latest coordinate row per `(publicationId, userId)`** (upsert overwrites the prior coordinate; no GPS history table or log is kept). Coordinates are deleted immediately on manual stop, expiry, member `LEFT`/`BANNED`, trip `COMPLETED`, or companion cancellation. Single-user in-trip AI location (`US-35`) retains its existing non-persisted rule.
+   - Freshness tiers (`< 5 min` active, `5–30 min` aging, `> 30 min` stale) are shown honestly. `Straggler alert` checks pairwise Haversine distance only among active sharers with fresh signals (`< 15 min`), triggering above `5 km` with a `15 min` notification cooldown.
+
+3. **Group `Rally point` & `SOS beacon`:**
+   - Any active member or `Trip host` of an `UPCOMING`/`ONGOING` non-canceled group may pin a `Rally point` (at most `1 ACTIVE` per group; creating a new one automatically closes the previous active rally point; closable by its author or `Trip host`) or raise an `SOS beacon` (at most `1 ACTIVE` per member, optional 1 image, closable by its author or `Trip host`, emitting high-priority notifications, a prominent red group banner/chat notice, Google Maps directions link, and nearby service lookup).
+   - Completing a trip (`COMPLETED`) or canceling the companion trip (`canceledAt != null`) automatically clears live locations and resolves active beacons.
+
+4. **Cloudinary `Group chat media` (free-flowing images + voice throughout chat, retained across `COMPLETED`):**
+   - Extend `Trip group conversation` beyond text-only so hosts and active members can freely send **images** (`1–4` images per message, `JPG/PNG/WebP`, `<= 4 MB` per uploaded file or client-compressed / signed Cloudinary upload respecting serverless request limits) and **browser-recorded voice notes** (`<= 120 s` / `2 min`, `<= 4 MB`, Cloudinary `resource_type: "video"` supporting `audio/webm` and `audio/mp4`) at any time across the conversation (independent of incidents or SOS).
+   - Preserving `product-spec.md`'s rule that *"Completion permits chat indefinitely"*, `COMPLETED` trips lock only GPS sharing, `Rally point`, and `SOS beacon` while **keeping text, image, and voice chat open**; only companion cancellation (`canceledAt != null`) or losing membership (`LEFT`/`BANNED`) locks chat and media uploads.
+
+5. **In-app `Notification Center` (Header dropdown, high-signal events only):**
+   - Header bell dropdown shows unread count and recent notifications (`30`-day window, mark-all-read, pagination) with `dedupeKey` deduplication and tab-visible polling.
+   - High-signal events only (itinerary updates, member join/leave/removal, `SOS`, `Rally point`, `Straggler alert`, matched `Road safety alert`, `24 h` upcoming trip reminder with Day 1 weather summary when available). Regular text/media chat messages do not trigger bell notifications and continue using the existing companion unread badge.
+
+### Alternatives
+
+- **Require Admin pre-approval and fixed TTL expiry for road alerts:** rejected by the owner; mountain hazards change rapidly, self-operating community resolution via an explicit *"Resolved"* toggle is simpler and more responsive, and Admin retains only abuse takedown.
+- **Limit road alerts to 6 generic types without accident/congestion or rescue links:** rejected by the owner; accidents and congestion are core mountain-pass hazards that naturally pair with nearby repair/medical lookups.
+- **Merge nearby road alerts within `<= 2 km` into one GPS pin:** rejected by the owner; two hazards separated by 1–2 km on a mountain pass are distinct physical risks and must retain their exact GPS locations, grouping only by category in the UI.
+- **Restrict image/voice sending to incident flows or lock group chat once `COMPLETED`:** rejected by the owner; travelers use images and voice notes freely throughout trip coordination and post-trip photo sharing, matching the existing completion-chat invariant.
+- **Send a bell notification for every group chat message:** rejected by the owner to prevent notification fatigue; existing companion unread counts remain the signal for routine chat.
+
+### Consequences
+
+- Requires additive Prisma migrations for `UserNotification`, `RoadSafetyAlert` (+ resolution/confirmation votes), `TripCompanionMemberLocation`, `TripCompanionBeacon`, and media attachment records/fields on `TripCompanionMessage`.
+- Existing `US-35` non-persisted-GPS audit tests remain valid for solo in-trip AI; new tests enforce latest-only storage and automatic deletion for `TripCompanionMemberLocation`.
+- Group media uploads reuse the server-side Cloudinary provider (extended for `resource_type: "video"` audio clips and respecting Vercel's `4.5 MB` serverless body ceiling) and follow the shared `SUCCESS` / `FAILED` / `UNKNOWN` idempotent write contract where applicable.
+- Delivery is split into two phases within one unified spec: Phase 1 (Notification Center + Self-operating Road Safety Alerts) and Phase 2 (Group Live Location + Rally Point & SOS + Cloudinary Image/Voice Group Chat).
+
+### Implementation & UX Refinements (2026-12-03, approved via `/grill-with-docs` Q1–Q4)
+
+- **Mandatory scene proof photos on Road Safety Alerts:** `POST /api/safety-alerts` requires a verified Cloudinary `imageUrl` (`KLTN/safety-alerts`) and `POST /api/safety-alerts/[id]/vote` with `kind: "RESOLVED"` requires `resolvedImageUrl` (persisted on `RoadSafetyAlert.resolvedImageUrl`, cleared on `REOPEN`); rate cap raised to `30/hour` (with `ADMIN` exempted) while preserving the injectable sliding-window check.
+- **Media-only group chat messages:** Dropped legacy Postgres check `trip_companion_message_text_check` so voice notes and captionless photos save cleanly with empty text (`20261202194500_companion_chat_allow_media_only_text`).
+- **Host 1-click entry into companion group:** On `/trips`, any trip with an active `publicationId` (both `HOST` and `MEMBER`) opens `/trip-companions/[publicationId]/group` directly on card click; `HOST` retains 1-click access to `Quản lý tuyển`, `Chỉnh sửa lịch gốc`, `Trợ lý trong chuyến`, and `Chi tiết chuyến gốc` in the group header and `/trips` overflow menu, while `/trips/[id]` swaps `Tìm bạn đồng hành` for `Vào nhóm đồng hành` once published.
+- **Slim editorial group workspace, pinned chat viewport & high-contrast voice waveform:** Replaced the tall companion hero billboard (breadcrumbs, ambient glow, SVG waves, 4 boxed KPI tiles) and redundant chat sub-header with a single-band editorial header + underline tabs aligned with `docs/design/traveler-ui-system.md`. The `Trò chuyện nhóm` tab locks to `100dvh - var(--header-height)` with a single internal scroll region and bottom-pinned composer. Voice notes render an interactive seekable 22-bar waveform with inverted high-contrast styling on own bubbles across light and dark modes.
+
 ## ADR-68 — CMS-managed role-based AI message quota across user-facing AI routes (2026-12-02)
 
 - **Status:** Accepted by the owner (`Q1–Q14` grill, 2026-12-02; simplified in `Q1–Q8` follow-up grill on 2026-12-02 to a 4-field per-user CMS card). Spec: [cms-ai-message-quota-spec.md](specs/cms-ai-message-quota-spec.md). Supersedes the hardcoded `100_000_000` Q&A ask ceilings in `qa-runtime.ts` / `qa-abuse.ts` and replaces the in-memory-only per-instance rate cap as the primary multi-hour quota authority for user-facing AI calls.
@@ -1736,6 +1826,56 @@ Google Routes API classifies `travelMode: "TWO_WHEELER"` (used for `MOTORCYCLE` 
 - Preserves existing `Constraint Validator` freshness on `saveTrip` and `applyEdit` (`US-32`), preserves `itinerary-map-model.ts` rendering of `STADIA_MAPS` geometries on Google Maps basemaps, and keeps `GOOGLE_MAPS` content blocked on Stadia basemaps.
 - Eliminates repeated upstream routing calls within a single planning/repair turn, reducing both Stadia credit consumption and latency.
 
+## ADR-71 — Destination "loại hình" becomes the five trip-form interests, many per destination (2026-12-02)
+
+Renumbered from branch-local ADR-70 to ADR-71 after merging `origin/master`'s ADR-70 (`MAPS.routingProvider`).
+
+### Context
+
+The owner removed "Chụp ảnh" (PHOTOGRAPHY) and "Ẩm thực" (FOOD) from the trip form's interests and asked that the remaining five (Thiên nhiên, Văn hóa - lịch sử, Bản làng dân tộc, Khám phá, Thư giãn) replace the Explore "loại hình" filter. The old taxonomy (`destination.category`, one free-text value such as "chợ phiên" or "thiên nhiên – điểm ngắm cảnh") allowed exactly one value per destination, while one place usually offers several experiences.
+
+### Decision
+
+1. Add `destination.interests DestinationInterest[]` (enum `NATURE | CULTURE_HISTORY | ETHNIC_VILLAGES | ADVENTURE | RELAXATION`). It is the source of truth for Explore filtering and Admin editing; Admin must pick at least one.
+2. Keep `destination.category` as a derived display label: the lowercase labels joined by ", " in canonical order (e.g. "thiên nhiên, khám phá"), written only by the V3 write path together with `interests`. Existing readers (cards, map popups, planner diversity, editorial layout, AI context) keep working without a schema-wide rename.
+3. The trip form offers `SELECTABLE_INTEREST_OPTIONS` (five). The AI paths are limited to the same five: preference extraction (prompt and verifier; a model that still returns PHOTOGRAPHY/FOOD has them dropped, never remapped, and a need naming only them is UNSUPPORTED), the TripSage `recordTripInfo` tool, the assistant-planning understanding schema and its interests question. `INTEREST_VALUES` still accepts PHOTOGRAPHY/FOOD only so already-saved trips and stored chat state keep parsing and showing their labels.
+4. Migration `20261202170000_destination_interests` maps the retired categories onto the new taxonomy and then applies a per-destination review of the current catalogue (by id; absent ids are no-ops).
+
+### Consequences
+
+- The planner's interest ranking (`interestScore`) matches the derived labels directly; PHOTOGRAPHY/FOOD needs now rank no destination higher.
+- The editorial layout heuristic checks villages before heritage; the timeline merges nature-only short stops into "Dừng chụp ảnh" in place of the retired "điểm ngắm cảnh" category.
+- The legacy non-V3 destination write path still accepts a free `category` and leaves `interests` empty.
+
+## ADR-72 — Structured visit timing for destinations: time-of-day windows and special calendar rules (2026-12-02)
+
+Renumbered from branch-local ADR-71 to ADR-72 after merging `origin/master`'s ADR-70 (`MAPS.routingProvider`).
+
+### Context
+
+The owner has per-destination guidance (a docx) with several good time-of-day windows, explicit "avoid" windows, every-N-days village markets and once-a-year lunar events. `bestVisitTime` is free text; the planner reads only its first range, and nothing could express avoid windows, multi-day cycles or lunar dates. The owner asked for the admin form and data now, and reserved the planner and assistant work for later (done separately, not in this change).
+
+### Decision
+
+1. Two child tables of `destination`, written whole-list by the V3 admin path (`timeWindows`, `scheduleRules`):
+   - `destination_time_window`: `kind BEST | AVOID`, `startMinute`/`endMinute` (end may be 1440), optional `months` (empty = all year), required `reason` (why this time is good or to be avoided; owner requirement). Windows that share a month may not overlap.
+   - `destination_schedule_rule`: `kind EVERY_N_DAYS | LUNAR_YEARLY | SOLAR_YEARLY`, `effect ONLY_OPEN | HIGHLIGHT`, `label`; cycles use `intervalDays` + `anchorDate` (one confirmed occurrence); yearly rules use `month` + `day` (lunar: UTC+7, non-leap month) + `durationDays`; optional start/end time and note.
+2. Weekly opening hours stay in `opening_day`; a market held on a fixed weekday is entered there, not as a rule.
+3. `bestVisitTime` and `visitNotes` remain free text for people and the assistant. This change does not touch the planner, optimizer, validator or any AI path; they keep reading what they read before.
+4. Hoài's `effortLevel` / `visitWindows` (bucket labels) columns on the dev database are not used by this form; "Mức vận động" is not part of it.
+
+### Consequences
+
+- Nothing computes lunar or cycle dates yet; whoever wires the planner must add a deterministic solar↔lunar conversion and treat a missing rule or anchor as missing data, not a pass.
+- Migration `20261202180000_destination_visit_timing` is additive; `20261202190000_time_window_reason_required` makes `reason` NOT NULL (all dev rows already had one).
+- Dev data: a first, non-destructive pass filled only empty fields. The owner then ruled that most existing values were placeholders and that the docx wins, so a second pass rewrote 36 docx destinations (opening hours, durations, ticket text, best-visit text, notes, windows, rules). Data rules used:
+  - a BEST window must sit inside an opening interval; a docx window that starts before opening is clipped to the opening time, or dropped when the remainder serves a different audience (Thôn Tha's overnight-guest morning);
+  - an AVOID window is written only where the docx gives a time and only drawbacks for it;
+  - open-ended docx times ("trước 8:30", "sau 15:00") are not turned into windows; they stay in `bestVisitTime`;
+  - when the docx gives two opening times, the first stated one is used and the other is kept in the notes;
+  - a once-a-year event (Khâu Vai) is CLOSED every weekday and opens only through its ONLY_OPEN lunar rule;
+  - `ticketVerification` is unchanged; docx prices are written as "tham khảo".
+- A revised docx ("bản (1)") rewrote Núi Cấm for the TP. Hà Giang mountain (the first version described the An Giang one, so it had been skipped), added Tây Côn Lĩnh, and confirmed that 2026-12-02 is a Phố Cáo market day (Thìn/Tuất days, busy about 05:00–09:00). A third pass applied these three records with the same checks. Each update bumps `contentRevision`, invalidating cached travel times for these destinations.
 ## ADR-71 — OpenStreetMap Overpass Enrichment, Deterministic Auto-Geocoding & Persisted Map URLs for Crawled Places (2026-12-03)
 
 - **Status:** Accepted by the owner (`Q1–Q7` via `/grill-with-docs`, 2026-12-03). Extends `ADR-69` without changing `Constraint Validator` or `Scheduled visit` invariants. Terms recorded in [GLOSSARY.md](../GLOSSARY.md).
@@ -1772,3 +1912,37 @@ Crawled place catalogs (`LODGING`, `DINING`, `ACTIVITIES`, `RENTALS`) relied sol
 - Requires one additive Prisma migration (`crawler_geocode_cache`) and one-time backfill across the 4 place domains (`LODGING`, `DINING`, `ACTIVITIES`, `RENTALS`).
 - Dramatically expands Hà Giang coverage across all 10 clusters (eliminating empty clusters like Bắc Mê dining) with 0 paid Google API calls and 0 runtime geocoding during user chat.
 - Unpriced OSM items supplement geographic coverage while priced blog records keep ranking priority on traveler cards.
+
+## ADR-72 — Google Places Text Search Pro Pin Resolution, Catalog Junk Filtering & Admin Map Pin Overrides (2026-12-03)
+
+- **Status:** Accepted by the owner (2026-12-03). Extends `ADR-71` without changing `Constraint Validator`, `Scheduled visit`, or Stadia basemap separation invariants. Terms recorded in [GLOSSARY.md](../GLOSSARY.md).
+- **Date:** 2026-12-03
+
+### Context
+
+Live Admin inspection after `ADR-71` surfaced two remaining UX gaps:
+1. OpenStreetMap POIs in rural Hà Giang can drift 100–550m from official Google Maps pins (e.g., `Má Lé Homestay`), and search-by-text URLs (`?api=1&query=Name, Address`) open multi-result lists instead of a single canonical place card.
+2. Some fallback URLs returned empty Google Maps searches because verbose legacy administrative chains (`Tổ/Thôn/Xã/Huyện/Hà Giang`) clashed with Google Maps' 2025/2026 provincial merger (`Hà Giang` → `Tuyên Quang`), and a handful of editorial blog headings / spam OSM nodes slipped into the crawled catalogs.
+
+### Decision
+
+1. **Google Places API (New) Text Search Pro (`GOOGLE_PLACES`) as top automatic pin layer (within 5,000 free req/month):**
+   - Query `POST https://places.googleapis.com/v1/places:searchText` server-side using existing `GOOGLE_MAPS_API_KEY` with Pro-tier FieldMask (`places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.types`), bounded strictly by cluster `locationRestriction.rectangle` (eliminating provincial name clashes between `Hà Giang` and `Tuyên Quang`).
+   - Apply the 4-layer Sanity Gate (Hà Giang bbox, non-administrative concrete POI, cluster/OSM proximity check, distinctive name-token ranking that penalizes individual Booking.com room sub-listings).
+   - Store `googlePlaceId` and canonical `https://www.google.com/maps/search/?api=1&query=<Name>&query_place_id=<googlePlaceId>` permanently in snapshots and `crawler_geocode_cache` (indefinitely cacheable per Google Maps Platform Terms of Service). Enforce a 30-day TTL for Google-sourced `latitude`/`longitude` in `crawler_geocode_cache` (ToS Section 3.2.3b), cap web/Cron live Google lookups to **40 items/run** (0 runtime calls during user chat), and fall back to OSM/Stadia/Nominatim when no key is set or quota is deferred.
+
+2. **Catalog junk filtering & zero-empty fallback URLs:**
+   - Reject listicle blog headings (`Những Homestay... 2020`, `Đặc sản... nổi tiếng`), strip editorial taglines after `–`, and drop spam OSM nodes (`1 cave ngay đg`, `100 year old tree`) across parsers and `osm-overpass.ts`.
+   - Tighten `matchLocalOsmPoi` so commune/village names alone cannot cross-match neighboring homestays.
+   - When Google Places confirms no listing exists under that name yet precise OSM/Stadia/HTML coordinates exist, build `https://www.google.com/maps/search/?api=1&query=<lat>,<lng>` so clicking `Maps ↗` always lands on the exact spot instead of returning zero results; for `CLUSTER_FALLBACK` items, use a concise `<CleanName>, <ClusterName>` query.
+
+3. **Persistent `Admin map pin override` (`crawler_item_override`):**
+   - Add Prisma table `crawler_item_override` keyed by `(kind, itemKey)` storing Admin-pasted `googleMapsUrl`, optional `googlePlaceId`, `latitude`, `longitude`, and `note`.
+   - Server-side `PUT/DELETE /api/admin/crawler/overrides` safely resolves `maps.app.goo.gl` / `goo.gl/maps` redirects (strict Google host allowlist, SSRF-safe) and auto-extracts `!3d...!4d...` / `@lat,lng` coordinates inside the Hà Giang bbox.
+   - Overrides apply immediately at read time (`readActiveCatalog` + `getSnapshotInspection` with instant `invalidateCrawlerCache`) and survive all future crawls as highest-priority `coordinateSource = "ADMIN_PIN"`.
+
+### Consequences
+
+- Requires one additive Prisma migration (`crawler_geocode_cache` columns `googlePlaceId`/`googleMapsUrl` + `crawler_item_override` table).
+- Stays at `$0` under Google Places Text Search Pro's 5,000 free monthly requests (~700 items ≈ 14% of one month's free cap for initial backfill, near-zero ongoing Cron cost thanks to DB cache).
+- Preserves all `ADR-69` / `ADR-71` invariants (`Crawled reference item`s never enter `Constraint Validator` or `ItineraryMap`).

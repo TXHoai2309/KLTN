@@ -1,6 +1,11 @@
 import { decodeHtmlEntities, stripHtmlToText } from "../transit-crawler/html-parser";
 import { foldVietnamese } from "../transit-crawler/vi-transit-parser";
-import { buildCrawledGoogleMapsUrl, extractGoogleMapsFromHtml } from "./crawler-geocoder";
+import {
+  buildCrawledGoogleMapsUrl,
+  extractGoogleMapsFromHtml,
+  isJunkCrawledPlaceName,
+  stripEditorialTagline,
+} from "./crawler-geocoder";
 import { extractOpeningHours } from "./dining-parser";
 import { resolveClusterAndCoords, type HaGiangClusterId } from "./ha-giang-clusters";
 import {
@@ -195,14 +200,17 @@ function canonicalizeSpotName(decoded: string): string {
 }
 
 function cleanSpotName(rawTitle: string): string | null {
-  const decoded = decodeHtmlEntities(stripHtmlToText(rawTitle))
-    .replace(/^\d+\s*[.)\-–:]\s*/u, "")
-    .replace(/\s*[-–—|:]\s*(?:địa\s*điểm|top\s+\d+|check[\s-]*in|điểm\s+du\s+lịch|vẻ\s+đẹp|khám\s+phá|trải\s+nghiệm|hướng\s+dẫn|nét\s+văn\s+hóa).*$/iu, "")
-    .replace(/\s+/gu, " ")
-    .trim();
+  const decoded = stripEditorialTagline(
+    decodeHtmlEntities(stripHtmlToText(rawTitle))
+      .replace(/^\d+\s*[.)\-–:]\s*/u, "")
+      .replace(/\s*[-–—|:]\s*(?:địa\s*điểm|top\s+\d+|check[\s-]*in|điểm\s+du\s+lịch|vẻ\s+đẹp|khám\s+phá|trải\s+nghiệm|hướng\s+dẫn|nét\s+văn\s+hóa).*$/iu, "")
+      .replace(/\s+/gu, " ")
+      .trim(),
+  );
   if (decoded.length < 4 || decoded.length > 85) return null;
   if (decoded.includes("?")) return null;
   if (decoded.split(" ").length > 11) return null;
+  if (isJunkCrawledPlaceName(decoded)) return null;
   const folded = foldVietnamese(decoded);
   if (
     NOISE_HEADING_RE.test(folded)

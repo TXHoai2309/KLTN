@@ -4,6 +4,7 @@ import { ENV } from "../../env.server";
 import { routingRegistry } from "../destination/destination-routing-registry";
 import { retrievePlannerCandidates } from "../trip-planner/planner-candidates";
 import { loadDestinationTravelTimeLookup } from "../trip-planner/destination-travel-cache";
+import { createPostGisNearbyLookup } from "../destination/destination-spatial";
 import { createRuntimeRouting } from "../map/runtime-routing";
 import { createSnapshotFuelPriceLookup, type FuelPriceLookup } from "./tripsage-fuel-price";
 import { getServerCrawlerStore } from "../crawler/crawler-server";
@@ -46,6 +47,7 @@ export function tripsagePlanningRuntime(): TripsagePlanningDeps {
     candidates: () => retrievePlannerCandidates(db, undefined, registry.excludedIds),
     routes: createRuntimeRouting().routes,
     travelLookup: (transport, list) => loadDestinationTravelTimeLookup(db, list, transport),
+    nearbyLookup: pool => createPostGisNearbyLookup(db, pool),
     now: () => new Date(),
   };
 }
@@ -123,3 +125,6 @@ export function tripsageHotelRuntime(): HotelLookup {
 
 /** Owner-scoped saved-trip reads for the chat's listMyTrips / getMyTrip tools. */
 export const tripsageTripReadRuntime = () => tripReadDependencies;
+
+/** Active Neon crawled catalog store for live prompt transport tables and `lookupTravelLogistics` (ADR-69). */
+export const tripsageCrawlerStoreRuntime = () => getServerCrawlerStore();

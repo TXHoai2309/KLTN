@@ -34,7 +34,7 @@ import { formatVietnameseDate } from "@/lib/date-only";
 
 import {
   COMPANION_OPTIONS,
-  INTEREST_OPTIONS,
+  SELECTABLE_INTEREST_OPTIONS,
   MOBILITY_CONSTRAINT_OPTIONS,
   PACE_OPTIONS,
   TRANSPORT_OPTIONS,
@@ -557,7 +557,7 @@ export function InterestsEditor({
       </legend>
       <p className="trip-help">Chọn những trải nghiệm bạn quan tâm. Bạn có thể để trống và bổ sung sau.</p>
       <div className="trip-choice-grid trip-choice-grid-interests">
-        {INTEREST_OPTIONS.map((option, index) => {
+        {SELECTABLE_INTEREST_OPTIONS.map((option, index) => {
           const isSelected = value.includes(option.value);
           const Icon = INTEREST_ICONS[option.value] ?? Compass;
           return (

@@ -10,6 +10,7 @@ import { journeyVisitFingerprint } from "../trip-origin/journey-saved-contract";
 import { AppError } from "../../server/http/app-error";
 import { executeIdempotentWrite, preflightIdempotentReplay } from "../../server/http/idempotency";
 import { visibleDestinationWhere } from "../destination/destination-eligibility";
+import { destinationScheduleRulesSelect } from "../destination/destination-visit-timing";
 import { tripRequirementInputSchema } from "../trip-requirement/trip-requirement-contract";
 import { assertStartDateForFinalConfirmation } from "../trip-requirement/trip-requirement-readiness";
 import type { TravelRoute } from "../trip-validation/stadia-route";
@@ -40,6 +41,7 @@ type CrawledLodgingPlace = { placeId: string; name: string; latitude: number; lo
 const destinationSelect = {
   id: true, area: true, latitude: true, longitude: true, minimumDurationMinutes: true,
   openingDays: { select: { dayOfWeek: true, status: true, intervals: { select: { opensAtMinute: true, closesAtMinute: true } } } },
+  scheduleRules: destinationScheduleRulesSelect,
 } satisfies Prisma.DestinationSelect;
 type CanonicalDestination = Prisma.DestinationGetPayload<{ select: typeof destinationSelect }>;
 
@@ -68,6 +70,7 @@ function toVisits(proposal: TripProposal, destinations: Map<string, CanonicalDes
       startMinute: visit.startMinute, plannedDurationMinutes: visit.plannedDurationMinutes,
       minimumDurationMinutes: effectiveMin,
       openingDays: destination.openingDays,
+      ...(destination.scheduleRules?.length ? { scheduleRules: destination.scheduleRules } : {}),
     };
   }));
 }

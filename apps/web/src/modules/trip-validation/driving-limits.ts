@@ -6,7 +6,7 @@ import type { TripValidation, ValidationAdvisory } from "./trip-validation";
  * Owner decision 2026-12-02 (second round): long or night driving is a yellow notice, never a block — travelers from far
  * away need long drives. Hours of driving per day above which the notice appears.
  */
-export const DAILY_DRIVING_ADVISE_HOURS: Record<TripRequirementInput["transport"], number> = { CAR: 8, MOTORCYCLE: 8 };
+export const DAILY_DRIVING_ADVISE_HOURS: Record<TripRequirementInput["transport"], number> = { CAR: 8, MOTORCYCLE: 6 };
 /** Night window 22:00–05:00, in minutes of the day. */
 export const NIGHT_START_MINUTE = 22 * 60;
 export const NIGHT_END_MINUTE = 5 * 60;

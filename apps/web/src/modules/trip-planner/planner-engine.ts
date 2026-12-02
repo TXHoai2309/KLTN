@@ -1,6 +1,7 @@
 import type { TripRequirementInput } from "../trip-requirement/trip-requirement-contract";
 import { weekdays } from "../destination/destination-contract";
 import { isDestinationEligibleForNewItinerary } from "../destination/destination-eligibility";
+import { resolveEffectiveOpeningForDate } from "../destination/destination-schedule-resolver";
 import type { PlannerCandidate } from "./planner-candidates";
 import { orderPlannerCandidates, pickPlannerStops } from "./planner-order";
 export { haversine } from "./planner-geography";
@@ -54,6 +55,83 @@ export function takesLunchAfter(
   }
   return false;
 }
+export type DayLunchPreference = {
+  lunchAfterDestinationId?: string;
+  lunchStartMinute?: number;
+};
+/** Resolves the effective lunch duration (minutes) for 0-based `dayIndex`, favoring per-day override over trip default. */
+export function dayLunchMinutes(
+  requirement: Pick<TripRequirementInput, "dayRhythm">,
+  dayIndex: number,
+): number {
+  const override = requirement.dayRhythm?.days?.find(item => item.day === dayIndex + 1);
+  return override?.lunchMinutes ?? requirement.dayRhythm?.lunchMinutes ?? LUNCH.minutes;
+}
+/** Resolves an optional traveler-stated lunch anchor or target start clock for 0-based `dayIndex`. */
+export function dayLunchPreference(
+  requirement: Pick<TripRequirementInput, "dayRhythm">,
+  dayIndex: number,
+): DayLunchPreference | null {
+  const override = requirement.dayRhythm?.days?.find(item => item.day === dayIndex + 1);
+  if (!override) return null;
+  if (override.lunchAfterDestinationId === undefined && override.lunchStartMinute === undefined) return null;
+  return {
+    ...(override.lunchAfterDestinationId !== undefined ? { lunchAfterDestinationId: override.lunchAfterDestinationId } : {}),
+    ...(override.lunchStartMinute !== undefined ? { lunchStartMinute: override.lunchStartMinute } : {}),
+  };
+}
+export type LunchStopDecision = { take: boolean; explicit: boolean };
+/**
+ * Shared lunch-placement decision used by both real-route scheduling (`schedulePlannerDays`) and
+ * Stage 1 Single-Day DP (`solveSingleDayDp`). When the traveler explicitly requested lunch after
+ * a specific stop or around a preferred clock, `explicit: true` tells callers to enforce the break
+ * against downstream constraints instead of silently dropping it.
+ */
+export function shouldTakeLunchAfterStop(input: {
+  currentStopId: string;
+  departureMinute: number | null;
+  nextDriveMinutes: number | null;
+  dayStopIds: readonly string[];
+  lunchPref: DayLunchPreference | null;
+  options?: TakesLunchOptions;
+}): LunchStopDecision {
+  const { currentStopId, departureMinute, nextDriveMinutes, dayStopIds, lunchPref, options } = input;
+  if (departureMinute === null) return { take: false, explicit: false };
+
+  if (lunchPref?.lunchAfterDestinationId) {
+    if (currentStopId === lunchPref.lunchAfterDestinationId) {
+      return { take: true, explicit: true };
+    }
+    // If the requested anchor stop is scheduled earlier in this day (not last), defer lunch until after that anchor.
+    const anchorIndex = dayStopIds.indexOf(lunchPref.lunchAfterDestinationId);
+    if (anchorIndex >= 0 && anchorIndex < dayStopIds.length - 1) {
+      return { take: false, explicit: false };
+    }
+  }
+
+  if (lunchPref?.lunchStartMinute !== undefined) {
+    const target = lunchPref.lunchStartMinute;
+    if (departureMinute >= target - 30) {
+      return { take: true, explicit: true };
+    }
+    if (nextDriveMinutes !== null && departureMinute + nextDriveMinutes > target + 15) {
+      return { take: true, explicit: true };
+    }
+    if (nextDriveMinutes !== null && options?.nextVisitMinutes != null) {
+      const projectedArrival = departureMinute + nextDriveMinutes + (options.nextScenicMinutes ?? 0);
+      const projectedEnd = projectedArrival + options.nextVisitMinutes;
+      if (projectedArrival <= target + 60 && projectedEnd > target + 30 && departureMinute >= target - 90) {
+        return { take: true, explicit: true };
+      }
+    }
+    return { take: false, explicit: false };
+  }
+
+  return {
+    take: takesLunchAfter(departureMinute, nextDriveMinutes, options),
+    explicit: false,
+  };
+}
 /** ADR-55: from Day 2, breakfast then travel at 07:30 (was 06:00). Visits still begin within the planning window. */
 export const MORNING_DEPARTURE_MINUTE = 450;
 /** Earliest a day's first drive can physically start; the Validator's bound, so plans saved under the 06:00 rule stay valid. */
@@ -102,7 +180,9 @@ export function dateForDay(startDate: string | null, index: number): string | nu
   return `${values.year}-${values.month}-${values.day}`;
 }
 export function weekdayOf(date: string) { return weekdays[(new Date(`${date}T12:00:00+07:00`).getUTCDay() + 6) % 7]; }
-export function openingFor(candidate: PlannerCandidate, date: string | null) { return date ? candidate.openingDays.find(day => day.dayOfWeek === weekdayOf(date)) : undefined; }
+export function openingFor(candidate: Pick<PlannerCandidate, "openingDays" | "scheduleRules">, date: string | null) {
+  return resolveEffectiveOpeningForDate(candidate.openingDays, candidate.scheduleRules, date) ?? undefined;
+}
 export function visitDuration(candidate: PlannerCandidate) {
   const suggested = candidate.suggestedDurationMinutes, minimum = candidate.minimumDurationMinutes;
   if ((suggested !== null && (!Number.isInteger(suggested) || suggested <= 0)) || (minimum !== null && (!Number.isInteger(minimum) || minimum <= 0))) return null;
@@ -192,8 +272,10 @@ export function schedulePlannerDays(requirement: TripRequirementInput, selected:
     const window = dayWindow(requirement, dayOffset + index);
     let cursor: number | null = timing?.starts.has(index + 1) ? timing.starts.get(index + 1)! : timing ? morningDepartureMinute(requirement, dayOffset + index) : window.startMinute;
     let lunched = false, lunchDidNotFit = false;
-    // ADR-42 §3: per-trip lunch length and latest visit end; defaults keep the owner-approved 60 min and 18:00.
-    const lunchMinutes = requirement.dayRhythm?.lunchMinutes ?? LUNCH.minutes;
+    // ADR-42 §3: per-day or per-trip lunch length and latest visit end; defaults keep the owner-approved 60 min and 18:00.
+    const lunchMinutes = dayLunchMinutes(requirement, dayOffset + index);
+    const lunchPref = dayLunchPreference(requirement, dayOffset + index);
+    const dayStopIds = candidates.map(c => c.id);
     const dayEnd = window.endMinute;
     const stops: PlannerStop[] = candidates.map((candidate, order) => {
       const inbound = routes.get(candidate.id) ?? null;
@@ -223,42 +305,65 @@ export function schedulePlannerDays(requirement: TripRequirementInput, selected:
       const nextDriveMin = nextDrive === null ? null : Math.ceil(nextDrive / 60);
       const nextDuration = nextCandidate ? visitDuration(nextCandidate) : null;
       const nextScenicMin = nextDrive !== null && timing ? scenicBufferMinutes(nextDrive, requirement) : 0;
-      const wantsLunchNow = timing && !lunched && nextCandidate !== null && takesLunchAfter(departure, nextDriveMin, {
-        nextVisitMinutes: nextDuration,
-        nextScenicMinutes: nextScenicMin,
-        isNextLastStop: order + 1 === candidates.length - 1,
-        allowLateExtended: true,
-      });
-      if (wantsLunchNow && departure !== null && nextCandidate !== null) {
-        let canShiftNext = true;
+      const lunchDecision =
+        (timing || lunchPref !== null) && !lunched && nextCandidate !== null
+          ? shouldTakeLunchAfterStop({
+            currentStopId: candidate.id,
+            departureMinute: departure,
+            nextDriveMinutes: nextDriveMin,
+            dayStopIds,
+            lunchPref,
+            options: {
+              nextVisitMinutes: nextDuration,
+              nextScenicMinutes: nextScenicMin,
+              isNextLastStop: order + 1 === candidates.length - 1,
+              allowLateExtended: true,
+            },
+          })
+          : { take: false, explicit: false };
+      if (lunchDecision.take && departure !== null && nextCandidate !== null) {
         const shiftedBase = departure + lunchMinutes;
-        const fixedNext = timing?.fixedArrivals?.get(nextCandidate.id);
-        if (fixedNext !== undefined) {
-          canShiftNext = nextInbound?.status === "VERIFIED"
-            ? fixedNext >= shiftedBase + (nextDriveMin ?? 0) + nextScenicMin + (timing?.restBefore.get(nextCandidate.id) ?? 0)
-            : false;
-        } else if (nextDuration !== null && nextInbound?.status === "VERIFIED") {
-          const nextRest = timing?.restBefore.get(nextCandidate.id) ?? 0;
-          const shiftedArr = Math.ceil(Math.max(window.startMinute, shiftedBase + (nextDriveMin ?? 0) + nextScenicMin + nextRest) / 5) * 5;
-          const nextHours = openingFor(nextCandidate, date);
-          if (nextHours?.status === "OPEN") {
-            canShiftNext = nextHours.intervals.some(iv => Math.max(shiftedArr, iv.opensAtMinute) + nextDuration <= Math.min(iv.closesAtMinute, dayEnd));
-          } else {
-            canShiftNext = shiftedArr + nextDuration <= dayEnd;
-          }
-        }
-        if (canShiftNext) {
+        if (lunchDecision.explicit) {
+          // Traveler explicitly requested lunch here: enforce the break so downstream opening-hour/day-end
+          // constraints are honestly checked and surfaced to the optimizer/repair loop.
           cursor = shiftedBase;
           lunched = true;
-        } else lunchDidNotFit = true;
+        } else {
+          let canShiftNext = true;
+          const fixedNext = timing?.fixedArrivals?.get(nextCandidate.id);
+          if (fixedNext !== undefined) {
+            canShiftNext = nextInbound?.status === "VERIFIED"
+              ? fixedNext >= shiftedBase + (nextDriveMin ?? 0) + nextScenicMin + (timing?.restBefore.get(nextCandidate.id) ?? 0)
+              : false;
+          } else if (nextDuration !== null && nextInbound?.status === "VERIFIED") {
+            const nextRest = timing?.restBefore.get(nextCandidate.id) ?? 0;
+            const shiftedArr = Math.ceil(Math.max(window.startMinute, shiftedBase + (nextDriveMin ?? 0) + nextScenicMin + nextRest) / 5) * 5;
+            const nextHours = openingFor(nextCandidate, date);
+            if (nextHours?.status === "OPEN") {
+              canShiftNext = nextHours.intervals.some(iv => Math.max(shiftedArr, iv.opensAtMinute) + nextDuration <= Math.min(iv.closesAtMinute, dayEnd));
+            } else {
+              canShiftNext = shiftedArr + nextDuration <= dayEnd;
+            }
+          }
+          if (canShiftNext) {
+            cursor = shiftedBase;
+            lunched = true;
+          } else {
+            lunchDidNotFit = true;
+          }
+        }
       }
       const { id, name, description, area, address, category, latitude, longitude, image } = candidate;
-      return { order: order + 1, destination: { id, name, description, area, address, category, latitude, longitude, image, ...(candidate.external ? { external: true as const } : {}) }, arrivalMinute: arrival,
-        departureMinute: departure, visitDurationMinutes: duration, ...(candidate.userChosenDuration ? { userChosenDuration: true as const } : {}), scheduleState: state, inbound, validationStatus: "INSUFFICIENT_DATA" };
+      return {
+        order: order + 1, destination: { id, name, description, area, address, category, latitude, longitude, image, ...(candidate.external ? { external: true as const } : {}) }, arrivalMinute: arrival,
+        departureMinute: departure, visitDurationMinutes: duration, ...(candidate.userChosenDuration ? { userChosenDuration: true as const } : {}), scheduleState: state, inbound, validationStatus: "INSUFFICIENT_DATA"
+      };
     });
     const complete = stops.length > 0 && stops.every(stop => !stop.inbound || stop.inbound.status === "VERIFIED");
-    const day: PlannerDay = { day: index + 1, date, stops, distanceMeters: complete ? stops.reduce((sum, stop) => sum + (stop.inbound?.distanceMeters ?? 0), 0) : null,
-      travelSeconds: complete ? stops.reduce((sum, stop) => sum + (stop.inbound?.durationSeconds ?? 0), 0) : null };
+    const day: PlannerDay = {
+      day: index + 1, date, stops, distanceMeters: complete ? stops.reduce((sum, stop) => sum + (stop.inbound?.distanceMeters ?? 0), 0) : null,
+      travelSeconds: complete ? stops.reduce((sum, stop) => sum + (stop.inbound?.durationSeconds ?? 0), 0) : null,
+    };
     if (lunchDidNotFit && !lunched) lunchSkippedDays.add(day);
     return day;
   });

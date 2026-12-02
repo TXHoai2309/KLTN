@@ -6,8 +6,10 @@ import { isCanonicalExploreDestination } from "./activities-parser";
 import {
   buildCrawledGoogleMapsUrl,
   isInHaGiangBbox,
+  isJunkCrawledPlaceName,
   MAX_CLUSTER_DEVIATION_KM,
   roundCoord,
+  stripEditorialTagline,
 } from "./crawler-geocoder";
 import { diningItemExclusionKey, type CrawledDiningItem, type CrawledDiningKind } from "./dining-contract";
 import { HA_GIANG_CLUSTERS, type HaGiangClusterId } from "./ha-giang-clusters";
@@ -82,13 +84,16 @@ type OverpassElement = {
 };
 
 function cleanOsmName(tags: Record<string, string>): string | null {
-  const raw = (tags["name:vi"] || tags.name || "")
-    .normalize("NFC")
-    .replace(/[\u0000-\u001f\u007f]/gu, " ")
-    .replace(/\s+/gu, " ")
-    .trim();
+  const raw = stripEditorialTagline(
+    (tags["name:vi"] || tags.name || "")
+      .normalize("NFC")
+      .replace(/[\u0000-\u001f\u007f]/gu, " ")
+      .replace(/\s+/gu, " ")
+      .trim(),
+  );
   if (raw.length < 3 || raw.length > 90) return null;
   if (CJK_RE.test(raw)) return null;
+  if (isJunkCrawledPlaceName(raw)) return null;
   const folded = foldVietnamese(raw).replace(/[^a-z0-9]+/gu, " ").trim();
   if (!folded || folded.length < 3) return null;
   if (GENERIC_OSM_NOISE_NAMES.has(folded)) return null;

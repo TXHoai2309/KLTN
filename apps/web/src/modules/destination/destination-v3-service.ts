@@ -10,10 +10,8 @@ import {
   destinationV3PatchSchema,
   type DestinationV3Input,
 } from "./destination-v3-contract";
-import {
-  DEFAULT_DESTINATION_AREA,
-  isDestinationCategory,
-} from "./destination-categories";
+import { DEFAULT_DESTINATION_AREA } from "./destination-categories";
+import { categoryFromInterests } from "./destination-interests";
 import { shortDescription } from "./short-description";
 import {
   destinationSelect,
@@ -29,6 +27,7 @@ import {
 import { admitMapsResolution, resolveMapsUrl } from "./maps-url-resolver";
 import { mediaChanges } from "./destination-media-patch";
 import { recordUnlinkedCloudinaryMedia } from "./destination-media-orphans";
+import { scheduleRuleToRow, timeWindowToRow } from "./destination-visit-timing";
 
 export async function writeDestinationV3(
   headers: Headers,
@@ -73,17 +72,6 @@ export async function writeDestinationV3(
   };
   const replay = await preflightIdempotentReplay<DestinationDto>(identity);
   if (replay.status !== "ABSENT") return replay; // UNKNOWN lookup is not absence; replay never depends on a live redirect/provider.
-  if (
-    input.category !== undefined &&
-    input.category !== before?.category &&
-    !isDestinationCategory(input.category)
-  )
-    throw new AppError(
-      "INVALID_DESTINATION_INPUT",
-      "Chọn danh mục điểm đến trong danh sách.",
-      400,
-      [{ path: "category", message: "Danh mục mới không hợp lệ." }],
-    );
   let location: { latitude: number; longitude: number } | undefined;
   if (
     input.googleMapsUrl !== undefined &&
@@ -137,16 +125,6 @@ export async function writeDestinationV3(
           "Điểm đến đã được cập nhật ở nơi khác. Tải lại trước khi lưu.",
           409,
         );
-      if (
-        input.category !== undefined &&
-        input.category !== previous?.category &&
-        !isDestinationCategory(input.category)
-      )
-        throw new AppError(
-          "INVALID_DESTINATION_INPUT",
-          "Danh mục không hợp lệ.",
-          400,
-        );
       const data: Record<string, unknown> = {};
       if (previous) {
         const media = mediaChanges(previous.media, input);
@@ -156,9 +134,10 @@ export async function writeDestinationV3(
         for (const patch of input.media ?? []) if (patch.url && previous.media.some(m => m.id === patch.id && m.url !== patch.url)) orphanIds.add(patch.id);
         await recordUnlinkedCloudinaryMedia(tx, actor.id, id!, key, previous.media.filter(m => orphanIds.has(m.id)));
       }
+      if (input.interests !== undefined && !equal(input.interests, previous?.interests))
+        Object.assign(data, { interests: input.interests, category: categoryFromInterests(input.interests) });
       for (const key of [
         "name",
-        "category",
         "address",
         "suggestedDurationMinutes",
         "minimumDurationMinutes",
@@ -277,8 +256,21 @@ export async function writeDestinationV3(
             })),
           };
       }
+      // ADR-71: whole-list replacement. Explicit delete-then-create inside the transaction keeps the
+      // (destinationId, position) unique index safe; the destination update below still checks expectedUpdatedAt.
+      const previousDto = previous ? toDestinationDto(previous) : null;
+      const timeWindowsChanged = input.timeWindows !== undefined && !equal(input.timeWindows, previousDto?.timeWindows ?? []);
+      const scheduleRulesChanged = input.scheduleRules !== undefined && !equal(input.scheduleRules, previousDto?.scheduleRules ?? []);
+      if (previous && timeWindowsChanged) {
+        await tx.destinationTimeWindow.deleteMany({ where: { destinationId: id! } });
+        await tx.destinationTimeWindow.createMany({ data: input.timeWindows!.map((w, i) => ({ destinationId: id!, ...timeWindowToRow(w, i) })) });
+      }
+      if (previous && scheduleRulesChanged) {
+        await tx.destinationScheduleRule.deleteMany({ where: { destinationId: id! } });
+        await tx.destinationScheduleRule.createMany({ data: input.scheduleRules!.map((r, i) => ({ destinationId: id!, ...scheduleRuleToRow(r, i) })) });
+      }
       if (previous) {
-        if (!Object.keys(data).length) return toDestinationDto(previous);
+        if (!Object.keys(data).length && !timeWindowsChanged && !scheduleRulesChanged) return toDestinationDto(previous);
         try {
           return toDestinationDto(
             await tx.destination.update({
@@ -310,7 +302,7 @@ export async function writeDestinationV3(
           throw error;
         }
       }
-      if (!location || !input.name || !input.description || !input.category)
+      if (!location || !input.name || !input.description || !input.interests?.length)
         throw new AppError(
           "INVALID_DESTINATION_INPUT",
           "Thiếu thông tin tạo điểm đến.",
@@ -323,10 +315,13 @@ export async function writeDestinationV3(
             ...data,
             name: input.name,
             description: input.description,
-            category: input.category,
+            interests: input.interests,
+            category: categoryFromInterests(input.interests),
             ...location,
             area: DEFAULT_DESTINATION_AREA,
             visibility: "HIDDEN",
+            ...(input.timeWindows?.length ? { timeWindows: { create: input.timeWindows.map(timeWindowToRow) } } : {}),
+            ...(input.scheduleRules?.length ? { scheduleRules: { create: input.scheduleRules.map(scheduleRuleToRow) } } : {}),
             openingDays: {
               create: days.map((day) => ({
                 dayOfWeek: day.dayOfWeek,

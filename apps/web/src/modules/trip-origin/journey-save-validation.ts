@@ -10,6 +10,7 @@ import { plannerResultSchema, type PlannerResult, type TravelLeg } from "../trip
 import { assertJourneyReady } from "./trip-origin-service";
 import { planJourney, scheduleJourneyEvidence } from "./journey-planner";
 import type { JourneyPlan } from "./journey-route-contract";
+import { toScheduleRuleDto, type ScheduleRuleInput } from "../destination/destination-schedule-resolver";
 import { withDrivingAdvisories } from "../trip-validation/driving-limits";
 import { AppError } from "@/server/http/app-error";
 
@@ -19,6 +20,7 @@ export type JourneyDestination = {
   /** Ticket 09: a place outside the KLTN catalogue, resolved by the server (never client data). The Validator reports it as unchecked. */
   external?: true;
   openingDays: { dayOfWeek: string; status: string; intervals: { opensAtMinute: number; closesAtMinute: number }[] }[];
+  scheduleRules?: readonly ScheduleRuleInput[];
 };
 /** Minimum floor (minutes) for an explicit traveler-chosen shorter visit duration (ADR-48/ADR-51). */
 export const USER_CHOSEN_MIN_VISIT_MINUTES = 15;
@@ -54,8 +56,9 @@ export function journeySaveInput(proposal: TripProposal, destinations: ReadonlyM
     if (!row) throw new AppError("DESTINATION_UNAVAILABLE", "Có điểm đến không còn khả dụng.", 422);
     canonicalMinimums.set(row.id, row.minimumDurationMinutes);
     const shortOk = allowsUserChosenShortVisit(visit, row);
+    const { scheduleRules, ...restRow } = row;
     return {
-      ...row,
+      ...restRow,
       name: row.id,
       description: "",
       area: row.area ?? "",
@@ -67,6 +70,7 @@ export function journeySaveInput(proposal: TripProposal, destinations: ReadonlyM
       suggestedDurationMinutes: visit.plannedDurationMinutes,
       ...(shortOk ? { minimumDurationMinutes: visit.plannedDurationMinutes } : {}),
       ...(visit.userChosenDuration ? { userChosenDuration: true as const } : {}),
+      ...(scheduleRules?.length ? { scheduleRules: scheduleRules.map(toScheduleRuleDto) } : {}),
     };
   }));
   const fixed = new Map(proposal.days.flatMap(day => day.visits.map(visit => [visit.destinationId, visit.startMinute] as const)));

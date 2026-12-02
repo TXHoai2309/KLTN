@@ -409,6 +409,61 @@ _Avoid_: Fake destination stop, hotel or lodging booking.
 Một vé máy bay, chỗ ở, quán ăn hoặc bảng chi phí mà người dùng ghim từ trợ lý sang chuyến đi đã lưu. Là ảnh chụp có ngày của dữ liệu tham khảo, không phải đặt chỗ và không phải lượt tham quan. Bạn đồng hành chỉ thấy chỗ ở, quán ăn và phần lưu trú, ăn uống của chi phí.
 _Avoid_: Booking, scheduled visit, saved trip.
 
+## Itinerary optimization
+
+**Itinerary optimization (tối ưu hóa hành trình)**:
+The deterministic server process that arranges destination visits across days and time slots to balance traveler preferences, opening hours, travel times, daylight, weather advisories, and estimated budget. It produces an itinerary proposal for itinerary validation and never certifies validity on its own.
+_Avoid_: Itinerary validation, AI scheduling, Validator pass.
+
+**Initial seed (tập điểm khởi tạo)**:
+The starting set of candidate destinations passed into itinerary optimization — produced semantically by the language model in conversational planning or deterministically from structured filters in the form planner.
+_Avoid_: Final itinerary, itinerary proposal, saved itinerary.
+
+**In-trip day rescheduling (tái xếp lịch trong ngày đang đi)**:
+The deterministic re-ordering and clock calculation for remaining non-elapsed visits on the current trip day from the traveler's current location up to any mandatory endpoint deadline, while keeping elapsed visits immutable.
+_Avoid_: Manual edit, full-trip replanning, AI clock guessing.
+
+**Substitute destination (điểm thay thế)**:
+A catalog destination selected by itinerary optimization to replace a non-required, unlocked stop that causes a constraint violation, severe weather exposure, or budget overrun, without ever altering required stops, locked days, or night-area preferences.
+_Avoid_: Destination option, AI-invented place, manual replacement.
+
+**DP drop option (gợi ý lược điểm từ bảng DP)**:
+A read-only subset of remaining visits derived from in-trip day rescheduling when not all remaining stops can reach a mandatory endpoint before its deadline, presented so the traveler can decide which visit to drop without automatic deletion.
+_Avoid_: Automatic visit deletion, silent pruning.
+## In-trip safety, notifications, and live group support
+
+**User notification (thông báo người dùng)**:
+Một thông báo trong ứng dụng hiển thị tại trung tâm thông báo của tài khoản về các sự kiện quan trọng liên quan đến chuyến đi, nhóm đồng hành hoặc cảnh báo tuyến đường (không bao gồm từng tin nhắn trò chuyện thông thường).
+_Avoid_: Group chat message, email alert, push notification.
+
+**Road safety alert (cảnh báo tuyến đường)**:
+Một thông báo cộng đồng gắn với một tọa độ hoặc điểm đến cụ thể tại Hà Giang về tình trạng đường đi hay điểm tham quan (sạt lở, sương mù dày, sửa đường, đóng cửa đột xuất, mưa lớn hoặc mục khác). Cảnh báo hoạt động cho tới khi được đánh dấu đã giải quyết, chỉ mang tính lưu ý và không thay đổi kết quả kiểm tra tính hợp lệ của lịch trình.
+_Avoid_: Validation violation, weather forecast, merged GPS cluster.
+
+**Alert resolution (đánh dấu đã giải quyết)**:
+Hành động xác nhận một cảnh báo tuyến đường không còn hiệu lực. Tác giả đánh dấu sẽ đóng cảnh báo ngay; cộng đồng cần đủ ngưỡng nhiều người khác nhau cùng xác nhận để đóng.
+_Avoid_: Auto-expiry, admin pre-approval, deletion.
+
+**Group live location (vị trí trực tiếp nhóm)**:
+Vị trí hiện tại duy nhất mà chủ chuyến hoặc thành viên đang hoạt động chủ động chia sẻ cho nhóm đồng hành trong một thời hạn đã chọn (1 giờ, hết hôm nay hoặc đến hết chuyến đi). Vị trí này không lưu lịch sử di chuyển và tự chấm dứt khi hết hạn, tự tắt, rời nhóm hoặc chuyến đi kết thúc.
+_Avoid_: Background GPS tracking, location history, trip origin.
+
+**Straggler alert (cảnh báo tụt đoàn)**:
+Cảnh báo cho nhóm đồng hành khi khoảng cách giữa các thành viên đang chia sẻ vị trí còn mới vượt quá ngưỡng an toàn của đoàn.
+_Avoid_: Route deviation, offline member error.
+
+**Rally point (điểm hẹn tập kết)**:
+Một mốc tọa độ tập kết tạm thời do chủ chuyến hoặc thành viên đang hoạt động ghim cho cả nhóm trong lúc di chuyển, kèm ghi chú hoặc giờ hẹn. Mỗi nhóm chỉ có tối đa một điểm hẹn đang mở tại một thời điểm và nó không phải lượt tham quan trong lịch trình đã lưu.
+_Avoid_: Scheduled visit, trip hub, saved destination.
+
+**SOS beacon (tín hiệu cần hỗ trợ)**:
+Tín hiệu khẩn cấp gắn tọa độ do một thành viên trong nhóm đồng hành phát ra khi gặp sự cố trên đường để báo động ưu tiên cao cho cả nhóm và hỗ trợ dẫn đường cứu hộ.
+_Avoid_: Road safety alert, general chat message, emergency dispatch service.
+
+**Group chat media (ảnh và tin nhắn thoại nhóm)**:
+Ảnh tĩnh hoặc tin nhắn thoại ngắn được gửi trong cuộc trò chuyện nhóm chuyến. Tương tự tin nhắn chữ, nhóm vẫn có thể tiếp tục gửi ảnh và tin nhắn thoại sau khi chuyến đi hoàn thành, và chỉ bị khóa khi chuyến đồng hành bị hủy hoặc thành viên không còn trong nhóm.
+_Avoid_: Public gallery, voice call, live audio room.
+
 ## AI usage quota and governance
 
 **AI message quota (hạn mức tin nhắn AI)**:
@@ -452,3 +507,7 @@ _Avoid_: Tọa độ chính xác, tọa độ bị lỗi, tọa độ trống.
 **Persisted map URL (liên kết bản đồ lưu sẵn)**:
 Liên kết mở Google Maps được chuẩn hóa và lưu trực tiếp cùng mỗi mục tham khảo tự thu thập ngay trong bản chụp danh mục để dùng thống nhất giữa trang quản trị và luồng hành trình.
 _Avoid_: Liên kết dựng tạm ở giao diện quản trị, liên kết đặt chỗ, liên kết tự viết bởi AI.
+
+**Admin map pin override (ghim bản đồ chỉnh tay bởi Quản trị viên)**:
+Bản ghi ghi đè liên kết Google Maps (và tọa độ trích xuất nếu có) do Quản trị viên dán tay cho một mục tham khảo tự thu thập cụ thể trên `/admin/crawler`, có hiệu lực tức thì và được bảo toàn xuyên qua các lần thu thập sau mà không sửa dữ liệu nguồn gốc.
+_Avoid_: Chỉnh sửa tay file JSON, ghi đè toàn bộ bản chụp, xác minh thực địa.

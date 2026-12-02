@@ -6,13 +6,16 @@ import { publicHttpsUrl } from "../content-profile/content-profile-contract";
 import { destinationMediaWhere, isDestinationMediaUsable } from "./destination-media-eligibility";
 import { cleanAreaDisplayLabel } from "@/lib/traveler-display-clean";
 import { isDestinationOpenToday, resolveExploreDisplayArea } from "./explore-filter-sort";
+import { destinationScheduleRulesSelect } from "./destination-visit-timing";
+import { destinationInterestFilterLabels, destinationInterestFromFilter } from "./destination-interests";
 import { addressSearchText } from "./address-contract";
 
 import { parsePublicListQuery, publicLocationListSchema, type DestinationSearch, type PublicLocationList } from "./public-destination-query";
 export { parsePublicListQuery, publicLocationSchema, type PublicLocation } from "./public-destination-query";
-export const publicLocationSelect = { id: true, name: true, area: true, category: true, latitude: true, longitude: true,
+export const publicLocationSelect = { id: true, name: true, area: true, category: true, interests: true, latitude: true, longitude: true,
   address: true,
   openingDays: { select: { dayOfWeek: true, status: true } },
+  scheduleRules: destinationScheduleRulesSelect,
   _count: { select: { favorites: true } },
   media: { where: destinationMediaWhere, take: 20, orderBy: [{ isCover: "desc" }, { position: "asc" }, { id: "asc" }], select: { url: true, alt: true, websiteRights: true, storageReference: true } },
 } satisfies Prisma.DestinationSelect;
@@ -20,9 +23,11 @@ export const publicLocationSelect = { id: true, name: true, area: true, category
 export async function listPublicLocations(input: DestinationSearch, database: Pick<Database, "destination">): Promise<PublicLocationList> {
   // Validate direct service callers as well as HTTP input; visibility is never caller-controlled.
   const search = parsePublicListQuery(new URLSearchParams(input));
+  // "Loại hình" filters by one of the many interests; an unknown label matches nothing.
+  const interest = search.category ? destinationInterestFromFilter(search.category) : null;
   const where: Prisma.DestinationWhereInput = {
     ...visibleDestinationWhere,
-    ...(search.category ? { category: search.category } : {}),
+    ...(search.category ? (interest ? { interests: { has: interest } } : { id: { in: [] } }) : {}),
     ...(search.region ? { area: search.region } : {}),
   };
   const orderBy = [{ name: "asc" }, { id: "asc" }] satisfies Prisma.DestinationOrderByWithRelationInput[];
@@ -33,7 +38,7 @@ export async function listPublicLocations(input: DestinationSearch, database: Pi
       ? database.destination.findMany({ where, select: { ...publicLocationSelect, description: true }, orderBy }).then(found => matchKeyword(found, q))
       : database.destination.findMany({ where, select: publicLocationSelect, orderBy }),
     search.q || search.category || search.region
-      ? database.destination.findMany({ where: visibleDestinationWhere, select: { category: true, area: true }, distinct: ["category", "area"] })
+      ? database.destination.findMany({ where: visibleDestinationWhere, select: { interests: true, area: true } })
       : Promise.resolve(null),
   ]);
   // The unfiltered query returns the complete public dataset, so it already
@@ -42,11 +47,11 @@ export async function listPublicLocations(input: DestinationSearch, database: Pi
   const unique = (values: string[]) => [...new Set(values.filter(value => value.trim()))].sort((a, b) => a.localeCompare(b, "vi"));
   const realRegions = unique(filterRows.map(row => row.area).filter(area => cleanAreaDisplayLabel(area) !== null));
   // Corrupt legacy coordinates cannot crash the whole list or reach marker projection.
-  return publicLocationListSchema.parse({ filters: { categories: unique(filterRows.map(row => row.category)), regions: realRegions }, items: projectPublicLocationRows(rows) });
+  return publicLocationListSchema.parse({ filters: { categories: destinationInterestFilterLabels(filterRows.flatMap(row => row.interests)), regions: realRegions }, items: projectPublicLocationRows(rows) });
 }
 /** Explicit public allowlist shared with Home, even when its select has prose. */
 export function projectPublicLocationRows(rows: readonly Prisma.DestinationGetPayload<{ select: typeof publicLocationSelect }>[]) {
-  return rows.map(({ id, name, area, category, latitude, longitude, address, openingDays, _count, media }) => {
+  return rows.map(({ id, name, area, category, latitude, longitude, address, openingDays, scheduleRules, _count, media }) => {
     const safeLat = validAxis(latitude, 90);
     const safeLng = validAxis(longitude, 180);
     const explicitArea = cleanAreaDisplayLabel(area);
@@ -57,7 +62,7 @@ export function projectPublicLocationRows(rows: readonly Prisma.DestinationGetPa
       id, name, area, category, latitude: safeLat, longitude: safeLng,
       ...(media ? { image: (() => { const image = media.find(m => isDestinationMediaUsable(m, id)); return image ? { url: image.url, alt: image.alt } : null; })() } : {}),
       ...(inferredArea ? { inferredArea } : {}),
-      ...(openingDays !== undefined ? { openToday: isDestinationOpenToday(openingDays) } : {}),
+      ...(openingDays !== undefined ? { openToday: isDestinationOpenToday(openingDays, undefined, scheduleRules) } : {}),
       ...(_count !== undefined && typeof _count?.favorites === "number" ? { favoriteCount: _count.favorites } : {}),
     };
   });

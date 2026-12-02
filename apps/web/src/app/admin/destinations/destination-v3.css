@@ -241,3 +241,24 @@
 @media (max-width: 480px) { .dv3-months-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .dv3-outdoor strong { font-size: 13px; font-weight: 640; color: var(--af-ink); }
 .dv3-outdoor small { font-size: 12px; color: var(--af-muted); }
+/* Loại hình: five labelled interests, wider than month chips. */
+.dv3-interests-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+@media (max-width: 480px) { .dv3-interests-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ADR-71: structured visit timing (time windows, special calendar). */
+.dv3-timing { display: grid; gap: 12px; }
+.dv3-timing-help { margin: 0; font-size: 13px; color: var(--af-muted); line-height: 1.6; }
+.dv3-timing-row { margin: 0; padding: 12px 14px; border: 1px solid var(--af-line); border-radius: 10px; background: var(--af-surface); min-width: 0; display: grid; gap: 10px; }
+.dv3-timing-legend { padding: 0 4px; font-size: 13px; font-weight: 650; color: var(--af-ink); }
+.dv3-timing-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; align-items: start; }
+.dv3-timing-wide { grid-column: 1 / -1; }
+.dv3-timing-label { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: var(--af-muted); }
+.dv3-timing-label small { font-weight: 500; }
+.dv3-timing-end { display: grid; gap: 4px; }
+.dv3-timing-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--af-muted); cursor: pointer; }
+.dv3-timing-inline input { width: 14px; height: 14px; margin: 0; accent-color: var(--af-accent, #3f6b4f); }
+.dv3-timing-months { display: grid; gap: 4px; }
+.dv3-timing-add, .dv3-timing-remove { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; border: 1px solid var(--af-line); border-radius: 8px; background: var(--af-tint); color: var(--af-ink); font-size: 13px; font-weight: 600; cursor: pointer; }
+.dv3-timing-remove { color: var(--af-error); background: transparent; }
+.dv3-timing-add:disabled { cursor: not-allowed; opacity: 0.55; }
+@media (max-width: 640px) { .dv3-timing-row .dv3-months-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

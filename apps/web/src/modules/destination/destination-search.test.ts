@@ -4,18 +4,19 @@ import type { Database } from "@KLTN/db";
 import { listPublicLocations, parsePublicListQuery, publicLocationResponse, publicLocationSelect } from "./public-destination-list";
 
 const rows = [
-  { id: "a", name: "Đồng Văn", description: "Di sản cao nguyên", category: "heritage", area: "dong-van", visibility: "VISIBLE", latitude: 23, longitude: 105 },
-  { id: "b", name: "Mèo Vạc", description: "Chợ và di sản", category: "heritage", area: "meo-vac", visibility: "VISIBLE", latitude: 23, longitude: 105 },
-  { id: "c", name: "Núi", description: "Cao nguyên", category: "nature", area: "dong-van", visibility: "VISIBLE", latitude: 23, longitude: 105 },
-  { id: "hidden-match", name: "Đồng Văn ẩn", description: "Di sản", category: "heritage", area: "dong-van", visibility: "HIDDEN", latitude: 23, longitude: 105 },
-  { id: "hidden-only", name: "Riêng", description: "Di sản", category: "private", area: "private", visibility: "HIDDEN", latitude: 23, longitude: 105 },
+  { id: "a", name: "Đồng Văn", description: "Di sản cao nguyên", category: "văn hóa - lịch sử", interests: ["CULTURE_HISTORY"], area: "dong-van", visibility: "VISIBLE", latitude: 23, longitude: 105 },
+  { id: "b", name: "Mèo Vạc", description: "Chợ và di sản", category: "văn hóa - lịch sử", interests: ["CULTURE_HISTORY"], area: "meo-vac", visibility: "VISIBLE", latitude: 23, longitude: 105 },
+  { id: "c", name: "Núi", description: "Cao nguyên", category: "thiên nhiên", interests: ["NATURE"], area: "dong-van", visibility: "VISIBLE", latitude: 23, longitude: 105 },
+  { id: "hidden-match", name: "Đồng Văn ẩn", description: "Di sản", category: "văn hóa - lịch sử", interests: ["CULTURE_HISTORY"], area: "dong-van", visibility: "HIDDEN", latitude: 23, longitude: 105 },
+  { id: "hidden-only", name: "Riêng", description: "Di sản", category: "thư giãn", interests: ["RELAXATION"], area: "private", visibility: "HIDDEN", latitude: 23, longitude: 105 },
 ];
 function fixture(source = rows) {
   const queries: any[] = [];
   const database = { destination: { findMany: async (query: any) => {
     queries.push(query);
     return source.filter(row => row.visibility === query.where.visibility
-      && (!query.where.category || row.category === query.where.category)
+      && (!query.where.interests || row.interests.includes(query.where.interests.has))
+      && (!query.where.id || query.where.id.in.includes(row.id))
       && (!query.where.area || row.area === query.where.area)
       && (!query.where.OR || query.where.OR.some((condition: any) => {
         const [field, search] = Object.entries(condition)[0]! as [keyof typeof row, any];
@@ -27,10 +28,10 @@ function fixture(source = rows) {
 }
 for (const [query, ids] of [
   ["", ["a", "b", "c"]], ["q=ĐỒNG", ["a"]], ["q=Di sản", ["a", "b"]],
-  ["q=absent", []], ["category=heritage", ["a", "b"]], ["region=dong-van", ["a", "c"]],
-  ["category=heritage&region=dong-van", ["a"]],
-  ["q=di sản&category=heritage&region=dong-van", ["a"]],
-  ["q=Mèo&category=nature&region=dong-van", []],
+  ["q=absent", []], ["category=văn hóa - lịch sử", ["a", "b"]], ["region=dong-van", ["a", "c"]],
+  ["category=Văn hóa - lịch sử&region=dong-van", ["a"]],
+  ["q=di sản&category=văn hóa - lịch sử&region=dong-van", ["a"]],
+  ["q=Mèo&category=thiên nhiên&region=dong-van", []],
   ["q=%20&category=%20&region=%20", ["a", "b", "c"]], ["category=unknown", []],
 ] as const) test(`public AND search ${query || "no filter"}`, async () => {
   const f = fixture();
@@ -43,7 +44,7 @@ for (const [query, ids] of [
   assert.equal(description, query.includes("q=") && parsePublicListQuery(new URLSearchParams(query)).q ? true : undefined);
   assert.deepEqual(f.queries[0].orderBy, [{ name: "asc" }, { id: "asc" }]);
   assert.equal(f.queries[0].skip, undefined); assert.equal(f.queries[0].take, undefined);
-  assert.deepEqual((data as any).filters, { categories: ["heritage", "nature"], regions: ["dong-van", "meo-vac"] });
+  assert.deepEqual((data as any).filters, { categories: ["Thiên nhiên", "Văn hóa - lịch sử"], regions: ["dong-van", "meo-vac"] });
 });
 test("empty dataset is successful with empty public options", async () => {
   const response = await publicLocationResponse(new Request("http://localhost/api/destinations"), fixture([]).database);
@@ -70,16 +71,16 @@ test("technical failure is sanitized shared500, never successful empty", async (
   } finally { console.error = old; }
 });
 test("keyword never reaches SQL, so wildcard characters stay literal", async () => {
-  const f = fixture([...rows, { id: "pct", name: "Giảm 100% vé", description: "", category: "x", area: "x", visibility: "VISIBLE", latitude: 23, longitude: 105 }]);
+  const f = fixture([...rows, { id: "pct", name: "Giảm 100% vé", description: "", category: "x", interests: [], area: "x", visibility: "VISIBLE", latitude: 23, longitude: 105 }]);
   const ids = async (q: string) => (await listPublicLocations({ q }, f.database)).items.map(item => item.id);
   assert.deepEqual(await ids("100%"), ["pct"]);
   assert.deepEqual(await ids("1_0"), []);
   assert.equal(f.queries[0].where.OR, undefined);
 });
 const plateau = [
-  { id: "market", name: "Chợ phiên Đồng Văn", description: "Phiên chợ Chủ nhật", category: "market", area: "dong-van", visibility: "VISIBLE", latitude: 23, longitude: 105 },
-  { id: "old-town", name: "Phố cổ Đồng Văn", description: "Phố cổ dưới chân núi", category: "heritage", area: "dong-van", visibility: "VISIBLE", latitude: 23, longitude: 105 },
-  { id: "quan-ba", name: "Cổng trời Quản Bạ", description: "Cửa ngõ cao nguyên đá Đồng Văn", category: "nature", area: "quan-ba", visibility: "VISIBLE", latitude: 23, longitude: 105 },
+  { id: "market", name: "Chợ phiên Đồng Văn", description: "Phiên chợ Chủ nhật", category: "market", interests: [], area: "dong-van", visibility: "VISIBLE", latitude: 23, longitude: 105 },
+  { id: "old-town", name: "Phố cổ Đồng Văn", description: "Phố cổ dưới chân núi", category: "heritage", interests: [], area: "dong-van", visibility: "VISIBLE", latitude: 23, longitude: 105 },
+  { id: "quan-ba", name: "Cổng trời Quản Bạ", description: "Cửa ngõ cao nguyên đá Đồng Văn", category: "nature", interests: [], area: "quan-ba", visibility: "VISIBLE", latitude: 23, longitude: 105 },
 ];
 for (const q of ["đồng văn", "dong van", "DONG VAN", "Đồng  Văn"]) test(`accent-insensitive name match first: ${q}`, async () => {
   const data = await listPublicLocations(parsePublicListQuery(new URLSearchParams({ q })), fixture(plateau).database);
@@ -90,7 +91,7 @@ for (const q of ["đồng vân", "đông văn", "đong van"]) test(`typed accent
   assert.deepEqual(data.items.map(item => item.id), []);
 });
 test("old and new tone placement are the same word", async () => {
-  const f = fixture([{ id: "v", name: "Làng Văn hoá Thủy", description: "", category: "x", area: "x", visibility: "VISIBLE", latitude: 23, longitude: 105 }]);
+  const f = fixture([{ id: "v", name: "Làng Văn hoá Thủy", description: "", category: "x", interests: [], area: "x", visibility: "VISIBLE", latitude: 23, longitude: 105 }]);
   for (const q of ["văn hóa", "Văn hoá", "thuỷ", "van hoa"]) assert.deepEqual((await listPublicLocations({ q }, f.database)).items.map(item => item.id), ["v"], q);
 });
 test("descriptions are searched only when no name matches", async () => {

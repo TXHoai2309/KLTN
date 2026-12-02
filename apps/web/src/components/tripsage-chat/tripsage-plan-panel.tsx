@@ -16,8 +16,9 @@ import {
 } from "@/components/trip-timeline/day-timeline";
 import { buildDayEveningPlan } from "@/components/trip-timeline/evening-plan";
 import { resolveOvernightCheckinPresentation, resolvePreviousOvernightArea } from "@/lib/overnight-anchor";
-import { scenicBufferMinutes } from "@/modules/trip-planner/planner-engine";
+import { dayLunchMinutes, scenicBufferMinutes } from "@/modules/trip-planner/planner-engine";
 import { ItineraryMap } from "@/components/trip-planner/itinerary-map";
+import { OptimizationTracePanel } from "@/components/trip-planner/optimization-trace-panel";
 import {
   dayDepartureMinute,
   travelOnlyReturnStartMinute,
@@ -25,19 +26,23 @@ import {
   ItineraryOriginDepartureCard,
   ItineraryOriginReturnCard,
   ItineraryValidationPanel,
+  isDestinationOutsideHaGiangCity,
   shouldShowHaGiangArrivalPrep,
 } from "@/components/trip-planner/planner-presentation";
 import { PlacePreviewModal } from "@/components/place-preview/place-preview-modal";
 import { buildDataTripTitle, formatTravelerOriginLabel } from "@/lib/traveler-trip-title";
 import { canPreviewPlace, type PlacePreviewTarget } from "@/lib/place-preview-url";
+import { resolveDay1ArrivalGuard } from "@/lib/clock-format";
 import { cleanPlaceDisplayName, cleanTravelerDisplay } from "@/lib/traveler-display-clean";
 import type { PlannerResult } from "@/modules/trip-planner/planner-contract";
 import type { PinnedItem } from "@/modules/trip-save/trip-pin-contract";
 import type { SaveState } from "@/modules/trip-save/trip-save-state";
 import {
   accessLegOutboundDistanceKm,
+  buildAccessDirectionSchedule,
   collectAccessLegWarnings,
   type AccessLegPart,
+  type TransportOptionSelection,
 } from "@/modules/tripsage-chat/tripsage-access-leg";
 import {
   formatTravelSplitLabel,
@@ -114,6 +119,7 @@ export interface TripsagePlanPanelProps {
   initialDayKey?: string;
   onCloseDrawer: () => void;
   onToggleChosenLodging: (nightIndex: number, placeId: string) => void;
+  onSelectTransportOption?: (selection: TransportOptionSelection) => void;
   onRequestMeals: (day: number) => void;
   onAskAccess: () => void;
   onSelectSavingsOption: (prompt: string) => void;
@@ -204,6 +210,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
   initialDayKey,
   onCloseDrawer,
   onToggleChosenLodging,
+  onSelectTransportOption,
   onRequestMeals,
   onAskAccess,
   onSelectSavingsOption,
@@ -400,7 +407,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
         departureMinute: s.departureMinute,
       })),
       timelineDay: activeTimelinePartDay,
-      lunchMinutes: proposal.requirement.dayRhythm?.lunchMinutes,
+      lunchMinutes: dayLunchMinutes(proposal.requirement, activePlannerDay.day - 1),
       journeyPlan: proposal.journeyPlan,
     });
 
@@ -470,6 +477,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
         category: stop.destination.category,
         startMinute: stop.arrivalMinute,
         durationMinutes: stop.visitDurationMinutes,
+        scheduleState: stop.scheduleState,
         image: stop.destination.image ? { url: stop.destination.image.url, alt: stop.destination.image.alt } : null,
         external: stop.destination.id.startsWith("ext:"),
         description: cleanTravelerDisplay(stop.destination.description) || null,
@@ -524,31 +532,66 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
             transport: proposal.requirement.transport,
           })
         : { area: null, estimatedCheckinTravelMinutes: null, checkinRouteSummary: null };
+    const outboundLegEarly = proposal.journeyPlan?.legs.find((leg) => leg.kind === "OUTBOUND");
     const dayHasOutboundOnly =
       activePlannerDay.day === 1 &&
       activePlannerDay.stops.length === 0 &&
       Boolean(proposal.journeyPlan?.legs.some((leg) => leg.day === 1 && leg.kind === "OUTBOUND"));
-    const canonicalOvernightArea =
-      overnightStay?.area ?? checkinPresentation.area ?? (dayHasOutboundOnly ? "TP Hà Giang" : null);
-
-    const eveningPlan = buildDayEveningPlan({
+    const outboundAccessSchedule = accessLeg ? buildAccessDirectionSchedule(accessLeg.outbound, "outbound") : null;
+    const accessLegEndMinute = (() => {
+      const label = outboundAccessSchedule?.endClockLabel;
+      if (!label) return null;
+      const m = /^(\d{2}):(\d{2})/.exec(label);
+      if (!m) return null;
+      return Number(m[1]) * 60 + Number(m[2]) + (outboundAccessSchedule?.endsNextDay ? 1440 : 0);
+    })();
+    const ownOutboundArrival =
+      outboundLegEarly?.endMinute
+      ?? (
+        proposal.requirement.journey?.departureMinute != null
+        && outboundLegEarly?.route.status === "VERIFIED"
+        && outboundLegEarly.route.durationSeconds != null
+          ? proposal.requirement.journey.departureMinute
+            + Math.ceil(outboundLegEarly.route.durationSeconds / 60)
+            + (outboundLegEarly.restMinutes ?? 0)
+          : null
+      );
+    const day1ArrivalGuard = resolveDay1ArrivalGuard({
       dayIndex: activePlannerDay.day,
-      totalDays,
-      overnightAreaOverride: canonicalOvernightArea,
-      lastStopArea: lastDayStop?.destination.area,
-      lastStopName: lastDayStop?.destination.name,
-      lastStopAddress: lastDayStop?.destination.address,
-      lastStopLatitude: lastDayStop?.destination.latitude,
-      lastStopLongitude: lastDayStop?.destination.longitude,
-      chosenLodging: chosen
-        ? {
-            name: chosen.name,
-            previewTarget: { kind: "GOOGLE_PLACE", name: chosen.name, placeId: chosen.placeId },
-          }
-        : null,
-      lodgingSuggestions: lodgingChoices,
-      eveningPlaces,
+      stopsCount: activePlannerDay.stops.length,
+      outboundDepartPriorEvening: Boolean(proposal.requirement.journey?.outboundDepartPriorEvening),
+      ownVehicleArrivalMinute: ownOutboundArrival,
+      accessLegEndsNextDay: Boolean(outboundAccessSchedule?.endsNextDay),
+      accessLegEndMinute,
+      hasAccessLeg: Boolean(accessLeg),
+      firstSightseeingDay: proposal.days.find((d) => d.stops.length > 0)?.day ?? 2,
+      hubLabel: "TP Hà Giang",
     });
+    const canonicalOvernightArea = day1ArrivalGuard.hideCheckin
+      ? null
+      : (overnightStay?.area ?? checkinPresentation.area ?? (dayHasOutboundOnly ? "TP Hà Giang" : null));
+
+    const eveningPlan = day1ArrivalGuard.hideCheckin
+      ? null
+      : buildDayEveningPlan({
+          dayIndex: activePlannerDay.day,
+          totalDays,
+          overnightAreaOverride: canonicalOvernightArea,
+          lastStopArea: lastDayStop?.destination.area,
+          lastStopName: lastDayStop?.destination.name,
+          lastStopAddress: lastDayStop?.destination.address,
+          lastStopLatitude: lastDayStop?.destination.latitude,
+          lastStopLongitude: lastDayStop?.destination.longitude,
+          chosenLodging: chosen
+            ? {
+                name: chosen.name,
+                previewTarget: { kind: "GOOGLE_PLACE", name: chosen.name, placeId: chosen.placeId },
+              }
+            : null,
+          lodgingSuggestions: lodgingChoices,
+          eveningPlaces,
+          hideDinner: day1ArrivalGuard.hideDinner,
+        });
     const estimatedCheckinTravelMinutes = eveningPlan ? checkinPresentation.estimatedCheckinTravelMinutes : null;
     const checkinRouteSummary = eveningPlan ? checkinPresentation.checkinRouteSummary : null;
 
@@ -643,6 +686,9 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
             hasAccessLeg,
           })}
           hasAccessLeg={hasAccessLeg}
+          departDate={firstDate || activePlannerDay.date || null}
+          departPriorEvening={Boolean(proposal.requirement.journey?.outboundDepartPriorEvening)}
+          destinationOutsideHaGiangCity={isDestinationOutsideHaGiangCity(activePlannerDay.stops[0]?.destination)}
         />
       ) : day1IsAccessTransitOnly && activePlannerDay.day === firstSightseeingDay && originNode && activePlannerDay.stops.length > 0 ? (
         <ItineraryOriginDepartureCard
@@ -672,11 +718,13 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
         />
       ) : undefined;
     const emptyMessage =
-      activePlannerDay.stops.length === 0 && day1IsAccessTransitOnly && activePlannerDay.day === 1
-        ? `Ngày di chuyển tới ${cleanOriginLabel || "TP Hà Giang"} — bắt đầu tham quan từ sáng Ngày ${firstSightseeingDay}.`
-        : activePlannerDay.stops.length === 0 && activePlannerDay.day === totalDays && hasAccessLeg
-          ? "Ngày di chuyển trở về điểm xuất phát."
-          : undefined;
+      day1ArrivalGuard.emptyMessage
+        ? day1ArrivalGuard.emptyMessage
+        : activePlannerDay.stops.length === 0 && day1IsAccessTransitOnly && activePlannerDay.day === 1
+          ? `Ngày di chuyển tới ${cleanOriginLabel || "TP Hà Giang"} — bắt đầu tham quan từ sáng Ngày ${firstSightseeingDay}.`
+          : activePlannerDay.stops.length === 0 && activePlannerDay.day === totalDays && hasAccessLeg
+            ? "Ngày di chuyển trở về điểm xuất phát."
+            : undefined;
 
     return {
       dayIndex: activePlannerDay.day,
@@ -684,9 +732,9 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
       routeLabel,
       transport: proposal.requirement.transport,
       totalDistanceMeters:
-        allStopLegsVerified && allDayPlanLegsVerified ? activePlannerDay.distanceMeters : null,
+        !day1ArrivalGuard.isCrossMidnightTravelOnly && allStopLegsVerified && allDayPlanLegsVerified ? activePlannerDay.distanceMeters : null,
       totalTravelSeconds:
-        allStopLegsVerified && allDayPlanLegsVerified ? activePlannerDay.travelSeconds : null,
+        !day1ArrivalGuard.isCrossMidnightTravelOnly && allStopLegsVerified && allDayPlanLegsVerified ? activePlannerDay.travelSeconds : null,
       departureCard,
       stops,
       returnCard,
@@ -704,6 +752,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
     proposal.proposalId,
     proposal.journeyPlan,
     proposal.requirement.dayRhythm?.lunchMinutes,
+    proposal.requirement.dayRhythm?.days,
     proposal.requirement.journey?.origin,
     proposal.requirement.journey?.departureMinute,
     timeline,
@@ -971,6 +1020,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
                         day1IsTravelOnly={(proposal.days[0]?.stops.length ?? 0) === 0}
                         lastSightseeingEndMinute={lastSightseeingEndMinute}
                         returnDepartsSameDay={returnDepartsSameDay}
+                        onSelectOption={onSelectTransportOption}
                       />
                     ) : travel ? (
                       <div className="dt-travel-day" data-testid="access-leg-outbound-prompt">
@@ -1006,6 +1056,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
                         returnDate={lastDate || null}
                         lastSightseeingEndMinute={lastSightseeingEndMinute}
                         returnDepartsSameDay={returnDepartsSameDay}
+                        onSelectOption={onSelectTransportOption}
                       />
                     ) : travel ? (
                       <div className="dt-travel-day" data-testid="access-leg-return-prompt">
@@ -1097,6 +1148,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
                   ))}
                 </ul>
               )}
+              <OptimizationTracePanel proposal={proposal} />
             </div>
           )}
         </div>

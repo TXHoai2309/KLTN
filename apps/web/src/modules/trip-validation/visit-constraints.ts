@@ -1,4 +1,5 @@
 import { weekdays } from "../destination/destination-contract";
+import { resolveEffectiveOpeningForDate, type ScheduleRuleInput } from "../destination/destination-schedule-resolver";
 import { isValidCalendarDate } from "../trip-requirement/trip-requirement-contract";
 
 type Weekday = (typeof weekdays)[number];
@@ -32,15 +33,17 @@ const validInterval = ({ opensAtMinute, closesAtMinute }: OpeningInterval) =>
   && opensAtMinute >= 0 && opensAtMinute < closesAtMinute && closesAtMinute <= 1440;
 
 /** localDate is an Asia/Ho_Chi_Minh calendar date; minutes are from that local midnight. */
-export function checkOpeningHours(visit: TimedVisit, openingDays: readonly OpeningDay[] | null | undefined): VisitCheckResult {
+export function checkOpeningHours(
+  visit: TimedVisit,
+  openingDays: readonly OpeningDay[] | null | undefined,
+  scheduleRules?: readonly ScheduleRuleInput[] | null,
+): VisitCheckResult {
   const { visitId, localDate, startMinute, endMinute } = visit;
   if (!isValidCalendarDate(localDate) || !validInterval({ opensAtMinute: startMinute, closesAtMinute: endMinute })) {
     return result("INSUFFICIENT_DATA", visitId, "VISIT_TIME_INVALID");
   }
 
-  // UTC is used only for the weekday of a local calendar date; no clock or timezone conversion is involved.
-  const weekday = weekdays[(new Date(`${localDate}T00:00:00Z`).getUTCDay() + 6) % 7];
-  const day = openingDays?.find(item => item.dayOfWeek === weekday);
+  const day = resolveEffectiveOpeningForDate(openingDays, scheduleRules, localDate);
   if (!day || day.status === "UNKNOWN" || (day.status === "OPEN" && (!day.intervals.length || !day.intervals.every(validInterval)))) {
     return result("INSUFFICIENT_DATA", visitId, "OPENING_HOURS_MISSING");
   }

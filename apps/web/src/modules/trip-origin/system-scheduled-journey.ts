@@ -11,7 +11,9 @@ import {
 } from "../trip-requirement/trip-requirement-contract";
 import {
   buildAccessLeg,
+  matchCoachOperatorForCorridor,
   sameAccessPlace,
+  type AccessLegBuildOptions,
   type FlightPriceOverride,
 } from "../tripsage-chat/tripsage-access-leg";
 import { TRIP_HUBS } from "../tripsage-chat/trip-hubs";
@@ -338,6 +340,8 @@ export function buildCoachReturnAndAccessLeg(input: {
   wayToHaGiang?: "COACH" | "FLIGHT_COACH" | "TRAIN_COACH";
   flightCheck?: AirportAvailabilityResult | null;
   haNoiToHgRoad?: { distanceKm: number | null; durationMinutes: number } | null;
+  /** Optional crawled catalog + requested/default carrier enrichment (coach operator, train code, airline). */
+  carrierOptions?: Omit<AccessLegBuildOptions, "lateReturnAdvisory"> | null;
 }): { coach: CoachLegSummary; accessLeg: ReturnType<typeof buildAccessLeg> } {
   const returnSelection = input.chosenReturnDepartMinute != null
     ? chosenReturnCoach(input.chosenReturnDepartMinute)
@@ -359,7 +363,26 @@ export function buildCoachReturnAndAccessLeg(input: {
       : (input.haNoiToHgRoad?.durationMinutes ?? SYSTEM_SCHEDULED_DEFAULTS.coachReturnDurationMinutes);
   const effectiveRoadDistanceKm = way === "COACH" ? (input.roadDistanceKm ?? null) : hnHgDistanceKm;
 
-  const outbound = coachOutboundFor(input.chosenOutboundDepartMinute, effectiveRoadDuration);
+  const carrierOpts = input.carrierOptions ?? undefined;
+  const coachFromLabel = way === "COACH" ? input.homeOrigin.label : "Hà Nội";
+  const matchedCoachClockMinute = (() => {
+    if (input.chosenOutboundDepartMinute != null) return null;
+    if (!carrierOpts?.preferredCoachOperator && !carrierOpts?.autoFillDefaultCarrier) return null;
+    const matched = matchCoachOperatorForCorridor({
+      from: coachFromLabel,
+      to: "TP Hà Giang",
+      query: carrierOpts.preferredCoachOperator ?? null,
+      direction: "outbound",
+      clockPreference: "OVERNIGHT",
+      catalog: carrierOpts.transitCatalog,
+      excludedKeys: carrierOpts.transitExcludedKeys,
+    });
+    if (!matched?.recommendedClock) return null;
+    const parts = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(matched.recommendedClock);
+    if (!parts) return null;
+    return Number(parts[1]) * 60 + Number(parts[2]);
+  })();
+  const outbound = coachOutboundFor(input.chosenOutboundDepartMinute ?? matchedCoachClockMinute, effectiveRoadDuration);
   const lastSightseeingDate = addIsoDays(input.startDate, Math.max(0, input.sightseeingDays - 1));
   const returnDepartDate = returnSelection.departMinute != null
     ? (returnSelection.nextMorning || returnSelection.departNextDay)
@@ -451,7 +474,7 @@ export function buildCoachReturnAndAccessLeg(input: {
       travelers,
       flightOverride,
       null,
-      { lateReturnAdvisory: returnSelection.lateReturnAdvisory, homePoint: input.homeOrigin },
+      { ...carrierOpts, lateReturnAdvisory: returnSelection.lateReturnAdvisory, homePoint: input.homeOrigin },
     );
     multiModal = {
       kind: "FLIGHT_COACH",
@@ -513,7 +536,7 @@ export function buildCoachReturnAndAccessLeg(input: {
       travelers,
       null,
       null,
-      { lateReturnAdvisory: returnSelection.lateReturnAdvisory, homePoint: input.homeOrigin },
+      { ...carrierOpts, lateReturnAdvisory: returnSelection.lateReturnAdvisory, homePoint: input.homeOrigin },
     );
     multiModal = {
       kind: "TRAIN_COACH",
@@ -550,7 +573,7 @@ export function buildCoachReturnAndAccessLeg(input: {
       travelers,
       null,
       null,
-      { lateReturnAdvisory: returnSelection.lateReturnAdvisory, homePoint: input.homeOrigin },
+      { ...carrierOpts, lateReturnAdvisory: returnSelection.lateReturnAdvisory, homePoint: input.homeOrigin },
     );
   }
 

@@ -164,7 +164,12 @@ export function buildDaySuggestionMarkers(input: {
   if (!hasUnscheduledStop) {
     for (const stop of input.orderedStops) {
       if (stop.startMinute !== null) {
-        lastStopEndMinute = stop.startMinute + (stop.durationMinutes ?? 0);
+        let end = stop.startMinute + (stop.durationMinutes ?? 0);
+        // Never place post-stop markers (check-in / free time / dinner) earlier than a trailing lunch block on the last stop.
+        if (stop.lunchAfter?.toMinute != null && stop.lunchAfter.toMinute > end) {
+          end = stop.lunchAfter.toMinute;
+        }
+        lastStopEndMinute = lastStopEndMinute === null ? end : Math.max(lastStopEndMinute, end);
       }
     }
   }
@@ -230,18 +235,20 @@ export function buildDaySuggestionMarkers(input: {
           ? Math.min(22 * 60, lastStopEndMinute + 30)
           : baseDinnerMinute;
 
-    markers.push({
-      id: `d${input.dayIndex}-marker-dinner`,
-      kind: "DINNER",
-      minute: dinnerMinute,
-      timeText: formatApproximateMinute(dinnerMinute),
-      badgeText: "gợi ý",
-      title: "Ăn tối gần chỗ nghỉ",
-      infoTooltip: "Gợi ý từ Google Maps · Chưa kiểm tra · Không nằm trong lịch",
-      eveningPlaces: input.eveningPlan.eveningPlaces.slice(0, 3),
-      dinnerEmptyText:
-        input.eveningPlan.eveningPlaces.length === 0 ? "Chưa tìm được gợi ý buổi tối" : undefined,
-    });
+    if (!input.eveningPlan.hideDinner) {
+      markers.push({
+        id: `d${input.dayIndex}-marker-dinner`,
+        kind: "DINNER",
+        minute: dinnerMinute,
+        timeText: formatApproximateMinute(dinnerMinute),
+        badgeText: "gợi ý",
+        title: "Ăn tối gần chỗ nghỉ",
+        infoTooltip: "Gợi ý từ Google Maps · Chưa kiểm tra · Không nằm trong lịch",
+        eveningPlaces: input.eveningPlan.eveningPlaces.slice(0, 3),
+        dinnerEmptyText:
+          input.eveningPlan.eveningPlaces.length === 0 ? "Chưa tìm được gợi ý buổi tối" : undefined,
+      });
+    }
   } else if (input.chosenLodging) {
     markers.push({
       id: `d${input.dayIndex}-marker-checkin`,

@@ -391,6 +391,10 @@ export type TransitReferenceOperatorItem = {
   hotline: string | null;
   telHref: string | null;
   clocks: string | null;
+  preferredClock: string | null;
+  vehicleType: string | null;
+  minVnd: number | null;
+  maxVnd: number | null;
   fareRange: string | null;
   pickupSummary: string | null;
 };
@@ -399,6 +403,7 @@ export type TransitReferenceTrainItem = {
   code: string;
   departTime: string;
   arriveTime: string | null;
+  durationMinutes: number | null;
   durationText: string | null;
 };
 
@@ -422,6 +427,8 @@ export type TransitReferenceCardData = {
     corridorLabel: string;
     railDistanceKm: number;
     durationText: string;
+    minVnd: number;
+    maxVnd: number;
     fareRange: string;
     trains: string;
     trainItems: TransitReferenceTrainItem[];
@@ -497,6 +504,16 @@ export function buildTransitReferenceDisplay(input: {
               : ""
           }`
         : null;
+    const pickOvernightOrFirst = (list: readonly string[]): string | null => {
+      if (list.length === 0) return null;
+      const evening = list.find(c => {
+        const m = /^(\d{2}):(\d{2})$/.exec(c);
+        if (!m) return false;
+        const mins = Number(m[1]) * 60 + Number(m[2]);
+        return mins >= 19 * 60 + 30 && mins <= 23 * 60;
+      });
+      return evening ?? list[0] ?? null;
+    };
     const operatorItems: TransitReferenceOperatorItem[] = coachCorridor.operators.slice(0, 12).map(op => {
       const opClocks = isReturn && op.returnClocks.length > 0 ? op.returnClocks : op.outboundClocks;
       const digits = op.hotline ? op.hotline.replace(/\D/gu, "") : "";
@@ -505,6 +522,10 @@ export function buildTransitReferenceDisplay(input: {
         hotline: op.hotline,
         telHref: digits.length >= 8 ? `tel:${digits}` : null,
         clocks: opClocks.length > 0 ? opClocks.slice(0, 6).join(", ") : null,
+        preferredClock: pickOvernightOrFirst(opClocks),
+        vehicleType: op.vehicleTypes.length > 0 ? op.vehicleTypes.slice(0, 2).join(" / ") : null,
+        minVnd: op.minVnd ?? op.maxVnd ?? coachCorridor.minVnd ?? null,
+        maxVnd: op.maxVnd ?? op.minVnd ?? coachCorridor.maxVnd ?? null,
         fareRange: formatVndRange(op.minVnd, op.maxVnd),
         pickupSummary: op.pickupSummary,
       };
@@ -537,12 +558,15 @@ export function buildTransitReferenceDisplay(input: {
       corridorLabel: `${railCorridor.stationName} ⇄ ${railCorridor.toStation}`,
       railDistanceKm: railCorridor.railDistanceKm,
       durationText: `${fmtDur(railCorridor.minDurationMinutes)}–${fmtDur(railCorridor.maxDurationMinutes)}`,
+      minVnd: railCorridor.minVnd,
+      maxVnd: railCorridor.maxVnd,
       fareRange: `${formatVndCompact(railCorridor.minVnd)}–${formatVndCompact(railCorridor.maxVnd)}/lượt`,
       trains: railCorridor.trainCodes.slice(0, 6).join(", "),
       trainItems: railCorridor.trains.slice(0, 6).map(t => ({
         code: t.code,
         departTime: t.departTime,
         arriveTime: t.arriveTime,
+        durationMinutes: t.durationMinutes,
         durationText: t.durationMinutes != null ? fmtDur(t.durationMinutes) : null,
       })),
       sourceLabel: hostLabel(primarySource.url),

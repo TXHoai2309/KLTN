@@ -74,6 +74,8 @@ model TripCompanionPublication {
   messages           TripCompanionMessage[]
   readMarkers        TripCompanionReadMarker[]
   memberships        TripCompanionMembership[]
+  memberLocations    TripCompanionMemberLocation[]
+  beacons            TripCompanionBeacon[]
 
   @@index([imageMediaId])
   @@map("trip_companion_publication")
@@ -120,9 +122,108 @@ model TripCompanionMessage {
   notice        Json?
   text          String @db.VarChar(4000)
   createdAt     DateTime @default(now())
+  attachments   TripCompanionMessageAttachment[]
 
   @@unique([publicationId, sequence])
   @@map("trip_companion_message")
+}
+
+enum CompanionLocationSource {
+  GPS
+  MANUAL
+}
+
+enum CompanionLocationShareMode {
+  ONE_HOUR
+  END_OF_DAY
+  TRIP_END
+}
+
+// ADR-67: Scoped opt-in latest-only location for active companion groups (zero GPS history).
+model TripCompanionMemberLocation {
+  publicationId  String
+  userId         String
+  publication    TripCompanionPublication   @relation(fields: [publicationId], references: [id], onDelete: Cascade)
+  user           User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  latitude       Float
+  longitude      Float
+  accuracyMeters Float?
+  source         CompanionLocationSource
+  shareMode      CompanionLocationShareMode
+  expiresAt      DateTime                   @db.Timestamptz(3)
+  updatedAt      DateTime                   @updatedAt @db.Timestamptz(3)
+
+  @@id([publicationId, userId])
+  @@index([publicationId, expiresAt])
+  @@map("trip_companion_member_location")
+}
+
+enum CompanionBeaconKind {
+  RALLY_POINT
+  SOS
+}
+
+enum CompanionBeaconStatus {
+  ACTIVE
+  RESOLVED
+}
+
+enum CompanionSosCategory {
+  FLAT_TIRE
+  OUT_OF_FUEL
+  LOST
+  WEATHER
+  MEDICAL
+  OTHER
+}
+
+model TripCompanionBeacon {
+  id               String                   @id @default(cuid())
+  publicationId    String
+  publication      TripCompanionPublication @relation(fields: [publicationId], references: [id], onDelete: Cascade)
+  createdByUserId  String
+  createdBy        User                     @relation("CompanionBeaconCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  kind             CompanionBeaconKind
+  status           CompanionBeaconStatus    @default(ACTIVE)
+  sosCategory      CompanionSosCategory?
+  title            String                   @db.VarChar(160)
+  note             String?                  @db.VarChar(1000)
+  latitude         Float
+  longitude        Float
+  meetAt           DateTime?                @db.Timestamptz(3)
+  imageUrl         String?                  @db.VarChar(2000)
+  resolvedAt       DateTime?                @db.Timestamptz(3)
+  resolvedByUserId String?
+  resolvedBy       User?                    @relation("CompanionBeaconResolver", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+  createdAt        DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime                 @updatedAt @db.Timestamptz(3)
+
+  @@index([publicationId, kind, status])
+  @@index([publicationId, createdByUserId, kind, status])
+  @@map("trip_companion_beacon")
+}
+
+enum CompanionAttachmentKind {
+  IMAGE
+  VOICE
+}
+
+model TripCompanionMessageAttachment {
+  id              String                  @id @default(cuid())
+  messageId       String
+  message         TripCompanionMessage    @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  kind            CompanionAttachmentKind
+  url             String                  @db.VarChar(2000)
+  mimeType        String                  @db.VarChar(100)
+  byteSize        Int
+  width           Int?
+  height          Int?
+  durationSeconds Int?
+  sortOrder       Int                     @default(0)
+  createdAt       DateTime                @default(now()) @db.Timestamptz(3)
+
+  @@index([messageId, sortOrder])
+  @@map("trip_companion_message_attachment")
 }
 
 model TripCompanionReadMarker {

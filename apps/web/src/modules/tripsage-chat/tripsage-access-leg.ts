@@ -1,7 +1,9 @@
 import { z } from "zod";
 import type { PlannerResult } from "../trip-planner/planner-contract";
 import { CRAWLED_TRANSIT_CATALOG } from "../transit-catalog/crawled-transit-catalog.generated";
+import type { CrawledCoachOperator, CrawledRailTrain, CrawledTransitCatalog } from "../transit-catalog/transit-catalog-contract";
 import { CRAWLED_FLIGHTS_CATALOG } from "../crawler/crawled-flights-catalog.generated";
+import type { CrawledAirlineFare, CrawledFlightCorridor, CrawledFlightsCatalog } from "../crawler/flights-contract";
 import { TRIP_HUBS } from "./trip-hubs";
 import { resolveTransitProvince } from "../transit-catalog/transit-catalog-service";
 
@@ -203,11 +205,18 @@ const inputSegmentSchema = z.object({
   distanceKm: z.number().min(0).max(5000).optional(),
   originAirport: z.string().regex(/^[A-Z]{3}$/u).optional(),
   destinationAirport: z.string().regex(/^[A-Z]{3}$/u).optional(),
+  operatorName: z.string().trim().min(1).max(80).optional().describe("Tên nhà xe (vd 'Nhà xe Quang Tuyến'), hãng bay (vd 'Vietnam Airlines') hoặc tên tàu nếu người dùng yêu cầu hoặc hệ thống gợi ý."),
+  trainCode: z.string().trim().min(1).max(16).optional().describe("Mác tàu hỏa nếu đi tàu (vd 'SE1', 'SE3')."),
 }).strict();
 
 const partSegmentSchema = inputSegmentSchema.extend({
   priceSource: z.enum(ACCESS_PRICE_SOURCES).optional(),
   priceLookupDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u).optional(),
+  operatorHotline: z.string().trim().min(1).max(40).optional(),
+  vehicleType: z.string().trim().min(1).max(80).optional(),
+  pickupSummary: z.string().trim().min(1).max(160).optional(),
+  fareMinVnd: z.number().int().min(0).max(20_000_000).optional(),
+  fareMaxVnd: z.number().int().min(0).max(20_000_000).optional(),
 }).strict();
 
 export const accessLegInputSchema = z.object({
@@ -425,12 +434,336 @@ function findPreservedGoogleFlightSegment(
   );
 }
 
+export type AccessLegBuildOptions = {
+  lateReturnAdvisory?: string | null;
+  /** Coordinates of `homeCity`. A street label ("Ngõ 29 Phố Khương Hạ") names no city, so fares are looked up by its province. */
+  homePoint?: { latitude: number; longitude: number } | null;
+  transitCatalog?: CrawledTransitCatalog | null;
+  transitExcludedKeys?: ReadonlySet<string> | null;
+  flightsCatalog?: CrawledFlightsCatalog | null;
+  flightsExcludedKeys?: ReadonlySet<string> | null;
+  preferredCoachOperator?: string | null;
+  preferredTrainCode?: string | null;
+  preferredAirline?: string | null;
+  /** When true, auto-attach a real recommended operator/train/airline from the active catalog when none is specified. */
+  autoFillDefaultCarrier?: boolean;
+};
+
+function foldCarrierText(value: string): string {
+  return value
+    .normalize("NFKD")
+    .replace(/[\p{M}\p{Cf}]/gu, "")
+    .replace(/đ/gu, "d")
+    .replace(/Đ/gu, "D")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]+/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+}
+
+function foldCarrierSlug(value: string): string {
+  return foldCarrierText(value).replace(/\s+/gu, "-");
+}
+
+function stripCoachPrefix(name: string): string {
+  return name.replace(/^(?:nh[aà]\s+xe|xe\s+kh[aá]ch)\s+/iu, "").trim();
+}
+
+function isCoachOperatorExcluded(
+  provinceId: string,
+  operatorName: string,
+  excludedKeys?: ReadonlySet<string> | null,
+): boolean {
+  if (!excludedKeys || excludedKeys.size === 0) return false;
+  return (
+    excludedKeys.has(`coach:${provinceId}`)
+    || excludedKeys.has(provinceId)
+    || excludedKeys.has(`coach:${provinceId}:${foldCarrierSlug(operatorName) || "op"}`)
+    || excludedKeys.has(`coach:${provinceId}:${foldCarrierText(operatorName)}`)
+  );
+}
+
+function findCoachCorridorForSegment(
+  from: string,
+  to: string,
+  catalog: CrawledTransitCatalog = CRAWLED_TRANSIT_CATALOG,
+  excludedKeys?: ReadonlySet<string> | null,
+) {
+  const a = canonicalAccessPlace(from);
+  const b = canonicalAccessPlace(to);
+  if (!a || !b) return null;
+  const isHaGiangA = a === "ha giang";
+  const isHaGiangB = b === "ha giang";
+  if (!isHaGiangA && !isHaGiangB) return null;
+  const other = isHaGiangA ? b : a;
+  for (const corridor of catalog.coachCorridors) {
+    if (!matchesTransitProvince(other, corridor.provinceId)) continue;
+    if (excludedKeys?.has(`coach:${corridor.provinceId}`) || excludedKeys?.has(corridor.provinceId)) continue;
+    return corridor;
+  }
+  return null;
+}
+
+function findRailCorridorForSegment(
+  from: string,
+  to: string,
+  catalog: CrawledTransitCatalog = CRAWLED_TRANSIT_CATALOG,
+  excludedKeys?: ReadonlySet<string> | null,
+) {
+  const a = canonicalAccessPlace(from);
+  const b = canonicalAccessPlace(to);
+  if (!a || !b) return null;
+  const isHaNoiA = a === "ha noi";
+  const isHaNoiB = b === "ha noi";
+  if (!isHaNoiA && !isHaNoiB) return null;
+  const other = isHaNoiA ? b : a;
+  for (const corridor of catalog.railCorridors) {
+    if (!matchesTransitProvince(other, corridor.provinceId)) continue;
+    if (excludedKeys?.has(`rail:${corridor.provinceId}`) || excludedKeys?.has(corridor.provinceId)) continue;
+    return corridor;
+  }
+  return null;
+}
+
+function findFlightCorridorForSegment(
+  from: string,
+  to: string,
+  catalog: CrawledFlightsCatalog = CRAWLED_FLIGHTS_CATALOG,
+  excludedKeys?: ReadonlySet<string> | null,
+): CrawledFlightCorridor | null {
+  const a = canonicalAccessPlace(from);
+  const b = canonicalAccessPlace(to);
+  if (a !== "ha noi" && b !== "ha noi") return null;
+  const rawBoth = `${from} ${to}`.toUpperCase();
+  const otherCanon = a === "ha noi" ? b : a;
+  for (const corridor of catalog.corridors) {
+    if (excludedKeys?.has(corridor.itemKey) || excludedKeys?.has(`flights:${corridor.originCode}-${corridor.destinationCode}`)) {
+      continue;
+    }
+    if (rawBoth.includes(corridor.originCode) || sameAccessPlace(otherCanon, corridor.originCity)) {
+      return corridor;
+    }
+  }
+  return null;
+}
+
+function pickOperatorClockForWindow(
+  clocks: readonly string[],
+  preference: "OVERNIGHT" | "MORNING" | "ANY",
+): string | null {
+  if (clocks.length === 0) return null;
+  const parsed = clocks
+    .map(c => ({ raw: c, min: parseClockHhMm(c) }))
+    .filter((item): item is { raw: string; min: number } => item.min !== null);
+  if (parsed.length === 0) return null;
+  if (preference === "OVERNIGHT") {
+    const evening = parsed.find(c => c.min >= 20 * 60 + 30 && c.min <= 22 * 60 + 30)
+      ?? parsed.find(c => c.min >= 19 * 60 && c.min <= 23 * 60 + 30);
+    return evening?.raw ?? parsed[0]!.raw;
+  }
+  if (preference === "MORNING") {
+    const morning = parsed.find(c => c.min >= 6 * 60 && c.min <= 10 * 60);
+    return morning?.raw ?? parsed[0]!.raw;
+  }
+  return parsed[0]!.raw;
+}
+
+/** Matches a requested coach operator (e.g. "Quang Tuyến", "Bằng Phấn") against active crawled TRANSIT operators. */
+export function matchCoachOperatorForCorridor(input: {
+  from: string;
+  to: string;
+  query?: string | null;
+  direction?: "outbound" | "return";
+  clockPreference?: "OVERNIGHT" | "MORNING" | "ANY";
+  catalog?: CrawledTransitCatalog | null;
+  excludedKeys?: ReadonlySet<string> | null;
+}): {
+  corridor: CrawledTransitCatalog["coachCorridors"][number];
+  operator: CrawledCoachOperator;
+  recommendedClock: string | null;
+  midpointVnd: number | null;
+} | null {
+  const catalog = input.catalog ?? CRAWLED_TRANSIT_CATALOG;
+  const corridor = findCoachCorridorForSegment(input.from, input.to, catalog, input.excludedKeys);
+  if (!corridor) return null;
+  const activeOps = corridor.operators.filter(
+    op => !isCoachOperatorExcluded(corridor.provinceId, op.name, input.excludedKeys),
+  );
+  if (activeOps.length === 0) return null;
+
+  let matched: CrawledCoachOperator | undefined;
+  const qFold = input.query ? foldCarrierText(stripCoachPrefix(input.query)) : "";
+  if (qFold.length >= 2) {
+    matched = activeOps.find(op => {
+      const full = foldCarrierText(op.name);
+      const stripped = foldCarrierText(stripCoachPrefix(op.name));
+      return stripped === qFold || full === qFold || stripped.includes(qFold) || qFold.includes(stripped);
+    });
+    if (!matched) return null;
+  } else {
+    const pref = input.clockPreference ?? "OVERNIGHT";
+    const clocksOf = (op: CrawledCoachOperator) =>
+      input.direction === "return" && op.returnClocks.length > 0 ? op.returnClocks : op.outboundClocks;
+    matched =
+      activeOps.find(op => {
+        const clocks = clocksOf(op);
+        const hasPrice = op.minVnd != null || op.maxVnd != null;
+        const hasHotline = Boolean(op.hotline);
+        const hasPreferredClock = pref === "OVERNIGHT"
+          ? clocks.some(c => {
+            const m = parseClockHhMm(c);
+            return m !== null && m >= 19 * 60 + 30 && m <= 23 * 60;
+          })
+          : clocks.length > 0;
+        return hasPrice && hasHotline && hasPreferredClock;
+      })
+      ?? activeOps.find(op => (op.minVnd != null || op.maxVnd != null) && Boolean(op.hotline))
+      ?? activeOps[0];
+  }
+
+  if (!matched) return null;
+  const clocks = input.direction === "return" && matched.returnClocks.length > 0
+    ? matched.returnClocks
+    : matched.outboundClocks;
+  const recommendedClock = pickOperatorClockForWindow(clocks, input.clockPreference ?? "OVERNIGHT");
+  const minV = matched.minVnd ?? matched.maxVnd ?? corridor.minVnd ?? corridor.maxVnd ?? null;
+  const maxV = matched.maxVnd ?? matched.minVnd ?? corridor.maxVnd ?? corridor.minVnd ?? null;
+  const midpointVnd = minV != null && maxV != null ? Math.round((minV + maxV) / 2) : null;
+  return { corridor, operator: matched, recommendedClock, midpointVnd };
+}
+
+/** Matches a requested train code (e.g. "SE1", "SE3") against active crawled rail corridors. */
+export function matchRailTrainForCorridor(input: {
+  from: string;
+  to: string;
+  trainCode?: string | null;
+  catalog?: CrawledTransitCatalog | null;
+  excludedKeys?: ReadonlySet<string> | null;
+}): {
+  corridor: CrawledTransitCatalog["railCorridors"][number];
+  train: CrawledRailTrain;
+  midpointVnd: number;
+} | null {
+  const catalog = input.catalog ?? CRAWLED_TRANSIT_CATALOG;
+  const corridor = findRailCorridorForSegment(input.from, input.to, catalog, input.excludedKeys);
+  if (!corridor || corridor.trains.length === 0) return null;
+  const q = input.trainCode?.trim().toUpperCase().replace(/[^A-Z0-9]/gu, "") ?? "";
+  const train = q
+    ? corridor.trains.find(t => t.code.toUpperCase() === q)
+    : (corridor.trains.find(t => {
+      const m = parseClockHhMm(t.departTime);
+      return m !== null && m >= 18 * 60 && m <= 23 * 60;
+    }) ?? corridor.trains[0]);
+  if (!train) return null;
+  return {
+    corridor,
+    train,
+    midpointVnd: Math.round((corridor.minVnd + corridor.maxVnd) / 2),
+  };
+}
+
+const AIRLINE_ALIASES: Record<string, readonly string[]> = {
+  "vietnam airlines": ["vietnam airlines", "vna", "vn airlines"],
+  "vietjet air": ["vietjet", "vietjet air", "vj"],
+  "bamboo airways": ["bamboo", "bamboo airways", "qh"],
+  "vietravel airlines": ["vietravel", "vietravel airlines"],
+  "pacific airlines": ["pacific airlines", "jetstar"],
+};
+
+/** Matches a requested airline (e.g. "Vietnam Airlines", "VietJet") against active crawled flight corridors. */
+export function matchFlightAirlineForCorridor(input: {
+  from: string;
+  to: string;
+  airlineQuery?: string | null;
+  catalog?: CrawledFlightsCatalog | null;
+  excludedKeys?: ReadonlySet<string> | null;
+}): {
+  corridor: CrawledFlightCorridor;
+  airlineFare: CrawledAirlineFare;
+} | null {
+  const catalog = input.catalog ?? CRAWLED_FLIGHTS_CATALOG;
+  const corridor = findFlightCorridorForSegment(input.from, input.to, catalog, input.excludedKeys);
+  if (!corridor || corridor.airlineFares.length === 0) return null;
+
+  let matched: CrawledAirlineFare | undefined;
+  const qFold = input.airlineQuery ? foldCarrierText(input.airlineQuery) : "";
+  if (qFold.length >= 2) {
+    matched = corridor.airlineFares.find(f => {
+      const fFold = foldCarrierText(f.airline);
+      if (fFold === qFold || fFold.includes(qFold) || qFold.includes(fFold)) return true;
+      const aliases = AIRLINE_ALIASES[fFold];
+      return Boolean(aliases?.some(alias => qFold.includes(alias)));
+    });
+    if (!matched) return null;
+  } else {
+    // Pick cheapest priced airline as sensible default recommendation
+    const priced = corridor.airlineFares
+      .filter(f => f.oneWayVnd != null && f.oneWayVnd > 0)
+      .sort((a, b) => (a.oneWayVnd ?? Number.MAX_SAFE_INTEGER) - (b.oneWayVnd ?? Number.MAX_SAFE_INTEGER));
+    matched = priced[0] ?? corridor.airlineFares[0];
+  }
+  if (!matched) return null;
+  return { corridor, airlineFare: matched };
+}
+
+/** Extracts explicitly requested coach operator, train code, or airline from traveler chat text. */
+export function extractRequestedCarriersFromText(
+  text: string,
+  options?: {
+    transitCatalog?: CrawledTransitCatalog | null;
+    flightsCatalog?: CrawledFlightsCatalog | null;
+  },
+): {
+  coachOperator: string | null;
+  trainCode: string | null;
+  airline: string | null;
+} {
+  const folded = foldCarrierText(text);
+  if (!folded) return { coachOperator: null, trainCode: null, airline: null };
+
+  const transitCatalog = options?.transitCatalog ?? CRAWLED_TRANSIT_CATALOG;
+  const flightsCatalog = options?.flightsCatalog ?? CRAWLED_FLIGHTS_CATALOG;
+
+  let coachOperator: string | null = null;
+  const allCoachNames = [...new Set(transitCatalog.coachCorridors.flatMap(c => c.operators.map(o => o.name)))];
+  // Match longest stripped name first so "Quang Tuyến" matches before shorter tokens.
+  const sortedCoaches = allCoachNames
+    .map(name => ({ name, key: foldCarrierText(stripCoachPrefix(name)) }))
+    .filter(item => item.key.length >= 4)
+    .sort((a, b) => b.key.length - a.key.length);
+  for (const item of sortedCoaches) {
+    const re = new RegExp(`(?:^|\\s)${item.key.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?:\\s|$)`, "u");
+    if (re.test(folded)) {
+      coachOperator = item.name;
+      break;
+    }
+  }
+
+  let trainCode: string | null = null;
+  const trainMatch = /\b(?:tau\s*)?(se\d{1,2}|tn\d{1,2}|na\d{1,2}|qb\d{1,2})\b/iu.exec(folded);
+  if (trainMatch) {
+    trainCode = trainMatch[1]!.toUpperCase();
+  }
+
+  let airline: string | null = null;
+  const knownAirlines = [...new Set(flightsCatalog.corridors.flatMap(c => c.airlineFares.map(f => f.airline)))];
+  for (const candidate of knownAirlines) {
+    const fFold = foldCarrierText(candidate);
+    const aliases = AIRLINE_ALIASES[fFold] ?? [fFold];
+    if (aliases.some(alias => new RegExp(`(?:^|\\s)${alias.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?:\\s|$)`, "u").test(folded))) {
+      airline = candidate;
+      break;
+    }
+  }
+
+  return { coachOperator, trainCode, airline };
+}
+
 /**
- * Deterministic server-side pricing for every access-leg segment (ADR-52):
+ * Deterministic server-side pricing & carrier enrichment for every access-leg segment (ADR-52 / ADR-69):
  *   (1) Live Google Flights price matching route & dates (±1 day), or preserved Google Flights price from `previousAccessLeg`
  *       when route and dates did not change.
- *   (2) Approved price reference table for the exact `(mode, from, to)` corridor (uses midpoint; accepts model's number ONLY if
- *       it lies strictly inside the approved `[minVnd, maxVnd]` range).
+ *   (2) Active crawled TRANSIT/FLIGHTS operator/train/airline match (honoring Admin exclusions) or approved price reference table.
  *   (3) `MISSING` (`priceVndPerPerson: 0`, "chưa có giá") — never trusts an unverified model-invented number.
  */
 export function buildAccessLeg(
@@ -439,11 +772,7 @@ export function buildAccessLeg(
   travelers: number,
   flightPriceOverride?: FlightPriceOverride | null,
   previousAccessLeg?: AccessLegPart | null,
-  options?: {
-    lateReturnAdvisory?: string | null;
-    /** Coordinates of `homeCity`. A street label ("Ngõ 29 Phố Khương Hạ") names no city, so fares are looked up by its province. */
-    homePoint?: { latitude: number; longitude: number } | null;
-  },
+  options?: AccessLegBuildOptions,
 ): AccessLegPart {
   const hub = TRIP_HUBS.find(item => item.id === input.hubId)!;
   const overrideAdults =
@@ -497,26 +826,158 @@ export function buildAccessLeg(
     );
   };
 
+  const transitCatalog = options?.transitCatalog ?? CRAWLED_TRANSIT_CATALOG;
+  const transitExcluded = options?.transitExcludedKeys ?? null;
+  const flightsCatalog = options?.flightsCatalog ?? CRAWLED_FLIGHTS_CATALOG;
+  const flightsExcluded = options?.flightsExcludedKeys ?? null;
+
   // Fare lookups only: labels shown to the traveler stay as entered.
   const homeFareCity = trimmedHome
     ? resolveTransitProvince({ label: trimmedHome, latitude: options?.homePoint?.latitude ?? null, longitude: options?.homePoint?.longitude ?? null })?.provinceName ?? null
     : null;
   const fareplace = (place: string) => (homeFareCity && sameAccessPlace(place, trimmedHome) ? homeFareCity : place);
 
+  const findPreservedCarrier = (segment: AccessLegInput["outbound"][number]) => {
+    if (!previousAccessLeg) return null;
+    const allPrev = [...previousAccessLeg.outbound, ...previousAccessLeg.return];
+    return allPrev.find(
+      prev =>
+        prev.mode === segment.mode
+        && (Boolean(prev.operatorName) || Boolean(prev.trainCode))
+        && (
+          (sameAccessPlace(prev.from, segment.from) && sameAccessPlace(prev.to, segment.to))
+          || (sameAccessPlace(prev.from, segment.to) && sameAccessPlace(prev.to, segment.from))
+        ),
+    ) ?? null;
+  };
+
   const enrich = (
     segments: AccessLegInput["outbound"],
     flightVnd: number,
+    direction: "outbound" | "return",
   ): AccessLegPart["outbound"] => segments.map(segment => {
     const crawledTransit = lookupCrawledTransitSegmentReference(segment.mode, fareplace(segment.from), fareplace(segment.to));
+    const preservedCarrier = findPreservedCarrier(segment);
+
+    // Carrier/operator enrichment from active crawled catalogs (respecting Admin exclusions)
+    let carrierMeta: Partial<AccessLegPart["outbound"][number]> = {};
+    let explicitCarrierRequested = false;
+    let carrierMidpointVnd: number | null = null;
+    let carrierMinVnd: number | null = null;
+    let carrierMaxVnd: number | null = null;
+    let carrierDurationMinutes: number | null = null;
+    let carrierDistanceKm: number | null = null;
+    let carrierDepartTime: string | null = null;
+
+    if (segment.mode === "SLEEPER_BUS") {
+      const explicitCoach = segment.operatorName ?? options?.preferredCoachOperator ?? null;
+      const requestedCoach = explicitCoach ?? preservedCarrier?.operatorName ?? null;
+      const shouldMatchCoach = Boolean(requestedCoach) || Boolean(options?.autoFillDefaultCarrier);
+      if (shouldMatchCoach) {
+        const matched = matchCoachOperatorForCorridor({
+          from: fareplace(segment.from),
+          to: fareplace(segment.to),
+          query: requestedCoach,
+          direction,
+          clockPreference: "OVERNIGHT",
+          catalog: transitCatalog,
+          excludedKeys: transitExcluded,
+        });
+        if (matched) {
+          explicitCarrierRequested = Boolean(explicitCoach);
+          carrierMeta = {
+            operatorName: matched.operator.name,
+            ...(matched.operator.hotline ? { operatorHotline: matched.operator.hotline } : {}),
+            ...(matched.operator.vehicleTypes.length > 0 ? { vehicleType: matched.operator.vehicleTypes.slice(0, 2).join(" / ") } : {}),
+            ...(matched.operator.pickupSummary ? { pickupSummary: matched.operator.pickupSummary } : {}),
+            ...(matched.operator.minVnd != null ? { fareMinVnd: matched.operator.minVnd } : {}),
+            ...(matched.operator.maxVnd != null ? { fareMaxVnd: matched.operator.maxVnd } : {}),
+          };
+          carrierMinVnd = matched.operator.minVnd ?? matched.operator.maxVnd ?? null;
+          carrierMaxVnd = matched.operator.maxVnd ?? matched.operator.minVnd ?? null;
+          carrierMidpointVnd = matched.midpointVnd;
+          carrierDurationMinutes = matched.corridor.typicalDurationMinutes;
+          carrierDistanceKm = matched.corridor.distanceKm;
+          carrierDepartTime = matched.recommendedClock;
+        }
+      }
+    } else if (segment.mode === "TRAIN") {
+      const explicitTrain = segment.trainCode ?? options?.preferredTrainCode ?? null;
+      const requestedTrain = explicitTrain ?? preservedCarrier?.trainCode ?? null;
+      if (requestedTrain || options?.autoFillDefaultCarrier) {
+        const matched = matchRailTrainForCorridor({
+          from: fareplace(segment.from),
+          to: fareplace(segment.to),
+          trainCode: requestedTrain,
+          catalog: transitCatalog,
+          excludedKeys: transitExcluded,
+        });
+        if (matched) {
+          explicitCarrierRequested = Boolean(explicitTrain);
+          carrierMeta = {
+            trainCode: matched.train.code,
+            operatorName: `Tàu ${matched.train.code} (Đường sắt VN)`,
+            vehicleType: "Tàu Thống Nhất",
+            fareMinVnd: matched.corridor.minVnd,
+            fareMaxVnd: matched.corridor.maxVnd,
+          };
+          carrierMinVnd = matched.corridor.minVnd;
+          carrierMaxVnd = matched.corridor.maxVnd;
+          carrierMidpointVnd = matched.midpointVnd;
+          carrierDurationMinutes = matched.train.durationMinutes ?? Math.round((matched.corridor.minDurationMinutes + matched.corridor.maxDurationMinutes) / 2);
+          carrierDistanceKm = matched.corridor.railDistanceKm;
+          carrierDepartTime = matched.train.departTime;
+        }
+      }
+    } else if (segment.mode === "FLIGHT") {
+      const explicitAirline = segment.operatorName ?? options?.preferredAirline ?? null;
+      const requestedAirline = explicitAirline ?? preservedCarrier?.operatorName ?? null;
+      if (requestedAirline || options?.autoFillDefaultCarrier) {
+        const matched = matchFlightAirlineForCorridor({
+          from: fareplace(segment.from),
+          to: fareplace(segment.to),
+          airlineQuery: requestedAirline,
+          catalog: flightsCatalog,
+          excludedKeys: flightsExcluded,
+        });
+        if (matched) {
+          explicitCarrierRequested = Boolean(explicitAirline);
+          const oneWay = matched.airlineFare.oneWayVnd ?? (matched.airlineFare.roundTripVnd != null ? Math.round(matched.airlineFare.roundTripVnd / 2) : null);
+          carrierMeta = {
+            operatorName: matched.airlineFare.airline,
+            vehicleType: "Bay thẳng phổ thông",
+            ...(oneWay != null ? { fareMinVnd: oneWay, fareMaxVnd: oneWay } : {}),
+          };
+          carrierMinVnd = oneWay;
+          carrierMaxVnd = oneWay;
+          carrierMidpointVnd = oneWay;
+          carrierDurationMinutes = matched.corridor.durationMinutes;
+          carrierDistanceKm = matched.corridor.distanceKm;
+        }
+      }
+    }
     const resolvedDuration =
       segment.durationMinutes > 0
         ? segment.durationMinutes
-        : segment.mode === "FLIGHT"
-          ? (lookupCrawledFlightDurationMinutes(segment.from, segment.to) ?? 0)
-          : (crawledTransit?.durationMinutes ?? 0);
-    const baseSegment = resolvedDuration !== segment.durationMinutes
-      ? { ...segment, durationMinutes: resolvedDuration }
-      : segment;
+        : carrierDurationMinutes && carrierDurationMinutes > 0
+          ? carrierDurationMinutes
+          : segment.mode === "FLIGHT"
+            ? (lookupCrawledFlightDurationMinutes(segment.from, segment.to) ?? 0)
+            : (crawledTransit?.durationMinutes ?? 0);
+    const resolvedDistanceKm =
+      typeof segment.distanceKm === "number" && segment.distanceKm > 0
+        ? segment.distanceKm
+        : carrierDistanceKm && carrierDistanceKm > 0
+          ? carrierDistanceKm
+          : undefined;
+    const resolvedDepartTime = segment.departTime ?? carrierDepartTime ?? undefined;
+    const baseSegment: AccessLegPart["outbound"][number] = {
+      ...segment,
+      ...carrierMeta,
+      durationMinutes: resolvedDuration,
+      ...(resolvedDistanceKm !== undefined ? { distanceKm: resolvedDistanceKm } : {}),
+      ...(resolvedDepartTime !== undefined ? { departTime: resolvedDepartTime } : {}),
+    };
 
     // Priority 1a: active Google Flights lookup matching route & dates
     if (overrideMatchesSegment(baseSegment)) {
@@ -535,6 +996,16 @@ export function buildAccessLeg(
         priceVndPerPerson: preservedFlight.priceVndPerPerson,
         priceSource: "GOOGLE_FLIGHTS" as const,
         ...(preservedFlight.priceLookupDate ? { priceLookupDate: preservedFlight.priceLookupDate } : {}),
+      };
+    }
+    // Priority 1c: explicit traveler/model-requested operator/airline/train fare from active crawled catalog
+    if (explicitCarrierRequested && carrierMidpointVnd !== null && carrierMidpointVnd > 0 && carrierMinVnd !== null && carrierMaxVnd !== null) {
+      const withinCarrierRange =
+        baseSegment.priceVndPerPerson >= carrierMinVnd && baseSegment.priceVndPerPerson <= carrierMaxVnd;
+      return {
+        ...baseSegment,
+        priceVndPerPerson: withinCarrierRange ? baseSegment.priceVndPerPerson : carrierMidpointVnd,
+        priceSource: "ESTIMATE" as const,
       };
     }
     // Priority 2a: approved price reference for exact (mode, from, to); accept model's figure ONLY if inside [minVnd, maxVnd]
@@ -567,8 +1038,8 @@ export function buildAccessLeg(
     return { ...baseSegment, priceVndPerPerson: 0, priceSource: "MISSING" as const };
   });
 
-  const outbound = enrich(rawOutbound, outboundFlightVnd);
-  const ret = enrich(rawReturn, returnFlightVnd);
+  const outbound = enrich(rawOutbound, outboundFlightVnd, "outbound");
+  const ret = enrich(rawReturn, returnFlightVnd, "return");
   const missingPriceSegments = collectMissingPriceSegments(outbound, ret);
   const minutes = (segments: AccessLegPart["outbound"]) => segments.reduce((sum, segment) => sum + segment.durationMinutes, 0);
   const price = [...outbound, ...ret].filter(segment => !isSelfPaidSegment(segment)).reduce((sum, segment) => sum + segment.priceVndPerPerson, 0);
@@ -612,7 +1083,7 @@ export function applyFlightOverrideToAccessLeg(
   const hasFlight = [...leg.outbound, ...leg.return].some(s => s.mode === "FLIGHT");
   if (!hasFlight) return null;
   const toInput = (segments: AccessLegPart["outbound"]): AccessLegInput["outbound"] =>
-    segments.map(({ mode, from, to, departTime, durationMinutes, priceVndPerPerson, distanceKm, originAirport, destinationAirport }) => ({
+    segments.map(({ mode, from, to, departTime, durationMinutes, priceVndPerPerson, distanceKm, originAirport, destinationAirport, operatorName, trainCode }) => ({
       mode,
       from,
       to,
@@ -622,6 +1093,8 @@ export function applyFlightOverrideToAccessLeg(
       ...(distanceKm !== undefined ? { distanceKm } : {}),
       ...(originAirport ? { originAirport } : {}),
       ...(destinationAirport ? { destinationAirport } : {}),
+      ...(operatorName ? { operatorName } : {}),
+      ...(trainCode ? { trainCode } : {}),
     }));
   const updated = buildAccessLeg(
     { hubId: hub.id, outbound: toInput(leg.outbound), return: toInput(leg.return) },
@@ -634,13 +1107,138 @@ export function applyFlightOverrideToAccessLeg(
   return applied ? updated : null;
 }
 
+export type TransportOptionSelection =
+  | {
+      kind: "COACH";
+      direction: "outbound" | "return" | "both";
+      operatorName: string;
+      hotline?: string | null;
+      vehicleType?: string | null;
+      pickupSummary?: string | null;
+      departTime?: string | null;
+      fareMinVnd?: number | null;
+      fareMaxVnd?: number | null;
+    }
+  | {
+      kind: "TRAIN";
+      direction: "outbound" | "return" | "both";
+      trainCode: string;
+      departTime?: string | null;
+      durationMinutes?: number | null;
+      fareMinVnd?: number | null;
+      fareMaxVnd?: number | null;
+    }
+  | {
+      kind: "FLIGHT";
+      direction: "outbound" | "return" | "both";
+      airline: string;
+      oneWayVnd?: number | null;
+      roundTripVnd?: number | null;
+    };
+
+/**
+ * Pure client/server helper: applies a traveler's direct click-to-select coach operator, train, or airline
+ * onto an `AccessLegPart` and recalculates durations, `totalVnd`, and `missingPriceSegments` deterministically.
+ */
+export function applyTransportSelectionToAccessLeg(
+  leg: AccessLegPart,
+  selection: TransportOptionSelection,
+): AccessLegPart {
+  const updateSegments = (
+    segments: AccessLegPart["outbound"],
+    dir: "outbound" | "return",
+  ): AccessLegPart["outbound"] => {
+    const appliesToDir = selection.direction === "both" || selection.direction === dir;
+    if (!appliesToDir) return segments;
+
+    return segments.map(seg => {
+      if (selection.kind === "COACH" && seg.mode === "SLEEPER_BUS") {
+        const minV = selection.fareMinVnd ?? selection.fareMaxVnd ?? null;
+        const maxV = selection.fareMaxVnd ?? selection.fareMinVnd ?? null;
+        const nextPrice = minV != null && maxV != null && minV > 0
+          ? Math.round((minV + maxV) / 2)
+          : seg.priceVndPerPerson;
+        return {
+          ...seg,
+          operatorName: selection.operatorName,
+          ...(selection.hotline ? { operatorHotline: selection.hotline } : { operatorHotline: undefined }),
+          ...(selection.vehicleType ? { vehicleType: selection.vehicleType } : {}),
+          ...(selection.pickupSummary ? { pickupSummary: selection.pickupSummary } : {}),
+          ...(selection.departTime ? { departTime: selection.departTime } : {}),
+          ...(minV != null && minV > 0 ? { fareMinVnd: minV } : {}),
+          ...(maxV != null && maxV > 0 ? { fareMaxVnd: maxV } : {}),
+          priceVndPerPerson: nextPrice,
+          priceSource: nextPrice > 0 ? "ESTIMATE" as const : seg.priceSource,
+        };
+      }
+      if (selection.kind === "TRAIN" && seg.mode === "TRAIN") {
+        const minV = selection.fareMinVnd ?? selection.fareMaxVnd ?? seg.fareMinVnd ?? null;
+        const maxV = selection.fareMaxVnd ?? selection.fareMinVnd ?? seg.fareMaxVnd ?? null;
+        const nextPrice = minV != null && maxV != null && minV > 0
+          ? Math.round((minV + maxV) / 2)
+          : seg.priceVndPerPerson;
+        return {
+          ...seg,
+          trainCode: selection.trainCode,
+          operatorName: `Tàu ${selection.trainCode} (Đường sắt VN)`,
+          vehicleType: "Tàu Thống Nhất",
+          ...(selection.departTime ? { departTime: selection.departTime } : {}),
+          ...(selection.durationMinutes != null && selection.durationMinutes > 0
+            ? { durationMinutes: selection.durationMinutes }
+            : {}),
+          ...(minV != null && minV > 0 ? { fareMinVnd: minV } : {}),
+          ...(maxV != null && maxV > 0 ? { fareMaxVnd: maxV } : {}),
+          priceVndPerPerson: nextPrice,
+          priceSource: nextPrice > 0 ? "ESTIMATE" as const : seg.priceSource,
+        };
+      }
+      if (selection.kind === "FLIGHT" && seg.mode === "FLIGHT") {
+        const perLeg =
+          selection.oneWayVnd != null && selection.oneWayVnd > 0
+            ? selection.oneWayVnd
+            : selection.roundTripVnd != null && selection.roundTripVnd > 0
+              ? Math.round(selection.roundTripVnd / 2)
+              : seg.priceVndPerPerson;
+        return {
+          ...seg,
+          operatorName: selection.airline,
+          vehicleType: "Bay thẳng phổ thông",
+          ...(perLeg > 0 ? { fareMinVnd: perLeg, fareMaxVnd: perLeg, priceVndPerPerson: perLeg, priceSource: "ESTIMATE" as const } : {}),
+        };
+      }
+      return seg;
+    });
+  };
+
+  const outbound = updateSegments(leg.outbound, "outbound");
+  const ret = updateSegments(leg.return, "return");
+  const missingPriceSegments = collectMissingPriceSegments(outbound, ret);
+  const sumMin = (segs: AccessLegPart["outbound"]) => segs.reduce((acc, s) => acc + s.durationMinutes, 0);
+  const totalPerPerson = [...outbound, ...ret].reduce((acc, s) => acc + s.priceVndPerPerson, 0);
+  return {
+    ...leg,
+    outbound,
+    return: ret,
+    outboundMinutes: sumMin(outbound),
+    returnMinutes: sumMin(ret),
+    totalVnd: totalPerPerson * leg.travelers,
+    ...(missingPriceSegments.length > 0 ? { missingPriceSegments } : { missingPriceSegments: undefined }),
+  };
+}
+
 /** PARITY BR-5: concise per-segment breakdown for the cost table's "Chặng tiếp cận (đi và về)" basis (<= 120 chars). */
 export function formatAccessLegCostBasis(leg: AccessLegPart): string {
   const fmtVnd = (amount: number) => `${amount.toLocaleString("vi-VN")}đ`;
+  const segLabel = (s: AccessLegPart["outbound"][number]) => {
+    const carrierShort = s.trainCode
+      ? ` ${s.trainCode}`
+      : s.operatorName
+        ? ` (${stripCoachPrefix(s.operatorName)})`
+        : "";
+    return `${SHORT_MODE_LABELS[s.mode]}${carrierShort} ${s.priceVndPerPerson > 0 && s.priceSource !== "MISSING" ? fmtVnd(s.priceVndPerPerson) : "chưa có giá"}`;
+  };
   const summarizeDir = (segments: AccessLegPart["outbound"]) =>
-    segments
-      .map(s => `${SHORT_MODE_LABELS[s.mode]} ${s.priceVndPerPerson > 0 && s.priceSource !== "MISSING" ? fmtVnd(s.priceVndPerPerson) : "chưa có giá"}`)
-      .join(" + ");
+    segments.map(segLabel).join(" + ");
   const outSum = summarizeDir(leg.outbound);
   const retSum = summarizeDir(leg.return);
   const symmetric =

@@ -3,8 +3,11 @@ import { foldVietnamese } from "../transit-crawler/vi-transit-parser";
 import type { CrawlerSourceAuditRow, CrawlerSourceDefinition } from "./crawler-contract";
 import {
   DEFAULT_GEOCODE_BUDGET_PER_RUN,
+  DEFAULT_GOOGLE_PLACES_BUDGET_PER_RUN,
   enrichCrawledPlacesWithGeocoding,
+  isJunkCrawledPlaceName,
   isPreciseCoordinateSource,
+  stripEditorialTagline,
   type GeocodeProviders,
 } from "./crawler-geocoder";
 import type { CrawlerStore } from "./crawler-store";
@@ -188,6 +191,7 @@ export async function runLodgingCrawl(options: {
   osmFetcher?: typeof fetch;
   enableLiveGeocoding?: boolean;
   geocodeProviders?: GeocodeProviders;
+  maxGooglePlacesLookups?: number;
   maxLiveGeocodeLookups?: number;
   onLog?: (message: string) => void;
   now?: () => Date;
@@ -401,13 +405,20 @@ export async function runLodgingCrawl(options: {
     }
   }
 
-  const merged = mergeLodgingItems([...results.flat(), ...osmItems]);
+  const merged = mergeLodgingItems([...results.flat(), ...osmItems])
+    .filter(item => !isJunkCrawledPlaceName(item.name))
+    .map(item => ({ ...item, name: stripEditorialTagline(item.name) }));
+  const adminOverrides = options.store?.listItemOverrides
+    ? await options.store.listItemOverrides("LODGING").catch(() => [])
+    : [];
   const enriched = await enrichCrawledPlacesWithGeocoding({
     items: merged.length > 0 ? merged : prev.items,
     previousItems: prev.items,
     osmPois,
+    overrides: adminOverrides,
     store: options.store,
     providers: options.geocodeProviders,
+    maxGooglePlacesLookups: options.maxGooglePlacesLookups ?? DEFAULT_GOOGLE_PLACES_BUDGET_PER_RUN,
     maxLiveLookups: options.maxLiveGeocodeLookups ?? DEFAULT_GEOCODE_BUDGET_PER_RUN,
     disableLiveGeocoding: !options.enableLiveGeocoding && !options.geocodeProviders,
     now,

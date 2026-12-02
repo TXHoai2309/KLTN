@@ -5,14 +5,28 @@ import { haversine } from "./planner-geography";
 
 const EPSILON = 1e-8;
 
-/** When there are more places than slots, keep the well-known ones, then interests, then what is near them. */
+/** When there are more places than slots, prioritize traveler-stated Explore interests first (soft pool), then well-known highlights and nearby supplements. */
 export function pickPlannerStops(requirement: TripRequirementInput, candidates: readonly PlannerCandidate[], budget: number): PlannerCandidate[] {
-  const featured = candidates.filter(isFeaturedDestination);
-  if (candidates.length <= budget || !featured.length) return [...candidates];
+  if (candidates.length <= budget) return [...candidates];
   const score = (candidate: PlannerCandidate) => interestScore(candidate, requirement.interests);
+  if (requirement.interests.length > 0) {
+    const matched = candidates
+      .filter(candidate => score(candidate) > 0)
+      .sort((a, b) => score(b) - score(a) || Number(isFeaturedDestination(b)) - Number(isFeaturedDestination(a)) || a.id.localeCompare(b.id));
+    if (matched.length >= budget) return matched.slice(0, budget);
+    const anchors = matched.length ? matched : candidates.filter(isFeaturedDestination);
+    const closest = (candidate: PlannerCandidate) =>
+      anchors.length ? Math.min(...anchors.map(item => haversine(item, candidate))) : 0;
+    const supplement = candidates
+      .filter(candidate => score(candidate) === 0)
+      .sort((a, b) => Number(isFeaturedDestination(b)) - Number(isFeaturedDestination(a)) || closest(a) - closest(b) || a.id.localeCompare(b.id));
+    return [...matched, ...supplement].slice(0, budget);
+  }
+  const featured = candidates.filter(isFeaturedDestination);
+  if (!featured.length) return [...candidates];
   const closest = (candidate: PlannerCandidate) => Math.min(...featured.map(item => haversine(item, candidate)));
-  const others = candidates.filter(candidate => !isFeaturedDestination(candidate)).sort((a, b) => score(b) - score(a) || closest(a) - closest(b) || a.id.localeCompare(b.id));
-  return [...[...featured].sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id)), ...others].slice(0, budget);
+  const others = candidates.filter(candidate => !isFeaturedDestination(candidate)).sort((a, b) => closest(a) - closest(b) || a.id.localeCompare(b.id));
+  return [...[...featured].sort((a, b) => a.id.localeCompare(b.id)), ...others].slice(0, budget);
 }
 
 /** Nearest-neighbour chains double back. Reversing crossed stretches (2-opt) turns a round trip into a loop; at most 28 stops, no routing calls. */

@@ -5,6 +5,7 @@ import type { Database, Prisma } from "@KLTN/db";
 import { AppError } from "@/server/http/app-error";
 import { cleanTravelerDisplay, cleanTravelerProse } from "../../lib/traveler-display-clean";
 import { visibleDestinationWhere } from "../destination/destination-eligibility";
+import { destinationScheduleRulesSelect } from "../destination/destination-visit-timing";
 import type { StructuredLlmClient } from "../preference-extraction/preference-extraction-client";
 import type { PlacesSearch } from "../tripsage-chat/tripsage-places";
 import { externalPlaceView } from "../trip-read/external-place-cache";
@@ -191,6 +192,7 @@ const eligibleDestinationSelect = {
       intervals: { select: { opensAtMinute: true, closesAtMinute: true } },
     },
   },
+  scheduleRules: destinationScheduleRulesSelect,
 } satisfies Prisma.DestinationSelect;
 
 type EligibleDestinationRow = {
@@ -204,6 +206,7 @@ type EligibleDestinationRow = {
   minimumDurationMinutes?: number | null;
   isOutdoor?: boolean;
   openingDays?: AdvisoryCatalogDestination["openingDays"];
+  scheduleRules?: AdvisoryCatalogDestination["scheduleRules"];
 };
 
 export type AiEditServiceDependencies = {

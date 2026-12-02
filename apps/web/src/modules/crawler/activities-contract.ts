@@ -26,6 +26,7 @@ export const crawledActivityItemSchema = z.object({
   highlight: z.string().min(1).max(200).nullable(),
   latitude: z.number().min(22.0).max(23.5),
   longitude: z.number().min(104.2).max(105.7),
+  googlePlaceId: z.string().min(4).max(300).nullable().optional(),
   googleMapsUrl: z.string().url().max(1000).nullable().optional(),
   coordinateSource: crawledCoordinateSourceSchema.nullable().optional(),
   geocodedAt: z.string().datetime().nullable().optional(),

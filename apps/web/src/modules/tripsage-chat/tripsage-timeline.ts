@@ -7,7 +7,7 @@ import {
   type OvernightAreaContext,
 } from "../../lib/traveler-display-clean";
 import type { PlannerResult } from "../trip-planner/planner-contract";
-import { LUNCH, scenicBufferMinutes, takesLunchAfter } from "../trip-planner/planner-engine";
+import { dayLunchMinutes, dayLunchPreference, LUNCH, scenicBufferMinutes, takesLunchAfter, type DayLunchPreference } from "../trip-planner/planner-engine";
 
 /**
  * Client-safe day timeline (ADR-42 §2). Built by the server from a scheduled itinerary; every clock time comes from
@@ -130,20 +130,35 @@ export function pruneChosenLodgings(
   suggestions?: readonly TimelineSuggestion[],
 ): ChosenLodgingMap {
   const maxNight = Math.max(0, totalDays - 1);
+  const entries = Object.entries(current);
+  if (entries.length === 0) return current;
   const next: ChosenLodgingMap = {};
-  for (const [key, value] of Object.entries(current)) {
+  let changed = false;
+  for (const [key, value] of entries) {
     const night = Number(key);
-    if (!Number.isInteger(night) || night < 1 || night > maxNight) continue;
+    if (!Number.isInteger(night) || night < 1 || night > maxNight) {
+      changed = true;
+      continue;
+    }
     if (
       suggestions &&
       suggestions.some(s => isEligibleLodgingSuggestion(s, night)) &&
       !suggestions.some(s => isEligibleLodgingSuggestion(s, night) && s.place!.placeId === value.placeId)
     ) {
+      changed = true;
       continue;
     }
     next[night] = value;
   }
-  return next;
+  return changed ? next : current;
+}
+
+/** True when both maps hold the same place for the same nights (names are display-only). */
+export function sameChosenLodgingMap(a: ChosenLodgingMap, b: ChosenLodgingMap): boolean {
+  if (a === b) return true;
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  return aKeys.length === bKeys.length && aKeys.every(key => a[Number(key)]?.placeId === b[Number(key)]?.placeId);
 }
 
 export function chosenLodgingMapToList(map: ChosenLodgingMap): ChosenLodgingItem[] {
@@ -180,22 +195,68 @@ export function timelineSlotIds(visitsPerDay: readonly number[]): Set<string> {
 const driveMinutes = (seconds: number | null | undefined) => (seconds == null ? null : Math.ceil(seconds / 60));
 
 /** ADR-57 (D4): gentle advisory note when lunch falls outside the familiar 11:15–13:30 band. */
-export function formatLunchAdvisoryNote(fromMinute: number): string | undefined {
-  if (fromMinute < LUNCH.fromMinute) return "Nghỉ trưa sớm (trước điểm tham quan dài)";
-  if (fromMinute > 810) return "Nghỉ trưa muộn hơn khung quen thuộc";
+export function formatLunchAdvisoryNote(fromMinute: number, explicitPreference = false): string | undefined {
+  if (fromMinute < LUNCH.fromMinute) {
+    return explicitPreference ? "Nghỉ trưa sớm theo yêu cầu" : "Nghỉ trưa sớm (trước điểm tham quan dài)";
+  }
+  if (fromMinute > 810) {
+    return explicitPreference ? "Nghỉ trưa muộn theo yêu cầu" : "Nghỉ trưa muộn hơn khung quen thuộc";
+  }
   return undefined;
 }
 
 /**
  * Mirrors the planner's flexible lunch rule (ADR-55 / ADR-57 D4):
- * checks validated gap between stops first (allowing pre-long-visit early or delayed lunch),
+ * checks explicit traveler per-day lunch preference first, then validated gap between stops,
  * falling back to trailing lunch only when active sightseeing crosses all of 12:00–13:00 with no earlier lunch break.
  */
 function lunchAfter(
-  stops: readonly { arrivalMinute: number | null; departureMinute: number | null; visitDurationMinutes?: number; inbound?: { durationSeconds: number | null } | null }[],
+  stops: readonly { destination?: { id: string }; arrivalMinute: number | null; departureMinute: number | null; visitDurationMinutes?: number; inbound?: { durationSeconds: number | null } | null }[],
   lunchMinutes: number = DEFAULT_LUNCH_MINUTES,
-  requirement?: { transport: "MOTORCYCLE" | "CAR"; pace?: "RELAXED" | "MODERATE" | "PACKED" | null; hasJourney?: boolean },
+  requirement?: { transport: "MOTORCYCLE" | "CAR"; pace?: "RELAXED" | "MODERATE" | "PACKED" | null; hasJourney?: boolean; lunchPref?: DayLunchPreference | null },
 ): { afterIndex: number; fromMinute: number; toMinute: number; durationMinutes: number; note?: string } | null {
+  const lunchPref = requirement?.lunchPref ?? null;
+  if (lunchPref?.lunchAfterDestinationId) {
+    const anchorIdx = stops.findIndex(stop => stop.destination?.id === lunchPref.lunchAfterDestinationId);
+    if (anchorIdx >= 0) {
+      const departure = stops[anchorIdx]!.departureMinute;
+      const next = anchorIdx + 1 < stops.length ? stops[anchorIdx + 1]! : null;
+      const drive = driveMinutes(next?.inbound?.durationSeconds);
+      if (
+        departure !== null
+        && (next === null || next.arrivalMinute === null || next.arrivalMinute >= departure + lunchMinutes + (drive ?? 0))
+      ) {
+        const note = formatLunchAdvisoryNote(departure, true);
+        return {
+          afterIndex: anchorIdx,
+          fromMinute: departure,
+          toMinute: departure + lunchMinutes,
+          durationMinutes: lunchMinutes,
+          ...(note ? { note } : {}),
+        };
+      }
+    }
+  }
+  if (lunchPref?.lunchStartMinute !== undefined) {
+    const target = lunchPref.lunchStartMinute;
+    for (let index = 0; index < stops.length - 1; index++) {
+      const departure = stops[index]!.departureMinute;
+      const next = stops[index + 1]!;
+      const drive = driveMinutes(next.inbound?.durationSeconds);
+      if (departure === null) continue;
+      if (next.arrivalMinute !== null && next.arrivalMinute < departure + lunchMinutes + (drive ?? 0)) continue;
+      if (departure >= target - 90 && (departure >= target - 30 || (drive !== null && departure + drive > target))) {
+        const note = formatLunchAdvisoryNote(departure, true);
+        return {
+          afterIndex: index,
+          fromMinute: departure,
+          toMinute: departure + lunchMinutes,
+          durationMinutes: lunchMinutes,
+          ...(note ? { note } : {}),
+        };
+      }
+    }
+  }
   for (let index = 0; index < stops.length - 1; index++) {
     const departure = stops[index]!.departureMinute;
     const next = stops[index + 1]!;
@@ -355,12 +416,12 @@ export function formatTravelOnlyDayLabel(
 }
 
 export function buildDayTimeline(result: PlannerResult): TimelinePart {
-  const lunchMinutes = result.requirement.dayRhythm?.lunchMinutes ?? DEFAULT_LUNCH_MINUTES;
   const originLabel = result.requirement.journey?.origin?.label ?? "điểm xuất phát";
   const legs = result.journeyPlan?.legs ?? [];
   const last = result.days.length;
   return {
     days: result.days.map(day => {
+      const lunchMinutes = dayLunchMinutes(result.requirement, day.day - 1);
       const items: TimelineItem[] = [];
       const outbound = legs.find(leg => leg.kind === "OUTBOUND" && leg.day === day.day);
       const travelOnlyLabel = formatTravelOnlyDayLabel(day, result.journeyPlan);
@@ -375,6 +436,7 @@ export function buildDayTimeline(result: PlannerResult): TimelinePart {
         transport: result.requirement.transport,
         pace: result.requirement.pace,
         hasJourney: Boolean(result.journeyPlan),
+        lunchPref: dayLunchPreference(result.requirement, day.day - 1),
       });
       day.stops.forEach((stop, index) => {
         if (index > 0 || (day.day > 1 && stop.inbound)) {
@@ -451,10 +513,10 @@ export function buildDayTimeline(result: PlannerResult): TimelinePart {
       const lastStop = day.stops.at(-1);
       const overnightCtx: OvernightAreaContext | undefined = lastStop
         ? {
-            address: lastStop.destination.address,
-            latitude: lastStop.destination.latitude,
-            longitude: lastStop.destination.longitude,
-          }
+          address: lastStop.destination.address,
+          latitude: lastStop.destination.latitude,
+          longitude: lastStop.destination.longitude,
+        }
         : undefined;
       if (day.day < last) {
         const lastActivityEnd = lastStop?.departureMinute ?? outbound?.endMinute ?? null;

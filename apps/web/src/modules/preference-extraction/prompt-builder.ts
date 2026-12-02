@@ -1,6 +1,6 @@
 import {
   COMPANION_TYPE_VALUES,
-  INTEREST_VALUES,
+  SELECTABLE_INTEREST_VALUES,
   MAX_DURATION_DAYS,
   MAX_GROUP_SIZE,
   MAX_INTERESTS,
@@ -36,7 +36,7 @@ Quy tắc:
 - durationDays là số nguyên từ ${MIN_DURATION_DAYS} đến ${MAX_DURATION_DAYS}. Ví dụ “3 ngày 2 đêm” có thể lấy 3; “2-3 ngày” là AMBIGUOUS; “một tuần” có thể lấy 7.
 - transport chỉ gồm ${SUPPORTED_TRANSPORTS.join(", ")}; bảng từ khóa phân loại PROPOSED dùng chung: ${transportKeywordPrompt}. Không tự ánh xạ hoặc chọn giá trị khi source chưa rõ.
 - companions type chỉ gồm ${COMPANION_TYPE_VALUES.join(", ")}, groupSize là số người ${MIN_GROUP_SIZE}..${MAX_GROUP_SIZE}; mâu thuẫn thì AMBIGUOUS.
-- interests chỉ gồm ${INTEREST_VALUES.join(", ")}, tối đa ${MAX_INTERESTS}; mobility flags chỉ gồm ${MOBILITY_CONSTRAINT_VALUES.join(", ")}, tối đa ${MAX_MOBILITY_FLAGS}, note tối đa ${MAX_NOTE_LENGTH}; pace chỉ gồm ${PACE_VALUES.join(", ")}.
+- interests chỉ gồm ${SELECTABLE_INTEREST_VALUES.join(", ")}, tối đa ${MAX_INTERESTS}; chụp ảnh, ẩm thực/ăn uống và sở thích khác ngoài danh sách thì bỏ qua (không ánh xạ sang giá trị khác); nếu không còn sở thích nào thuộc danh sách thì UNSUPPORTED; mobility flags chỉ gồm ${MOBILITY_CONSTRAINT_VALUES.join(", ")}, tối đa ${MAX_MOBILITY_FLAGS}, note tối đa ${MAX_NOTE_LENGTH}; pace chỉ gồm ${PACE_VALUES.join(", ")}.
 - Nếu một trường không được nêu, trả MISSING. Mỗi nhánh phải giữ đúng value/sourceText/note theo schema, dùng null khi hợp đồng yêu cầu.
 
 Ví dụ ngắn:

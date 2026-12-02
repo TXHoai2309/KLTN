@@ -30,6 +30,7 @@ export interface BuildDayEveningPlanInput {
   chosenLodging?: { name: string; previewTarget?: PlacePreviewTarget | null } | null;
   lodgingSuggestions?: DayTimelineEveningPlan["lodgingSuggestions"];
   eveningPlaces: readonly DayTimelineNearbyItem[];
+  hideDinner?: boolean;
 }
 
 /**
@@ -67,5 +68,6 @@ export function buildDayEveningPlan(input: BuildDayEveningPlanInput): DayTimelin
         ...place,
         name: cleanPlaceDisplayName(place.name) || place.name,
       })),
+    ...(input.hideDinner ? { hideDinner: true } : {}),
   };
 }

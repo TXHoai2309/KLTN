@@ -27,7 +27,7 @@ import {
   destinationV3PatchSchema,
   type DestinationV3Input,
 } from "@/modules/destination/destination-v3-contract";
-import { destinationCategories } from "@/modules/destination/destination-categories";
+import { DESTINATION_INTEREST_OPTIONS } from "@/modules/destination/destination-interests";
 import { shortDescription } from "@/modules/destination/short-description";
 import {
   loadDestination,
@@ -61,6 +61,7 @@ import {
 } from "@/modules/content-profile/content-profile-contract";
 import { weekdayLabels } from "@/modules/destination/destination-contract";
 import OpeningHoursEditor from "./opening-hours-editor";
+import { ScheduleRulesEditor, TimeWindowsEditor } from "./visit-timing-editor";
 import { useDestinationVisibility } from "./destination-visibility-action";
 import DestinationAddressField from "./destination-address-field";
 import DestinationMapsField from "./destination-maps-field";
@@ -399,39 +400,37 @@ export default function DestinationForm({ id }: { id: string | null }) {
               description="Tên, danh mục và một mô tả đầy đủ cho điểm đến."
               badge="required"
             >
-              <div className="af-grid-2">
-                {field("name", "Tên điểm đến", true)}
-                <AdminField error={errors.category} errorId="err-category">
-                  <AdminLabel htmlFor="destination-category" required>
-                    Danh mục
-                  </AdminLabel>
-                  <select
-                    id="destination-category"
-                    className="af-select"
-                    value={draft.category}
-                    onChange={(e) => change("category", e.target.value)}
-                    aria-invalid={Boolean(errors.category)}
-                    aria-describedby={
-                      errors.category ? "err-category" : undefined
-                    }
-                  >
-                    <option value="">Chọn danh mục</option>
-                    {dto &&
-                      !destinationCategories.some(
-                        (c) => c === dto.category,
-                      ) && (
-                        <option value={dto.category}>
-                          {dto.category} (đang sử dụng)
-                        </option>
-                      )}
-                    {destinationCategories.map((c) => (
-                      <option value={c} key={c}>
-                        {c.charAt(0).toLocaleUpperCase("vi") + c.slice(1)}
-                      </option>
-                    ))}
-                  </select>
-                </AdminField>
-              </div>
+              {field("name", "Tên điểm đến", true)}
+              <fieldset
+                className="dv3-months"
+                disabled={disabled}
+                aria-invalid={Boolean(errors.interests)}
+                aria-describedby={errors.interests ? "err-interests" : undefined}
+              >
+                <legend className="af-label">
+                  Loại hình <span className="af-label-optional">(chọn một hoặc nhiều trải nghiệm điểm này có)</span>
+                </legend>
+                <div className="dv3-months-grid dv3-interests-grid">
+                  {DESTINATION_INTEREST_OPTIONS.map((option) => (
+                    <label key={option.value} className="dv3-month" title={option.description}>
+                      <input
+                        type="checkbox"
+                        checked={draft.interests.includes(option.value)}
+                        onChange={(e) =>
+                          change(
+                            "interests",
+                            e.target.checked
+                              ? [...draft.interests, option.value]
+                              : draft.interests.filter((v) => v !== option.value),
+                          )
+                        }
+                      />
+                      <span>{option.label}</span>
+                    </label>
+                  ))}
+                </div>
+                {errors.interests && <p className="af-error" id="err-interests" role="alert">{errors.interests}</p>}
+              </fieldset>
               <AdminField error={errors.description} errorId="err-description">
                 <AdminLabel htmlFor="destination-description" required>
                   Mô tả điểm đến
@@ -519,29 +518,53 @@ export default function DestinationForm({ id }: { id: string | null }) {
                 )}
                 {field("minimumDurationMinutes", "Thời lượng tối thiểu (phút)")}
               </div>
-              <label className="dv3-outdoor">
-                <input
-                  type="checkbox"
-                  checked={draft.isOutdoor}
-                  onChange={(e) => change("isOutdoor", e.target.checked)}
+              <details
+                className="dv3-disclosure"
+                open={
+                  Object.keys(errors).some((k) =>
+                    k.startsWith("openingDays"),
+                  ) || undefined
+                }
+              >
+                <summary>Giờ hoạt động</summary>
+                <OpeningHoursEditor
+                  days={draft.openingDays}
+                  errors={errors}
+                  onChange={(days) => change("openingDays", days)}
                 />
-                <span>
-                  <strong>Điểm ngoài trời</strong>
-                  <small>Bật để cảnh báo khi lịch trình xếp điểm này sau giờ hoàng hôn.</small>
-                </span>
-              </label>
-              <label className="dv3-outdoor">
-                <input
-                  type="checkbox"
-                  checked={draft.isMountainPass}
+              </details>
+              <details
+                className="dv3-disclosure"
+                open={
+                  draft.scheduleRules.length > 0 ||
+                  Object.keys(errors).some((k) => k.startsWith("scheduleRules")) ||
+                  undefined
+                }
+              >
+                <summary>Lịch đặc biệt (chu kỳ, âm lịch, dương lịch)</summary>
+                <ScheduleRulesEditor
+                  rules={draft.scheduleRules}
+                  errors={errors}
                   disabled={disabled}
-                  onChange={(e) => change("isMountainPass", e.target.checked)}
+                  onChange={(rules) => change("scheduleRules", rules)}
                 />
-                <span>
-                  <strong>Đường đèo / đoạn đường nguy hiểm</strong>
-                  <small>Bật để nhắc không đổ đèo khi trời tối hoặc sương mù.</small>
-                </span>
-              </label>
+              </details>
+              <details
+                className="dv3-disclosure"
+                open={
+                  draft.timeWindows.length > 0 ||
+                  Object.keys(errors).some((k) => k.startsWith("timeWindows")) ||
+                  undefined
+                }
+              >
+                <summary>Khung giờ trong ngày</summary>
+                <TimeWindowsEditor
+                  windows={draft.timeWindows}
+                  errors={errors}
+                  disabled={disabled}
+                  onChange={(windows) => change("timeWindows", windows)}
+                />
+              </details>
               <fieldset className="dv3-months" disabled={disabled}>
                 <legend className="af-label">
                   Tháng đẹp nhất <span className="af-label-optional">(không bắt buộc, chỉ chọn khi có nguồn)</span>
@@ -566,8 +589,31 @@ export default function DestinationForm({ id }: { id: string | null }) {
                   ))}
                 </div>
               </fieldset>
+              <label className="dv3-outdoor">
+                <input
+                  type="checkbox"
+                  checked={draft.isOutdoor}
+                  onChange={(e) => change("isOutdoor", e.target.checked)}
+                />
+                <span>
+                  <strong>Điểm ngoài trời</strong>
+                  <small>Bật để cảnh báo khi lịch trình xếp điểm này sau giờ hoàng hôn.</small>
+                </span>
+              </label>
+              <label className="dv3-outdoor">
+                <input
+                  type="checkbox"
+                  checked={draft.isMountainPass}
+                  disabled={disabled}
+                  onChange={(e) => change("isMountainPass", e.target.checked)}
+                />
+                <span>
+                  <strong>Đường đèo / đoạn đường nguy hiểm</strong>
+                  <small>Bật để nhắc không đổ đèo khi trời tối hoặc sương mù.</small>
+                </span>
+              </label>
               <label htmlFor="dv3-best-visit-time" className="af-label">
-                Thời điểm nên ghé <span className="af-label-optional">(không bắt buộc)</span>
+                Thời điểm nên ghé (mô tả bằng lời) <span className="af-label-optional">(không bắt buộc)</span>
               </label>
               <textarea
                 id="dv3-best-visit-time"
@@ -592,21 +638,6 @@ export default function DestinationForm({ id }: { id: string | null }) {
                 disabled={disabled}
                 onChange={(e) => change("visitNotes", e.target.value)}
               />
-              <details
-                className="dv3-disclosure"
-                open={
-                  Object.keys(errors).some((k) =>
-                    k.startsWith("openingDays"),
-                  ) || undefined
-                }
-              >
-                <summary>Giờ hoạt động</summary>
-                <OpeningHoursEditor
-                  days={draft.openingDays}
-                  errors={errors}
-                  onChange={(days) => change("openingDays", days)}
-                />
-              </details>
             </AdminCollapsibleSection>
             <DestinationImages ref={images} id={id} dto={dto} disabled={disabled} errors={errors}
               onConfirmed={setDto} onPatch={mediaPatchChanged} onState={imageStateChanged} />

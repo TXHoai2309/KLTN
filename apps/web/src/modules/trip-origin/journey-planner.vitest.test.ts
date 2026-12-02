@@ -125,8 +125,8 @@ describe("long driving days are a notice, never a block (owner 2026-12-02)", () 
     expect(result.checks.find(check => check.key === "TRAVEL_TIME")!.status).toBe("PASS");
     expect(result.eligibleForFinalConfirmation).toBe(true);
   });
-  it("lets a motorbike ride 7 hours without the notice", async () => {
-    const result = await service(provider(4 * 3600, 3 * 3600)).propose("owner", "driving-notice-moto-7h", { ...base, transport: "MOTORCYCLE" });
+  it("lets a motorbike ride 5 hours without the notice", async () => {
+    const result = await service(provider(3 * 3600, 2 * 3600)).propose("owner", "driving-notice-moto-5h", { ...base, transport: "MOTORCYCLE" });
     expect(result.warnings.map(warning => warning.code)).not.toContain("LONG_DRIVING_DAY");
   });
 });

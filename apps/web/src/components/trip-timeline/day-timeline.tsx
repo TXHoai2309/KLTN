@@ -272,6 +272,7 @@ export interface DayTimelineStop {
   category?: string | null;
   startMinute: number | null;
   durationMinutes: number | null;
+  scheduleState?: "PLANNED" | "UNSCHEDULED" | "TIME_UNKNOWN";
   image?: { url: string; alt: string } | null;
   fallbackVisual?: { src: string; alt: string };
   href?: string | null;
@@ -294,6 +295,8 @@ export function isScenicPhotoStop(stop: Pick<DayTimelineStop, "durationMinutes" 
   }
   const cat = (stop.category || "").normalize("NFC").trim();
   if (!cat) return false;
+  // Nature-only short stops (interest label "thiên nhiên") are the roadside viewpoints of the new taxonomy.
+  if (/^thi[eê]n\s*nhi[eê]n$/iu.test(cat)) return true;
   return /(?:đi[eể]m\s*ng[aắ]m\s*c[aả]nh|ng[aắ]m\s*c[aả]nh|ch[uụ]p\s*[aả]nh|viewpoint|scenic)/iu.test(cat);
 }
 
@@ -352,6 +355,8 @@ export interface DayTimelineEveningPlan {
     previewTarget?: PlacePreviewTarget | null;
   }[];
   eveningPlaces: readonly DayTimelineNearbyItem[];
+  /** Suppresses the ~19:00 dinner suggestion block when traveler arrives late (>= 21:00) on Day 1. */
+  hideDinner?: boolean;
 }
 
 export interface DayTimelineDay {
@@ -1019,7 +1024,13 @@ export function DayTimeline({
                 >
                   <span className="dt-timeline-node my-trips-timeline-node" aria-hidden="true" />
                   <div className={`dt-visit-time${stop.startMinute === null ? " dt-visit-time--unscheduled" : ""}`}>
-                    <strong>{stop.startMinute === null ? "Chưa xếp giờ" : minuteLabel(stop.startMinute)}</strong>
+                    <strong>
+                      {stop.startMinute === null
+                        ? stop.scheduleState === "TIME_UNKNOWN" || (stop.scheduleState === undefined && stop.travelFromPrevious?.verified === false)
+                          ? "Chưa rõ giờ"
+                          : "Chưa xếp giờ"
+                        : minuteLabel(stop.startMinute)}
+                    </strong>
                     {stop.durationMinutes !== null && <span>{stop.durationMinutes} phút</span>}
                   </div>
 
@@ -1076,7 +1087,9 @@ export function DayTimeline({
                           </p>
                         ) : stop.startMinute === null ? (
                           <p className="dt-visit-unscheduled-note" role="note">
-                            Chưa xếp được giờ — điểm này vượt khung giờ ngày hoặc giờ đóng cửa (cần bớt hoặc chuyển sang ngày khác).
+                            {stop.scheduleState === "TIME_UNKNOWN" || (stop.scheduleState === undefined && stop.travelFromPrevious?.verified === false)
+                              ? "Chưa xác định được giờ — thiếu dữ liệu định tuyến cho chặng di chuyển trước đó (thử kiểm tra lại lịch)."
+                              : "Chưa xếp được giờ — điểm này vượt khung giờ ngày hoặc giờ đóng cửa (cần bớt hoặc chuyển sang ngày khác)."}
                           </p>
                         ) : null}
                       </div>

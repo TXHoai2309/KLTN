@@ -2,6 +2,8 @@ import { destinationProfileSchema } from "../content-profile/content-profile-con
 import { bestMonthsSchema } from "./best-months";
 export { bestMonthsSchema };
 import { z } from "zod";
+import { DESTINATION_INTEREST_VALUES } from "./destination-interests";
+import { scheduleRuleSchema, timeWindowSchema } from "./destination-visit-timing";
 
 export const weekdays = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"] as const;
 export const weekdayLabels = ["Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ Nhật"];
@@ -32,7 +34,7 @@ export const destinationInputSchema = z.object({
 }).strict();
 export type DestinationInput = z.infer<typeof destinationInputSchema>;
 export const visibilitySchema = z.enum(["HIDDEN", "VISIBLE"]);
-export const destinationDtoSchema = destinationInputSchema.extend({ id: z.string().min(1), visibility: visibilitySchema, createdAt: z.iso.datetime(), updatedAt: z.iso.datetime() }).strict();
+export const destinationDtoSchema = destinationInputSchema.extend({ interests: z.array(z.enum(DESTINATION_INTEREST_VALUES)).default([]), timeWindows: z.array(timeWindowSchema).default([]), scheduleRules: z.array(scheduleRuleSchema).default([]), id: z.string().min(1), visibility: visibilitySchema, createdAt: z.iso.datetime(), updatedAt: z.iso.datetime() }).strict();
 export type DestinationDto = z.infer<typeof destinationDtoSchema>;
 export const destinationListItemSchema = destinationDtoSchema.pick({ id: true, name: true, area: true, category: true, visibility: true, updatedAt: true }).extend({ isOutdoor: z.boolean().optional(), deletedAt: z.iso.datetime().nullable().optional() });
 export const destinationListSchema = z.object({ items: z.array(destinationListItemSchema), page: z.number().int().positive(), hasMore: z.boolean() }).strict();

@@ -2,6 +2,7 @@ import type { Database } from "@KLTN/db";
 import type { StructuredLlmClient } from "../preference-extraction/preference-extraction-client";
 import type { ForecastOptions } from "../trip-weather/forecast";
 import { computeSunTimes } from "../trip-weather/sun-times";
+import { resolveEffectiveOpeningForDate } from "../destination/destination-schedule-resolver";
 import { tripDayDate } from "../trip-validation/trip-proposal-contract";
 import type { AdviceTopic } from "./ai-workspace-plan";
 import {
@@ -177,8 +178,8 @@ export function rankPublicDestinationOptions(input: {
     reasons.push(`thời lượng gợi ý ${dur} phút`);
 
     // Opening hours check
-    if (weekday && dest.openingDays && dest.openingDays.length > 0) {
-      const openDay = dest.openingDays.find((od) => od.dayOfWeek === weekday);
+    if (localDate && ((dest.openingDays && dest.openingDays.length > 0) || (dest.scheduleRules && dest.scheduleRules.length > 0))) {
+      const openDay = resolveEffectiveOpeningForDate(dest.openingDays, dest.scheduleRules, localDate);
       if (!openDay || openDay.status === "UNKNOWN") {
         score += 5;
       } else if (openDay.status === "CLOSED") {

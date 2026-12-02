@@ -10,8 +10,17 @@ import { cleanPlaceDisplayName } from "@/lib/traveler-display-clean";
 import type { QaContext } from "@/modules/ai/qa-contract";
 import { formatAiQuotaLowRemainingMessage, type AiQuotaSnapshot } from "@/modules/ai-quota/ai-quota-contract";
 import { conversationMetaPartSchema, extractSuggestRepliesDirectives } from "@/modules/tripsage-chat/assistant-conversation-contract";
-import { accessLegPartSchema, isCurrentAccessLeg, reconcileAccessPins, resolveTravelDaysContext } from "@/modules/tripsage-chat/tripsage-access-leg";
-import { resolveBudgetSavingsChips } from "@/modules/tripsage-chat/tripsage-cost";
+import {
+  accessLegPartSchema,
+  applyTransportSelectionToAccessLeg,
+  formatAccessLegCostBasis,
+  isCurrentAccessLeg,
+  reconcileAccessPins,
+  resolveTravelDaysContext,
+  type AccessLegPart,
+  type TransportOptionSelection,
+} from "@/modules/tripsage-chat/tripsage-access-leg";
+import { resolveBudgetSavingsChips, type CostPart } from "@/modules/tripsage-chat/tripsage-cost";
 import { buildTripsageChatBody, summarizeItinerary } from "@/modules/tripsage-chat/tripsage-chat-context";
 import { classifyChatError, createTripsageChatFetch } from "@/modules/tripsage-chat/tripsage-chat-errors";
 import {
@@ -24,6 +33,7 @@ import {
 import {
   chosenLodgingMapToList,
   pruneChosenLodgings,
+  sameChosenLodgingMap,
   toggleChosenLodging,
   type ChosenLodgingMap,
 } from "@/modules/tripsage-chat/tripsage-timeline";
@@ -101,6 +111,9 @@ export function splitTrailingQuestion(text: string): { body: string; question: s
 }
 
 type StatusPart = { kind: "start" | "checking" | "writing"; label: string };
+/** Lodgings the traveler picked, tied to the conversation and proposal they were picked on. */
+type LodgingChoice = { conversationKey: string; proposalKey: string; map: ChosenLodgingMap };
+const EMPTY_CHOSEN_LODGINGS: ChosenLodgingMap = {};
 
 const MAX_LENGTH = 1000;
 const SUGGESTION_CARDS = [
@@ -225,6 +238,9 @@ export function TripsageChatClient({
 
   const { messages, setMessages, sendMessage, status: chatStatus, error, stop, regenerate, clearError } = useChat({
     transport,
+    // Batch rapid SSE bursts (data-itinerary, timeline, suggestions, cost + text deltas) so React 19
+    // never trips its 50-nested-update guard inside `@ai-sdk/react`'s synchronous `Set.forEach` subscriber flush.
+    throttle: 50,
     // The notice text is generic; keep the real cause (name and short message only, never the request) visible for debugging.
     onError: err => console.warn("[tripsage-chat] stream error", err.name, err.message.slice(0, 200)),
     onFinish: ({ message, isAbort, isDisconnect, isError, finishReason }) => {
@@ -278,7 +294,8 @@ export function TripsageChatClient({
     onData: part => {
       lastStreamActivityRef.current = Date.now();
       if (part.type === "data-status") {
-        setStatus(part.data as StatusPart);
+        const nextStatus = part.data as StatusPart;
+        setStatus(prev => (prev && prev.kind === nextStatus.kind && prev.label === nextStatus.label ? prev : nextStatus));
       } else if (part.type === "data-plan-progress") {
         const parsed = planProgressPartSchema.safeParse(part.data);
         if (parsed.success) {
@@ -288,12 +305,16 @@ export function TripsageChatClient({
         const parsed = conversationMetaPartSchema.safeParse(part.data);
         if (parsed.success) {
           const { conversationId, title } = parsed.data;
-          bodyRef.current = { ...bodyRef.current, conversationId };
-          setActiveConversationId(conversationId);
-          syncUrl(conversationId);
+          const sameId = bodyRef.current.conversationId === conversationId;
+          if (!sameId) {
+            bodyRef.current = { ...bodyRef.current, conversationId };
+            setActiveConversationId(prev => (prev === conversationId ? prev : conversationId));
+            syncUrl(conversationId);
+          }
           const nowIso = new Date().toISOString();
           setConversations(current => {
             const exists = current.find(item => item.id === conversationId);
+            if (sameId && exists && exists.title === title) return current;
             const updated: UnifiedConversationItem = exists
               ? { ...exists, title, lastActivityAt: nowIso, source: "ASSISTANT" }
               : { id: conversationId, title, context: { type: "GENERAL" }, createdAt: nowIso, lastActivityAt: nowIso, source: "ASSISTANT" };
@@ -333,8 +354,8 @@ export function TripsageChatClient({
       });
     },
   };
-  const [chosenLodgings, setChosenLodgings] = useState<ChosenLodgingMap>({});
-  const lastSyncedProposalRef = useRef<string | null>(null);
+  // Only what the traveler picked is state; the shown map is derived during render (see `chosenLodgings`).
+  const [lodgingChoice, setLodgingChoice] = useState<LodgingChoice | null>(null);
   errorRef.current = error;
   sentUserTurnsRef.current = messages.filter(message => message.role === "user").length;
   const saveLocked = isTripSaveNavigationLocked(saveState);
@@ -385,12 +406,12 @@ export function TripsageChatClient({
   const itineraryCurrent = latestItinerary && !state.itineraryStale;
   const planOutdated = latestItinerary
     ? isProposalOutdated({
-        proposal: latestItinerary,
-        tripInfo: state.tripInfo,
-        journey: state.journey,
-        cost: state.cost?.data ?? null,
-        itineraryStale: state.itineraryStale,
-      })
+      proposal: latestItinerary,
+      tripInfo: state.tripInfo,
+      journey: state.journey,
+      cost: state.cost?.data ?? null,
+      itineraryStale: state.itineraryStale,
+    })
     : false;
   // A replan that leaves the days unchanged (e.g. only the origin was confirmed) folds the cards instead of re-showing them open.
   const planUnchanged = useMemo(() => {
@@ -401,40 +422,39 @@ export function TripsageChatClient({
     return plans.length > 1 && plans.at(-1) === plans.at(-2);
   }, [messages]);
 
-  // Keep chosen lodgings synced with restored saved conversations and prune nights removed on replan (Ticket 10).
-  useEffect(() => {
-    const proposalKey = latestItinerary ? `${activeConversationId ?? "draft"}:${latestItinerary.proposalId}` : null;
-    if (!latestItinerary || !proposalKey) {
-      if (lastSyncedProposalRef.current !== null) {
-        lastSyncedProposalRef.current = null;
-        setChosenLodgings({});
-      }
-      return;
+  // Chosen lodgings (Ticket 10), derived instead of synced by an effect: a sync effect re-ran on every streamed chunk
+  // (new `state` object) and its setState cascaded into React's nested-update limit while the reply streamed in.
+  // Order of truth: the traveler's pick for this proposal, else the saved conversation's picks, else the traveler's
+  // picks carried over from an earlier proposal of the same conversation; always pruned to the current nights.
+  const lodgingConversationKey = activeConversationId ?? "draft";
+  const lodgingProposalKey = latestItinerary ? `${lodgingConversationKey}:${latestItinerary.proposalId}` : null;
+  const shownLodgingsRef = useRef<ChosenLodgingMap>(EMPTY_CHOSEN_LODGINGS);
+  const chosenLodgings = useMemo(() => {
+    let next: ChosenLodgingMap = EMPTY_CHOSEN_LODGINGS;
+    if (latestItinerary && lodgingProposalKey) {
+      const restored = Object.keys(state.chosenLodgings).length > 0 ? state.chosenLodgings : null;
+      const carried = lodgingChoice?.conversationKey === lodgingConversationKey ? lodgingChoice.map : null;
+      const base = lodgingChoice?.proposalKey === lodgingProposalKey ? lodgingChoice.map : restored ?? carried ?? EMPTY_CHOSEN_LODGINGS;
+      next = pruneChosenLodgings(base, latestItinerary.days.length, state.suggestions);
     }
-    if (lastSyncedProposalRef.current !== proposalKey) {
-      lastSyncedProposalRef.current = proposalKey;
-      setChosenLodgings(prev => {
-        const base = Object.keys(state.chosenLodgings).length > 0 ? state.chosenLodgings : prev;
-        return pruneChosenLodgings(base, latestItinerary.days.length, state.suggestions);
-      });
-    } else {
-      setChosenLodgings(prev => pruneChosenLodgings(prev, latestItinerary.days.length, state.suggestions));
-    }
-  }, [activeConversationId, latestItinerary, state.chosenLodgings, state.suggestions]);
+    // Same picks, same object: the plan panel and save section do not re-render for an unchanged map.
+    if (sameChosenLodgingMap(shownLodgingsRef.current, next)) return shownLodgingsRef.current;
+    shownLodgingsRef.current = next;
+    return next;
+  }, [latestItinerary, lodgingProposalKey, lodgingConversationKey, lodgingChoice, state.chosenLodgings, state.suggestions]);
 
   function handleToggleChosenLodging(nightIndex: number, placeId: string) {
-    setChosenLodgings(current => {
-      const next = toggleChosenLodging(current, state.suggestions, nightIndex, placeId);
-      if (next === current) return current;
-      if (activeConversationId) {
-        void saveAssistantConversationChosenLodgings(
-          activeConversationId,
-          chosenLodgingMapToList(next),
-          createIdempotencyKey(),
-        ).catch(() => {});
-      }
-      return next;
-    });
+    if (!lodgingProposalKey) return;
+    const next = toggleChosenLodging(chosenLodgings, state.suggestions, nightIndex, placeId);
+    if (next === chosenLodgings) return;
+    setLodgingChoice({ conversationKey: lodgingConversationKey, proposalKey: lodgingProposalKey, map: next });
+    if (activeConversationId) {
+      void saveAssistantConversationChosenLodgings(
+        activeConversationId,
+        chosenLodgingMapToList(next),
+        createIdempotencyKey(),
+      ).catch(() => { });
+    }
   }
 
   const [planDrawerOpen, setPlanDrawerOpen] = useState(false);
@@ -469,9 +489,52 @@ export function TripsageChatClient({
     return null;
   }, [messages]);
 
+  const [accessLegOverride, setAccessLegOverride] = useState<{ baseId: string | null; leg: AccessLegPart } | null>(null);
+  const effectiveAccessLeg = useMemo(() => {
+    const base = state.accessLeg?.data ?? null;
+    if (!base) return null;
+    const baseKey = base.id ?? null;
+    if (accessLegOverride && accessLegOverride.baseId === baseKey) return accessLegOverride.leg;
+    return base;
+  }, [state.accessLeg?.data, accessLegOverride]);
+
+  const effectiveCost = useMemo<CostPart | null>(() => {
+    const baseCost = state.cost?.data ?? null;
+    const baseLeg = state.accessLeg?.data ?? null;
+    if (!baseCost || !baseLeg || !effectiveAccessLeg || effectiveAccessLeg === baseLeg) return baseCost;
+    const accessLineIdx = baseCost.lines.findIndex(line => /ch[aặ]ng\s+ti[eế]p\s+c[aậ]n/iu.test(line.label));
+    if (accessLineIdx < 0) return baseCost;
+    const nextLines = baseCost.lines.map((line, idx) =>
+      idx === accessLineIdx
+        ? { ...line, amount: effectiveAccessLeg.totalVnd, basis: formatAccessLegCostBasis(effectiveAccessLeg) }
+        : line,
+    );
+    const nextTotal = nextLines.reduce((sum, line) => sum + line.amount, 0);
+    const denom = Math.max(1, baseCost.travelers * baseCost.days);
+    const nextPerPersonPerDay = Math.round(nextTotal / denom);
+    const budgetCap = baseCost.budgetCap ?? null;
+    const nextWithinCap = budgetCap != null ? nextTotal <= budgetCap : baseCost.withinCap;
+    const nextOverBy = budgetCap != null ? Math.max(0, nextTotal - budgetCap) : baseCost.overBy;
+    return {
+      ...baseCost,
+      lines: nextLines,
+      total: nextTotal,
+      perPersonPerDay: nextPerPersonPerDay,
+      withinCap: nextWithinCap,
+      overBy: nextOverBy,
+    };
+  }, [state.cost?.data, state.accessLeg?.data, effectiveAccessLeg]);
+
+  function handleSelectTransportOption(selection: TransportOptionSelection) {
+    if (!effectiveAccessLeg) return;
+    const baseKey = state.accessLeg?.data.id ?? null;
+    const updated = applyTransportSelectionToAccessLeg(effectiveAccessLeg, selection);
+    setAccessLegOverride({ baseId: baseKey, leg: updated });
+  }
+
   const reconciledPinned = useMemo(
-    () => reconcileAccessPins(pinned, state.accessLeg?.data),
-    [pinned, state.accessLeg?.data],
+    () => reconcileAccessPins(pinned, effectiveAccessLeg),
+    [pinned, effectiveAccessLeg],
   );
 
   const preselectedTripInfo = useMemo(() => {
@@ -514,13 +577,14 @@ export function TripsageChatClient({
     setPlanProgress(null);
   }, [activeConversationId]);
   // PARITY BR-3 & BR-4: before saving, keep any pinned ACCESS synced to the current access leg; after saving, keep the saved snapshot unchanged.
+  // `state.accessLeg` is a new object on every streamed chunk, so only schedule an update when a pin is actually stale.
+  const pinnedRef = useRef(pinned);
+  pinnedRef.current = pinned;
   useEffect(() => {
     if (savedTripId || !state.accessLeg?.data) return;
     const currentLeg = state.accessLeg.data;
-    setPinned(current => {
-      const hasStaleAccess = current.some(item => item.kind === "ACCESS" && !isCurrentAccessLeg(item.leg, currentLeg));
-      return hasStaleAccess ? reconcileAccessPins(current, currentLeg) : current;
-    });
+    if (!pinnedRef.current.some(item => item.kind === "ACCESS" && !isCurrentAccessLeg(item.leg, currentLeg))) return;
+    setPinned(current => reconcileAccessPins(current, currentLeg));
   }, [savedTripId, state.accessLeg]);
 
   // A cut, stalled, or prematurely closed connection does not stop the server: it finishes the turn and saves it. Poll the saved conversation
@@ -782,10 +846,10 @@ export function TripsageChatClient({
           setSavedRecord(
             detail.conversation.savedTripId && detail.conversation.savedProposalId
               ? {
-                  conversationId: detail.conversation.id,
-                  tripId: detail.conversation.savedTripId,
-                  proposalId: detail.conversation.savedProposalId,
-                }
+                conversationId: detail.conversation.id,
+                tripId: detail.conversation.savedTripId,
+                proposalId: detail.conversation.savedProposalId,
+              }
               : null,
           );
           bodyRef.current = { ...bodyRef.current, conversationId: detail.conversation.id };
@@ -838,14 +902,13 @@ export function TripsageChatClient({
     setSelectedStops([]);
     draftEditedRef.current = false;
     setDraft("");
-    setChosenLodgings({});
+    setLodgingChoice(null);
     setPlanProgress(null);
     setNeedsServerSync(false);
     setRecoveryFailed(false);
     streamedMessageIdsRef.current.clear();
     setFinishedTextIds(new Set());
     setPinned([]); setSavedRecord(null); setPinMessage(null);
-    lastSyncedProposalRef.current = null;
     bodyRef.current = { journey: null, tripInfo: null, itinerary: null, cost: null, originCandidatesToken: null, conversationId: null };
     setMessages([]);
     syncUrl(null);
@@ -884,7 +947,7 @@ export function TripsageChatClient({
       if (ok) {
         setConversations(current => current.map(c => (c.id === convId ? { ...c, savedTripId: tripId } : c)));
       }
-    }).catch(() => {});
+    }).catch(() => { });
   }
 
   async function handleDeleteConversation(id: string) {
@@ -1082,533 +1145,535 @@ export function TripsageChatClient({
       />
 
       <div className="assistant-workspace">
-      <div className={`assistant-chat-main assistant-chat-fullscreen${hasActivePlan && planPanelMode === "expanded" ? " is-chat-collapsed" : ""}`}>
-        <div className="assistant-chat-collapsed-strip" aria-label="Khung chat thu gọn">
-          <button
-            type="button"
-            className="tripsage-panel-strip-btn"
-            data-testid="chat-reopen-btn"
-            onClick={() => handlePlanPanelModeChange("split")}
-            aria-label="Mở lại khung chat"
-            title="Mở lại khung chat"
-          >
-            <MessageSquare size={18} aria-hidden="true" />
-          </button>
-          <span className="tripsage-panel-vertical-title">Trò chuyện</span>
-        </div>
-        {/* Ticket 11 (design §4.1): 48px mobile top bar (☰ · conversation title · +) replacing floating sidebar pill */}
-        <header className="assistant-mobile-topbar">
-          <button
-            type="button"
-            className="assistant-mobile-topbar-btn"
-            onClick={handleToggleSidebar}
-            aria-label={sidebarOpen ? "Đóng lịch sử hội thoại" : "Mở lịch sử hội thoại"}
-          >
-            <Menu size={18} aria-hidden="true" />
-          </button>
-          <span className="assistant-mobile-topbar-title">
-            {conversations.find(c => c.id === activeConversationId)?.title ?? "Trợ lý Hà Giang"}
-          </span>
-          <button
-            type="button"
-            className="assistant-mobile-topbar-btn"
-            onClick={startNewChat}
-            disabled={busy || saveLocked}
-            aria-label="Đoạn chat mới"
-          >
-            <Plus size={18} aria-hidden="true" />
-          </button>
-        </header>
-
-        <div className={`assistant-floating-header ${sidebarOpen ? "sidebar-open" : "sidebar-collapsed"}`}>
-          <div className="assistant-header-left">
+        <div className={`assistant-chat-main assistant-chat-fullscreen${hasActivePlan && planPanelMode === "expanded" ? " is-chat-collapsed" : ""}`}>
+          <div className="assistant-chat-collapsed-strip" aria-label="Khung chat thu gọn">
             <button
               type="button"
-              className="assistant-sidebar-toggle-btn"
-              onClick={handleToggleSidebar}
-              aria-label={sidebarOpen ? "Thu gọn thanh lịch sử" : "Mở thanh lịch sử"}
-              title={sidebarOpen ? "Thu gọn thanh lịch sử" : "Mở thanh lịch sử"}
+              className="tripsage-panel-strip-btn"
+              data-testid="chat-reopen-btn"
+              onClick={() => handlePlanPanelModeChange("split")}
+              aria-label="Mở lại khung chat"
+              title="Mở lại khung chat"
             >
-              {sidebarOpen ? <PanelLeft aria-hidden="true" /> : <PanelLeftOpen aria-hidden="true" />}
+              <MessageSquare size={18} aria-hidden="true" />
             </button>
-            {!sidebarOpen && (
+            <span className="tripsage-panel-vertical-title">Trò chuyện</span>
+          </div>
+          {/* Ticket 11 (design §4.1): 48px mobile top bar (☰ · conversation title · +) replacing floating sidebar pill */}
+          <header className="assistant-mobile-topbar">
+            <button
+              type="button"
+              className="assistant-mobile-topbar-btn"
+              onClick={handleToggleSidebar}
+              aria-label={sidebarOpen ? "Đóng lịch sử hội thoại" : "Mở lịch sử hội thoại"}
+            >
+              <Menu size={18} aria-hidden="true" />
+            </button>
+            <span className="assistant-mobile-topbar-title">
+              {conversations.find(c => c.id === activeConversationId)?.title ?? "Trợ lý Hà Giang"}
+            </span>
+            <button
+              type="button"
+              className="assistant-mobile-topbar-btn"
+              onClick={startNewChat}
+              disabled={busy || saveLocked}
+              aria-label="Đoạn chat mới"
+            >
+              <Plus size={18} aria-hidden="true" />
+            </button>
+          </header>
+
+          <div className={`assistant-floating-header ${sidebarOpen ? "sidebar-open" : "sidebar-collapsed"}`}>
+            <div className="assistant-header-left">
               <button
                 type="button"
-                className="assistant-floating-new-btn"
-                onClick={startNewChat}
-                disabled={busy || saveLocked}
-                aria-label="Tạo cuộc trò chuyện mới"
-                title="Đoạn chat mới"
+                className="assistant-sidebar-toggle-btn"
+                onClick={handleToggleSidebar}
+                aria-label={sidebarOpen ? "Thu gọn thanh lịch sử" : "Mở thanh lịch sử"}
+                title={sidebarOpen ? "Thu gọn thanh lịch sử" : "Mở thanh lịch sử"}
               >
-                <Plus aria-hidden="true" />
+                {sidebarOpen ? <PanelLeft aria-hidden="true" /> : <PanelLeftOpen aria-hidden="true" />}
               </button>
-            )}
+              {!sidebarOpen && (
+                <button
+                  type="button"
+                  className="assistant-floating-new-btn"
+                  onClick={startNewChat}
+                  disabled={busy || saveLocked}
+                  aria-label="Tạo cuộc trò chuyện mới"
+                  title="Đoạn chat mới"
+                >
+                  <Plus aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
-        </div>
 
-        <div ref={transcriptRef} className="assistant-transcript" tabIndex={0} aria-label="Danh sách tin nhắn">
-          <div className="assistant-transcript-inner">
-            <TripsageMemoryPanel enabled={memoryEnabled} />
-            {historyNotice && <p role="status" className="assistant-muted">{historyNotice}</p>}
+          <div ref={transcriptRef} className="assistant-transcript" tabIndex={0} aria-label="Danh sách tin nhắn">
+            <div className="assistant-transcript-inner">
+              <TripsageMemoryPanel enabled={memoryEnabled} />
+              {historyNotice && <p role="status" className="assistant-muted">{historyNotice}</p>}
 
-            {loadingConversation ? (
-              <p role="status" className="assistant-muted">Đang mở cuộc hội thoại…</p>
-            ) : legacyReadOnly ? (
-              <div className="assistant-messages" data-legacy-readonly="true">
-                <div className="tripsage-legacy-banner" role="note">
-                  <span>Hội thoại cũ (chỉ đọc).</span>
-                  <button type="button" onClick={startNewChat}>Bắt đầu đoạn chat mới</button>
-                </div>
-                {legacyReadOnly.turns.map(turn => (
-                  <div key={turn.response.turnId} className="assistant-turn assistant-planning-exchange">
-                    <article className="assistant-message assistant-user"><p>{turn.question}</p></article>
-                    <article className="assistant-message assistant-answer">
-                      <span className="assistant-speaker"><Sparkles className="assistant-speaker-icon" aria-hidden="true" /><span>Trợ lý AI</span></span>
-                      {renderLegacyAnswer ? renderLegacyAnswer(turn) : (
-                        <TripsageMarkdown text={turn.response.answerParts.map(part => part.text).join("\n\n") || ("clarificationQuestion" in turn.response && typeof turn.response.clarificationQuestion === "string" ? turn.response.clarificationQuestion : "") || ("unanswered" in turn.response && Array.isArray(turn.response.unanswered) ? turn.response.unanswered.join(" ") : "")} />
-                      )}
-                    </article>
+              {loadingConversation ? (
+                <p role="status" className="assistant-muted">Đang mở cuộc hội thoại…</p>
+              ) : legacyReadOnly ? (
+                <div className="assistant-messages" data-legacy-readonly="true">
+                  <div className="tripsage-legacy-banner" role="note">
+                    <span>Hội thoại cũ (chỉ đọc).</span>
+                    <button type="button" onClick={startNewChat}>Bắt đầu đoạn chat mới</button>
                   </div>
-                ))}
-              </div>
-            ) : (
-              <>
-                {!messages.length && (
-                  <div className="assistant-empty">
-                    <div className="assistant-empty-art">
-                      <AssistantLandscape />
-                      <Sparkles className="assistant-icon" aria-hidden="true" />
-                    </div>
-                    <h2>{initialContext?.type === "DESTINATION" && destinationName?.trim() ? `Hỏi về ${destinationName.trim()}` : "Bạn muốn khám phá điều gì?"}</h2>
-                    <p>{initialContext?.type === "DESTINATION" && destinationName?.trim()
-                      ? `Hỏi về lịch sử, cảnh quan, đường đi hoặc nhờ mình lên hành trình ghé ${destinationName.trim()}.`
-                      : "Hỏi về văn hóa, lịch sử và điểm đến tại Hà Giang, hoặc nhờ mình lên hành trình."}</p>
-                    <div className="assistant-suggestions" aria-label="Gợi ý câu hỏi">
-                      {SUGGESTION_CARDS.map((item, index) => (
-                        <button
-                          key={index}
-                          type="button"
-                          className="assistant-suggestion-chip"
-                          disabled={locked}
-                          onClick={() => {
-                            setDraft(item.prompt(subject));
-                            composer.current?.focus();
-                          }}
-                        >
-                          <span className="assistant-suggestion-icon" aria-hidden="true">{item.icon}</span>
-                          <div className="assistant-suggestion-info">
-                            <span className="assistant-suggestion-title">{item.title}</span>
-                            <span className="assistant-suggestion-prompt">{item.prompt(subject)}</span>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <div className="assistant-messages" aria-live="polite">
-                  {messages.map(message => {
-                    const rawText = message.parts.map(part => (part.type === "text" ? part.text : "")).join("");
-                    const directiveResult =
-                      message.role === "assistant"
-                        ? extractSuggestRepliesDirectives(rawText)
-                        : { text: rawText, replies: [] };
-                    const text = directiveResult.text;
-                    const planEntry = planVersions.get(message.id) ?? null;
-                    const itinerary = message.role === "assistant" && message.id === lastItineraryMessageId ? latestItinerary : null;
-                    const isCurrentPlanMessage = Boolean(itinerary && planEntry);
-                    const sources = message.role === "assistant" ? [...message.parts].reverse().map(part => (part.type === "data-sources" ? parseSourcesPart(part.data) : null)).find(Boolean) ?? [] : [];
-                    const resultParts = resultTurns.get(message.id)?.filter(part => part.type !== "data-budget" || message.id === latestBudgetMessageId) ?? [];
-                    const candidateButtons = state.originCandidates?.messageId === message.id && !busy ? state.originCandidates.candidates.map(c => c.label) : [];
-                    const quickReplies =
-                      state.quickReplies?.messageId === message.id && !busy
-                        ? state.quickReplies.replies
-                        : message.role === "assistant" && !busy && directiveResult.replies.length > 0 && message.id === messages.at(-1)?.id
-                          ? directiveResult.replies
-                          : [];
-                    const replies = candidateButtons.length > 0 ? candidateButtons : quickReplies;
-                    const cost = state.cost?.messageId === message.id ? state.cost.data : null;
-                    const activeTurnCost = cost ?? (isCurrentPlanMessage ? (state.cost?.data ?? null) : null);
-                    const isLatestAssistant = message.role === "assistant" && message.id === messages.at(-1)?.id;
-                    const budgetSavingsChips =
-                      !busy && (cost || isCurrentPlanMessage) && (isLatestAssistant || state.cost?.messageId === message.id)
-                        ? resolveBudgetSavingsChips(activeTurnCost, state.accessLeg?.data ?? null, state.tripInfo?.transport ?? null)
-                        : [];
-                    const messageAccessLeg = message.role === "assistant"
-                      ? [...message.parts].reverse().map(part => (part.type === "data-access-leg" ? accessLegPartSchema.safeParse(part.data) : null)).find(res => res?.success)?.data ?? null
-                      : null;
-                    const isStaleAccessLeg = Boolean(
-                      messageAccessLeg
-                      && state.accessLeg
-                      && (state.accessLeg.messageId !== message.id || !isCurrentAccessLeg(messageAccessLeg, state.accessLeg.data)),
-                    );
-                    const accessLeg = messageAccessLeg;
-                    const saveAction = message.role === "assistant"
-                      ? [...message.parts].reverse().map(part => (part.type === "data-save-action" ? saveActionPartSchema.safeParse(part.data) : null)).find(res => res?.success)?.data ?? null
-                      : null;
-                    const showInlineSave = Boolean(saveAction && message.id === lastSaveActionMessageId && latestItinerary);
-                    const hasCards = Boolean(cost || accessLeg || planEntry || resultParts.length || showInlineSave);
-                    const isLastMessage = message.id === messages.at(-1)?.id;
-                    const live = busy && isLastMessage;
-                    if (live && message.role === "assistant") {
-                      streamedMessageIdsRef.current.add(message.id);
-                    }
-                    // The closing question sits under the cards and buttons it refers to, never above them.
-                    const { body, question } =
-                      message.role === "assistant" && (replies.length > 0 || budgetSavingsChips.length > 0 || hasCards)
-                        ? splitTrailingQuestion(text)
-                        : { body: text, question: null };
-                    const isTextDone = isAssistantTurnTextDone({
-                      hasBody: Boolean(body),
-                      hasText: Boolean(text.trim()),
-                      isLatestMessage: isLastMessage,
-                      live,
-                      recovering,
-                      wasStreamedLive: streamedMessageIdsRef.current.has(message.id),
-                      finished: finishedTextIds.has(message.id),
-                    });
-                    if (!text && !planEntry && !sources.length && !resultParts.length && !replies.length && !cost && !accessLeg && !showInlineSave) return null;
-                    if (
-                      message.role === "assistant"
-                      && !body
-                      && !(isTextDone && (planEntry || cost || accessLeg || sources.length || resultParts.length || showInlineSave || question || budgetSavingsChips.length || replies.length))
-                    ) {
-                      return null;
-                    }
-                    return message.role === "user" ? (
-                      <article key={message.id} className="assistant-message assistant-user"><p>{text}</p></article>
-                    ) : (
-                      <article key={message.id} className="assistant-message assistant-answer">
+                  {legacyReadOnly.turns.map(turn => (
+                    <div key={turn.response.turnId} className="assistant-turn assistant-planning-exchange">
+                      <article className="assistant-message assistant-user"><p>{turn.question}</p></article>
+                      <article className="assistant-message assistant-answer">
                         <span className="assistant-speaker"><Sparkles className="assistant-speaker-icon" aria-hidden="true" /><span>Trợ lý AI</span></span>
-                        {body && (
-                          <TripsageStreamedText
-                            text={body}
-                            live={live}
-                            flushNow={!isLastMessage || finishedTextIds.has(message.id)}
-                            onDone={() => {
-                              setFinishedTextIds(prev => {
-                                if (prev.has(message.id)) return prev;
-                                const next = new Set(prev);
-                                next.add(message.id);
-                                return next;
-                              });
-                            }}
-                          />
-                        )}
-                        {/* Slim B6: in chat messages, show compact Plan Summary Card; full timeline/map/cost lives in TripsagePlanPanel */}
-                        {planEntry && isTextDone && (
-                          <TripsagePlanSummaryCard
-                            version={planEntry.version}
-                            proposal={planEntry.proposal}
-                            cost={isCurrentPlanMessage ? (state.cost?.data ?? cost) : null}
-                            tripInfo={isCurrentPlanMessage ? state.tripInfo : null}
-                            accessLeg={isCurrentPlanMessage ? (state.accessLeg?.data ?? accessLeg) : null}
-                            isCurrent={isCurrentPlanMessage}
-                            isOutdated={isCurrentPlanMessage && planOutdated}
-                            isPanelOpen={isDesktopSplitViewport && hasActivePlan ? planPanelMode !== "collapsed" : planDrawerOpen}
-                            onOpenPanel={isCurrentPlanMessage ? handleOpenPlanFromSummaryCard : undefined}
-                          />
-                        )}
-                        {/* Standalone cost or access-leg card when no itinerary exists in this turn */}
-                        {!planEntry && cost && isTextDone && (
-                          <TripsageCostCard
-                            cost={cost}
-                            pins={pinControl}
-                            accessLeg={state.accessLeg?.data ?? null}
-                            onSelectSavingsOption={prompt => submitOrQueuePrompt(prompt)}
-                          />
-                        )}
-                        {!planEntry && accessLeg && isTextDone && (
-                          <TripsageAccessLegCard
-                            leg={accessLeg}
-                            isStale={isStaleAccessLeg}
-                            pins={isStaleAccessLeg ? undefined : pinControl}
-                          />
-                        )}
-                        {isTextDone && <TripsageSourcesView sources={sources} />}
-                        {isTextDone && <TripsageResultCards parts={resultParts} pins={pinControl} />}
-                        {showInlineSave && latestItinerary && isTextDone && (
-                          <div className="tripsage-inline-save" data-testid="tripsage-inline-save">
-                            <TripsageSaveSection
-                              key={latestItinerary.proposalId}
-                              result={latestItinerary}
-                              tripInfo={state.tripInfo}
-                              chosenLodgings={chosenLodgings}
-                              suggestions={state.suggestions}
-                              pinnedItems={reconciledPinned}
-                              latestCost={state.cost?.data ?? null}
-                              accessLeg={state.accessLeg?.data ?? null}
-                              primaryLabel="Lưu chuyến"
-                              buttonSize="md"
-                              outdatedReason={planOutdated ? STALE_ITINERARY_MESSAGE : null}
-                              savedTripId={
-                                savedRecord
-                                && savedRecord.conversationId === activeConversationId
-                                && savedRecord.proposalId === latestItinerary.proposalId
-                                  ? savedRecord.tripId
-                                  : null
-                              }
-                              onSaved={handleTripSaved}
-                              onStateChange={setSaveState}
-                              onRequestFix={prompt => submitOrQueuePrompt(prompt)}
-                            />
-                          </div>
-                        )}
-                        {replies.length === 0 && budgetSavingsChips.length === 0 && question && isTextDone && (
-                          <p className="tripsage-next-question">{question}</p>
-                        )}
-                        {budgetSavingsChips.length > 0 && isTextDone && (
-                          <div className="tripsage-next-step">
-                            {question && <p className="tripsage-next-question">{question}</p>}
-                            <div className="tripsage-quick-replies" role="group" aria-label={question ?? "Gợi ý giảm chi phí ước tính"}>
-                              {budgetSavingsChips.map(chip => (
-                                <button key={chip.id} type="button" onClick={() => send(chip.prompt)} disabled={locked}>
-                                  {chip.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                        {budgetSavingsChips.length === 0 && replies.length > 0 && isTextDone && (
-                          <div className="tripsage-next-step">
-                            {question && <p className="tripsage-next-question">{question}</p>}
-                            <div className="tripsage-quick-replies" role="group" aria-label={question ?? "Gợi ý trả lời nhanh"}>
-                              {replies.map(reply => <button key={reply} type="button" onClick={() => send(reply)} disabled={locked}>{reply}</button>)}
-                            </div>
-                          </div>
+                        {renderLegacyAnswer ? renderLegacyAnswer(turn) : (
+                          <TripsageMarkdown text={turn.response.answerParts.map(part => part.text).join("\n\n") || ("clarificationQuestion" in turn.response && typeof turn.response.clarificationQuestion === "string" ? turn.response.clarificationQuestion : "") || ("unanswered" in turn.response && Array.isArray(turn.response.unanswered) ? turn.response.unanswered.join(" ") : "")} />
                         )}
                       </article>
-                    );
-                  })}
+                    </div>
+                  ))}
                 </div>
-                {(busy || recovering) && planProgress ? (
-                  <TripsagePlanProgress snapshot={planProgress} />
-                ) : busy ? (
-                  <div role="status" aria-live="polite" className="tripsage-thinking">
-                    <span className="tripsage-thinking-dots" aria-hidden="true"><i /><i /><i /></span>
-                    <span>{status?.label ?? "Mình đang xử lý yêu cầu…"}</span>
+              ) : (
+                <>
+                  {!messages.length && (
+                    <div className="assistant-empty">
+                      <div className="assistant-empty-art">
+                        <AssistantLandscape />
+                        <Sparkles className="assistant-icon" aria-hidden="true" />
+                      </div>
+                      <h2>{initialContext?.type === "DESTINATION" && destinationName?.trim() ? `Hỏi về ${destinationName.trim()}` : "Bạn muốn khám phá điều gì?"}</h2>
+                      <p>{initialContext?.type === "DESTINATION" && destinationName?.trim()
+                        ? `Hỏi về lịch sử, cảnh quan, đường đi hoặc nhờ mình lên hành trình ghé ${destinationName.trim()}.`
+                        : "Hỏi về văn hóa, lịch sử và điểm đến tại Hà Giang, hoặc nhờ mình lên hành trình."}</p>
+                      <div className="assistant-suggestions" aria-label="Gợi ý câu hỏi">
+                        {SUGGESTION_CARDS.map((item, index) => (
+                          <button
+                            key={index}
+                            type="button"
+                            className="assistant-suggestion-chip"
+                            disabled={locked}
+                            onClick={() => {
+                              setDraft(item.prompt(subject));
+                              composer.current?.focus();
+                            }}
+                          >
+                            <span className="assistant-suggestion-icon" aria-hidden="true">{item.icon}</span>
+                            <div className="assistant-suggestion-info">
+                              <span className="assistant-suggestion-title">{item.title}</span>
+                              <span className="assistant-suggestion-prompt">{item.prompt(subject)}</span>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div className="assistant-messages" aria-live="polite">
+                    {messages.map(message => {
+                      const rawText = message.parts.map(part => (part.type === "text" ? part.text : "")).join("");
+                      const directiveResult =
+                        message.role === "assistant"
+                          ? extractSuggestRepliesDirectives(rawText)
+                          : { text: rawText, replies: [] };
+                      const text = directiveResult.text;
+                      const planEntry = planVersions.get(message.id) ?? null;
+                      const itinerary = message.role === "assistant" && message.id === lastItineraryMessageId ? latestItinerary : null;
+                      const isCurrentPlanMessage = Boolean(itinerary && planEntry);
+                      const sources = message.role === "assistant" ? [...message.parts].reverse().map(part => (part.type === "data-sources" ? parseSourcesPart(part.data) : null)).find(Boolean) ?? [] : [];
+                      const resultParts = resultTurns.get(message.id)?.filter(part => part.type !== "data-budget" || message.id === latestBudgetMessageId) ?? [];
+                      const candidateButtons = state.originCandidates?.messageId === message.id && !busy ? state.originCandidates.candidates.map(c => c.label) : [];
+                      const quickReplies =
+                        state.quickReplies?.messageId === message.id && !busy
+                          ? state.quickReplies.replies
+                          : message.role === "assistant" && !busy && directiveResult.replies.length > 0 && message.id === messages.at(-1)?.id
+                            ? directiveResult.replies
+                            : [];
+                      const replies = candidateButtons.length > 0 ? candidateButtons : quickReplies;
+                      const cost = state.cost?.messageId === message.id ? state.cost.data : null;
+                      const activeTurnCost = cost ?? (isCurrentPlanMessage ? (state.cost?.data ?? null) : null);
+                      const isLatestAssistant = message.role === "assistant" && message.id === messages.at(-1)?.id;
+                      const budgetSavingsChips =
+                        !busy && (cost || isCurrentPlanMessage) && (isLatestAssistant || state.cost?.messageId === message.id)
+                          ? resolveBudgetSavingsChips(activeTurnCost, state.accessLeg?.data ?? null, state.tripInfo?.transport ?? null)
+                          : [];
+                      const messageAccessLeg = message.role === "assistant"
+                        ? [...message.parts].reverse().map(part => (part.type === "data-access-leg" ? accessLegPartSchema.safeParse(part.data) : null)).find(res => res?.success)?.data ?? null
+                        : null;
+                      const isStaleAccessLeg = Boolean(
+                        messageAccessLeg
+                        && state.accessLeg
+                        && (state.accessLeg.messageId !== message.id || !isCurrentAccessLeg(messageAccessLeg, state.accessLeg.data)),
+                      );
+                      const accessLeg = messageAccessLeg;
+                      const saveAction = message.role === "assistant"
+                        ? [...message.parts].reverse().map(part => (part.type === "data-save-action" ? saveActionPartSchema.safeParse(part.data) : null)).find(res => res?.success)?.data ?? null
+                        : null;
+                      const showInlineSave = Boolean(saveAction && message.id === lastSaveActionMessageId && latestItinerary);
+                      const hasCards = Boolean(cost || accessLeg || planEntry || resultParts.length || showInlineSave);
+                      const isLastMessage = message.id === messages.at(-1)?.id;
+                      const live = busy && isLastMessage;
+                      if (live && message.role === "assistant") {
+                        streamedMessageIdsRef.current.add(message.id);
+                      }
+                      // The closing question sits under the cards and buttons it refers to, never above them.
+                      const { body, question } =
+                        message.role === "assistant" && (replies.length > 0 || budgetSavingsChips.length > 0 || hasCards)
+                          ? splitTrailingQuestion(text)
+                          : { body: text, question: null };
+                      const isTextDone = isAssistantTurnTextDone({
+                        hasBody: Boolean(body),
+                        hasText: Boolean(text.trim()),
+                        isLatestMessage: isLastMessage,
+                        live,
+                        recovering,
+                        wasStreamedLive: streamedMessageIdsRef.current.has(message.id),
+                        finished: finishedTextIds.has(message.id),
+                      });
+                      if (!text && !planEntry && !sources.length && !resultParts.length && !replies.length && !cost && !accessLeg && !showInlineSave) return null;
+                      if (
+                        message.role === "assistant"
+                        && !body
+                        && !(isTextDone && (planEntry || cost || accessLeg || sources.length || resultParts.length || showInlineSave || question || budgetSavingsChips.length || replies.length))
+                      ) {
+                        return null;
+                      }
+                      return message.role === "user" ? (
+                        <article key={message.id} className="assistant-message assistant-user"><p>{text}</p></article>
+                      ) : (
+                        <article key={message.id} className="assistant-message assistant-answer">
+                          <span className="assistant-speaker"><Sparkles className="assistant-speaker-icon" aria-hidden="true" /><span>Trợ lý AI</span></span>
+                          {body && (
+                            <TripsageStreamedText
+                              text={body}
+                              live={live}
+                              flushNow={!isLastMessage || finishedTextIds.has(message.id)}
+                              onDone={() => {
+                                setFinishedTextIds(prev => {
+                                  if (prev.has(message.id)) return prev;
+                                  const next = new Set(prev);
+                                  next.add(message.id);
+                                  return next;
+                                });
+                              }}
+                            />
+                          )}
+                          {/* Slim B6: in chat messages, show compact Plan Summary Card; full timeline/map/cost lives in TripsagePlanPanel */}
+                          {planEntry && isTextDone && (
+                            <TripsagePlanSummaryCard
+                              version={planEntry.version}
+                              proposal={planEntry.proposal}
+                              cost={isCurrentPlanMessage ? (state.cost?.data ?? cost) : null}
+                              tripInfo={isCurrentPlanMessage ? state.tripInfo : null}
+                              accessLeg={isCurrentPlanMessage ? (state.accessLeg?.data ?? accessLeg) : null}
+                              isCurrent={isCurrentPlanMessage}
+                              isOutdated={isCurrentPlanMessage && planOutdated}
+                              isPanelOpen={isDesktopSplitViewport && hasActivePlan ? planPanelMode !== "collapsed" : planDrawerOpen}
+                              onOpenPanel={isCurrentPlanMessage ? handleOpenPlanFromSummaryCard : undefined}
+                            />
+                          )}
+                          {/* Standalone cost or access-leg card when no itinerary exists in this turn */}
+                          {!planEntry && cost && isTextDone && (
+                            <TripsageCostCard
+                              cost={cost}
+                              pins={pinControl}
+                              accessLeg={state.accessLeg?.data ?? null}
+                              onSelectSavingsOption={prompt => submitOrQueuePrompt(prompt)}
+                            />
+                          )}
+                          {!planEntry && accessLeg && isTextDone && (
+                            <TripsageAccessLegCard
+                              leg={isStaleAccessLeg ? accessLeg : (effectiveAccessLeg ?? accessLeg)}
+                              isStale={isStaleAccessLeg}
+                              pins={isStaleAccessLeg ? undefined : pinControl}
+                              onSelectOption={isStaleAccessLeg ? undefined : handleSelectTransportOption}
+                            />
+                          )}
+                          {isTextDone && <TripsageSourcesView sources={sources} />}
+                          {isTextDone && <TripsageResultCards parts={resultParts} pins={pinControl} />}
+                          {showInlineSave && latestItinerary && isTextDone && (
+                            <div className="tripsage-inline-save" data-testid="tripsage-inline-save">
+                              <TripsageSaveSection
+                                key={latestItinerary.proposalId}
+                                result={latestItinerary}
+                                tripInfo={state.tripInfo}
+                                chosenLodgings={chosenLodgings}
+                                suggestions={state.suggestions}
+                                pinnedItems={reconciledPinned}
+                                latestCost={effectiveCost}
+                                accessLeg={effectiveAccessLeg}
+                                primaryLabel="Lưu chuyến"
+                                buttonSize="md"
+                                outdatedReason={planOutdated ? STALE_ITINERARY_MESSAGE : null}
+                                savedTripId={
+                                  savedRecord
+                                    && savedRecord.conversationId === activeConversationId
+                                    && savedRecord.proposalId === latestItinerary.proposalId
+                                    ? savedRecord.tripId
+                                    : null
+                                }
+                                onSaved={handleTripSaved}
+                                onStateChange={setSaveState}
+                                onRequestFix={prompt => submitOrQueuePrompt(prompt)}
+                              />
+                            </div>
+                          )}
+                          {replies.length === 0 && budgetSavingsChips.length === 0 && question && isTextDone && (
+                            <p className="tripsage-next-question">{question}</p>
+                          )}
+                          {budgetSavingsChips.length > 0 && isTextDone && (
+                            <div className="tripsage-next-step">
+                              {question && <p className="tripsage-next-question">{question}</p>}
+                              <div className="tripsage-quick-replies" role="group" aria-label={question ?? "Gợi ý giảm chi phí ước tính"}>
+                                {budgetSavingsChips.map(chip => (
+                                  <button key={chip.id} type="button" onClick={() => send(chip.prompt)} disabled={locked}>
+                                    {chip.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          {budgetSavingsChips.length === 0 && replies.length > 0 && isTextDone && (
+                            <div className="tripsage-next-step">
+                              {question && <p className="tripsage-next-question">{question}</p>}
+                              <div className="tripsage-quick-replies" role="group" aria-label={question ?? "Gợi ý trả lời nhanh"}>
+                                {replies.map(reply => <button key={reply} type="button" onClick={() => send(reply)} disabled={locked}>{reply}</button>)}
+                              </div>
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })}
                   </div>
-                ) : interrupted && !recovering && planProgress ? (
-                  <TripsagePlanProgress
-                    snapshot={planProgress}
-                    interrupted
-                    onRetryStream={saveLocked ? undefined : handleRegenerate}
-                  />
-                ) : !interrupted && planProgress && hasPlanProgressErrors(planProgress) ? (
-                  <TripsagePlanProgress
-                    snapshot={planProgress}
-                    onRetryStep={locked ? undefined : step => send(planProgressRetryPrompt(step))}
-                  />
-                ) : null}
-              </>
-            )}
+                  {(busy || recovering) && planProgress ? (
+                    <TripsagePlanProgress snapshot={planProgress} />
+                  ) : busy ? (
+                    <div role="status" aria-live="polite" className="tripsage-thinking">
+                      <span className="tripsage-thinking-dots" aria-hidden="true"><i /><i /><i /></span>
+                      <span>{status?.label ?? "Mình đang xử lý yêu cầu…"}</span>
+                    </div>
+                  ) : interrupted && !recovering && planProgress ? (
+                    <TripsagePlanProgress
+                      snapshot={planProgress}
+                      interrupted
+                      onRetryStream={saveLocked ? undefined : handleRegenerate}
+                    />
+                  ) : !interrupted && planProgress && hasPlanProgressErrors(planProgress) ? (
+                    <TripsagePlanProgress
+                      snapshot={planProgress}
+                      onRetryStep={locked ? undefined : step => send(planProgressRetryPrompt(step))}
+                    />
+                  ) : null}
+                </>
+              )}
+            </div>
           </div>
-        </div>
 
-        {!legacyReadOnly && (
-          <div className="assistant-bottom-dock"><div className="assistant-bottom-dock-inner">
-            {pinMessage && <p role="status" className="assistant-muted">{pinMessage}</p>}
-            {recovering && (
-              <div role="status" aria-live="polite" className="tripsage-thinking">
-                <span className="tripsage-thinking-dots" aria-hidden="true"><i /><i /><i /></span>
-                <span>Đang hoàn tất câu trả lời</span>
-              </div>
-            )}
-            <TripsageChatNotice notice={notice} onResend={saveLocked ? undefined : handleRegenerate} />
-            {!messages.length && !activeConversationId && candidateStops.length > 0 && (
-              <div className="tripsage-preselected-bar" data-testid="assistant-preselected-stops" role="group" aria-label="Điểm bắt buộc trong lịch">
-                <span className="tripsage-preselected-label">Điểm bắt buộc ({selectedStops.length}/4):</span>
-                <div className="tripsage-preselected-chips">
-                  {candidateStops.map(stop => {
-                    const active = selectedStops.some(item => item.id === stop.id);
-                    const disabledChip = !active && selectedStops.length >= 4;
-                    return (
-                      <button
-                        key={stop.id}
-                        type="button"
-                        className="tripsage-preselected-chip"
-                        aria-pressed={active}
-                        disabled={locked || disabledChip}
-                        onClick={() => togglePreselectedStop(stop)}
-                      >
-                        <span>{stop.name}</span>
-                      </button>
-                    );
-                  })}
+          {!legacyReadOnly && (
+            <div className="assistant-bottom-dock"><div className="assistant-bottom-dock-inner">
+              {pinMessage && <p role="status" className="assistant-muted">{pinMessage}</p>}
+              {recovering && (
+                <div role="status" aria-live="polite" className="tripsage-thinking">
+                  <span className="tripsage-thinking-dots" aria-hidden="true"><i /><i /><i /></span>
+                  <span>Đang hoàn tất câu trả lời</span>
                 </div>
-              </div>
-            )}
-            {queued.length > 0 && (
-              <div className="assistant-queued-list" aria-live="polite" aria-label="Tin nhắn đang chờ gửi">
-                <span className="assistant-queued-header">Đang chờ gửi</span>
-                <ul className="assistant-queued-items">
-                  {queued.map((item, index) => {
-                    const preview = formatQueuedPreview(item);
-                    return (
-                      <li key={`${index}-${item.slice(0, 24)}`} className="assistant-queued-item">
-                        <span className="assistant-queued-text" title={item}>{preview}</span>
+              )}
+              <TripsageChatNotice notice={notice} onResend={saveLocked ? undefined : handleRegenerate} />
+              {!messages.length && !activeConversationId && candidateStops.length > 0 && (
+                <div className="tripsage-preselected-bar" data-testid="assistant-preselected-stops" role="group" aria-label="Điểm bắt buộc trong lịch">
+                  <span className="tripsage-preselected-label">Điểm bắt buộc ({selectedStops.length}/4):</span>
+                  <div className="tripsage-preselected-chips">
+                    {candidateStops.map(stop => {
+                      const active = selectedStops.some(item => item.id === stop.id);
+                      const disabledChip = !active && selectedStops.length >= 4;
+                      return (
                         <button
+                          key={stop.id}
                           type="button"
-                          className="assistant-queued-remove"
-                          aria-label={`Bỏ câu chờ: ${preview}`}
-                          onClick={() => {
-                            const next = removeQueuedMessage(queuedRef.current, index);
-                            queuedRef.current = next;
-                            setQueued(next);
-                          }}
+                          className="tripsage-preselected-chip"
+                          aria-pressed={active}
+                          disabled={locked || disabledChip}
+                          onClick={() => togglePreselectedStop(stop)}
                         >
-                          <X size={13} aria-hidden="true" />
+                          <span>{stop.name}</span>
                         </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-            <form noValidate className="assistant-composer" onSubmit={submit}>
-              <label htmlFor="tripsage-chat-input" className="assistant-sr-only">Tin nhắn cho trợ lý</label>
-              <div
-                className="assistant-composer-input"
-                onPointerDown={event => {
-                  if (event.target === event.currentTarget) {
-                    event.preventDefault();
-                    composer.current?.focus();
-                  }
-                }}
-              >
-                <textarea
-                  ref={composer}
-                  id="tripsage-chat-input"
-                  className="resize-none"
-                  rows={1}
-                  placeholder="Hỏi về chuyến đi Hà Giang…"
-                  value={draft}
-                  disabled={inputLocked}
-                  onChange={event => {
-                    draftEditedRef.current = true;
-                    setDraft(event.target.value);
-                  }}
-                  onKeyDown={event => {
-                    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {queued.length > 0 && (
+                <div className="assistant-queued-list" aria-live="polite" aria-label="Tin nhắn đang chờ gửi">
+                  <span className="assistant-queued-header">Đang chờ gửi</span>
+                  <ul className="assistant-queued-items">
+                    {queued.map((item, index) => {
+                      const preview = formatQueuedPreview(item);
+                      return (
+                        <li key={`${index}-${item.slice(0, 24)}`} className="assistant-queued-item">
+                          <span className="assistant-queued-text" title={item}>{preview}</span>
+                          <button
+                            type="button"
+                            className="assistant-queued-remove"
+                            aria-label={`Bỏ câu chờ: ${preview}`}
+                            onClick={() => {
+                              const next = removeQueuedMessage(queuedRef.current, index);
+                              queuedRef.current = next;
+                              setQueued(next);
+                            }}
+                          >
+                            <X size={13} aria-hidden="true" />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+              <form noValidate className="assistant-composer" onSubmit={submit}>
+                <label htmlFor="tripsage-chat-input" className="assistant-sr-only">Tin nhắn cho trợ lý</label>
+                <div
+                  className="assistant-composer-input"
+                  onPointerDown={event => {
+                    if (event.target === event.currentTarget) {
                       event.preventDefault();
-                      event.currentTarget.form?.requestSubmit();
+                      composer.current?.focus();
                     }
                   }}
-                />
-                <div className="assistant-composer-bar">
-                  <div className="assistant-composer-left-tools" />
-                  {busy ? (
-                    <>
-                      {draft.trim().length > 0 && (
+                >
+                  <textarea
+                    ref={composer}
+                    id="tripsage-chat-input"
+                    className="resize-none"
+                    rows={1}
+                    placeholder="Hỏi về chuyến đi Hà Giang…"
+                    value={draft}
+                    disabled={inputLocked}
+                    onChange={event => {
+                      draftEditedRef.current = true;
+                      setDraft(event.target.value);
+                    }}
+                    onKeyDown={event => {
+                      if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                        event.preventDefault();
+                        event.currentTarget.form?.requestSubmit();
+                      }
+                    }}
+                  />
+                  <div className="assistant-composer-bar">
+                    <div className="assistant-composer-left-tools" />
+                    {busy ? (
+                      <>
+                        {draft.trim().length > 0 && (
+                          <button
+                            type="submit"
+                            className="assistant-composer-send-circle"
+                            aria-label="Thêm vào hàng chờ"
+                            disabled={inputLocked || legacyReadOnly !== null || composerLength.overLimit}
+                          >
+                            <Send size={15} aria-hidden="true" />
+                          </button>
+                        )}
                         <button
-                          type="submit"
-                          className="assistant-composer-send-circle"
-                          aria-label="Thêm vào hàng chờ"
-                          disabled={inputLocked || legacyReadOnly !== null || composerLength.overLimit}
+                          type="button"
+                          className="assistant-composer-send-circle is-stop"
+                          aria-label="Dừng trả lời"
+                          onClick={handleStop}
                         >
-                          <Send size={15} aria-hidden="true" />
+                          <Square size={14} aria-hidden="true" />
                         </button>
-                      )}
+                      </>
+                    ) : (
                       <button
-                        type="button"
-                        className="assistant-composer-send-circle is-stop"
-                        aria-label="Dừng trả lời"
-                        onClick={handleStop}
+                        type="submit"
+                        className="assistant-composer-send-circle"
+                        aria-label="Gửi tin nhắn"
+                        disabled={!draft.trim() || inputLocked || legacyReadOnly !== null || composerLength.overLimit}
                       >
-                        <Square size={14} aria-hidden="true" />
+                        <Send size={15} aria-hidden="true" />
                       </button>
-                    </>
-                  ) : (
-                    <button
-                      type="submit"
-                      className="assistant-composer-send-circle"
-                      aria-label="Gửi tin nhắn"
-                      disabled={!draft.trim() || inputLocked || legacyReadOnly !== null || composerLength.overLimit}
-                    >
-                      <Send size={15} aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-              </div>
-              {(() => {
-                const quotaHint = notice?.kind !== "RATE_LIMITED" && quotaSnapshot
-                  ? formatAiQuotaLowRemainingMessage(quotaSnapshot, false)
-                  : null;
-                const showCharCounter = draft.length > MAX_LENGTH * 0.8 || composerLength.showCounter;
-                if (!quotaHint && !showCharCounter) return null;
-                return (
-                  <div className="assistant-composer-footer">
-                    {quotaHint && (
-                      <span
-                        className="assistant-quota-hint"
-                        data-testid="ai-quota-low-remaining"
-                        role="status"
-                        aria-live="polite"
-                      >
-                        {quotaHint}
-                      </span>
-                    )}
-                    {showCharCounter && (
-                      <span
-                        className={`assistant-char-counter${composerLength.overLimit ? " is-over-limit" : ""}`}
-                        role={composerLength.overLimit ? "alert" : undefined}
-                      >
-                        {composerLength.displayCount}/{MAX_LENGTH} ký tự
-                      </span>
                     )}
                   </div>
-                );
-              })()}
-            </form>
-            <footer className="assistant-trust-footer">
-              <div className="assistant-trust-item"><ShieldCheck aria-hidden="true" /><span>Thông tin thực tế cần có nguồn</span></div>
-              <span className="assistant-trust-sep" aria-hidden="true">•</span>
-              <div className="assistant-trust-item"><FileText aria-hidden="true" /><span>Nêu rõ giới hạn khi thiếu dữ liệu</span></div>
-            </footer>
-          </div></div>
-        )}
-      </div>
+                </div>
+                {(() => {
+                  const quotaHint = notice?.kind !== "RATE_LIMITED" && quotaSnapshot
+                    ? formatAiQuotaLowRemainingMessage(quotaSnapshot, false)
+                    : null;
+                  const showCharCounter = draft.length > MAX_LENGTH * 0.8 || composerLength.showCounter;
+                  if (!quotaHint && !showCharCounter) return null;
+                  return (
+                    <div className="assistant-composer-footer">
+                      {quotaHint && (
+                        <span
+                          className="assistant-quota-hint"
+                          data-testid="ai-quota-low-remaining"
+                          role="status"
+                          aria-live="polite"
+                        >
+                          {quotaHint}
+                        </span>
+                      )}
+                      {showCharCounter && (
+                        <span
+                          className={`assistant-char-counter${composerLength.overLimit ? " is-over-limit" : ""}`}
+                          role={composerLength.overLimit ? "alert" : undefined}
+                        >
+                          {composerLength.displayCount}/{MAX_LENGTH} ký tự
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
+              </form>
+              <footer className="assistant-trust-footer">
+                <div className="assistant-trust-item"><ShieldCheck aria-hidden="true" /><span>Thông tin thực tế cần có nguồn</span></div>
+                <span className="assistant-trust-sep" aria-hidden="true">•</span>
+                <div className="assistant-trust-item"><FileText aria-hidden="true" /><span>Nêu rõ giới hạn khi thiếu dữ liệu</span></div>
+              </footer>
+            </div></div>
+          )}
+        </div>
 
-      {hasActivePlan && latestItinerary && (
-        <TripsagePlanPanel
-          key={latestItinerary.proposalId}
-          proposal={latestItinerary}
-          timeline={state.timeline}
-          suggestions={state.suggestions}
-          cost={state.cost?.data ?? null}
-          accessLeg={state.accessLeg?.data ?? null}
-          travel={travelDays}
-          tripInfo={state.tripInfo}
-          chosenLodgings={chosenLodgings}
-          pinnedItems={reconciledPinned}
-          pins={pinControl}
-          busy={busy}
-          noticePresent={Boolean(notice)}
-          isOutdated={planOutdated}
-          savedTripId={
-            savedRecord
-            && savedRecord.conversationId === activeConversationId
-            && savedRecord.proposalId === latestItinerary.proposalId
-              ? savedRecord.tripId
-              : null
-          }
-          drawerOpen={planDrawerOpen}
-          panelMode={planPanelMode}
-          onPanelModeChange={handlePlanPanelModeChange}
-          onCloseDrawer={() => setPlanDrawerOpen(false)}
-          onToggleChosenLodging={handleToggleChosenLodging}
-          onRequestMeals={day => submitOrQueuePrompt(`Tìm giúp mình quán ăn trưa cho ngày ${day}.`)}
-          onAskAccess={() =>
-            submitOrQueuePrompt(
-              travelDays
-                ? `So sánh giúp mình cách đi từ ${travelDays.homeCity} ra ${travelDays.hubName} cho cả đoàn.`
-                : "So sánh giúp mình các cách đi từ nơi xuất phát ra điểm tập kết cho cả đoàn.",
-            )
-          }
-          onSelectSavingsOption={prompt => submitOrQueuePrompt(prompt)}
-          onSaved={handleTripSaved}
-          onSaveStateChange={setSaveState}
-        />
-      )}
+        {hasActivePlan && latestItinerary && (
+          <TripsagePlanPanel
+            key={latestItinerary.proposalId}
+            proposal={latestItinerary}
+            timeline={state.timeline}
+            suggestions={state.suggestions}
+            cost={effectiveCost}
+            accessLeg={effectiveAccessLeg}
+            travel={travelDays}
+            tripInfo={state.tripInfo}
+            chosenLodgings={chosenLodgings}
+            pinnedItems={reconciledPinned}
+            pins={pinControl}
+            busy={busy}
+            noticePresent={Boolean(notice)}
+            isOutdated={planOutdated}
+            savedTripId={
+              savedRecord
+                && savedRecord.conversationId === activeConversationId
+                && savedRecord.proposalId === latestItinerary.proposalId
+                ? savedRecord.tripId
+                : null
+            }
+            drawerOpen={planDrawerOpen}
+            panelMode={planPanelMode}
+            onPanelModeChange={handlePlanPanelModeChange}
+            onCloseDrawer={() => setPlanDrawerOpen(false)}
+            onToggleChosenLodging={handleToggleChosenLodging}
+            onSelectTransportOption={handleSelectTransportOption}
+            onRequestMeals={day => submitOrQueuePrompt(`Tìm giúp mình quán ăn trưa cho ngày ${day}.`)}
+            onAskAccess={() =>
+              submitOrQueuePrompt(
+                travelDays
+                  ? `So sánh giúp mình cách đi từ ${travelDays.homeCity} ra ${travelDays.hubName} cho cả đoàn.`
+                  : "So sánh giúp mình các cách đi từ nơi xuất phát ra điểm tập kết cho cả đoàn.",
+              )
+            }
+            onSelectSavingsOption={prompt => submitOrQueuePrompt(prompt)}
+            onSaved={handleTripSaved}
+            onSaveStateChange={setSaveState}
+          />
+        )}
       </div>
     </section>
   );

@@ -12,6 +12,7 @@ import { enabledTripsageFeatures } from "./tripsage-features";
 import type { FuelPriceLookup } from "./tripsage-fuel-price";
 import type { PlacesSearch } from "./tripsage-places";
 import type { WebLookup } from "./tripsage-web";
+import type { CrawlerStore } from "../crawler/crawler-store";
 import type { LocalKnowledge, OriginLookup, TripsagePlanningDeps, TripsageToolContext } from "./tripsage-chat-tools";
 import type { MemoryService } from "../tripsage-memory/memory-service";
 import { getMyTrip, listMyTrips, type TripReadDependencies } from "../trip-read/trip-read-service";
@@ -54,6 +55,8 @@ export type TripsageChatHttpDependencies = {
   admit?: ReturnType<typeof createPlanningAdmission>;
   /** Durable PostgreSQL AI message quota guard (ADR-68); wired in production route.ts. */
   quota?: AiQuotaGuard;
+  /** Active Neon crawled catalog store (ADR-69) for live transport reference & `lookupTravelLogistics`. */
+  crawlerStore?: () => CrawlerStore | null;
 } & Pick<TripsageToolContext, "flights" | "hotels">;
 const defaultAdmit = createPlanningAdmission();
 const SAFETY_RELEASE_MS = 310_000;
@@ -160,6 +163,7 @@ export async function tripsageChatResponse(request: Request, deps: TripsageChatH
                 })
               : undefined,
             planning, originSearch: deps.originSearch?.(), places: deps.places?.(), fuelPrice: deps.fuelPrice?.(), web: deps.web?.(), knowledge: deps.knowledge?.(),
+            crawlerStore: deps.crawlerStore,
             flights: deps.flights, hotels: deps.hotels, priorHotelLookups, priorFlightLookups, limits: deps.limits, signal: request.signal, onSettled: settleStream,
             memory: features.has("memory") ? { actor, source: latestUser, resolve: deps.memory } : undefined,
             info: deps.weather || deps.tripRead

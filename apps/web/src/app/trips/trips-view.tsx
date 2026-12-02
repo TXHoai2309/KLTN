@@ -18,6 +18,7 @@ import { uncheckedItemLabel } from "@/modules/trip-save/unchecked-checks";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { Route } from "next";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Calendar,
@@ -43,6 +44,7 @@ import {
   Coffee,
   Moon,
   Search,
+  Settings,
   UtensilsCrossed,
   BedDouble,
   Eye,
@@ -56,9 +58,16 @@ import type { ReferenceItinerarySummaryDto, ReferenceListQuery } from "@/modules
 import { PlacePreviewModal } from "@/components/place-preview/place-preview-modal";
 import { TripCostEstimateSection, TripPinnedSection } from "@/components/trip-pinned/trip-pinned-section";
 import { journeyVisitFingerprint } from "@/modules/trip-origin/journey-saved-contract";
-import { accessLegOutboundDistanceKm } from "@/modules/tripsage-chat/tripsage-access-leg";
+import {
+  accessLegOutboundDistanceKm,
+  applyTransportSelectionToAccessLeg,
+  buildAccessDirectionSchedule,
+  type AccessLegPart,
+  type TransportOptionSelection,
+} from "@/modules/tripsage-chat/tripsage-access-leg";
 import { TripsageAccessLegCard } from "@/components/tripsage-chat/tripsage-access-leg-card";
 import type { PinnedItem } from "@/modules/trip-save/trip-pin-contract";
+import { formatClockMinute, resolveDay1ArrivalGuard } from "@/lib/clock-format";
 import { canPreviewPlace, type PlacePreviewTarget } from "@/lib/place-preview-url";
 
 import {
@@ -70,6 +79,7 @@ import {
   ItineraryDayDepartureCard,
   ItineraryOriginDepartureCard,
   ItineraryOriginReturnCard,
+  isDestinationOutsideHaGiangCity,
   shouldShowHaGiangArrivalPrep,
   durationText,
 } from "@/components/trip-planner/planner-presentation";
@@ -93,6 +103,8 @@ import { ItineraryMap } from "@/components/trip-planner/itinerary-map";
 import type { PlannerDay, PlannerStop, TravelLeg } from "@/modules/trip-planner/planner-contract";
 import { getDestinationCoordinates, getDestinationVisual } from "@/lib/destination-visuals";
 import { cleanAreaDisplayLabel, cleanPlaceDisplayName, cleanTravelerDisplay } from "@/lib/traveler-display-clean";
+import { TripSafetyBanner } from "@/components/safety-alerts/trip-safety-banner";
+import type { TripSafetyAlertCardSummary } from "@/modules/safety-alerts/safety-alert-contract";
 
 function MemberLeaveAction({
   trip,
@@ -229,8 +241,7 @@ function shiftIsoDate(iso: string | undefined, deltaDays: number): string | null
   return date.toISOString().slice(0, 10);
 }
 const shortDayMonth = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "");
-const minuteLabel = (minute: number) =>
-  `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+const minuteLabel = (minute: number) => formatClockMinute(minute);
 const visitLabel = (count: number) => `${count} điểm dừng`;
 
 function normalizeTripSearch(value: string) {
@@ -311,12 +322,14 @@ export function MyTripsView({
   isGuest = false,
   initialTab,
   suggested,
+  safetySummaries = {},
 }: {
   items: TripSummary[];
   isGuest?: boolean;
   initialTab?: string;
   /** Spec R1: published suggested trips and the active filters, present when the "suggested" tab is open. */
   suggested?: { items: ReferenceItinerarySummaryDto[]; query: ReferenceListQuery };
+  safetySummaries?: Record<string, TripSafetyAlertCardSummary>;
 }) {
   const [items, setItems] = useState(initialItems);
   const [announcement, setAnnouncement] = useState("");
@@ -324,8 +337,27 @@ export function MyTripsView({
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
+  const [openMenuTripId, setOpenMenuTripId] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const focusGroup = useRef<TripStatus | null>(null);
+
+  useEffect(() => {
+    if (!openMenuTripId) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest(`[data-trip-overflow-menu="${openMenuTripId}"]`)) return;
+      setOpenMenuTripId(null);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpenMenuTripId(null);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openMenuTripId]);
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -582,6 +614,63 @@ export function MyTripsView({
             </div>
           )}
 
+          {(() => {
+            const affectedTrips = items
+              .map((trip) => ({ trip, summary: safetySummaries[trip.id] }))
+              .filter(
+                (entry): entry is { trip: TripSummary; summary: TripSafetyAlertCardSummary } =>
+                  Boolean(entry.summary),
+              );
+            if (affectedTrips.length === 0) return null;
+            const anyHigh = affectedTrips.some((e) => e.summary.hasHigh);
+            return (
+              <section
+                className={`my-trips-safety-overview${anyHigh ? " is-high" : ""}`}
+                aria-label="Cảnh báo đường đèo gần chuyến đi của bạn"
+              >
+                <div className="my-trips-safety-overview-head">
+                  <span className="my-trips-safety-overview-title">
+                    <AlertTriangle size={15} aria-hidden="true" />
+                    <span>
+                      Có cảnh báo đường đèo gần {affectedTrips.length === 1 ? "chuyến đi" : `${affectedTrips.length} chuyến đi`} sắp tới của bạn
+                    </span>
+                  </span>
+                  <Link className="my-trips-safety-overview-map-link" href={"/safety-alerts" as Route}>
+                    Xem bản đồ cảnh báo
+                  </Link>
+                </div>
+                <ul className="my-trips-safety-overview-list">
+                  {affectedTrips.map(({ trip, summary }) => {
+                    const href =
+                      trip.role === "MEMBER" && trip.publicationId
+                        ? (`/trip-companions/${trip.publicationId}/group` as Route)
+                        : (`/trips/${trip.id}` as Route);
+                    const distText = summary.nearestStopName
+                      ? summary.nearestDistanceKm === 0 || summary.nearestDistanceKm === null
+                        ? `tại ${summary.nearestStopName}`
+                        : `cách ${summary.nearestStopName} ${summary.nearestDistanceKm.toLocaleString("vi-VN")} km`
+                      : null;
+                    return (
+                      <li key={trip.id}>
+                        <Link className="my-trips-safety-overview-item" prefetch={false} href={href}>
+                          <span className="my-trips-safety-overview-copy">
+                            <strong>{tripTitle(trip)}</strong>
+                            <span>
+                              {" · "}Có {summary.count} cảnh báo: {summary.topTitle}
+                              {distText ? ` (${distText})` : ""}
+                              {summary.count > 1 ? ` và ${summary.count - 1} cảnh báo khác` : ""}
+                            </span>
+                          </span>
+                          <span className="my-trips-safety-strip-cta">Xem chi tiết →</span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })()}
+
           {items.length === 0 && !searchQuery ? (
             <Empty className="my-trips-state" role="status">
               <div className="my-trips-state-illustration" aria-hidden="true">
@@ -603,39 +692,94 @@ export function MyTripsView({
                 group.status === "UPCOMING" && !searchQuery && trips.length > 0 ? trips[0]! : null;
               const rowTrips = featuredTrip ? trips.slice(1) : trips;
 
-              const renderOverflow = (trip: TripSummary) => (
-                <details className="tv-overflow-menu">
-                  <summary
-                    className={travelerButtonClassName({ variant: "icon", size: "sm" })}
-                    aria-label={`Thao tác cho ${tripTitle(trip)}`}
+              const renderOverflow = (trip: TripSummary) => {
+                const isOpen = openMenuTripId === trip.id;
+                return (
+                  <details
+                    className="tv-overflow-menu"
+                    data-trip-overflow-menu={trip.id}
+                    open={isOpen}
                   >
-                    <MoreHorizontal size={16} aria-hidden="true" />
-                  </summary>
-                  <div className="tv-overflow-menu-panel">
-                    {trip.role === "MEMBER" && trip.publicationId ? (
-                      <>
-                        <Link
-                          className="tv-overflow-item"
-                          prefetch={false}
-                          href={`/trip-companions/${trip.publicationId}/group` as Route}
-                        >
-                          <Users size={15} aria-hidden="true" />
-                          <span>Vào nhóm đồng hành</span>
-                        </Link>
-                        <MemberLeaveAction
-                          trip={trip}
-                          onLeft={(tripId) => {
-                            setItems((current) => current.filter((item) => item.id !== tripId));
-                            router.refresh();
-                          }}
-                        />
-                      </>
-                    ) : (
-                      <TripManagementActions trip={trip} onConfirmed={confirmed} />
-                    )}
-                  </div>
-                </details>
-              );
+                    <summary
+                      className={travelerButtonClassName({ variant: "icon", size: "sm" })}
+                      aria-label={`Thao tác cho ${tripTitle(trip)}`}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        setOpenMenuTripId((current) => (current === trip.id ? null : trip.id));
+                      }}
+                    >
+                      <MoreHorizontal size={16} aria-hidden="true" />
+                    </summary>
+                    <div className="tv-overflow-menu-panel">
+                      {trip.role === "MEMBER" && trip.publicationId ? (
+                        <>
+                          <Link
+                            className="tv-overflow-item"
+                            prefetch={false}
+                            href={`/trip-companions/${trip.publicationId}/group` as Route}
+                            onClick={() => setOpenMenuTripId(null)}
+                          >
+                            <Users size={15} aria-hidden="true" />
+                            <span>Vào nhóm đồng hành</span>
+                          </Link>
+                          <MemberLeaveAction
+                            trip={trip}
+                            onLeft={(tripId) => {
+                              setOpenMenuTripId(null);
+                              setItems((current) => current.filter((item) => item.id !== tripId));
+                              router.refresh();
+                            }}
+                          />
+                        </>
+                      ) : (
+                        <>
+                          {trip.publicationId && (
+                            <>
+                              {trip.status !== "COMPLETED" && (
+                                <Link
+                                  className="tv-overflow-item"
+                                  prefetch={false}
+                                  href={`/trips/${trip.id}/edit` as Route}
+                                  onClick={() => setOpenMenuTripId(null)}
+                                >
+                                  <Pencil size={15} aria-hidden="true" />
+                                  <span>Chỉnh sửa lịch gốc</span>
+                                </Link>
+                              )}
+                              <Link
+                                className="tv-overflow-item"
+                                prefetch={false}
+                                href={`/trips/${trip.id}` as Route}
+                                onClick={() => setOpenMenuTripId(null)}
+                              >
+                                <Eye size={15} aria-hidden="true" />
+                                <span>Chi tiết chuyến gốc</span>
+                              </Link>
+                              <Link
+                                className="tv-overflow-item"
+                                prefetch={false}
+                                href={`/trip-companions/${trip.publicationId}/manage` as Route}
+                                onClick={() => setOpenMenuTripId(null)}
+                              >
+                                <Settings size={15} aria-hidden="true" />
+                                <span>Quản lý tuyển</span>
+                              </Link>
+                            </>
+                          )}
+                          <TripManagementActions
+                            trip={trip}
+                            onConfirmed={(change) => {
+                              setOpenMenuTripId(null);
+                              confirmed(change);
+                            }}
+                          />
+                        </>
+                      )}
+                    </div>
+                  </details>
+                );
+              };
 
               return (
                 <section
@@ -662,7 +806,7 @@ export function MyTripsView({
                   ) : (
                     <>
                       {featuredTrip && (
-                        <article className="my-trips-featured">
+                        <article className={`my-trips-featured${openMenuTripId === featuredTrip.id ? " is-menu-open" : ""}`}>
                           <div className="my-trips-featured-media" aria-hidden="true">
                             <TripCardPhoto
                               image={featuredTrip.firstStopImage}
@@ -679,7 +823,7 @@ export function MyTripsView({
                                     className="my-trips-card-link"
                                     prefetch={false}
                                     href={
-                                      featuredTrip.role === "MEMBER" && featuredTrip.publicationId
+                                      featuredTrip.publicationId
                                         ? (`/trip-companions/${featuredTrip.publicationId}/group` as Route)
                                         : (`/trips/${featuredTrip.id}` as Route)
                                     }
@@ -692,6 +836,11 @@ export function MyTripsView({
                                     `${dateLabel(featuredTrip.startDate)} – ${dateLabel(featuredTrip.endDate)}`,
                                     transportLabel(featuredTrip.transport),
                                     visitLabel(featuredTrip.visitCount),
+                                    featuredTrip.publicationId
+                                      ? featuredTrip.role === "MEMBER"
+                                        ? `Tham gia cùng ${featuredTrip.hostName || "chủ chuyến"}`
+                                        : "Nhóm đồng hành"
+                                      : null,
                                     daysUntilTrip(featuredTrip.startDate) !== null
                                       ? `còn ${daysUntilTrip(featuredTrip.startDate)} ngày`
                                       : null,
@@ -700,7 +849,11 @@ export function MyTripsView({
                                     .join(" · ")}
                                 </p>
                               </div>
-                              <div className="my-trips-row-actions">
+                              <div
+                                className="my-trips-row-actions"
+                                style={{ position: "relative", zIndex: 10 }}
+                                onClick={(e) => e.stopPropagation()}
+                              >
                                 <TripFavoriteButton tripId={featuredTrip.id} isFavorite={featuredTrip.isFavorite} />
                                 {renderOverflow(featuredTrip)}
                               </div>
@@ -712,20 +865,26 @@ export function MyTripsView({
                       {rowTrips.length > 0 && (
                         <ul className="my-trips-compact-list">
                           {rowTrips.map((trip, tripIndex) => {
-                            const href =
-                              trip.role === "MEMBER" && trip.publicationId
-                                ? (`/trip-companions/${trip.publicationId}/group` as Route)
-                                : (`/trips/${trip.id}` as Route);
-                            const completionNote =
+                            const href = trip.publicationId
+                              ? (`/trip-companions/${trip.publicationId}/group` as Route)
+                              : (`/trips/${trip.id}` as Route);
+                            const groupNote =
                               trip.role === "MEMBER"
                                 ? `Tham gia cùng ${trip.hostName || "chủ chuyến"}`
+                                : trip.publicationId
+                                  ? "Nhóm đồng hành"
+                                  : null;
+                            const completionNote =
+                              trip.role === "MEMBER"
+                                ? null
                                 : trip.manuallyCompletedAt
                                   ? "Bạn đã đánh dấu hoàn thành thủ công."
                                   : trip.status === "COMPLETED"
                                     ? "Đã hoàn thành theo ngày kế hoạch; chưa đánh dấu thủ công."
                                     : null;
+                            const rowNotes = [groupNote, completionNote].filter(Boolean).join(" · ");
                             return (
-                              <li key={trip.id} className="my-trips-row">
+                              <li key={trip.id} className={`my-trips-row${openMenuTripId === trip.id ? " is-menu-open" : ""}`}>
                                 <div className="my-trips-row-thumb" aria-hidden="true">
                                   <TripCardPhoto
                                     image={trip.firstStopImage}
@@ -743,10 +902,22 @@ export function MyTripsView({
                                   <p className="my-trips-row-meta">
                                     {dateLabel(trip.startDate)} – {dateLabel(trip.endDate)} · {transportLabel(trip.transport)} ·{" "}
                                     {visitLabel(trip.visitCount)}
-                                    {completionNote ? ` · ${completionNote}` : ""}
+                                    {rowNotes ? ` · ${rowNotes}` : ""}
                                   </p>
+                                  {safetySummaries[trip.id] && (
+                                    <span className={`my-trips-safety-pill${safetySummaries[trip.id]!.hasHigh ? " is-high" : ""}`}>
+                                      <AlertTriangle size={12} aria-hidden="true" />
+                                      <span>
+                                        {safetySummaries[trip.id]!.count} cảnh báo đường đèo gần lịch trình ({safetySummaries[trip.id]!.topTitle})
+                                      </span>
+                                    </span>
+                                  )}
                                 </div>
-                                <div className="my-trips-row-actions">
+                                <div
+                                  className="my-trips-row-actions"
+                                  style={{ position: "relative", zIndex: 10 }}
+                                  onClick={(e) => e.stopPropagation()}
+                                >
                                   <TripFavoriteButton tripId={trip.id} isFavorite={trip.isFavorite} />
                                   {renderOverflow(trip)}
                                 </div>
@@ -872,13 +1043,30 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
 
   const isOwner = trip.role !== "MEMBER";
   const hasJourney = Boolean(trip.journey && trip.journey.journey.origin);
-  const accessLeg = useMemo(() => {
+  const baseAccessLeg = useMemo(() => {
     if (!isOwner) return null;
     const accessPins = (trip.pinnedItems ?? []).filter(
       (item): item is Extract<PinnedItem, { kind: "ACCESS" }> => item.kind === "ACCESS",
     );
     return accessPins.at(-1)?.leg ?? null;
   }, [isOwner, trip.pinnedItems]);
+  const [accessLegSelection, setAccessLegSelection] = useState<{ tripId: string; leg: AccessLegPart } | null>(null);
+  const accessLeg = useMemo(() => {
+    if (!baseAccessLeg) return null;
+    if (accessLegSelection && accessLegSelection.tripId === trip.id) return accessLegSelection.leg;
+    return baseAccessLeg;
+  }, [baseAccessLeg, accessLegSelection, trip.id]);
+  function handleSelectSavedTripTransport(selection: TransportOptionSelection) {
+    if (!accessLeg) return;
+    setAccessLegSelection({
+      tripId: trip.id,
+      leg: applyTransportSelectionToAccessLeg(accessLeg, selection),
+    });
+  }
+  const outboundAccessSchedule = useMemo(
+    () => (accessLeg ? buildAccessDirectionSchedule(accessLeg.outbound, "outbound") : null),
+    [accessLeg],
+  );
   const accessKm = useMemo(() => accessLegOutboundDistanceKm(accessLeg), [accessLeg]);
   const latestCostPin = useMemo(() => {
     if (!isOwner) return null;
@@ -1086,12 +1274,25 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                 <span>{hasJourney ? "Đổi nơi xuất phát" : "Bổ sung nơi xuất phát"}</span>
               </button>
             )}
-            {isOwner && trip.status !== "COMPLETED" && (
+            {isOwner && trip.publicationId ? (
+              <>
+                <Link className="tv-overflow-item" href={`/trip-companions/${trip.publicationId}/group` as Route}>
+                  <Users size={15} aria-hidden="true" />
+                  <span>Vào nhóm đồng hành</span>
+                </Link>
+                {trip.status !== "COMPLETED" && (
+                  <Link className="tv-overflow-item" href={`/trip-companions/${trip.publicationId}/manage` as Route}>
+                    <Settings size={15} aria-hidden="true" />
+                    <span>Quản lý tuyển</span>
+                  </Link>
+                )}
+              </>
+            ) : isOwner && trip.status !== "COMPLETED" ? (
               <Link className="tv-overflow-item" href={`/trips/${trip.id}/publication` as Route}>
                 <Users size={15} aria-hidden="true" />
                 <span>Tìm bạn đồng hành</span>
               </Link>
-            )}
+            ) : null}
             {calendarEnabled && (
               <a
                 className="tv-overflow-item"
@@ -1192,7 +1393,15 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                 </button>
               )}
 
-              {trip.status !== "COMPLETED" && (
+              {trip.publicationId ? (
+                <Link
+                  className={travelerButtonClassName({ variant: "text", size: "md", className: "my-trips-companion-action" })}
+                  href={`/trip-companions/${trip.publicationId}/group` as Route}
+                >
+                  <Users size={15} aria-hidden="true" />
+                  <span>Vào nhóm đồng hành</span>
+                </Link>
+              ) : trip.status !== "COMPLETED" ? (
                 <Link
                   className={travelerButtonClassName({ variant: "text", size: "md", className: "my-trips-companion-action" })}
                   href={`/trips/${trip.id}/publication` as Route}
@@ -1200,7 +1409,7 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                   <Users size={15} aria-hidden="true" />
                   <span>Tìm bạn đồng hành</span>
                 </Link>
-              )}
+              ) : null}
             </>
           )}
 
@@ -1214,6 +1423,12 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
               <MoreHorizontal size={18} aria-hidden="true" />
             </summary>
             <div className="tv-overflow-menu-panel">
+              {isOwner && trip.publicationId && trip.status !== "COMPLETED" && (
+                <Link className="tv-overflow-item" href={`/trip-companions/${trip.publicationId}/manage` as Route}>
+                  <Settings size={15} aria-hidden="true" />
+                  <span>Quản lý tuyển</span>
+                </Link>
+              )}
               {calendarEnabled && (
                 <div className="tv-overflow-calendar">
                   <a
@@ -1262,6 +1477,12 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
           <span>{visitLabel(trip.visitCount)}</span>
         </div>
       </header>
+
+      <TripSafetyBanner
+        tripId={trip.id}
+        showReportButton={trip.status !== "COMPLETED"}
+        publicationId={trip.publicationId ?? null}
+      />
 
       {trip.unchecked && trip.unchecked.items.length > 0 && (
         <section className="my-trips-unchecked" data-testid="trip-unchecked-section" aria-label="Các mục chưa kiểm">
@@ -1719,12 +1940,46 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
 
                 const returnOnlyStart = travelOnlyReturnStartMinute(trip.journey?.plan?.legs, day.dayIndex, trip.days.length, day.visits.length);
 
+                const accessLegEndMinute = (() => {
+                  const label = outboundAccessSchedule?.endClockLabel;
+                  if (!label) return null;
+                  const m = /^(\d{2}):(\d{2})/.exec(label);
+                  if (!m) return null;
+                  return Number(m[1]) * 60 + Number(m[2]) + (outboundAccessSchedule?.endsNextDay ? 1440 : 0);
+                })();
+                const ownOutboundArrival =
+                  outboundPlanLeg?.endMinute
+                  ?? (
+                    trip.journey?.journey.departureMinute != null
+                    && outboundPlanLeg?.route.status === "VERIFIED"
+                    && outboundPlanLeg.route.durationSeconds != null
+                      ? trip.journey.journey.departureMinute
+                        + Math.ceil(outboundPlanLeg.route.durationSeconds / 60)
+                        + (outboundPlanLeg.restMinutes ?? 0)
+                      : null
+                  );
+                const day1ArrivalGuard = resolveDay1ArrivalGuard({
+                  dayIndex: day.dayIndex,
+                  stopsCount: day.visits.length,
+                  outboundDepartPriorEvening: Boolean(trip.journey?.journey.outboundDepartPriorEvening),
+                  ownVehicleArrivalMinute: ownOutboundArrival,
+                  accessLegEndsNextDay: Boolean(outboundAccessSchedule?.endsNextDay),
+                  accessLegEndMinute,
+                  hasAccessLeg,
+                  firstSightseeingDay: trip.days.find((d) => d.visits.length > 0)?.dayIndex ?? 2,
+                  hubLabel: "TP Hà Giang",
+                });
+                const guardedEveningPlan = day1ArrivalGuard.hideCheckin
+                  ? null
+                  : eveningPlan && day1ArrivalGuard.hideDinner
+                    ? { ...eveningPlan, hideDinner: true }
+                    : eveningPlan;
                 const timelineDay: DayTimelineDay = {
                   dayIndex: day.dayIndex,
                   localDate: day.localDate,
                   routeLabel,
-                  totalDistanceMeters: dayHasAnyStopLeg && dayAllLegsVerified && dayVerifiedDistance > 0 ? dayVerifiedDistance : null,
-                  totalTravelSeconds: dayHasAnyStopLeg && dayAllLegsVerified && dayVerifiedDistance > 0 ? dayVerifiedSeconds : null,
+                  totalDistanceMeters: !day1ArrivalGuard.isCrossMidnightTravelOnly && dayHasAnyStopLeg && dayAllLegsVerified && dayVerifiedDistance > 0 ? dayVerifiedDistance : null,
+                  totalTravelSeconds: !day1ArrivalGuard.isCrossMidnightTravelOnly && dayHasAnyStopLeg && dayAllLegsVerified && dayVerifiedDistance > 0 ? dayVerifiedSeconds : null,
                   sunSlot: <DaySun day={day.dayIndex} />,
                   departureCard:
                     day.dayIndex === 1 && trip.journey?.journey.origin ? (
@@ -1746,6 +2001,9 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                           hasAccessLeg,
                         })}
                         hasAccessLeg={hasAccessLeg}
+                        departDate={day.localDate ?? trip.startDate ?? null}
+                        departPriorEvening={Boolean(trip.journey.journey.outboundDepartPriorEvening)}
+                        destinationOutsideHaGiangCity={isDestinationOutsideHaGiangCity(day.visits[0]?.destination)}
                       />
                     ) : day.dayIndex > 1 && previousOvernightArea && (day.visits.length > 0 || returnOnlyStart !== null) ? (
                       <ItineraryDayDepartureCard
@@ -1782,7 +2040,7 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                         }
                       />
                     ) : undefined,
-                  chosenLodging: day.dayIndex < trip.days.length && !eveningPlan && chosen
+                  chosenLodging: !day1ArrivalGuard.hideCheckin && day.dayIndex < trip.days.length && !guardedEveningPlan && chosen
                     ? {
                         nightIndex: chosen.nightIndex,
                         name: chosen.name,
@@ -1790,11 +2048,12 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                         previewTarget: { kind: "GOOGLE_PLACE", name: chosen.name, placeId: chosen.placeId },
                       }
                     : null,
-                  eveningPlan,
-                  overnightStayArea: canonicalOvernightArea,
-                  estimatedCheckinTravelMinutes,
-                  checkinRouteSummary,
+                  eveningPlan: guardedEveningPlan,
+                  overnightStayArea: day1ArrivalGuard.hideCheckin ? null : canonicalOvernightArea,
+                  estimatedCheckinTravelMinutes: day1ArrivalGuard.hideCheckin ? null : estimatedCheckinTravelMinutes,
+                  checkinRouteSummary: day1ArrivalGuard.hideCheckin ? null : checkinRouteSummary,
                   freeTimeSuggestions: freeTimeSuggestions.length > 0 ? freeTimeSuggestions : undefined,
+                  ...(day1ArrivalGuard.emptyMessage ? { emptyMessage: day1ArrivalGuard.emptyMessage } : {}),
                 };
 
                 return (
@@ -1808,6 +2067,7 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                           returnDate={trip.endDate}
                           day1IsTravelOnly={trip.days[0]?.visits.length === 0}
                           inlineHeadingLevel={3}
+                          onSelectOption={handleSelectSavedTripTransport}
                         />
                       </div>
                     )}
@@ -1827,6 +2087,7 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                           departDate={trip.startDate}
                           returnDate={trip.endDate}
                           inlineHeadingLevel={3}
+                          onSelectOption={handleSelectSavedTripTransport}
                         />
                       </div>
                     )}

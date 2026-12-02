@@ -133,4 +133,183 @@ describe("Point 5 — getDestinationInfo tool for catalog opening hours & ticket
     expect(TRIPSAGE_CHAT_INSTRUCTIONS).toContain("chưa có giá vé trong dữ liệu");
     expect(TRIPSAGE_CHAT_INSTRUCTIONS).toMatch(/điểm thứ 2|mơ hồ/iu);
   });
+
+  it("ADR-71: exposes scheduleRules/timeWindows in getDestinationInfo, specialEventsOnTrip/bestMonths in listDestinations, and stopAdvisory in proposeItinerary", async () => {
+    const CLOSED_WEEK = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"].map(dayOfWeek => ({
+      dayOfWeek,
+      status: "CLOSED",
+      intervals: [],
+    }));
+    const KHAU_VAI: PlannerCandidate = {
+      ...NHO_QUE,
+      id: "dest-khau-vai",
+      name: "Chợ tình Khâu Vai",
+      latitude: 23.167,
+      longitude: 105.475,
+      bestMonths: [4, 5],
+      openingDays: CLOSED_WEEK,
+      scheduleRules: [
+        {
+          kind: "LUNAR_YEARLY",
+          effect: "ONLY_OPEN",
+          label: "Chợ tình Khâu Vai",
+          intervalDays: null,
+          anchorDate: null,
+          month: 3,
+          day: 26,
+          durationDays: 2,
+          start: null,
+          end: null,
+          note: "Chiều và đêm 26/3 âm lịch đông vui nhất.",
+        },
+      ],
+    };
+    const PHO_CAO: PlannerCandidate = {
+      ...NHO_QUE,
+      id: "dest-pho-cao",
+      name: "Làng Phố Cáo",
+      latitude: 23.22,
+      longitude: 105.235,
+      bestMonths: [10, 11, 12],
+      isMountainPass: true,
+      visitNotes: "Nên dạo bộ trong bản để xem nhà trình tường đất.",
+      timeWindows: [
+        { kind: "BEST", start: "07:00", end: "11:00", months: [], reason: "Sương tan bớt, nắng sáng đẹp" },
+        { kind: "AVOID", start: "17:00", end: "24:00", months: [], reason: "Trời tối nhanh, sương mù dày" },
+      ],
+      scheduleRules: [
+        {
+          kind: "EVERY_N_DAYS",
+          effect: "HIGHLIGHT",
+          label: "Chợ phiên Phố Cáo",
+          intervalDays: 6,
+          anchorDate: "2026-12-02",
+          month: null,
+          day: null,
+          durationDays: 1,
+          start: "05:00",
+          end: "11:00",
+          note: "Chợ lùi họp ngày Thìn và Tuất, đông vui buổi sáng.",
+        },
+      ],
+    };
+
+    const OK_ROUTES = {
+      route: async ({ from, to }: { from: { id: string }; to: { id: string } }) => ({
+        fromDestinationId: from.id,
+        toDestinationId: to.id,
+        status: "VERIFIED" as const,
+        reason: null,
+        durationSeconds: 1800,
+        distanceMeters: 12000,
+        provider: "STADIA_MAPS" as const,
+      }),
+      coordinateRoute: async () => ({
+        status: "VERIFIED" as const,
+        reason: null,
+        durationSeconds: 3600,
+        distanceMeters: 25000,
+        provider: "STADIA_MAPS" as const,
+      }),
+    };
+
+    const tools = createTripsageChatTools({
+      planning: { candidates: async () => [KHAU_VAI, PHO_CAO, NHO_QUE], routes: OK_ROUTES, now: () => new Date("2026-11-23T05:00:00Z") },
+      tripInfo: { startDate: "2026-12-07", durationDays: 2, transport: "MOTORCYCLE", interests: [] },
+      emitItinerary: () => {},
+    });
+
+    // 1. getDestinationInfo resolves ONLY_OPEN on lunar date 2026-05-12 & exposes scheduleRules / matchingEventsOnDate
+    const kvOnFestival = await tools.getDestinationInfo.execute!(
+      { destinationId: "dest-khau-vai", date: "2026-05-12" },
+      { toolCallId: "kv1", messages: [], context: {} },
+    ) as {
+      ok: boolean;
+      requestedDay?: { status: string; intervals: string[] };
+      matchingEventsOnDate?: { label: string; effect: string; note: string | null }[];
+      scheduleRules?: unknown[];
+    };
+    expect(kvOnFestival.ok).toBe(true);
+    expect(kvOnFestival.requestedDay?.status).toBe("OPEN");
+    expect(kvOnFestival.requestedDay?.intervals).toEqual(["00:00–24:00"]);
+    expect(kvOnFestival.matchingEventsOnDate?.[0]?.label).toBe("Chợ tình Khâu Vai");
+    expect(kvOnFestival.scheduleRules).toHaveLength(1);
+
+    const kvOffFestival = await tools.getDestinationInfo.execute!(
+      { destinationId: "dest-khau-vai", date: "2026-05-15" },
+      { toolCallId: "kv2", messages: [], context: {} },
+    ) as { ok: boolean; requestedDay?: { status: string } };
+    expect(kvOffFestival.requestedDay?.status).toBe("CLOSED");
+
+    // dayOfWeek-only query on ONLY_OPEN returns UNKNOWN (requires exact calendar date), and invalid date 2026-02-30 is rejected
+    const kvWeekdayOnly = await tools.getDestinationInfo.execute!(
+      { destinationId: "dest-khau-vai", dayOfWeek: "TUESDAY" },
+      { toolCallId: "kv3", messages: [], context: {} },
+    ) as { ok: boolean; requestedDay?: { status: string }; weeklyHours?: string[] };
+    expect(kvWeekdayOnly.ok).toBe(true);
+    expect(kvWeekdayOnly.requestedDay?.status).toBe("UNKNOWN");
+    expect(kvWeekdayOnly.weeklyHours?.[0]).toContain("scheduleRules");
+
+    const kvBadDate = await tools.getDestinationInfo.execute!(
+      { destinationId: "dest-khau-vai", date: "2026-02-30" },
+      { toolCallId: "kv4", messages: [], context: {} },
+    ) as { ok: boolean; code?: string };
+    expect(kvBadDate.ok).toBe(false);
+    expect(kvBadDate.code).toBe("INVALID_DATE");
+
+    // 2. listDestinations exposes bestMonths, inBestSeason, isMountainPass, specialEventsOnTrip
+    const listed = await tools.listDestinations.execute!(
+      {},
+      { toolCallId: "ld1", messages: [], context: {} },
+    ) as {
+      ok: boolean;
+      destinations: {
+        id: string;
+        bestMonths?: number[];
+        inBestSeason?: boolean;
+        isMountainPass?: boolean;
+        specialEventsOnTrip?: { day: number; date: string; label: string; effect: string }[];
+      }[];
+    };
+    const phoCaoItem = listed.destinations.find(d => d.id === "dest-pho-cao");
+    expect(phoCaoItem?.bestMonths).toEqual([10, 11, 12]);
+    expect(phoCaoItem?.inBestSeason).toBe(true);
+    expect(phoCaoItem?.isMountainPass).toBe(true);
+    expect(phoCaoItem?.specialEventsOnTrip).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ day: 2, date: "2026-12-08", label: "Chợ phiên Phố Cáo", effect: "HIGHLIGHT" }),
+      ]),
+    );
+
+    // 3. proposeItinerary enriches dayScheduleSummary stops with deterministic stopAdvisory
+    const proposed = await tools.proposeItinerary.execute!(
+      {
+        selection: { days: [["dest-nho-que"], ["dest-pho-cao"]] },
+      },
+      { toolCallId: "p1", messages: [], context: {} },
+    ) as {
+      ok: boolean;
+      dayScheduleSummary?: {
+        day: number;
+        date: string | null;
+        stops: {
+          name: string;
+          stopAdvisory?: {
+            bestWindowReason?: string;
+            avoidWindowWarning?: string;
+            specialEvent?: { label: string; clockRange: string | null; note: string | null };
+            visitNote?: string;
+          };
+        }[];
+      }[];
+    };
+    expect(proposed.ok).toBe(true);
+    const phoCaoStop = proposed.dayScheduleSummary
+      ?.flatMap(d => d.stops)
+      .find(s => s.name === "Làng Phố Cáo");
+    expect(phoCaoStop?.stopAdvisory?.bestWindowReason).toContain("Sương tan bớt");
+    expect(phoCaoStop?.stopAdvisory?.specialEvent?.label).toBe("Chợ phiên Phố Cáo");
+    expect(phoCaoStop?.stopAdvisory?.visitNote).toContain("nhà trình tường");
+    expect(TRIPSAGE_CHAT_INSTRUCTIONS).toContain("stopAdvisory");
+  });
 });

@@ -1,5 +1,7 @@
 "use client";
 
+import { formatClockMinute } from "@/lib/clock-format";
+
 import Link from "next/link";
 import type { Route } from "next";
 import { TimeField } from "@KLTN/ui/components/time-field";
@@ -151,6 +153,8 @@ import {
 } from "@/modules/trip-edit/edit-workspace-checks";
 import { TripWeatherPanel } from "@/modules/trip-weather/trip-weather-panel";
 import { tripDayDate } from "@/modules/trip-validation/trip-proposal-contract";
+import { TripSafetyBanner } from "@/components/safety-alerts/trip-safety-banner";
+import { InTripCompanionStrip } from "@/components/trip-companions/in-trip-companion-strip";
 import styles from "./edit-trip.module.css";
 
 type Props = {
@@ -161,6 +165,7 @@ type Props = {
   placeDetails: Record<string, EditPlaceDetail>;
   tripStatus: TripStatus;
   hasCompanionPublication: boolean;
+  companionPublicationId?: string | null;
   initialCompletedVisitIds?: string[];
   catalogMeta?: Record<string, EditCatalogDestinationMeta>;
   entryMode?: "edit" | "in-trip";
@@ -168,7 +173,7 @@ type Props = {
 };
 
 function minuteLabel(minute: number): string {
-  return `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+  return formatClockMinute(minute);
 }
 
 function dateLabel(date: string | null): string {
@@ -221,6 +226,7 @@ export default function EditTripClient({
   placeDetails,
   tripStatus,
   hasCompanionPublication,
+  companionPublicationId = null,
   initialCompletedVisitIds = [],
   catalogMeta = {},
   entryMode = "edit",
@@ -1874,6 +1880,17 @@ export default function EditTripClient({
                   <span>Lưu ({changeCount})</span>
                 </button>
               )}
+            </div>
+          )}
+
+          {entryMode === "in-trip" && (
+            <div style={{ padding: "8px 16px 0" }}>
+              <InTripCompanionStrip publicationId={companionPublicationId} />
+              <TripSafetyBanner
+                tripId={tripId}
+                showReportButton
+                publicationId={companionPublicationId}
+              />
             </div>
           )}
 

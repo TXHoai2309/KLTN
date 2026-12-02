@@ -1,0 +1,387 @@
+.clive-sos-banner {
+  background: color-mix(in srgb, var(--tv-danger) 8%, var(--tv-surface));
+  border: 1px solid color-mix(in srgb, var(--tv-danger) 35%, var(--tv-line));
+  border-left: 4px solid var(--tv-danger);
+  border-radius: var(--tv-radius-card, 12px);
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.clive-sos-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.clive-sos-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tv-danger);
+  margin: 0 0 2px;
+}
+
+.clive-sos-note {
+  font-size: 13px;
+  color: var(--tv-ink);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.clive-sos-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.clive-grid {
+  display: grid;
+  grid-template-columns: minmax(310px, 400px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  min-width: 0;
+}
+
+.clive-grid > * {
+  min-width: 0;
+}
+
+.clive-left {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.clive-card {
+  background: var(--tv-surface);
+  border: 1px solid var(--tv-line);
+  border-radius: var(--tv-radius-card, 12px);
+  padding: 14px 16px;
+}
+
+.clive-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--tv-ink-2);
+  margin-bottom: 8px;
+}
+
+.clive-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 10px 0;
+}
+
+.clive-preset-btn {
+  height: 30px;
+  border-radius: var(--tv-radius-control, 8px);
+  border: 1px solid var(--tv-line);
+  background: var(--tv-surface);
+  color: var(--tv-ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.clive-preset-btn.is-active {
+  background: var(--tv-accent-tint);
+  border-color: var(--tv-accent);
+  color: var(--tv-accent);
+}
+
+.clive-privacy-note {
+  font-size: 11.5px;
+  color: var(--tv-ink-3);
+  line-height: 1.45;
+  margin: 8px 0 0;
+}
+
+.clive-rally-box {
+  margin-top: 10px;
+  background: var(--tv-warn-bg);
+  border: 1px solid color-mix(in srgb, var(--tv-warn-ink) 32%, transparent);
+  border-left: 4px solid var(--tv-warn-ink);
+  border-radius: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: box-shadow 140ms ease, border-color 140ms ease;
+}
+
+.clive-rally-box:hover,
+.clive-rally-box.is-selected {
+  border-color: var(--tv-warn-ink);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tv-warn-ink) 18%, transparent);
+}
+
+.clive-member-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.clive-member-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 6px;
+  margin: 0 -6px;
+  border-radius: 8px;
+  border-bottom: 1px solid var(--tv-sunken);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.clive-member-row:hover {
+  background: var(--tv-sunken);
+}
+
+.clive-member-row.is-selected {
+  background: var(--tv-accent-tint);
+}
+
+.clive-member-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.clive-member-id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.clive-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: var(--tv-accent);
+  color: var(--tv-on-accent);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.clive-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.clive-freshness {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--tv-ink-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.clive-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.clive-dot-active {
+  background: var(--tv-accent);
+}
+
+.clive-dot-aging {
+  background: var(--tv-warn-ink);
+}
+
+.clive-dot-stale {
+  background: var(--tv-ink-3);
+}
+
+.clive-map-wrap {
+  background: var(--tv-surface);
+  border: 1px solid var(--tv-line);
+  border-radius: var(--tv-radius-card, 12px);
+  overflow: hidden;
+}
+
+.clive-map-wrap .destination-map,
+.clive-map-wrap .destination-map-canvas {
+  min-height: 500px;
+  height: 500px;
+}
+
+.clive-map-wrap .destination-map-marker-label {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--tv-surface);
+  color: var(--tv-ink);
+  border: 1px solid var(--tv-line);
+  box-shadow: var(--tv-shadow-float);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.clive-map-wrap .destination-map-marker:hover .destination-map-marker-label,
+.clive-map-wrap .destination-map-marker.is-selected .destination-map-marker-label {
+  display: block;
+}
+
+/* Distinct luminous amber pin + always-visible pill for Rally Point */
+.clive-map-wrap .destination-map-marker[data-destination-id^="rally_"] {
+  background: var(--tv-warn-ink);
+  transform: scale(1.12);
+  box-shadow:
+    0 0 0 5px color-mix(in srgb, var(--tv-warn-ink) 32%, transparent),
+    0 4px 12px color-mix(in srgb, var(--tv-ink) 28%, transparent);
+  z-index: 8;
+}
+
+.clive-map-wrap .destination-map-marker[data-destination-id^="rally_"].is-selected {
+  background: var(--tv-warn-ink);
+  transform: scale(1.24);
+  box-shadow:
+    0 0 0 7px color-mix(in srgb, var(--tv-warn-ink) 38%, transparent),
+    0 4px 14px color-mix(in srgb, var(--tv-ink) 32%, transparent);
+  z-index: 11;
+}
+
+.clive-map-wrap .destination-map-marker[data-destination-id^="rally_"] .destination-map-marker-label {
+  display: block;
+  background: var(--tv-warn-bg);
+  color: var(--tv-warn-ink);
+  border-color: color-mix(in srgb, var(--tv-warn-ink) 45%, transparent);
+}
+
+/* Distinct vivid red pin + always-visible pill for SOS beacon */
+.clive-map-wrap .destination-map-marker[data-destination-id^="sos_"] {
+  background: var(--tv-danger);
+  transform: scale(1.2);
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--tv-danger) 32%, transparent),
+    0 4px 12px color-mix(in srgb, var(--tv-ink) 32%, transparent);
+  z-index: 12;
+}
+
+.clive-map-wrap .destination-map-marker[data-destination-id^="sos_"] .destination-map-marker-label {
+  display: block;
+  background: color-mix(in srgb, var(--tv-danger) 12%, var(--tv-surface));
+  color: var(--tv-danger);
+  border-color: color-mix(in srgb, var(--tv-danger) 45%, transparent);
+}
+
+.clive-map-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  border-top: 1px solid var(--tv-sunken);
+  background: var(--tv-surface);
+  font-size: 12px;
+  color: var(--tv-ink-2);
+}
+
+.clive-legend-items {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.clive-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.clive-dot-rally {
+  background: var(--tv-warn-ink);
+}
+
+.clive-dot-sos {
+  background: var(--tv-danger);
+}
+
+.clive-legend-hint {
+  color: var(--tv-ink-3);
+}
+
+.clive-straggler-bar {
+  background: var(--tv-warn-bg);
+  color: var(--tv-warn-ink);
+  border-top: 1px solid color-mix(in srgb, var(--tv-warn-ink) 25%, transparent);
+  padding: 10px 14px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.clive-locked-card {
+  background: var(--tv-surface);
+  border: 1px solid var(--tv-line);
+  border-radius: var(--tv-radius-card, 12px);
+  padding: 20px;
+  font-size: 13.5px;
+  color: var(--tv-ink-2);
+}
+
+/* Host summary strip on /trips/[id]/in-trip */
+.clive-intrip-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: var(--tv-surface);
+  border: 1px solid var(--tv-line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--tv-ink);
+}
+
+.clive-intrip-strip.has-sos {
+  background: color-mix(in srgb, var(--tv-danger) 8%, var(--tv-surface));
+  border-color: color-mix(in srgb, var(--tv-danger) 40%, var(--tv-line));
+  color: var(--tv-danger);
+}
+
+@media (max-width: 960px) {
+  .clive-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .clive-map-wrap .destination-map,
+  .clive-map-wrap .destination-map-canvas {
+    min-height: 360px;
+    height: 360px;
+  }
+}

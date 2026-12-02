@@ -58,8 +58,8 @@ export const tripInfoSchema = z.object({
   /** Day rhythm (ADR-42 §3): lunch 60-120 min, latest visit end 15:00-18:00 (minutes of the day). */
   lunchMinutes: z.number().int().min(60).max(120).optional(),
   dayEndMinute: z.number().int().min(900).max(1080).optional(),
-  /** Earliest Day 1 visit when the traveler wants to rest after arriving (e.g. "chiều mới đi"), 06:00-17:00. */
-  firstDayStartMinute: z.number().int().min(DAY_WINDOW_EARLIEST_MINUTE).max(1020).optional(),
+  /** Earliest Day 1 visit when the traveler wants to rest after arriving (e.g. "chiều mới đi"), 05:00-19:00. */
+  firstDayStartMinute: z.number().int().min(DAY_WINDOW_EARLIEST_MINUTE).max(1140).optional(),
   /** ADR-62: per-day visit windows the traveler asked for (e.g. Day 2 from 05:00 to watch clouds), 05:00-21:00. */
   dayWindows: z.array(dayWindowOverrideSchema).max(30).optional(),
   /**
@@ -150,6 +150,10 @@ export const tripsageItinerarySummarySchema = z.object({
   days: z.array(z.object({
     day: z.number().int().min(1).max(MAX_DURATION_DAYS),
     stops: z.array(z.object({ id: z.string().min(1).max(320), name: z.string().min(1).max(200), arrivalMinute: minute, departureMinute: minute }).strict()).max(8),
+    /** Per-day routed metrics carried across turns so follow-up 5W1H explanations stay grounded (display-only). */
+    distanceKm: z.number().min(0).max(5_000).nullable().optional(),
+    drivingMinutes: z.number().int().min(0).max(3_000).nullable().optional(),
+    restMinutes: z.number().int().min(0).max(1_000).nullable().optional(),
   }).strict()).max(MAX_DURATION_DAYS),
   /** Routed distance of the whole trip, for the fuel estimate only (never a validation input). */
   distanceKm: z.number().min(0).max(10_000).nullable().optional(),
@@ -162,12 +166,22 @@ export function itineraryDistanceKm(result: PlannerResult): number | null {
 }
 
 export function summarizeItinerary(result: PlannerResult): TripsageItinerarySummary {
+  const legs = result.journeyPlan?.legs ?? [];
   return {
     distanceKm: itineraryDistanceKm(result),
-    days: result.days.map(day => ({
-      day: day.day,
-      stops: day.stops.map(stop => ({ id: stop.destination.id, name: stop.destination.name, arrivalMinute: stop.arrivalMinute, departureMinute: stop.departureMinute })),
-    })),
+    days: result.days.map(day => {
+      const dayLegs = legs.filter(leg => leg.day === day.day);
+      const restMinutes = dayLegs.length > 0 ? dayLegs.reduce((sum, leg) => sum + (leg.restMinutes ?? 0), 0) : null;
+      const distanceKm = typeof day.distanceMeters === "number" ? Math.round((day.distanceMeters / 1000) * 10) / 10 : null;
+      const drivingMinutes = typeof day.travelSeconds === "number" ? Math.ceil(day.travelSeconds / 60) : null;
+      return {
+        day: day.day,
+        stops: day.stops.map(stop => ({ id: stop.destination.id, name: stop.destination.name, arrivalMinute: stop.arrivalMinute, departureMinute: stop.departureMinute })),
+        ...(distanceKm !== null ? { distanceKm } : {}),
+        ...(drivingMinutes !== null ? { drivingMinutes } : {}),
+        ...(restMinutes !== null ? { restMinutes } : {}),
+      };
+    }),
   };
 }
 

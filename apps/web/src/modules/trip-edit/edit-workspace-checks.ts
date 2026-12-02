@@ -82,7 +82,7 @@ export function runInstantClientChecks(
         });
       }
 
-      if (localDate && meta?.openingDays?.length && endMinute <= 1440) {
+      if (localDate && (meta?.openingDays?.length || meta?.scheduleRules?.length) && endMinute <= 1440) {
         const openingResult = checkOpeningHours(
           {
             visitId: visit.visitId,
@@ -90,7 +90,7 @@ export function runInstantClientChecks(
             startMinute: visit.startMinute,
             endMinute,
           },
-          meta.openingDays.map((item) => ({
+          (meta?.openingDays ?? []).map((item) => ({
             dayOfWeek: item.dayOfWeek,
             status: item.status,
             intervals: item.intervals.map((interval) => ({
@@ -98,6 +98,7 @@ export function runInstantClientChecks(
               closesAtMinute: toMinute(interval.closesAt),
             })),
           })),
+          meta?.scheduleRules,
         );
         if (openingResult.status === "VIOLATION") {
           pushWarning(visit.visitId, {

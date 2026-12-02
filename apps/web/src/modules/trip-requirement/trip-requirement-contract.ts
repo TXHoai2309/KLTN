@@ -136,6 +136,18 @@ export const INTEREST_OPTIONS = [
   { value: "RELAXATION", label: "Thư giãn", description: "Nhịp điệu nhẹ nhàng, nghỉ ngơi và tận hưởng cảnh quan." },
 ] as const satisfies readonly TripOption<TripInterest>[];
 
+/**
+ * Interests the trip form offers. PHOTOGRAPHY and FOOD were dropped from the form (2026-12-02);
+ * they stay in INTEREST_VALUES/INTEREST_OPTIONS so saved trips and AI-extracted needs keep their labels.
+ * These five are also the Explore "loại hình" taxonomy (see destination-interests.ts).
+ */
+export const SELECTABLE_INTEREST_VALUES = ["NATURE", "CULTURE_HISTORY", "ETHNIC_VILLAGES", "ADVENTURE", "RELAXATION"] as const satisfies readonly TripInterest[];
+export type SelectableTripInterest = (typeof SELECTABLE_INTEREST_VALUES)[number];
+export const SELECTABLE_INTEREST_OPTIONS = INTEREST_OPTIONS.filter(
+  (option): option is Extract<(typeof INTEREST_OPTIONS)[number], { value: SelectableTripInterest }> =>
+    (SELECTABLE_INTEREST_VALUES as readonly string[]).includes(option.value),
+);
+
 export const PACE_OPTIONS = [
   { value: "RELAXED", label: "Thư thả", description: "Kết thúc ngày sớm hơn (17:00) và dừng nghỉ, chụp ảnh lâu hơn." },
   { value: "MODERATE", label: "Vừa phải", description: "Tham quan cả ngày đến khoảng 18:00." },
@@ -286,16 +298,34 @@ const mobilityConstraintsSchema = z
 /** ADR-62: a day's visit window may open from 05:00 and close by 21:00. */
 export const DAY_WINDOW_EARLIEST_MINUTE = 300;
 export const DAY_WINDOW_LATEST_MINUTE = 1260;
+/** Preferred per-day lunch start bounds: 09:00–16:00. */
+export const LUNCH_START_EARLIEST_MINUTE = 540;
+export const LUNCH_START_LATEST_MINUTE = 960;
 const windowMinute = z.number().int().min(DAY_WINDOW_EARLIEST_MINUTE).max(DAY_WINDOW_LATEST_MINUTE);
+const lunchStartMinuteSchema = z.number().int().min(LUNCH_START_EARLIEST_MINUTE).max(LUNCH_START_LATEST_MINUTE);
 export const dayWindowOverrideSchema = z
   .object({
     /** 1-based trip day. */
     day: z.number().int().min(1).max(30),
     startMinute: windowMinute.optional(),
     endMinute: windowMinute.optional(),
+    /** Optional traveler-preferred lunch start clock for this day (minutes since midnight, 09:00–16:00). */
+    lunchStartMinute: lunchStartMinuteSchema.optional(),
+    /** Optional destination ID immediately after which the traveler wants to take lunch on this day. */
+    lunchAfterDestinationId: z.string().trim().min(1).max(128).optional(),
+    /** Optional per-day lunch duration (60–120 minutes) so changing Day N's lunch does not affect other days. */
+    lunchMinutes: z.number().int().min(60).max(120).optional(),
   })
   .strict()
-  .refine(value => value.startMinute !== undefined || value.endMinute !== undefined, "Cần giờ bắt đầu hoặc giờ kết thúc.")
+  .refine(
+    value =>
+      value.startMinute !== undefined
+      || value.endMinute !== undefined
+      || value.lunchStartMinute !== undefined
+      || value.lunchAfterDestinationId !== undefined
+      || value.lunchMinutes !== undefined,
+    "Cần giờ bắt đầu, giờ kết thúc hoặc mốc nghỉ trưa.",
+  )
   .refine(value => value.startMinute === undefined || value.endMinute === undefined || value.startMinute < value.endMinute, "Giờ bắt đầu phải trước giờ kết thúc.");
 export type DayWindowOverride = z.infer<typeof dayWindowOverrideSchema>;
 export const dayRhythmSchema = z
@@ -303,7 +333,7 @@ export const dayRhythmSchema = z
     lunchMinutes: z.number().int().min(60).max(120),
     dayEndMinute: z.number().int().min(900).max(1080),
     /** Earliest Day 1 visit (e.g. 840 = 14:00, or 300 = 05:00 for sunrise, ADR-62); the outbound leg itself is unchanged. */
-    firstDayStartMinute: z.number().int().min(DAY_WINDOW_EARLIEST_MINUTE).max(1020).optional(),
+    firstDayStartMinute: z.number().int().min(DAY_WINDOW_EARLIEST_MINUTE).max(1140).optional(),
     /** ADR-62: per-day visit windows; a day without an entry keeps the trip default (08:00 to `dayEndMinute`). */
     days: z.array(dayWindowOverrideSchema).max(30)
       .refine(list => new Set(list.map(item => item.day)).size === list.length, "Mỗi ngày chỉ có một khung giờ.")

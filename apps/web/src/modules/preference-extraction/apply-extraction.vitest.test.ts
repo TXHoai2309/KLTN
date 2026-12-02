@@ -27,7 +27,7 @@ const fullResult = extractionResultSchema.parse({
     durationDays: { status: "EXTRACTED", value: 3, sourceText: "3 ngày", note: null },
     transport: { status: "EXTRACTED", value: "MOTORCYCLE", sourceText: "xe máy", note: null },
     companions: { status: "EXTRACTED", value: { type: "COUPLE", groupSize: 2 }, sourceText: "với bạn gái", note: null },
-    interests: { status: "EXTRACTED", value: ["FOOD", "PHOTOGRAPHY"], sourceText: "chụp ảnh và ăn uống", note: null },
+    interests: { status: "EXTRACTED", value: ["ADVENTURE", "ETHNIC_VILLAGES"], sourceText: "chụp ảnh và ăn uống", note: null },
     pace: { status: "EXTRACTED", value: "RELAXED", sourceText: "đi thong thả", note: null },
     mobilityConstraints: { status: "EXTRACTED", value: { flags: ["AVOID_LONG_WALKING"], note: "nghỉ giữa chặng" }, sourceText: "không đi bộ xa", note: null },
   },
@@ -45,7 +45,7 @@ describe("apply-extraction", () => {
       transport: "MOTORCYCLE",
       companionType: "COUPLE",
       companionGroupSize: "2",
-      interests: ["FOOD", "PHOTOGRAPHY"],
+      interests: ["ADVENTURE", "ETHNIC_VILLAGES"],
       pace: "RELAXED",
       mobilityFlags: [], // ADR-59: no longer filled from a description
       mobilityNote: "",

@@ -145,7 +145,12 @@ function proposalStatusReply(plan: PlanningResponsePlan) {
     : caveatClause(plan);
 }
 
-const clock = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+const clock = (minute: number) => {
+  const dayOffset = Math.floor(minute / 1440);
+  const within = ((Math.round(minute) % 1440) + 1440) % 1440;
+  const base = `${String(Math.floor(within / 60)).padStart(2, "0")}:${String(within % 60).padStart(2, "0")}`;
+  return dayOffset > 0 ? `${base} (+${dayOffset} ngày)` : base;
+};
 const CHECK_LABEL: Record<string, string> = { OPENING_HOURS: "giờ mở cửa", MINIMUM_DURATION: "thời lượng tham quan tối thiểu", TRAVEL_TIME: "thời gian di chuyển", SCHEDULE_CONFLICTS: "xung đột lịch", MOBILITY: "khả năng di chuyển" };
 /** One sentence per stated night, from stored data only. Never a lodging, price or availability. */
 /** Compares without diacritics so label and prefix match whatever Unicode form the data uses. */

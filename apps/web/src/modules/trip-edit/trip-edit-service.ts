@@ -6,6 +6,7 @@ import { AppError } from "@/server/http/app-error";
 import { cleanTravelerDisplay } from "../../lib/traveler-display-clean";
 import { weekdays } from "../destination/destination-contract";
 import { findEligibleDestinationIds, visibleDestinationWhere } from "../destination/destination-eligibility";
+import { destinationScheduleRulesSelect } from "../destination/destination-visit-timing";
 import { destinationMediaWhere, isDestinationMediaUsable } from "../destination/destination-media-eligibility";
 import { effectiveTripStatus, type TripStatus } from "../trip-read/trip-status";
 import { externalPlaceView, type ExternalPlaceRow } from "../trip-read/external-place-cache";
@@ -41,11 +42,15 @@ const destinationSelect = {
       intervals: { select: { opensAtMinute: true, closesAtMinute: true } },
     },
   },
+  scheduleRules: destinationScheduleRulesSelect,
 } satisfies Prisma.DestinationSelect;
 
-export type CanonicalDestination = Prisma.DestinationGetPayload<{
+type SelectedCanonicalDestination = Prisma.DestinationGetPayload<{
   select: typeof destinationSelect;
 }>;
+export type CanonicalDestination = Omit<SelectedCanonicalDestination, "scheduleRules"> & {
+  scheduleRules?: SelectedCanonicalDestination["scheduleRules"];
+};
 
 export type TripEditRouteProvider = (input: {
   origin: { latitude: number; longitude: number };
@@ -453,6 +458,7 @@ async function resolveEditPlaces(
         longitude: freshCoords ? view.longitude! : 0,
         minimumDurationMinutes: null,
         openingDays: unknownOpeningDays,
+        scheduleRules: [],
       });
       hasUsableCoords.set(extId, freshCoords);
       externalRowIds.set(extId, owned.id);
@@ -479,6 +485,7 @@ function toValidationVisits(
         plannedDurationMinutes: visit.plannedDurationMinutes,
         minimumDurationMinutes: destination.minimumDurationMinutes,
         openingDays: destination.openingDays,
+        ...(destination.scheduleRules?.length ? { scheduleRules: destination.scheduleRules } : {}),
       };
     }),
   );

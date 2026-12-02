@@ -85,7 +85,13 @@ export function selectionNames(generated: PlanningGenerated) {
   return Object.fromEntries(generated.proposal.days.flatMap(d => d.stops.map(s => [s.destination.id, s.destination.name])));
 }
 export function otherDayTimingChanges(before: PlanningGenerated, after: PlanningGenerated, editedDay: number) {
-  const clock = (minute: number | null) => minute === null ? "chưa rõ" : `${Math.floor(minute / 60).toString().padStart(2, "0")}:${(minute % 60).toString().padStart(2, "0")}`;
+  const clock = (minute: number | null) => {
+    if (minute === null) return "chưa rõ";
+    const dayOffset = Math.floor(minute / 1440);
+    const within = ((Math.round(minute) % 1440) + 1440) % 1440;
+    const base = `${Math.floor(within / 60).toString().padStart(2, "0")}:${(within % 60).toString().padStart(2, "0")}`;
+    return dayOffset > 0 ? `${base} (+${dayOffset} ngày)` : base;
+  };
   return after.proposal.days.filter(day => day.day !== editedDay).flatMap(day => day.stops.flatMap(stop => {
     const prior = before.proposal.days.find(d => d.day === day.day)?.stops.find(s => s.destination.id === stop.destination.id);
     return prior && prior.arrivalMinute !== stop.arrivalMinute ? [`Ngày ${day.day}, ${stop.destination.name}: ${clock(prior.arrivalMinute)} → ${clock(stop.arrivalMinute)}`] : [];

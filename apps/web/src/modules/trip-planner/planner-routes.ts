@@ -115,7 +115,7 @@ function raceWithAbort<T>(pending: Promise<T>, signal: AbortSignal, onAbort: () 
 }
 
 /**
- * Per-operation in-memory memoization for verified legs and coordinate routes.
+ * Per-operation in-memory memoization for verified legs and coordinate routes (ADR-67 & ADR-70).
  * Avoids repeating identical upstream routing calls across arrangement, overtime repair rounds, and weather passes.
  * Non-VERIFIED results and rejected promises are never retained, so transient failures or timeouts can retry.
  */
@@ -172,3 +172,6 @@ export function memoizeRouteProvider(provider: RouteProvider): RouteProvider {
   MEMOIZED_PROVIDERS.add(wrapped);
   return wrapped;
 }
+
+/** Backwards-compatible alias kept for ADR-67 callers. */
+export const createMemoizedRouteProvider = memoizeRouteProvider;

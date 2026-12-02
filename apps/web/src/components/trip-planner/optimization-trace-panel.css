@@ -1,0 +1,307 @@
+/* Hybrid Optimizer Trace & Per-Revision Itinerary Diagnostic Panel */
+
+.opt-trace-card {
+  display: grid;
+  gap: var(--tv-space-3);
+  padding: var(--tv-space-4);
+  border: 1px solid var(--tv-line);
+  border-radius: var(--tv-radius-card);
+  background: var(--tv-surface);
+  color: var(--tv-ink);
+  font-family: var(--tv-font-ui);
+  overflow: visible;
+}
+
+.opt-trace-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tv-space-2);
+  flex-wrap: wrap;
+  padding-bottom: var(--tv-space-2);
+  border-bottom: 1px solid var(--tv-line);
+}
+
+.opt-trace-head-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--tv-text-md);
+  color: var(--tv-ink);
+}
+
+.opt-trace-head-title svg {
+  color: var(--tv-accent);
+  flex-shrink: 0;
+}
+
+.opt-trace-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.opt-trace-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--tv-radius-pill);
+  border: 1px solid var(--tv-line);
+  background: var(--tv-sunken);
+  color: var(--tv-ink-2);
+  font-size: var(--tv-text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.opt-trace-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: var(--tv-space-2);
+}
+
+.opt-trace-metric {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tv-space-2);
+  padding: 8px 10px;
+  border-radius: var(--tv-radius-control);
+  border: 1px solid var(--tv-line);
+  background: var(--tv-ground);
+  min-width: 0;
+}
+
+.opt-trace-key-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.opt-trace-key {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: var(--tv-text-xs);
+  font-weight: 600;
+  color: var(--tv-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.opt-trace-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: var(--tv-text-xs);
+  font-weight: 700;
+  color: var(--tv-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.opt-trace-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--tv-radius-pill);
+  color: var(--tv-ink-3);
+  cursor: help;
+  flex-shrink: 0;
+  transition: color var(--tv-motion-fast), background-color var(--tv-motion-fast);
+}
+
+.opt-trace-help:hover,
+.opt-trace-help:focus-visible {
+  color: var(--tv-accent);
+  background: var(--tv-accent-tint);
+  outline: none;
+}
+
+.opt-trace-help:focus-visible {
+  box-shadow: 0 0 0 2px var(--tv-focus);
+}
+
+/* Tooltips anchor to the surrounding .opt-trace-metric or .opt-trace-subblock
+   so they never clip past the left/right edges of narrow side-panels. */
+.opt-trace-tooltip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 40;
+  padding: 8px 10px;
+  border-radius: var(--tv-radius-control);
+  border: 1px solid var(--tv-line);
+  background: var(--tv-surface);
+  color: var(--tv-ink);
+  box-shadow: var(--tv-shadow-float);
+  font-family: var(--tv-font-ui);
+  font-size: var(--tv-text-xs);
+  font-weight: 400;
+  line-height: var(--tv-leading-sm);
+  white-space: normal;
+  text-align: left;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(4px);
+  transition: opacity var(--tv-motion-fast), transform var(--tv-motion-fast), visibility var(--tv-motion-fast);
+}
+
+.opt-trace-help:hover .opt-trace-tooltip,
+.opt-trace-help:focus-visible .opt-trace-tooltip {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.opt-trace-subblock {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--tv-radius-control);
+  border: 1px solid var(--tv-line);
+  background: var(--tv-ground);
+}
+
+.opt-trace-moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.opt-trace-move-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: var(--tv-radius-pill);
+  border: 1px solid var(--tv-line);
+  background: var(--tv-surface);
+  font-size: var(--tv-text-xs);
+  color: var(--tv-ink-2);
+}
+
+.opt-trace-move-pill strong {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--tv-ink);
+}
+
+.opt-trace-move-pill[data-active="true"] {
+  border-color: var(--tv-accent);
+  background: var(--tv-accent-tint);
+}
+
+.opt-trace-move-pill[data-active="true"] .opt-trace-key,
+.opt-trace-move-pill[data-active="true"] strong {
+  color: var(--tv-accent);
+}
+
+.opt-trace-empty-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: var(--tv-text-xs);
+  color: var(--tv-ink-3);
+}
+
+.opt-trace-sub-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: var(--tv-text-xs);
+  color: var(--tv-ink-2);
+}
+
+/* Per-revision diagnostic & action panel */
+.opt-diag-box {
+  display: grid;
+  gap: var(--tv-space-3);
+  padding: 12px 14px;
+  border-radius: var(--tv-radius-card);
+  border: 1px solid var(--tv-line);
+  background: var(--tv-ground);
+}
+
+.opt-diag-box--good {
+  border-color: var(--tv-accent);
+  background: var(--tv-accent-tint);
+}
+
+.opt-diag-box--caution {
+  border-color: var(--tv-warn-ink);
+  background: var(--tv-warn-bg);
+}
+
+.opt-diag-box--blocked {
+  border-color: var(--tv-danger);
+  background: var(--tv-danger-bg);
+}
+
+.opt-diag-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.opt-diag-head svg {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.opt-diag-box--good .opt-diag-head svg,
+.opt-diag-box--good .opt-diag-head strong {
+  color: var(--tv-accent);
+}
+
+.opt-diag-box--caution .opt-diag-head svg,
+.opt-diag-box--caution .opt-diag-head strong {
+  color: var(--tv-warn-ink);
+}
+
+.opt-diag-box--blocked .opt-diag-head svg,
+.opt-diag-box--blocked .opt-diag-head strong {
+  color: var(--tv-danger);
+}
+
+.opt-diag-head strong {
+  display: block;
+  font-size: var(--tv-text-sm);
+  line-height: var(--tv-leading-sm);
+}
+
+.opt-diag-sub {
+  margin: 2px 0 0;
+  font-size: var(--tv-text-xs);
+  color: var(--tv-ink-2);
+  line-height: var(--tv-leading-sm);
+}
+
+.opt-diag-group {
+  display: grid;
+  gap: 4px;
+}
+
+.opt-diag-label {
+  margin: 0;
+  font-size: var(--tv-text-xs);
+  font-weight: 700;
+  color: var(--tv-ink);
+  letter-spacing: 0.01em;
+}
+
+.opt-diag-list {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+  font-size: var(--tv-text-xs);
+  color: var(--tv-ink-2);
+  line-height: var(--tv-leading-sm);
+}
+

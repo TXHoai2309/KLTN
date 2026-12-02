@@ -87,6 +87,11 @@ const tripJourneyObjectSchema = z.object({
    */
   travelerClocks: z.array(z.enum(TRAVELER_CLOCK_KINDS)).max(2).optional(),
   /**
+   * True when the traveler explicitly chose an OWN_VEHICLE evening/night departure on the evening BEFORE Day 1
+   * (e.g. 22:00 on 04/12 for a 05–07/12 sightseeing trip), arriving morning of Day 1 without emptying Day 1.
+   */
+  outboundDepartPriorEvening: z.boolean().optional(),
+  /**
    * 2026-12-02 (đợt B): with a flight or train to Hà Nội, the traveler rents the `transport` vehicle in Hà Nội and drives up
    * instead of taking the coach. Form-only: the planned and saved journey is an own-vehicle trip from Hà Nội.
    */

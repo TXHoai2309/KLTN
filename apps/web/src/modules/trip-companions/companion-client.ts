@@ -537,8 +537,10 @@ export async function sendCompanionMessage(
   publicationId: string,
   text: string,
   idempotencyKey: string,
+  attachments?: readonly import("./companion-chat-contract").CompanionAttachmentInput[],
 ): Promise<MutationOutcome<{ publicationId: string; messageId: string; sequence: string }>> {
-  const validated = companionSendSchema.parse({ text });
+  const payload = attachments && attachments.length > 0 ? { text, attachments: [...attachments] } : { text };
+  const validated = companionSendSchema.parse(payload);
   const outcome = await sendIdempotentMutation<{ publicationId: string; messageId: string; sequence: string }>(
     `/api/trip-companions/${encodeURIComponent(publicationId)}/messages`,
     {
@@ -625,8 +627,10 @@ export async function reconcileCompanionMessage(
   publicationId: string,
   text: string,
   idempotencyKey: string,
+  attachments?: readonly import("./companion-chat-contract").CompanionAttachmentInput[],
 ): Promise<MutationOutcome<{ publicationId: string; messageId: string; sequence: string }>> {
-  const validated = companionSendSchema.parse({ text });
+  const payload = attachments && attachments.length > 0 ? { text, attachments: [...attachments] } : { text };
+  const validated = companionSendSchema.parse(payload);
   const outcome = await sendIdempotentMutation<{ publicationId: string; messageId: string; sequence: string }>(
     `/api/trip-companions/${encodeURIComponent(publicationId)}/messages/reconcile`,
     {

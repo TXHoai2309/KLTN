@@ -7,7 +7,7 @@ import { CRAWLED_TRANSIT_CATALOG } from "../transit-catalog/crawled-transit-cata
 import { crawledTransitCatalogSchema } from "../transit-catalog/transit-catalog-contract";
 import { PoliteFetcher, type FetcherLogEvent } from "../transit-crawler/polite-fetcher";
 import { ADMIN_UNITS_SOURCE_DEFINITIONS, runAdminUnitsSync } from "./admin-units-runner";
-import { invalidateCrawlerCache } from "./crawler-cache";
+import { applyItemOverridesToPayload, invalidateCrawlerCache } from "./crawler-cache";
 import {
   CRAWLER_KINDS,
   CRAWLER_KIND_LABELS,
@@ -24,8 +24,8 @@ import {
   type CrawlerTarget,
   type CrawlerTrigger,
 } from "./crawler-contract";
-import type { GeocodeProviders } from "./crawler-geocoder";
-import type { CrawlerStore } from "./crawler-store";
+import { resolveAdminGoogleMapsOverride, type GeocodeProviders } from "./crawler-geocoder";
+import type { CrawlerItemOverrideRecord, CrawlerStore } from "./crawler-store";
 import { CRAWLED_ACTIVITIES_CATALOG } from "./crawled-activities-catalog.generated";
 import { CRAWLED_DINING_CATALOG } from "./crawled-dining-catalog.generated";
 import { CRAWLED_FLIGHTS_CATALOG } from "./crawled-flights-catalog.generated";
@@ -244,7 +244,12 @@ export async function getSnapshotInspection(options: {
   now?: () => Date;
 }) {
   const current = (options.now ?? (() => new Date()))();
-  const [retained, exclusions, selected, flightMonthCaches] = await Promise.all([
+  const isPlaceKind =
+    options.kind === "LODGING" ||
+    options.kind === "DINING" ||
+    options.kind === "ACTIVITIES" ||
+    options.kind === "RENTALS";
+  const [retained, exclusions, selected, flightMonthCaches, overrides] = await Promise.all([
     options.store.listSnapshots(options.kind, 10),
     options.store.listExclusions(options.kind),
     options.version != null
@@ -253,10 +258,16 @@ export async function getSnapshotInspection(options: {
     options.kind === "FLIGHTS" && options.store.listFlightMonthCache
       ? options.store.listFlightMonthCache(current)
       : Promise.resolve([]),
+    isPlaceKind && options.store.listItemOverrides
+      ? options.store.listItemOverrides(options.kind).catch(() => [] as CrawlerItemOverrideRecord[])
+      : Promise.resolve([] as CrawlerItemOverrideRecord[]),
   ]);
 
   const fallback = staticFallbackForKind(options.kind);
   const crawledAt = selected?.crawledAt ?? fallback.crawledAt;
+  const rawPayload = selected?.payload ?? fallback.payload;
+  const effectivePayload =
+    isPlaceKind && overrides.length > 0 ? applyItemOverridesToPayload(rawPayload, overrides) : rawPayload;
 
   return {
     kind: options.kind,
@@ -269,8 +280,9 @@ export async function getSnapshotInspection(options: {
     sourceCount: selected?.sourceCount ?? fallback.sourceCount,
     crawledAt,
     staleness: computeCatalogStaleness(options.kind, crawledAt, current),
-    payload: selected?.payload ?? fallback.payload,
+    payload: effectivePayload,
     exclusions,
+    overrides,
     flightMonthCaches,
     retainedSnapshots: retained
       .sort((a, b) => b.version - a.version)
@@ -303,6 +315,7 @@ export async function executeCrawlJob(options: {
   osmFetcher?: typeof fetch;
   enableLiveGeocoding?: boolean;
   geocodeProviders?: GeocodeProviders;
+  maxGooglePlacesLookups?: number;
   maxLiveGeocodeLookups?: number;
   now?: () => Date;
 }): Promise<ExecuteCrawlResult> {
@@ -483,6 +496,7 @@ export async function executeCrawlJob(options: {
           osmFetcher: options.osmFetcher,
           enableLiveGeocoding,
           geocodeProviders: options.geocodeProviders,
+          maxGooglePlacesLookups: options.maxGooglePlacesLookups,
           maxLiveGeocodeLookups: options.maxLiveGeocodeLookups,
           onLog: msg => pushLog("info", msg, kind),
           now,
@@ -524,6 +538,7 @@ export async function executeCrawlJob(options: {
           osmFetcher: options.osmFetcher,
           enableLiveGeocoding,
           geocodeProviders: options.geocodeProviders,
+          maxGooglePlacesLookups: options.maxGooglePlacesLookups,
           maxLiveGeocodeLookups: options.maxLiveGeocodeLookups,
           onLog: msg => pushLog("info", msg, kind),
           now,
@@ -548,6 +563,7 @@ export async function executeCrawlJob(options: {
           osmFetcher: options.osmFetcher,
           enableLiveGeocoding,
           geocodeProviders: options.geocodeProviders,
+          maxGooglePlacesLookups: options.maxGooglePlacesLookups,
           maxLiveGeocodeLookups: options.maxLiveGeocodeLookups,
           onLog: msg => pushLog("info", msg, kind),
           now,
@@ -571,6 +587,7 @@ export async function executeCrawlJob(options: {
           osmFetcher: options.osmFetcher,
           enableLiveGeocoding,
           geocodeProviders: options.geocodeProviders,
+          maxGooglePlacesLookups: options.maxGooglePlacesLookups,
           maxLiveGeocodeLookups: options.maxLiveGeocodeLookups,
           onLog: msg => pushLog("info", msg, kind),
           now,
@@ -708,6 +725,70 @@ export async function removeCrawlerExclusion(options: {
   itemKey: string;
 }) {
   const removed = await options.store.removeExclusion(options.kind, options.itemKey);
+  if (removed) invalidateCrawlerCache(options.kind);
+  return removed;
+}
+
+export type UpsertCrawlerItemOverrideResult =
+  | { ok: true; override: CrawlerItemOverrideRecord }
+  | { ok: false; reason: string };
+
+export async function upsertCrawlerItemOverride(options: {
+  store: CrawlerStore;
+  kind: CrawlerKind;
+  itemKey: string;
+  itemLabel: string;
+  googleMapsUrl: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  note?: string | null;
+  actorId?: string | null;
+  fetcher?: typeof fetch;
+}): Promise<UpsertCrawlerItemOverrideResult> {
+  if (
+    options.kind !== "LODGING" &&
+    options.kind !== "DINING" &&
+    options.kind !== "ACTIVITIES" &&
+    options.kind !== "RENTALS"
+  ) {
+    return { ok: false, reason: "Chỉ hỗ trợ ghim đè Google Maps cho Lưu trú, Ẩm thực, Điểm check-in và Thuê xe." };
+  }
+  if (!options.store.upsertItemOverride) {
+    return { ok: false, reason: "Kho lưu trữ hiện tại chưa hỗ trợ bản ghi ghim tay." };
+  }
+
+  const resolved = await resolveAdminGoogleMapsOverride({
+    rawUrl: options.googleMapsUrl,
+    latitude: options.latitude ?? null,
+    longitude: options.longitude ?? null,
+    fetcher: options.fetcher,
+  });
+  if (!resolved.ok) {
+    return { ok: false, reason: resolved.reason };
+  }
+
+  const override = await options.store.upsertItemOverride({
+    kind: options.kind,
+    itemKey: options.itemKey,
+    itemLabel: options.itemLabel,
+    googleMapsUrl: resolved.googleMapsUrl,
+    googlePlaceId: resolved.googlePlaceId,
+    latitude: resolved.latitude,
+    longitude: resolved.longitude,
+    note: options.note ?? null,
+    updatedById: options.actorId ?? null,
+  });
+  invalidateCrawlerCache(options.kind);
+  return { ok: true, override };
+}
+
+export async function removeCrawlerItemOverride(options: {
+  store: CrawlerStore;
+  kind: CrawlerKind;
+  itemKey: string;
+}): Promise<boolean> {
+  if (!options.store.removeItemOverride) return false;
+  const removed = await options.store.removeItemOverride(options.kind, options.itemKey);
   if (removed) invalidateCrawlerCache(options.kind);
   return removed;
 }

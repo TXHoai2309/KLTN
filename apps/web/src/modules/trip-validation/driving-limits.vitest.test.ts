@@ -19,10 +19,10 @@ describe("drivingAdvisories (owner 2026-12-02: long or night driving is a yellow
     const result = drivingAdvisories("MOTORCYCLE", [leg(1, 180, verified(530), "OUTBOUND")]);
     expect(codes(result)).toEqual(["DAILY_DRIVING_LONG", "NIGHT_DRIVING"]);
     expect(result.find(item => item.reasonCode === "DAILY_DRIVING_LONG")).toMatchObject({ dayIndex: 1 });
-    expect(result.find(item => item.reasonCode === "DAILY_DRIVING_LONG")!.message).toContain("8 giờ");
+    expect(result.find(item => item.reasonCode === "DAILY_DRIVING_LONG")!.message).toContain("6 giờ");
   });
-  it("lets a motorbike ride up to 8 hours a day without a notice", () => {
-    expect(drivingAdvisories("MOTORCYCLE", [leg(1, 420, verified(240)), leg(1, 720, verified(230))])).toEqual([]);
+  it("lets a motorbike ride up to 6 hours a day without a notice", () => {
+    expect(drivingAdvisories("MOTORCYCLE", [leg(1, 420, verified(180)), leg(1, 720, verified(170))])).toEqual([]);
   });
   it("warns a car day above 8 hours", () => {
     expect(drivingAdvisories("CAR", [leg(1, 360, verified(470))])).toEqual([]);

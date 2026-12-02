@@ -10,6 +10,8 @@ import { vietnamDateOf } from "@/modules/trip-requirement/trip-requirement-readi
 import { AppError } from "@/server/http/app-error";
 import { MyTripsView } from "./trips-view";
 import { db } from "@/services";
+import { summarizeSafetyAlertsForTrips } from "@/modules/safety-alerts/safety-alert-service";
+import type { TripSafetyAlertCardSummary } from "@/modules/safety-alerts/safety-alert-contract";
 import { listPublishedReferenceItineraries } from "@/modules/reference-itinerary/reference-itinerary-service";
 import { referenceListQuerySchema, type ReferenceListQuery } from "@/modules/reference-itinerary/reference-itinerary-contract";
 
@@ -62,5 +64,21 @@ export default async function MyTripsPage({
     suggested = { items: (await listPublishedReferenceItineraries(query, db)).items, query };
   }
 
-  return <MyTripsView items={items} isGuest={isGuest} initialTab={currentTab} suggested={suggested} />;
+  const safetySummaries: Record<string, TripSafetyAlertCardSummary> =
+    !isGuest && items.length > 0
+      ? await summarizeSafetyAlertsForTrips(
+          items.filter((t) => t.status !== "COMPLETED").map((t) => t.id),
+          db,
+        ).catch(() => ({}))
+      : {};
+
+  return (
+    <MyTripsView
+      items={items}
+      isGuest={isGuest}
+      initialTab={currentTab}
+      suggested={suggested}
+      safetySummaries={safetySummaries}
+    />
+  );
 }

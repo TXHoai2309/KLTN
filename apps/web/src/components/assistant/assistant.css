@@ -1,5 +1,6 @@
 @import "./assistant-citations.css";
 @import "./assistant-weather-card.css";
+@import "../trip-planner/optimization-trace-panel.css";
 
 /* Base typography & token definitions */
 .assistant-page {
