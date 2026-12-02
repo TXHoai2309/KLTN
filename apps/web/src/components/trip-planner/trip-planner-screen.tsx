@@ -22,6 +22,7 @@ import {
   TripSummaryBar,
   ValidationSheet,
   WarningNoticeRow,
+  type PlannerChosenLodging,
 } from "./planner-presentation";
 import "./trip-planner.css";
 
@@ -66,6 +67,21 @@ export function TripPlannerScreen({
   const [mobileTab, setMobileTab] = useState<"itinerary" | "map">("itinerary");
   // The traveler's edits after "Lưu tạm"; the timeline, tabs and map show them instead of the planner's plan.
   const [applied, setApplied] = useState<PlannerResult | null>(null);
+  // Chosen homestay per night (1..N-1); kept across day tabs and saved with the trip.
+  const [lodgings, setLodgings] = useState<Record<number, PlannerChosenLodging>>({});
+  // One stable handler per night, so the night card does not refetch its suggestions on every render.
+  const lodgingHandlers = useRef(new globalThis.Map<number, (lodging: PlannerChosenLodging | null) => void>());
+  const chooseLodging = (night: number) => {
+    let handler = lodgingHandlers.current.get(night);
+    if (!handler) {
+      handler = lodging => setLodgings(current => {
+        const { [night]: _previous, ...rest } = current;
+        return lodging ? { ...rest, [night]: lodging } : rest;
+      });
+      lodgingHandlers.current.set(night, handler);
+    }
+    return handler;
+  };
   const view = applied ?? proposal;
 
   const handleSaveStateChange = useCallback(
@@ -194,7 +210,11 @@ export function TripPlannerScreen({
                     onSelect={select}
                   />
                 ))}
-                {view.journeyPlan && day.day < view.days.length && day.stops.at(-1)?.departureMinute != null && <ItineraryNightRest fromMinute={day.stops.at(-1)!.departureMinute!} />}
+                {view.journeyPlan && day.day < view.days.length && day.stops.at(-1)?.departureMinute != null && <ItineraryNightRest
+                  fromMinute={day.stops.at(-1)!.departureMinute!}
+                  near={day.stops.at(-1)!.destination}
+                  chosen={lodgings[day.day] ?? null}
+                  onChoose={chooseLodging(day.day)} />}
                 {day.day === view.days.length && view.requirement.journey?.origin && <ItineraryOriginReturnCard originLabel={view.requirement.journey.origin.label} fromLabel={day.stops.at(-1)?.destination.name ?? null} endMinute={view.journeyPlan?.legs.find(l => l.kind === "RETURN")?.endMinute ?? null} returnLeg={view.journeyPlan?.legs.find(l => l.kind === "RETURN")}/>}
               </ol>
             ) : (
@@ -238,6 +258,9 @@ export function TripPlannerScreen({
         onRegenerate={onRegenerate}
         budgetVnd={budgetVnd}
         onApply={setApplied}
+        chosenLodgings={Object.entries(lodgings)
+          .map(([night, lodging]) => ({ nightIndex: Number(night), placeId: lodging.placeId, name: lodging.name }))
+          .filter(item => item.nightIndex < proposal.days.length)}
       />
 
       <p className="planner-selection-status sr-only" role="status" aria-live="polite">

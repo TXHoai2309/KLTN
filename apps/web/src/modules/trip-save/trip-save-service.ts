@@ -19,6 +19,7 @@ import { tripSaveRequestSchema, type ChosenLodgingSaveItem, type DraftPreviewLeg
 import { EXTERNAL_PLACE_ID_PREFIX, isSchedulablePlaceId } from "../trip-planner/planner-candidates";
 import type { PlannerResult } from "../trip-planner/planner-contract";
 import { MAX_EXTERNAL_PLACES_PER_SAVE, type ExternalPlaceResolver, type ResolvedExternalPlace } from "./external-place-resolver";
+import { isCrawledLodgingPlaceId } from "../crawler/lodging-nearby";
 import { assessUnchecked, UNCHECKED_REVISION, uncheckedEqual, type AcknowledgedUnchecked, type UncheckedItem } from "./unchecked-checks";
 import type { JourneyDestination } from "../trip-origin/journey-save-validation";
 
@@ -31,7 +32,10 @@ export type TripSaveDependencies = {
   journeyRoutes?: RouteProvider;
   /** Server-side Google lookup for external places (Ticket 09). Absent means unavailable: a Save naming one is refused. */
   resolveExternalPlaces?: ExternalPlaceResolver;
+  /** Crawled homestays chosen in the planner (`crawled:lodging:…`), read from the active snapshot. Absent: such a choice is refused. */
+  resolveCrawledLodgings?: (placeIds: readonly string[]) => Promise<ReadonlyMap<string, { name: string; latitude: number; longitude: number }>>;
 };
+type CrawledLodgingPlace = { placeId: string; name: string; latitude: number; longitude: number };
 
 const destinationSelect = {
   id: true, area: true, latitude: true, longitude: true, minimumDurationMinutes: true,
@@ -133,14 +137,18 @@ async function resolveExternalPlacesForSave(
 ): Promise<{
   destinations: Map<string, JourneyDestination>;
   places: ResolvedExternalPlace[];
+  crawledLodgings: CrawledLodgingPlace[];
   chosenLodgingPlaceIds: Map<number, string>;
 }> {
   const visitExternalIds = [...new Set(proposal.days.flatMap(day => day.visits.map(visit => visit.destinationId)).filter(isExternalVisitId))];
   const visitPlaceIds = visitExternalIds.map(id => id.slice(EXTERNAL_PLACE_ID_PREFIX.length));
-  const lodgings = chosenLodgings ?? [];
+  const allLodgings = chosenLodgings ?? [];
+  const chosenLodgingPlaceIds = new Map<number, string>(allLodgings.map(item => [item.nightIndex, item.placeId]));
+  const crawledLodgings = await resolveCrawledLodgingsForSave(allLodgings.filter(item => isCrawledLodgingPlaceId(item.placeId)), dependencies);
+  const lodgings = allLodgings.filter(item => !isCrawledLodgingPlaceId(item.placeId));
   const lodgingPlaceIds = lodgings.map(item => item.placeId);
   const allPlaceIds = [...new Set([...visitPlaceIds, ...lodgingPlaceIds])];
-  if (!allPlaceIds.length) return { destinations: new Map(), places: [], chosenLodgingPlaceIds: new Map() };
+  if (!allPlaceIds.length) return { destinations: new Map(), places: [], crawledLodgings, chosenLodgingPlaceIds };
   if (!allPlaceIds.every(isSchedulablePlaceId)) throw new AppError("INVALID_EXTERNAL_PLACE", "Có địa điểm ngoài danh mục không hợp lệ.", 422);
   if (allPlaceIds.length > MAX_EXTERNAL_PLACES_PER_SAVE) throw new AppError("EXTERNAL_PLACE_LIMIT", "Có quá nhiều địa điểm ngoài danh mục trong một hành trình.", 422);
   const resolved = dependencies.resolveExternalPlaces ? await dependencies.resolveExternalPlaces(allPlaceIds) : ({ status: "UNAVAILABLE" } as const);
@@ -167,8 +175,24 @@ async function resolveExternalPlacesForSave(
       return [`${EXTERNAL_PLACE_ID_PREFIX}${place.placeId}`, { id: `${EXTERNAL_PLACE_ID_PREFIX}${place.placeId}`, latitude: place.latitude, longitude: place.longitude, minimumDurationMinutes: null, openingDays: [], external: true as const }];
     }),
   );
-  const chosenLodgingPlaceIds = new Map<number, string>(lodgings.map(item => [item.nightIndex, item.placeId]));
-  return { destinations, places: resolvedPlaces, chosenLodgingPlaceIds };
+  return { destinations, places: resolvedPlaces, crawledLodgings, chosenLodgingPlaceIds };
+}
+
+/** Name and coordinates of a crawled homestay come from the server's snapshot; one that is gone or hidden refuses the Save. */
+async function resolveCrawledLodgingsForSave(lodgings: readonly ChosenLodgingSaveItem[], dependencies: TripSaveDependencies): Promise<CrawledLodgingPlace[]> {
+  if (!lodgings.length) return [];
+  const ids = [...new Set(lodgings.map(item => item.placeId))];
+  const found = dependencies.resolveCrawledLodgings ? await dependencies.resolveCrawledLodgings(ids) : new Map();
+  const missing = lodgings.filter(item => !found.has(item.placeId));
+  if (missing.length) {
+    throw new AppError(
+      "LODGING_UNAVAILABLE",
+      `Chỗ nghỉ đã chọn (${formatUnresolvedLodgings(missing)}) không còn trong dữ liệu homestay. Hành trình chưa được lưu, vui lòng chọn lại chỗ nghỉ.`,
+      422,
+      { unresolvedLodgings: missing.map(item => ({ nightIndex: item.nightIndex, placeId: item.placeId, ...(item.name ? { name: item.name } : {}) })) },
+    );
+  }
+  return ids.map(placeId => ({ placeId, ...found.get(placeId)! }));
 }
 
 function journeyProvider(deps: TripSaveDependencies): RouteProvider {
@@ -271,6 +295,11 @@ export async function saveTrip(headers: Headers, request: TripSaveRequest, key: 
         const cache = { name: place.name, latitude: place.latitude, longitude: place.longitude, source: "GOOGLE_PLACES_DETAILS", fetchedAt: timeReference };
         const row = await transaction.externalPlace.upsert({ where: { provider_providerPlaceId: { provider: "GOOGLE_PLACES", providerPlaceId: place.placeId } }, create: { provider: "GOOGLE_PLACES", providerPlaceId: place.placeId, ...cache }, update: cache, select: { id: true } });
         externalRows.set(`${EXTERNAL_PLACE_ID_PREFIX}${place.placeId}`, row.id);
+        externalRowsByPlaceId.set(place.placeId, row.id);
+      }
+      for (const place of external.crawledLodgings) {
+        const cache = { name: place.name, latitude: place.latitude, longitude: place.longitude, source: "KLTN_CRAWLER_SNAPSHOT", fetchedAt: timeReference };
+        const row = await transaction.externalPlace.upsert({ where: { provider_providerPlaceId: { provider: "KLTN_CRAWLER", providerPlaceId: place.placeId } }, create: { provider: "KLTN_CRAWLER", providerPlaceId: place.placeId, ...cache }, update: cache, select: { id: true } });
         externalRowsByPlaceId.set(place.placeId, row.id);
       }
       const chosenLodgingCreates = [...external.chosenLodgingPlaceIds.entries()]

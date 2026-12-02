@@ -171,6 +171,8 @@ model ItineraryVisit {
 
 enum ExternalPlaceProvider {
   GOOGLE_PLACES
+  /// A crawled homestay chosen in the planner: KLTN data, not bound by Google caching terms.
+  KLTN_CRAWLER
 }
 
 // Place outside the KLTN destination table (Q18b/Q22). Shared reference row keyed by the

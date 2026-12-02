@@ -119,7 +119,7 @@ const detailSelect = (userId: string) => ({
     select: {
       id: true,
       nightIndex: true,
-      externalPlace: { select: { providerPlaceId: true, name: true, latitude: true, longitude: true, fetchedAt: true } },
+      externalPlace: { select: { provider: true, providerPlaceId: true, name: true, latitude: true, longitude: true, fetchedAt: true } },
     },
   },
   nearbySuggestions: {
@@ -349,11 +349,14 @@ export async function getMyTrip(headers: Headers, id: string, deps: TripReadDepe
     }
   }
   const storedUnchecked = row.uncheckedChecks == null ? null : storedUncheckedSchema.safeParse(row.uncheckedChecks).data ?? null;
-  const chosenLodgings: TripChosenLodgingDetail[] = ((row as { chosenLodgings?: { id: string; nightIndex: number; externalPlace: { providerPlaceId: string; name: string | null; latitude: number | null; longitude: number | null; fetchedAt: Date } }[] }).chosenLodgings ?? [])
+  const chosenLodgings: TripChosenLodgingDetail[] = ((row as { chosenLodgings?: { id: string; nightIndex: number; externalPlace: { provider?: string; providerPlaceId: string; name: string | null; latitude: number | null; longitude: number | null; fetchedAt: Date } }[] }).chosenLodgings ?? [])
     .slice()
     .sort((a, b) => a.nightIndex - b.nightIndex || a.id.localeCompare(b.id))
     .map(item => {
-      const view = externalPlaceView(item.externalPlace, now, isOwner);
+      // Google cache rules expire Google data; a crawled homestay is KLTN's own data and stays readable.
+      const view = item.externalPlace.provider === "KLTN_CRAWLER" && item.externalPlace.name
+        ? { name: item.externalPlace.name, ...(item.externalPlace.latitude !== null && item.externalPlace.longitude !== null ? { latitude: item.externalPlace.latitude, longitude: item.externalPlace.longitude } : {}) }
+        : externalPlaceView(item.externalPlace, now, isOwner);
       return {
         id: item.id,
         nightIndex: item.nightIndex,

@@ -12,7 +12,7 @@ import { uncheckedItemLabel, type UncheckedItem } from "@/modules/trip-save/unch
 import type { TripValidation } from "@/modules/trip-validation/trip-validation";
 import { TripValidationPanel } from "@/modules/trip-validation/trip-validation-panel";
 import type { TripProposal } from "@/modules/trip-validation/trip-proposal-contract";
-import type { DraftPreviewLeg } from "@/modules/trip-save/trip-save-contract";
+import type { ChosenLodgingSaveItem, DraftPreviewLeg } from "@/modules/trip-save/trip-save-contract";
 import { PlannerDraftEditor } from "./planner-draft-editor";
 import { dayWindow } from "@/modules/trip-planner/planner-engine";
 import { TripCostPanel } from "@/components/trip-cost/trip-cost-panel";
@@ -26,6 +26,7 @@ type PreviewState =
   | { signature: string; kind: "error"; message: string };
 
 const NO_UNCHECKED: UncheckedItem[] = [];
+const NO_LODGINGS: readonly ChosenLodgingSaveItem[] = [];
 
 /**
  * All four groups satisfied, or — when the only gaps are unchecked data of places outside the catalogue — an explicit tick and
@@ -69,6 +70,7 @@ export function TripConfirmationSection({
   disabled = false,
   budgetVnd = null,
   onApply,
+  chosenLodgings = NO_LODGINGS,
 }: {
   result: PlannerResult;
   onSaved: (tripId: string) => void;
@@ -81,6 +83,8 @@ export function TripConfirmationSection({
   budgetVnd?: number | null;
   /** "Lưu tạm": the edited plan to show above, or null to show the planner's plan again. */
   onApply?: (shown: PlannerResult | null) => void;
+  /** Homestays chosen per night in the planner; saved with the trip. */
+  chosenLodgings?: readonly ChosenLodgingSaveItem[];
 }) {
   const plan = useMemo(() => {
     const checked = toSaveProposal(result);
@@ -109,7 +113,7 @@ export function TripConfirmationSection({
   const signature = JSON.stringify(proposal);
   const [acknowledged, setAcknowledged] = useState(false);
   // A new key whenever the proposal or the confirmed list changes; a retry of the same attempt reuses it.
-  const keySignature = JSON.stringify({ signature, acknowledged: acknowledged ? unchecked : null });
+  const keySignature = JSON.stringify({ signature, acknowledged: acknowledged ? unchecked : null, chosenLodgings });
   const [attempt, setAttempt] = useState(0);
   const [preview, setPreview] = useState<PreviewState>({ signature, kind: "loading" });
   const [selectedDate, setSelectedDate] = useState("");
@@ -175,7 +179,7 @@ export function TripConfirmationSection({
     onSaveStateChange?.("pending");
     setSaveMessage("Đang xác nhận và lưu chuyến đi…");
 
-    const response = await submitTripSave(proposal, keyRef.current.key, controller.signal, fetch, unchecked.length ? unchecked : undefined);
+    const response = await submitTripSave(proposal, keyRef.current.key, controller.signal, fetch, unchecked.length ? unchecked : undefined, chosenLodgings.length ? chosenLodgings : undefined);
     if (controller.signal.aborted) return;
     pendingRef.current = null;
 

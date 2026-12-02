@@ -623,6 +623,56 @@
   font-weight: 600;
 }
 
+/* Homestay suggestions under the night pause (crawled data; a note for the saved trip, not a booking). */
+.planner-lodging { display: grid; gap: 6px; margin-top: 8px; max-width: 520px; }
+.planner-lodging-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 2px; }
+.planner-lodging-title { font-size: 13.5px; font-weight: 600; color: var(--planner-ink, var(--foreground)); }
+.planner-lodging-area { font-size: 12.5px; color: var(--planner-muted, var(--muted-foreground)); }
+.planner-lodging-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+/* Two classes: `.planner-page button` would otherwise strip the card's border and background. */
+.planner-lodging .planner-lodging-option {
+  display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 2px; align-items: center;
+  width: 100%; min-height: 44px; padding: 8px 12px; text-align: left; cursor: pointer;
+  border: 1px solid var(--planner-border, var(--border)); border-radius: 10px;
+  background: var(--planner-surface, var(--card)); color: var(--planner-ink, var(--foreground));
+  font: inherit; transition: border-color 150ms ease, background-color 150ms ease;
+}
+.planner-lodging .planner-lodging-option:hover { border-color: var(--planner-accent, var(--primary)); }
+.planner-lodging .planner-lodging-option:focus-visible { outline: 2px solid var(--planner-accent, var(--primary)); outline-offset: 2px; }
+.planner-lodging .planner-lodging-option[aria-pressed="true"] {
+  border-color: var(--planner-accent, var(--primary));
+  background: var(--planner-accent-subtle, color-mix(in srgb, var(--primary) 8%, var(--card)));
+}
+/* Radio-style mark: the selected card reads at a glance without repeating "Chọn" on every row. */
+.planner-lodging-check {
+  grid-column: 1; grid-row: 1 / span 2; display: inline-grid; place-items: center; width: 20px; height: 20px;
+  border: 1.5px solid var(--planner-border, var(--border)); border-radius: 999px; color: var(--planner-surface, #fff);
+}
+.planner-lodging .planner-lodging-option[aria-pressed="true"] .planner-lodging-check {
+  border-color: var(--planner-accent, var(--primary)); background: var(--planner-accent, var(--primary));
+}
+.planner-lodging-name { grid-column: 2; font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; }
+.planner-lodging-price { grid-column: 3; grid-row: 1; font-size: 13px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.planner-lodging-meta { grid-column: 2 / span 2; font-size: 12.5px; color: var(--planner-muted, var(--muted-foreground)); font-variant-numeric: tabular-nums; }
+.planner-lodging-row { display: flex; align-items: stretch; gap: 6px; }
+.planner-lodging-row .planner-lodging-option { flex: 1 1 auto; min-width: 0; }
+.planner-lodging-map {
+  display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; gap: 4px; min-width: 44px; min-height: 44px;
+  padding: 0 10px; border: 1px solid transparent; border-radius: 10px;
+  font-size: 12.5px; font-weight: 600; color: var(--planner-accent, var(--primary)); text-decoration: none;
+}
+.planner-lodging-map:hover { border-color: var(--planner-accent, var(--primary)); }
+.planner-lodging-map:focus-visible { outline: 2px solid var(--planner-accent, var(--primary)); outline-offset: 2px; }
+.planner-lodging-action { display: none; font-size: 12.5px; font-weight: 600; color: var(--planner-accent, var(--primary)); white-space: nowrap; }
+.planner-lodging-note { margin: 4px 0 0; font-size: 12.5px; color: var(--planner-muted, var(--muted-foreground)); }
+@media (max-width: 420px) {
+  .planner-lodging-row { flex-direction: row; }
+  .planner-lodging .planner-lodging-option { grid-template-columns: 20px minmax(0, 1fr); }
+  .planner-lodging-price { grid-column: 2; grid-row: auto; }
+  .planner-lodging-map-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (prefers-reduced-motion: reduce) { .planner-lodging .planner-lodging-option { transition: none; } }
+
 .planner-stop-pause .planner-stop-number {
   border-color: var(--planner-muted, var(--muted-foreground));
   color: var(--planner-muted, var(--muted-foreground));
