@@ -1,6 +1,53 @@
 import "server-only";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { formatCrawledTransitCatalogForPrompt } from "../transit-catalog/transit-catalog-service";
+import { CRAWLED_FLIGHTS_CATALOG } from "../crawler/crawled-flights-catalog.generated";
+import { CRAWLED_RENTALS_CATALOG } from "../crawler/crawled-rentals-catalog.generated";
+
+function formatCrawledRentalsForPrompt(): string {
+  const tpShops = CRAWLED_RENTALS_CATALOG.items.filter(i => i.clusterId === "tp-ha-giang").slice(0, 6);
+  if (tpShops.length === 0) return "";
+  const lines = [
+    "### Cơ sở thuê xe máy tham khảo tại TP Hà Giang (dành cho khách lên xe đêm sáng sớm)",
+    "| Cơ sở | Giá tham khảo/ngày | Tiện ích sáng sớm | Liên hệ |",
+    "|---|---|---|---|",
+  ];
+  for (const s of tpShops) {
+    const price = s.minVndPerDay != null
+      ? (s.maxVndPerDay && s.maxVndPerDay !== s.minVndPerDay
+        ? `${s.minVndPerDay.toLocaleString("vi-VN")}–${s.maxVndPerDay.toLocaleString("vi-VN")}đ`
+        : `${s.minVndPerDay.toLocaleString("vi-VN")}đ`)
+      : "liên hệ";
+    const perks = [
+      s.earlyRestFree ? "nghỉ/tắm miễn phí sáng sớm" : null,
+      s.busStationDelivery ? "gần/giao bến xe" : null,
+    ].filter(Boolean).join(", ") || "thuê xe máy";
+    lines.push(`| ${s.name} | ${price} | ${perks} | ${s.phone ?? "—"} |`);
+  }
+  return lines.join("\n");
+}
+
+function formatCrawledFlightsForPrompt(): string {
+  const lines = [
+    "### Vé máy bay nội địa → Hà Nội (HAN) tham khảo (thời gian bay & khung giờ — dùng searchFlights khi cần bảng giá chi tiết từng hãng)",
+    "| Chặng bay | Thời gian bay | Tần suất / Khung giờ khởi hành | Giá 1 chiều tham khảo từ |",
+    "|---|---|---|---|",
+  ];
+  for (const c of CRAWLED_FLIGHTS_CATALOG.corridors) {
+    const win = c.earliestDepartWindow && c.latestDepartWindow
+      ? `${c.earliestDepartWindow}–${c.latestDepartWindow}`
+      : c.earliestDepartWindow
+        ? `sớm nhất ${c.earliestDepartWindow}`
+        : c.latestDepartWindow
+          ? `muộn nhất ${c.latestDepartWindow}`
+          : null;
+    const freqWin = [c.dailyFrequency, win].filter(Boolean).join(" · ") || "nhiều chuyến/ngày";
+    const fare = c.lowestAllInOneWayVnd != null ? `${c.lowestAllInOneWayVnd.toLocaleString("vi-VN")}đ` : "tra qua searchFlights";
+    lines.push(`| ${c.originCity} (${c.originCode}) ⇄ Hà Nội (HAN) | ~${c.durationText} (${c.durationMinutes}p) | ${freqWin} | ${fare} |`);
+  }
+  return lines.join("\n");
+}
 
 /**
  * Embedded fallback synced verbatim with `docs/fixtures/price-reference-ha-giang.md` (`## Đi lại`)
@@ -42,12 +89,15 @@ export function readPriceReferenceTransportSection(): string | null {
       if (start === -1) continue;
       const rest = raw.slice(start);
       const nextHeading = rest.indexOf("\n## ", 1);
-      cachedTransportSection = (nextHeading === -1 ? rest : rest.slice(0, nextHeading)).trim();
+      const baseSection = (nextHeading === -1 ? rest : rest.slice(0, nextHeading)).trim();
+      const rentalsSection = formatCrawledRentalsForPrompt();
+      cachedTransportSection = [baseSection, formatCrawledTransitCatalogForPrompt(), formatCrawledFlightsForPrompt(), rentalsSection].filter(Boolean).join("\n\n");
       return cachedTransportSection;
     } catch {
       // Ignore read errors and fall through to embedded copy.
     }
   }
-  cachedTransportSection = EMBEDDED_TRANSPORT_SECTION;
+  const rentalsSection = formatCrawledRentalsForPrompt();
+  cachedTransportSection = [EMBEDDED_TRANSPORT_SECTION, formatCrawledTransitCatalogForPrompt(), formatCrawledFlightsForPrompt(), rentalsSection].filter(Boolean).join("\n\n");
   return cachedTransportSection;
 }

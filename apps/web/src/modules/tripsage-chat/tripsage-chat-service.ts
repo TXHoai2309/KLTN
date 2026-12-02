@@ -191,13 +191,18 @@ export function parseTripsageChatPriorFlightLookups(body: unknown): PriorFlightL
         const valid = flightsPartSchema.safeParse(part.data);
         if (!valid.success || !valid.data.departureDate) continue;
         const first = valid.data.offers[0];
+        const crawledLowest = valid.data.fareTable?.lowestAllInTotalVnd ?? null;
         out.push({
           ...(valid.data.originAirport ? { originAirport: valid.data.originAirport } : {}),
           departureDate: valid.data.departureDate,
           returnDate: valid.data.returnDate ?? null,
           adults: valid.data.adults ?? 1,
           roundTrip: valid.data.roundTrip ?? Boolean(valid.data.returnDate),
-          ...(first ? { cheapestTotal: first.price.total, currency: first.price.currency } : {}),
+          ...(first
+            ? { cheapestTotal: first.price.total, currency: first.price.currency }
+            : crawledLowest != null
+              ? { cheapestTotal: String(crawledLowest), currency: "VND" }
+              : {}),
           ...(valid.data.lookupDate ? { lookupDate: valid.data.lookupDate } : {}),
         });
       } else if (part.type === "data-flights-ref") {

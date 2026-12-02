@@ -9,6 +9,9 @@ import {
   type AccessLegPart,
 } from "@/modules/tripsage-chat/tripsage-access-leg";
 import { formatVnd } from "@/modules/tripsage-chat/tripsage-cost";
+import { buildTransitReferenceDisplay } from "@/modules/transit-catalog/transit-catalog-service";
+import { CRAWLED_FLIGHTS_CATALOG } from "@/modules/crawler/crawled-flights-catalog.generated";
+import { formatVietnamDateDdMmYyyy } from "@/modules/crawler/crawler-contract";
 import { buildAccessLegBookingLinks, type ExternalBookingLink } from "./booking-links";
 import { PinButton, type PinControl } from "./tripsage-pin-button";
 import { ArrivalPrepBlock, BoundaryStop, isHaGiangLabel } from "@/components/trip-planner/planner-presentation";
@@ -24,6 +27,158 @@ function shiftIsoDate(iso: string | null | undefined, deltaDays: number): string
   if (!iso || !ISO_DATE_RE.test(iso)) return null;
   const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
   return new Date(Date.UTC(y, m - 1, d + deltaDays)).toISOString().slice(0, 10);
+}
+
+function matchCrawledFlightCorridor(
+  homeCity: string | null | undefined,
+  segments: readonly AccessLegPart["outbound"][number][],
+) {
+  const flightSeg = segments.find(s => s.mode === "FLIGHT");
+  if (!flightSeg) return null;
+  const hay = `${flightSeg.from} ${flightSeg.to} ${homeCity ?? ""}`.toUpperCase();
+  const byCode = CRAWLED_FLIGHTS_CATALOG.corridors.find(c => hay.includes(c.originCode));
+  if (byCode) return byCode;
+  const lower = hay.toLowerCase();
+  return CRAWLED_FLIGHTS_CATALOG.corridors.find(c => lower.includes(c.originCity.toLowerCase())) ?? null;
+}
+
+export function TransitCatalogReferenceBlock({
+  homeCity,
+  segments,
+  direction,
+}: {
+  homeCity?: string | null;
+  segments: readonly AccessLegPart["outbound"][number][];
+  direction?: "outbound" | "return";
+}) {
+  const ref = buildTransitReferenceDisplay({ homeCity, segments, direction });
+  const flightCorridor = matchCrawledFlightCorridor(homeCity, segments);
+  if ((!ref || (!ref.coachLine && !ref.railLine)) && !flightCorridor) return null;
+
+  return (
+    <div className="tripsage-transit-ref" data-testid="transit-catalog-reference">
+      {flightCorridor && (
+        <p className="tripsage-transit-ref-row">
+          <span className="tripsage-transit-ref-k">
+            Vé máy bay tham khảo ({flightCorridor.originCode} ⇄ HAN · Bay ~{flightCorridor.durationText}
+            {flightCorridor.earliestDepartWindow && flightCorridor.latestDepartWindow
+              ? ` · Khung giờ ${flightCorridor.earliestDepartWindow}–${flightCorridor.latestDepartWindow}`
+              : flightCorridor.dailyFrequency
+                ? ` · ${flightCorridor.dailyFrequency}`
+                : ""}
+            {" · "}Cập nhật {formatVietnamDateDdMmYyyy(CRAWLED_FLIGHTS_CATALOG.generatedAt)}):
+          </span>{" "}
+          <span>
+            {flightCorridor.airlineFares
+              .slice(0, 3)
+              .map(f => `${f.airline}${f.oneWayVnd != null ? ` từ ${formatVnd(f.oneWayVnd)}/chiều` : ""}`)
+              .join(" · ")}
+          </span>
+        </p>
+      )}
+      {ref?.pickupHubLine && (
+        <p className="tripsage-transit-ref-row">
+          <span className="tripsage-transit-ref-k">Điểm đón gợi ý:</span>{" "}
+          <strong>{ref.pickupHubLine}</strong>
+          {ref.matchedDistrict ? ` (khu vực ${ref.matchedDistrict}, ${ref.provinceName})` : ""}
+        </p>
+      )}
+      {ref?.railLine && (
+        <>
+          <p className="tripsage-transit-ref-row">
+            <span className="tripsage-transit-ref-k">
+              Tàu hỏa ({ref.railLine.corridorLabel} · ~{ref.railLine.railDistanceKm.toLocaleString("vi-VN")} km · {ref.railLine.durationText}):
+            </span>{" "}
+            <span>{ref.railLine.fareRange}</span>
+            {" · "}
+            <span>Mác tàu: {ref.railLine.trains}</span>
+            {" · "}
+            <a
+              href={ref.railLine.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="tripsage-transit-ref-src"
+            >
+              {ref.railLine.sourceLabel} ({ref.railLine.crawledDate}) ↗
+            </a>
+          </p>
+          {ref.railLine.trainItems.length > 0 && (
+            <details className="tripsage-transit-details">
+              <summary className="tripsage-transit-summary">
+                Xem giờ chạy từng chuyến tàu ({ref.railLine.trainItems.length} chuyến)
+              </summary>
+              <ul className="tripsage-transit-list">
+                {ref.railLine.trainItems.map(item => (
+                  <li key={item.code} className="tripsage-transit-list-item">
+                    <strong>{item.code}</strong>
+                    <span>
+                      {item.departTime}
+                      {item.arriveTime ? ` → ${item.arriveTime}` : ""}
+                      {item.durationText ? ` (${item.durationText})` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      )}
+      {ref?.coachLine && (
+        <>
+          <p className="tripsage-transit-ref-row">
+            <span className="tripsage-transit-ref-k">
+              Xe khách ({ref.coachLine.corridorLabel}
+              {ref.coachLine.distanceKm ? ` · ~${ref.coachLine.distanceKm.toLocaleString("vi-VN")} km` : ""}
+              {ref.coachLine.durationText ? ` · ${ref.coachLine.durationText}` : ""}):
+            </span>{" "}
+            {ref.coachLine.fareRange && <span>{ref.coachLine.fareRange}</span>}
+            {ref.coachLine.clocks && (
+              <>
+                {ref.coachLine.fareRange ? " · " : ""}
+                <span>Khung giờ: {ref.coachLine.clocks}</span>
+              </>
+            )}
+            {ref.coachLine.operators && (
+              <>
+                {" · "}
+                <span>Nhà xe: {ref.coachLine.operators}</span>
+              </>
+            )}
+            {" · "}
+            <a
+              href={ref.coachLine.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="tripsage-transit-ref-src"
+            >
+              {ref.coachLine.sourceLabel} ({ref.coachLine.crawledDate}) ↗
+            </a>
+          </p>
+          {ref.coachLine.operatorItems.length > 0 && (
+            <details className="tripsage-transit-details">
+              <summary className="tripsage-transit-summary">
+                Xem nhà xe, SĐT & giờ xuất bến ({ref.coachLine.operatorItems.length} nhà xe)
+              </summary>
+              <ul className="tripsage-transit-list">
+                {ref.coachLine.operatorItems.map(op => (
+                  <li key={op.name} className="tripsage-transit-list-item">
+                    <strong>{op.name}</strong>
+                    {op.hotline && op.telHref && (
+                      <a href={op.telHref} className="tripsage-transit-tel">
+                        {op.hotline}
+                      </a>
+                    )}
+                    {op.clocks && <span>Giờ chạy: {op.clocks}</span>}
+                    {op.fareRange && <span>{op.fareRange}</span>}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      )}
+    </div>
+  );
 }
 
 function AccessBookingLinksRow({ links }: { links: readonly ExternalBookingLink[] }) {
@@ -289,6 +444,7 @@ export function TripsageAccessLegCard({
             ))}
           </ul>
         )}
+        <TransitCatalogReferenceBlock homeCity={leg.homeCity} segments={dirSegments} direction={only} />
         <AccessBookingLinksRow links={links} />
       </section>
     );
@@ -340,6 +496,7 @@ export function TripsageAccessLegCard({
           <span className="assistant-muted"> (chưa đầy đủ — thiếu giá {leg.missingPriceSegments.join(", ")})</span>
         )}
       </p>
+      <TransitCatalogReferenceBlock homeCity={leg.homeCity} segments={[...leg.outbound, ...leg.return]} direction="outbound" />
       <AccessBookingLinksRow links={allLinks} />
       {hasGoogleFlights && (
         <p className="assistant-muted text-xs">Giá tham khảo từ Google (qua SerpApi), có thể thay đổi. Ứng dụng không đặt chỗ.</p>

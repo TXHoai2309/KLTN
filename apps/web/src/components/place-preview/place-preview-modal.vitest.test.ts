@@ -157,6 +157,20 @@ describe("Ticket 09: Place preview modal, buttons, URLs and accessibility", () =
     expect(canPreviewPlace({ kind: "CATALOG", name: "X", latitude: 95, longitude: 105 })).toBe(false);
     expect(canPreviewPlace({ kind: "GOOGLE_PLACE", name: "X", placeId: "bad id with spaces" })).toBe(false);
 
+    // Crawled Zero-API reference items render clean Google Maps search links (never passing a non-Google query_place_id)
+    const crawledDining: PlacePreviewTarget = {
+      kind: "GOOGLE_PLACE",
+      name: "Nhà hàng Cao Nguyên Đồng Văn",
+      placeId: "crawled:dining:dong-van:nha-hang-cao-nguyen-dong-van",
+    };
+    expect(canPreviewPlace(crawledDining)).toBe(true);
+    expect(buildPlacePreviewExternalUrl(crawledDining)).toBe(
+      "https://www.google.com/maps/search/?api=1&query=Nh%C3%A0+h%C3%A0ng+Cao+Nguy%C3%AAn+%C4%90%E1%BB%93ng+V%C4%83n%2C+H%C3%A0+Giang",
+    );
+    expect(buildPlacePreviewEmbedUrl(crawledDining, "browser-test-key")).toBe(
+      "https://www.google.com/maps/embed/v1/place?key=browser-test-key&language=vi&q=Nh%C3%A0+h%C3%A0ng+Cao+Nguy%C3%AAn+%C4%90%E1%BB%93ng+V%C4%83n%2C+H%C3%A0+Giang",
+    );
+
     const urlHelperSource = readFileSync(resolve(__dirname, "../../lib/place-preview-url.ts"), "utf8");
     expect(urlHelperSource).toContain("NEXT_PUBLIC_GOOGLE_MAPS_API_KEY");
     expect(urlHelperSource).not.toMatch(/\bGOOGLE_MAPS_API_KEY\b(?<!NEXT_PUBLIC_GOOGLE_MAPS_API_KEY)/);

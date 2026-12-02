@@ -40,8 +40,38 @@ export type TypicalPriceRange = {
   currency: string;
 };
 
+export type CrawledFlightFareTableOutcome = {
+  originAirport: string;
+  destinationAirport: string;
+  originCity: string;
+  durationMinutes: number | null;
+  durationText: string | null;
+  dailyFrequency: string | null;
+  earliestDepartWindow?: string | null;
+  latestDepartWindow?: string | null;
+  airlines: Array<{
+    airline: string;
+    oneWayVnd: number | null;
+    roundTripVnd: number | null;
+  }>;
+  dailyFloorsExclTax: Array<{
+    dayOfMonth: number;
+    baseFareVnd: number;
+  }>;
+  lowestAllInTotalVnd: number | null;
+  crawledAt: string;
+  isStale: boolean;
+};
+
 export type FlightOutcome =
-  | { status: "RESULTS"; offers: FlightOffer[]; roundTrip?: boolean; typicalPriceRange?: TypicalPriceRange | null }
+  | {
+      status: "RESULTS";
+      offers: FlightOffer[];
+      fareTable?: CrawledFlightFareTableOutcome;
+      roundTrip?: boolean;
+      typicalPriceRange?: TypicalPriceRange | null;
+      sourceMode?: "CRAWLED" | "SERPAPI";
+    }
   | { status: "NO_RESULTS" }
   | { status: "UNAVAILABLE" };
 

@@ -1668,3 +1668,49 @@ Previously, AI message limits were fragmented and not controllable per role from
 - Requires one additive Prisma migration adding `ai_message_quota_event` with indexes on `(principalKind, principalId, status, createdAt)`, `(networkId, status, createdAt)`, `(role, status, createdAt)`, and `(expiresAt)`, plus unique replay scope `(principalKind, principalId, requestKey)` where `requestKey` is non-null.
 - Old events past `expiresAt` (`max(windowHours, 24h)` + retention buffer, capped at `7` days) are pruned opportunistically during admission and cleanup sweeps.
 - `Admin` role must be preserved cleanly from `requireActor` / `requireTraveler` into the quota checker so `ADMIN` bypasses limits by default while `TRAVELER` is governed by `travelerMaxMessages`.
+
+## ADR-69 — Zero-API Polite Crawler, Admin `/admin/crawler`, and Vercel + Neon catalog snapshots (2026-12-02)
+
+- **Status:** Accepted at design level by the owner (`Q1–Q11` grill, 2026-12-02); implementation pending explicit coding authorization (Transit crawler for 6 demo localities already implemented locally). Spec: [zero-api-crawler-and-admin-spec.md](specs/zero-api-crawler-and-admin-spec.md). Amends `ADR-36` (SerpApi / Firecrawl lookup defaults) and `ADR-42` (non-Google crawled timeline suggestions).
+- **Date:** 2026-12-02
+
+### Context
+
+The application accumulated 12 external service integrations, including paid scraping/search intermediaries (`SerpApi` for `google_hotels` and `google_flights`, `Firecrawl v2` for web search/scrape), per-itinerary Google Places lookups (up to 16 calls per itinerary for Hà Giang food/cafes/evening spots), an external commune lookup (`AddressKit` on `production.cas.so`), and an undocumented runtime `Petrolimex` fetch. Thesis reviewers flagged excessive reliance on third-party APIs. Meanwhile, the web app is deployed on Vercel (read-only serverless filesystem) backed by Neon PostgreSQL.
+
+### Decision
+
+1. **Two-tier external dependency boundary:**
+   - **Self-hosted Zero-API Polite Crawler (replacing 5–6 external integrations):** Collect domain travel data from explicitly allowed public HTML/JSON sources (`robots.txt` RFC 9309 enforced, polite `>= 1.2s` per-domain delay, deterministic Vietnamese parsers, zero CAPTCHA/WAF bypass, zero SerpApi/Firecrawl/LLM calls) across 5 domains: `TRANSIT` (6 demo localities: Hà Nội, Hải Phòng, Thái Bình, Nghệ An, Đà Nẵng, TP. Hồ Chí Minh), `LODGING` (10 Hà Giang clusters covering 34/34 real `VISIBLE` catalog destinations: TP Hà Giang/Thôn Tha/Cao Bồ, Quản Bạ/Nặm Đăm, Yên Minh, Sủng Là–Phố Bảng–Sà Phìn, Đồng Văn, Lũng Cú/Lô Lô Chải, Mèo Vạc/Pả Vi/Khâu Vai, Du Già, Hoàng Su Phì/Vinh Quang/Bản Phùng/Thông Nguyên, and Bắc Mê, with a `10 km → 15 km` fallback radius for remote mountain peaks), `FLIGHTS` (8 domestic airports to `HAN`: `SGN`, `DAD`, `VII`, `HUI`, `CXR`, `DLI`, `VCA`, `PQC`), `DINING` (food/cafes/night markets across the same 10 Hà Giang clusters), and `FUEL` (Petrolimex Zone 2 JSON + `webgia.com` backup). Bundle `AddressKit` province `08` communes (23 KB) as a local static snapshot with an optional Admin resync button.
+   - **Retained core infrastructure (5 services):** Keep OpenAI (LLM/embeddings), unified Routing & Maps (`Google Maps` or `Stadia` with `destination_travel_time` DB cache + 40/50 km/h mountain speed caps), Open-Meteo (free keyless weather), Cloudinary + Vercel Blob (storage), and Nominatim (cached open geocoding). Road distances between catalog destinations continue using the cached Routing API rather than self-hosted OSRM or straight-line estimates.
+
+2. **Primary Zero-API runtime defaults & graceful fallbacks:**
+   - Zero-API catalog becomes the primary default for `searchHotels`, `searchFlights`, itinerary `DINING`/`EVENING` suggestions (`tripsage-activities.ts`), `fuelPrice`, `fetchPage` (via `PoliteFetcher` + SSRF guard), and `AddressKit`.
+   - `hotels` and `flights` features default enabled in runtime settings (still overridable to `false` via Admin Settings / env). When `FIRECRAWL_API_KEY` is absent, `webSearch` searches active crawled snapshots plus reviewed RAG documents (never scraping Google Search). Google Places remains an optional fallback strictly for unknown out-of-catalog places and medical 115 emergency lookups; SerpApi remains optional if explicitly enabled.
+   - `FlightsCard` renders honest **per-airline reference fares** (one-way & round-trip) plus a monthly daily-floor table explicitly labeled *"chưa gồm thuế phí"*, preserving all quick-booking links (`Google Flights`, `Skyscanner`, `Traveloka`, airline sites) and never fabricating flight codes. `estimateCosts` / `planAccessLeg` injects only the lowest per-airline all-in reference fare, never the tax-excluded calendar floor.
+
+3. **Domain boundary for `Crawled reference item` (`GLOSSARY.md`):**
+   - Crawled homestays and dining venues may attach to timeline side suggestions (`LODGING`, `MEAL`, `EVENING`) and be saved as `Pinned item`, keeping the traveler-facing suggestion cards clean without per-item source-origin clutter (preserving the single timeline-level unchecked notice and *"Giá tham khảo, ứng dụng không đặt chỗ"*). They never enter `proposeItinerary` as a `Scheduled visit` and never alter `Constraint Validator` results.
+
+4. **Pure Vercel Fluid Compute + Neon PostgreSQL architecture (no separate VPS):**
+   - Add an independent Prisma schema `packages/db/prisma/schema/crawler.prisma` with `CrawlJob` (`crawl_job`), `CrawledCatalogSnapshot` (`crawled_catalog_snapshot`), and Admin source/item governance rules. Runtime reads the active Neon snapshot (short memory cache invalidated on publish) with automatic fallback to bundled `.generated.json` files.
+   - Admin `/admin/crawler` runs domain-parallel crawls directly on Vercel Fluid Compute (Node.js runtime, `maxDuration = 300s`, ~15–25s full run) and streams live logs via SSE (`ReadableStream`) without writing per-line logs to Neon.
+   - One daily Vercel Cron at `06:00 Asia/Ho_Chi_Minh` (`"0 23 * * *"` UTC, `CRON_SECRET`) refreshes `FLIGHTS + FUEL` daily and adds `TRANSIT + LODGING + DINING` every Sunday.
+
+5. **Safety, partial-failure carry-forward, staleness, and Admin governance:**
+   - **Auto-Publish with Carry-Forward:** If an individual source fails or is blocked, retain its last valid records from the previous active snapshot; atomically activate the new snapshot only if Zod validation passes and total item count meets `>= 60%` of the prior active snapshot, otherwise mark the job `FAILED` and preserve the active snapshot.
+   - **Staleness disclosure:** Always keep the latest clean snapshot visible (never blanking the UI during demos), show `DD/MM/YYYY` update date, and display a gentle staleness notice after `> 3 days` (`FLIGHTS`, `FUEL`) or `> 30 days` (`TRANSIT`, `LODGING`, `DINING`).
+   - **Admin `/admin/crawler` controls:** 5-tab Data Inspector (filtering, `sourceUrl ↗`, raw JSON, version switcher), Crawl History (per-URL status log + diff summary), 1-click Snapshot Rollback, per-source on/off toggle, and persistent per-item `Crawler exclusion` (no raw field CRUD to avoid crawl merge conflicts).
+   - **Concurrency & retention:** Exclusive `RUNNING` lock per target (`409 Conflict`, 6-minute lease timeout); prune automatically to keep at most `10` snapshots per domain (always retaining `isActive`) and `100` `crawl_job` rows.
+
+### Alternatives
+
+- **Run crawler & OSRM routing on a separate VPS with push/callback or DB polling:** rejected by the owner to avoid maintaining extra VPS/HTTPS/Tunnel infrastructure and Neon polling CU overhead when Vercel Fluid Compute (`300s`, Active CPU billing) runs ~30 URLs in ~20s for `< 0.02%` of Hobby monthly quota.
+- **Require manual Admin staging approval before publishing every crawl:** rejected so daily `06:00` flight/fuel refreshes publish automatically while carry-forward, `60%` floor checks, and 1-click Rollback protect against bad runs.
+- **Build full CRUD editing over crawled records or attach verbose source badges to every traveler card:** rejected to avoid crawl-overwrite conflicts and keep traveler suggestion UI uncluttered while retaining full source provenance in `/admin/crawler`.
+
+### Consequences
+
+- Requires one additive Prisma migration (`crawler.prisma`) and one cron entry in `vercel.json` (`CRON_SECRET` configured on Vercel).
+- Existing `Constraint Validator`, `APPROVED_ACCESS_ROUTE_PRICES` (ADR-52), and legacy SerpApi/Firecrawl/Places/AddressKit adapter unit tests remain intact while runtime wiring defaults to the Zero-API providers.
+- Cloud egress IPs from Vercel `sin1` may occasionally be filtered by small Vietnamese websites; `BLOCKED_BY_POLICY` handling plus per-source carry-forward prevents partial blocks from degrading live data.
