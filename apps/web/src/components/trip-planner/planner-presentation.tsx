@@ -77,11 +77,14 @@ export function ItineraryBreakfast() {
 }
 
 export type PlannerChosenLodging = { placeId: string; name: string };
-type NearbyHomestay = { placeId: string; name: string; distanceKm: number; areaName: string; minVndPerNight: number | null; maxVndPerNight: number | null; roomSummary: string | null };
-/** The distance is to the stay's area, not its door, so it is worded that way and never shown as "0 km". */
-const areaText = (item: NearbyHomestay) => item.distanceKm < 1
-  ? `Khu ${item.areaName} · cùng khu điểm cuối ngày`
-  : `Khu ${item.areaName} · khu cách điểm cuối ngày khoảng ${Math.round(item.distanceKm)} km`;
+type NearbyHomestay = { placeId: string; name: string; roadKm: number | null; driveMinutes: number | null; distanceKm: number; precise: boolean; areaName: string; minVndPerNight: number | null; maxVndPerNight: number | null; roomSummary: string | null };
+const stayKmText = (km: number) => km < 1 ? "dưới 1 km" : kmText(km * 1000);
+/** Road distance when routed; an area-only stay is never shown as "0 km". */
+const distanceText = (item: NearbyHomestay) => !item.precise
+  ? "chưa rõ vị trí chính xác"
+  : item.roadKm != null && item.driveMinutes != null
+    ? `${stayKmText(item.roadKm)} đường đi · khoảng ${item.driveMinutes} phút`
+    : `khoảng ${stayKmText(item.distanceKm)} đường chim bay`;
 const mapsUrl = (item: NearbyHomestay) => buildPlacePreviewExternalUrl({ kind: "GOOGLE_PLACE", name: item.name, placeId: item.placeId });
 const vndShort = (vnd: number) => `${Math.round(vnd / 1000).toLocaleString("vi-VN")}k`;
 const priceText = (item: NearbyHomestay) => item.minVndPerNight == null
@@ -94,9 +97,11 @@ const priceText = (item: NearbyHomestay) => item.minVndPerNight == null
  * Night pause with up to three crawled homestays near the day's last stop. Choosing one is a note for the saved trip,
  * never a booking and never a Validator input; choosing it again clears it.
  */
-export function ItineraryNightRest({ fromMinute, near, chosen, onChoose }: {
+export function ItineraryNightRest({ fromMinute, near, transport, chosen, onChoose }: {
   fromMinute: number;
   near?: { latitude: number; longitude: number } | null;
+  /** The trip's vehicle: drive times to each homestay depend on it. */
+  transport?: "MOTORCYCLE" | "CAR";
   chosen?: PlannerChosenLodging | null;
   onChoose?: (lodging: PlannerChosenLodging | null) => void;
 }) {
@@ -106,12 +111,12 @@ export function ItineraryNightRest({ fromMinute, near, chosen, onChoose }: {
     if (!onChoose || latitude == null || longitude == null) return;
     const controller = new AbortController();
     setState({ status: "loading", items: [] });
-    fetch(`/api/trips/nearby-homestays?lat=${latitude}&lng=${longitude}`, { signal: controller.signal })
+    fetch(`/api/trips/nearby-homestays?lat=${latitude}&lng=${longitude}&transport=${transport ?? "MOTORCYCLE"}`, { signal: controller.signal })
       .then(response => response.json())
       .then((body: { success?: boolean; data?: { items?: NearbyHomestay[] } }) => setState(body.success && body.data?.items ? { status: "ready", items: body.data.items } : { status: "error", items: [] }))
       .catch(() => { if (!controller.signal.aborted) setState({ status: "error", items: [] }); });
     return () => controller.abort();
-  }, [latitude, longitude, onChoose]);
+  }, [latitude, longitude, transport, onChoose]);
 
   return <li className="planner-stop planner-stop-pause">
     <div className="planner-stop-node-col">
@@ -127,7 +132,7 @@ export function ItineraryNightRest({ fromMinute, near, chosen, onChoose }: {
             <div className="planner-lodging-head">
               <span className="planner-lodging-title">Chọn chỗ nghỉ đêm nay</span>
               {/* One area for every card: say it once here instead of three times. */}
-              {new Set(state.items.map(areaText)).size === 1 && <span className="planner-lodging-area">{areaText(state.items[0]!)}</span>}
+              {new Set(state.items.map(item => item.areaName)).size === 1 && <span className="planner-lodging-area">Khu {state.items[0]!.areaName}</span>}
             </div>
             <ul className="planner-lodging-list">
               {state.items.map(item => {
@@ -139,7 +144,9 @@ export function ItineraryNightRest({ fromMinute, near, chosen, onChoose }: {
                     <span className="planner-lodging-check" aria-hidden="true">{selected && <Check size={14} strokeWidth={3} />}</span>
                     <span className="planner-lodging-name">{item.name}</span>
                     <span className="planner-lodging-price">{priceText(item)}</span>
-                    {new Set(state.items.map(areaText)).size > 1 && <span className="planner-lodging-meta">{areaText(item)}</span>}
+                    <span className="planner-lodging-meta">
+                      {new Set(state.items.map(other => other.areaName)).size > 1 && `Khu ${item.areaName} · `}{distanceText(item)}
+                    </span>
                   </button>
                   {url && <a className="planner-lodging-map" href={url} target="_blank" rel="noopener noreferrer" aria-label={`Xem ${item.name} trên Google Maps (mở tab mới)`}>
                     <MapPin size={16} aria-hidden="true" /><span className="planner-lodging-map-text">Bản đồ</span>
@@ -147,7 +154,7 @@ export function ItineraryNightRest({ fromMinute, near, chosen, onChoose }: {
                 </li>;
               })}
             </ul>
-            <span className="planner-lodging-note">Giá tham khảo, chưa đặt phòng. Vị trí chỉ theo khu, xem “Bản đồ” để biết chỗ thật.</span>
+            <span className="planner-lodging-note">Giá tham khảo, chưa đặt phòng. Quãng đường tính từ điểm cuối ngày, xem “Bản đồ” để biết đường đi.</span>
           </div>
         : <p className="planner-lodging-note">Chưa có homestay trong dữ liệu gần điểm này.</p>)}
     </div>
