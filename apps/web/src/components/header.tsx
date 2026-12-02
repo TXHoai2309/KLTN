@@ -8,6 +8,7 @@ import {
   X,
   Home,
   Compass,
+  AlertTriangle,
   Sparkles,
   Heart,
   CalendarDays,
@@ -18,6 +19,7 @@ import { createPortal } from "react-dom";
 
 import { ModeToggle } from "./mode-toggle";
 import UserMenu from "./user-menu";
+import { NotificationBell } from "./notifications/notification-bell";
 import { ProtectedLink } from "./protected-link";
 import type { AuthIntent } from "@/lib/auth-intent-config";
 import "./header.css";
@@ -163,6 +165,7 @@ export default function Header() {
   const links: HeaderNavLink[] = [
     { to: "/", label: "Trang chủ", icon: Home },
     { to: "/explore", label: "Khám phá", icon: Compass },
+    { to: "/safety-alerts", label: "Cảnh báo", icon: AlertTriangle },
     // Owner decision 2026-12-01: culture lives inside Khám phá ("Nội dung văn hóa"), not as its own menu item.
     { to: "/assistant", label: "Trợ lý AI", icon: Sparkles, isAi: true },
     { to: "/trips", label: "Chuyến đi của tôi", icon: CalendarDays, protected: true, intent: "trips" },
@@ -231,6 +234,7 @@ export default function Header() {
 
         {/* Right: Controls & Actions */}
         <div className="site-header-actions">
+          <NotificationBell />
           <ModeToggle className="site-theme-toggle" locale="vi" />
           <UserMenu />
           <button

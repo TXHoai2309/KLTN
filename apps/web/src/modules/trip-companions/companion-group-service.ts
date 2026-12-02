@@ -25,6 +25,7 @@ function sharedMeetingPoint(snapshot: unknown, days: readonly { dayIndex: number
 }
 import { companionConfirmSchema, companionGroupMutationSchema, companionGroupSchema } from "./companion-group-contract";
 import { getPublicCompanion, companionTripSelect, projectCompanionIntroduction, type CompanionDependencies } from "./companion-service";
+import { emitUserNotifications } from "../notifications/notification-service";
 
 export const groupUnavailable = () => new AppError("COMPANION_GROUP_FORBIDDEN", "Bạn không có quyền truy cập nhóm này.", 403);
 export const groupMissing = () => new AppError("COMPANION_NOT_FOUND", "Không tìm thấy chuyến đồng hành.", 404);
@@ -102,6 +103,15 @@ export async function joinCompanion(headers: Headers, rawId: string, input: unkn
         create: { publicationId: id, userId: actor.userId }, update: { state: "ACTIVE" },
       });
       await tx.tripCompanionPublication.update({ where: { id }, data: { everHadMembers: true } });
+      const joiner = tx.user?.findUnique ? await tx.user.findUnique({ where: { id: actor.userId }, select: { name: true } }) : null;
+      await emitUserNotifications(tx, [{
+        userId: row.trip.userId,
+        type: "COMPANION_MEMBER_JOINED",
+        title: `${joiner?.name ?? "Thành viên mới"} đã tham gia nhóm`,
+        body: `${row.title} · Mở trang nhóm để xem danh sách thành viên.`,
+        href: `/trip-companions/${id}/group?tab=members`,
+        dedupeKey: `join:${id}:${actor.userId}:${Date.now()}`,
+      }]);
       return companionGroupMutationSchema.parse({ publicationId: id });
     } });
 }
@@ -114,9 +124,30 @@ export async function leaveCompanion(headers: Headers, rawId: string, input: unk
       if (row.trip.userId === actor.userId) throw new AppError("COMPANION_HOST_CANNOT_LEAVE", "Chủ chuyến không thể tự rời nhóm.", 409);
       const membership = await tx.tripCompanionMembership.findUnique({ where: { publicationId_userId: { publicationId: id, userId: actor.userId } } });
       if (!membership || (membership.state !== "ACTIVE" && membership.state !== "LEFT")) throw groupUnavailable();
-      if (membership.state === "ACTIVE") await tx.tripCompanionMembership.update({
-        where: { publicationId_userId: { publicationId: id, userId: actor.userId } }, data: { state: "LEFT" },
-      });
+      if (membership.state === "ACTIVE") {
+        await tx.tripCompanionMembership.update({
+          where: { publicationId_userId: { publicationId: id, userId: actor.userId } }, data: { state: "LEFT" },
+        });
+        // ADR-67: Clear member live location and active SOS upon leaving.
+        if (tx.tripCompanionMemberLocation?.deleteMany) {
+          await tx.tripCompanionMemberLocation.deleteMany({ where: { publicationId: id, userId: actor.userId } });
+        }
+        if (tx.tripCompanionBeacon?.updateMany) {
+          await tx.tripCompanionBeacon.updateMany({
+            where: { publicationId: id, createdByUserId: actor.userId, kind: "SOS", status: "ACTIVE" },
+            data: { status: "RESOLVED", resolvedAt: (deps.now ?? (() => new Date()))(), resolvedByUserId: actor.userId },
+          });
+        }
+        const leaver = tx.user?.findUnique ? await tx.user.findUnique({ where: { id: actor.userId }, select: { name: true } }) : null;
+        await emitUserNotifications(tx, [{
+          userId: row.trip.userId,
+          type: "COMPANION_MEMBER_LEFT",
+          title: `${leaver?.name ?? "Một thành viên"} đã rời nhóm`,
+          body: `${row.title} · Một chỗ tìm thêm đã được hoàn lại.`,
+          href: `/trip-companions/${id}/group?tab=members`,
+          dedupeKey: `leave:${id}:${actor.userId}:${Date.now()}`,
+        }]);
+      }
       return companionGroupMutationSchema.parse({ publicationId: id });
     } });
 }

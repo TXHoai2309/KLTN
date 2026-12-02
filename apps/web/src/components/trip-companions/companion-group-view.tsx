@@ -31,6 +31,8 @@ import {
   Map,
   Mountain,
   ChevronRight,
+  Image as ImageIcon,
+  Mic,
 } from "lucide-react";
 import { TransportIcon } from "@/components/transport-icon";
 import { ItineraryMap } from "@/components/trip-planner/itinerary-map";
@@ -59,10 +61,21 @@ import {
 import { Card } from "@KLTN/ui/components/card";
 import type { CompanionGroup } from "@/modules/trip-companions/companion-group-contract";
 import type { CompanionMembers } from "@/modules/trip-companions/companion-members-contract";
-import type {
-  CompanionHistory,
-  CompanionMessage,
+import {
+  MAX_CHAT_IMAGES_PER_MESSAGE,
+  MAX_CHAT_VOICE_SECONDS,
+  type CompanionAttachmentInput,
+  type CompanionHistory,
+  type CompanionMessage,
 } from "@/modules/trip-companions/companion-chat-contract";
+import { compressImageIfNeeded } from "@/lib/client-image-compress";
+import {
+  CompanionMessageAttachments,
+  CompanionSystemRichNotice,
+  CompanionVoiceRecorderBar,
+  pickSupportedAudioMime,
+  type RecordedVoiceDraft,
+} from "./companion-chat-media";
 import {
   leaveCompanionTrip,
   fetchCompanionMembers,
@@ -76,12 +89,15 @@ import {
   fetchCompanionGroup,
   CompanionClientError,
 } from "@/modules/trip-companions/companion-client";
+import type { CompanionLiveState } from "@/modules/trip-companions/companion-live-contract";
+import { CompanionSosBanner } from "./companion-sos-banner";
+import { CompanionLivePanel } from "./companion-live-panel";
 
 export interface CompanionGroupViewProps {
   group: CompanionGroup;
   tripId?: string;
   initialMembers?: CompanionMembers;
-  initialTab?: "itinerary" | "chat" | "members";
+  initialTab?: "itinerary" | "chat" | "live" | "members";
   initialHistory?: CompanionHistory;
   currentUserId?: string;
 }
@@ -289,9 +305,41 @@ function CompanionGroupContent({
     return false;
   }, []);
   const [currentGroup, setCurrentGroup] = useState<CompanionGroup>(group);
-  const [activeTab, setActiveTab] = useState<"itinerary" | "chat" | "members">(
+  const [activeTab, setActiveTab] = useState<"itinerary" | "chat" | "live" | "members">(
     initialTab ?? "itinerary",
   );
+  const [liveState, setLiveState] = useState<CompanionLiveState | null>(null);
+  const [liveLoading, setLiveLoading] = useState(false);
+
+  const loadLiveState = useCallback(async (silent = false) => {
+    if (!silent) setLiveLoading(true);
+    try {
+      const res = await fetch(`/api/trip-companions/${encodeURIComponent(group.publicationId)}/live-state`, {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const json = (await res.json()) as { success: boolean; data?: CompanionLiveState };
+      if (activeRef.current && json.success && json.data) {
+        setLiveState(json.data);
+      }
+    } catch {
+      // Polling fails quietly.
+    } finally {
+      if (activeRef.current && !silent) setLiveLoading(false);
+    }
+  }, [group.publicationId]);
+
+  useEffect(() => {
+    void loadLiveState(false);
+    const intervalMs = activeTab === "live" ? 8_000 : 20_000;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadLiveState(true);
+      }
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [activeTab, loadLiveState]);
 
   const [activeDayIndex, setActiveDayIndex] = useState<number | null>(null);
   const [selectedDestinationId, setSelectedDestinationId] = useState<string | null>(null);
@@ -395,7 +443,21 @@ function CompanionGroupContent({
     "idle" | "sending" | "unknown" | "failed"
   >("idle");
   const [composerError, setComposerError] = useState<string | null>(null);
-  const sendAttemptRef = useRef<{ publicationId: string; text: string; key: string } | null>(null);
+  const [pendingImages, setPendingImages] = useState<CompanionAttachmentInput[]>([]);
+  const [mediaUploading, setMediaUploading] = useState(false);
+  const [voiceRecording, setVoiceRecording] = useState(false);
+  const [voiceElapsed, setVoiceElapsed] = useState(0);
+  const [voiceDraft, setVoiceDraft] = useState<RecordedVoiceDraft | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const voiceChunksRef = useRef<Blob[]>([]);
+  const voiceTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const voiceStartMsRef = useRef<number>(0);
+  const sendAttemptRef = useRef<{
+    publicationId: string;
+    text: string;
+    attachments?: CompanionAttachmentInput[];
+    key: string;
+  } | null>(null);
   const sendingRef = useRef(false);
 
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
@@ -633,14 +695,148 @@ function CompanionGroupContent({
     }
   };
 
-  const submitMessageAttempt = async (reconcile: boolean) => {
+  const cleanupVoiceDraft = useCallback(() => {
+    if (voiceTimerRef.current) {
+      clearInterval(voiceTimerRef.current);
+      voiceTimerRef.current = null;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      try { mediaRecorderRef.current.stop(); } catch { /* ignore */ }
+    }
+    mediaRecorderRef.current = null;
+    setVoiceRecording(false);
+    setVoiceElapsed(0);
+    setVoiceDraft((prev) => {
+      if (prev?.previewUrl) URL.revokeObjectURL(prev.previewUrl);
+      return null;
+    });
+  }, []);
+
+  useEffect(() => cleanupVoiceDraft, [cleanupVoiceDraft]);
+
+  const handleChatImagePick = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (!files.length) return;
+    const remaining = MAX_CHAT_IMAGES_PER_MESSAGE - pendingImages.length;
+    if (remaining <= 0) {
+      setComposerError(`Mỗi tin nhắn chỉ đính kèm tối đa ${MAX_CHAT_IMAGES_PER_MESSAGE} ảnh.`);
+      return;
+    }
+    const chosen = files.slice(0, remaining);
+    if (files.length > remaining) {
+      setComposerError(`Chỉ chọn tối đa ${MAX_CHAT_IMAGES_PER_MESSAGE} ảnh mỗi tin nhắn.`);
+    } else {
+      setComposerError(null);
+    }
+    setMediaUploading(true);
+    try {
+      const uploaded: CompanionAttachmentInput[] = [];
+      for (const rawFile of chosen) {
+        const file = await compressImageIfNeeded(rawFile);
+        if (file.size > 4 * 1024 * 1024) {
+          setComposerError("Ảnh vượt quá 4 MB sau khi nén. Vui lòng chọn ảnh nhẹ hơn.");
+          continue;
+        }
+        const fd = new FormData();
+        fd.append("file", file);
+        fd.append("kind", "IMAGE");
+        fd.append("target", "chat");
+        const res = await fetch(`/api/trip-companions/${encodeURIComponent(group.publicationId)}/media`, {
+          method: "POST",
+          credentials: "same-origin",
+          body: fd,
+        });
+        const json = (await res.json()) as { success: boolean; data?: CompanionAttachmentInput; error?: { message: string } };
+        if (!res.ok || !json.success || !json.data) {
+          setComposerError(json.error?.message ?? "Không tải được ảnh lên.");
+          continue;
+        }
+        uploaded.push(json.data);
+      }
+      if (uploaded.length > 0) {
+        setPendingImages((prev) => [...prev, ...uploaded].slice(0, MAX_CHAT_IMAGES_PER_MESSAGE));
+      }
+    } catch {
+      setComposerError("Mất kết nối khi tải ảnh.");
+    } finally {
+      setMediaUploading(false);
+    }
+  };
+
+  const handleStartVoiceRecord = async () => {
+    if (voiceRecording || mediaUploading || pendingImages.length > 0) return;
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setComposerError("Trình duyệt hiện tại không hỗ trợ ghi âm trực tiếp.");
+      return;
+    }
+    setComposerError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mime = pickSupportedAudioMime();
+      const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      voiceChunksRef.current = [];
+      mediaRecorderRef.current = recorder;
+      voiceStartMsRef.current = Date.now();
+      setVoiceElapsed(0);
+      setVoiceRecording(true);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) voiceChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        if (voiceTimerRef.current) {
+          clearInterval(voiceTimerRef.current);
+          voiceTimerRef.current = null;
+        }
+        setVoiceRecording(false);
+        const chunks = voiceChunksRef.current;
+        if (!chunks.length) return;
+        const durationSeconds = Math.max(1, Math.min(MAX_CHAT_VOICE_SECONDS, Math.round((Date.now() - voiceStartMsRef.current) / 1000)));
+        const actualMime = recorder.mimeType || mime || "audio/webm";
+        const blob = new Blob(chunks, { type: actualMime });
+        const previewUrl = URL.createObjectURL(blob);
+        setVoiceDraft({ blob, mimeType: actualMime, durationSeconds, previewUrl });
+      };
+
+      recorder.start(250);
+      voiceTimerRef.current = setInterval(() => {
+        const secs = Math.floor((Date.now() - voiceStartMsRef.current) / 1000);
+        setVoiceElapsed(secs);
+        if (secs >= MAX_CHAT_VOICE_SECONDS) {
+          try { recorder.stop(); } catch { /* ignore */ }
+        }
+      }, 400);
+    } catch {
+      setComposerError("Vui lòng cấp quyền micro để gửi tin nhắn thoại (bạn vẫn có thể nhắn chữ và gửi ảnh).");
+    }
+  };
+
+  const handleStopVoiceRecord = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      mediaRecorderRef.current.stop();
+    }
+  };
+
+  const handleCancelVoice = () => {
+    voiceChunksRef.current = [];
+    cleanupVoiceDraft();
+  };
+
+  const submitMessageAttempt = async (reconcile: boolean, overrideAttachments?: CompanionAttachmentInput[]) => {
     if (!activeRef.current || sendingRef.current || !historyReadyRef.current || chatHistory?.canSend === false || currentGroup.canSend === false) return;
     let attempt = sendAttemptRef.current;
     if (!attempt) {
       const text = composerText.trim();
-      if (reconcile || !text || text.length > 4000) return;
-      attempt = { publicationId: group.publicationId, text,
-        key: typeof crypto !== "undefined" && crypto.randomUUID ? "msg-" + crypto.randomUUID() : "msg-" + Date.now() + "-" + Math.random() };
+      const attachments = overrideAttachments ?? (pendingImages.length > 0 ? [...pendingImages] : undefined);
+      if (reconcile || (!text && (!attachments || attachments.length === 0)) || text.length > 4000) return;
+      attempt = {
+        publicationId: group.publicationId,
+        text,
+        ...(attachments ? { attachments } : {}),
+        key: typeof crypto !== "undefined" && crypto.randomUUID ? "msg-" + crypto.randomUUID() : "msg-" + Date.now() + "-" + Math.random(),
+      };
       sendAttemptRef.current = attempt;
     }
     sendingRef.current = true;
@@ -649,8 +845,8 @@ function CompanionGroupContent({
     setComposerError(null);
     try {
       const outcome = reconcile
-        ? await reconcileCompanionMessage(attempt.publicationId, attempt.text, attempt.key)
-        : await sendCompanionMessage(attempt.publicationId, attempt.text, attempt.key);
+        ? await reconcileCompanionMessage(attempt.publicationId, attempt.text, attempt.key, attempt.attachments)
+        : await sendCompanionMessage(attempt.publicationId, attempt.text, attempt.key, attempt.attachments);
       if (!activeRef.current) return;
       if (outcome.status === "SUCCESS") {
         const message: CompanionMessage = {
@@ -659,11 +855,15 @@ function CompanionGroupContent({
             displayName: group.relationship === "HOST" ? group.introduction.host.displayName : "Tôi",
             avatarUrl: group.relationship === "HOST" ? group.introduction.host.avatarUrl : null },
           createdAt: new Date().toISOString(),
+          ...(attempt.attachments?.length ? { attachments: attempt.attachments } : {}),
         };
         setChatHistory(prev => prev ? { ...prev, items: mergeMessages(prev.items, [message]) } : prev);
         // Sending proves this message committed, not that earlier messages were delivered.
         sendAttemptRef.current = null;
-        setComposerText(""); setComposerStatus("idle"); setComposerError(null);
+        setComposerText("");
+        setPendingImages([]);
+        cleanupVoiceDraft();
+        setComposerStatus("idle"); setComposerError(null);
         setTimeout(() => { if (activeRef.current) transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" }); }, 50);
       } else if (outcome.status === "UNKNOWN") {
         setComposerStatus("unknown");
@@ -1044,6 +1244,33 @@ function CompanionGroupContent({
         <button
           type="button"
           role="tab"
+          aria-selected={activeTab === "live"}
+          className={`companion-tab-btn companion-group-tab ${activeTab === "live" ? "is-active" : ""}`}
+          onClick={() => {
+            setActiveTab("live");
+            void loadLiveState(true);
+          }}
+          data-testid="group-tab-live"
+        >
+          <MapPin size={16} className="shrink-0" aria-hidden="true" />
+          <span className="companion-tab-label">
+            <span className="companion-tab-label-full">Vị trí &amp; An toàn</span>
+            <span className="companion-tab-label-short">Vị trí</span>
+          </span>
+          {liveState && liveState.activeSos.length > 0 && (
+            <span
+              className="companion-tab-unread-pill"
+              style={{ background: "var(--tv-danger)", color: "#fff" }}
+              data-testid="group-live-sos-badge"
+            >
+              SOS
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          role="tab"
           aria-selected={activeTab === "members"}
           className={`companion-tab-btn companion-group-tab ${activeTab === "members" ? "is-active" : ""}`}
           onClick={() => setActiveTab("members")}
@@ -1056,6 +1283,27 @@ function CompanionGroupContent({
           </span>
         </button>
       </div>
+
+      {/* ─── Global SOS Banner visible on every group tab (ADR-67) ─── */}
+      {liveState && liveState.activeSos.length > 0 && (
+        <CompanionSosBanner
+          publicationId={group.publicationId}
+          activeSos={liveState.activeSos}
+          onViewOnMap={activeTab !== "live" ? () => setActiveTab("live") : undefined}
+          onResolved={() => void loadLiveState(true)}
+        />
+      )}
+
+      {/* ─── Tab Content: Live Location & Safety ─── */}
+      {activeTab === "live" && (
+        <CompanionLivePanel
+          publicationId={group.publicationId}
+          liveState={liveState}
+          loading={liveLoading}
+          onRefresh={() => loadLiveState(true)}
+          onSwitchToChat={() => setActiveTab("chat")}
+        />
+      )}
 
       {/* ─── Tab Content: Itinerary ─── */}
       {activeTab === "itinerary" && (
@@ -1412,6 +1660,12 @@ function CompanionGroupContent({
               </span>
             </div>
 
+            {isCompletedTrip && currentGroup.canSend !== false && (
+              <div className="cchat-completed-info" role="note">
+                Chuyến đi đã hoàn thành — chia sẻ vị trí đã đóng, nhóm vẫn có thể tiếp tục nhắn tin, gửi ảnh kỷ niệm và tin nhắn thoại.
+              </div>
+            )}
+
             {/* Transcript */}
             <div
               className="companion-chat-transcript"
@@ -1463,6 +1717,16 @@ function CompanionGroupContent({
               ) : chatHistory && chatHistory.items.length > 0 ? (
                 chatHistory.items.map((msg) => {
                   if (msg.kind === "SYSTEM") {
+                    const richNotice =
+                      msg.notice.type === "SOS_RAISED" ||
+                      msg.notice.type === "RALLY_POINT_CREATED" ||
+                      msg.notice.type === "ROAD_ALERT_REPORTED" ? (
+                        <CompanionSystemRichNotice
+                          msg={msg}
+                          timeLabel={formatMessageTimeVi(msg.createdAt)}
+                          onOpenLiveTab={() => setActiveTab("live")}
+                        />
+                      ) : null;
                     return (
                       <div
                         key={msg.id}
@@ -1470,38 +1734,40 @@ function CompanionGroupContent({
                         data-testid={`companion-msg-${msg.id}`}
                         data-companion-sequence={msg.sequence}
                       >
-                        <div className="companion-chat-system-pill">
-                          <Info size={14} aria-hidden="true" className="shrink-0" />
-                          <span>{msg.text}</span>
-                          {msg.notice?.type === "ITINERARY_CHANGED" && (
-                            <div className="companion-chat-notice-actions">
-                              {msg.notice.changes && (
-                                <div className="companion-chat-notice-tags">
-                                  {msg.notice.changes.dates && (
-                                    <span className="companion-notice-tag">Đổi ngày</span>
-                                  )}
-                                  {msg.notice.changes.destinations && (
-                                    <span className="companion-notice-tag">Đổi điểm</span>
-                                  )}
-                                  {msg.notice.changes.times && (
-                                    <span className="companion-notice-tag">Đổi giờ</span>
-                                  )}
-                                </div>
-                              )}
-                              <button
-                                type="button"
-                                className="companion-chat-system-action-btn"
-                                onClick={() => void handleViewLatestItinerary()}
-                                data-testid="companion-chat-view-itinerary-btn"
-                              >
-                                Xem lịch trình chi tiết
-                              </button>
-                            </div>
-                          )}
-                          <span className="text-xs opacity-60 ml-1">
-                            {formatMessageTimeVi(msg.createdAt)}
-                          </span>
-                        </div>
+                        {richNotice ?? (
+                          <div className="companion-chat-system-pill">
+                            <Info size={14} aria-hidden="true" className="shrink-0" />
+                            <span>{msg.text}</span>
+                            {msg.notice?.type === "ITINERARY_CHANGED" && (
+                              <div className="companion-chat-notice-actions">
+                                {msg.notice.changes && (
+                                  <div className="companion-chat-notice-tags">
+                                    {msg.notice.changes.dates && (
+                                      <span className="companion-notice-tag">Đổi ngày</span>
+                                    )}
+                                    {msg.notice.changes.destinations && (
+                                      <span className="companion-notice-tag">Đổi điểm</span>
+                                    )}
+                                    {msg.notice.changes.times && (
+                                      <span className="companion-notice-tag">Đổi giờ</span>
+                                    )}
+                                  </div>
+                                )}
+                                <button
+                                  type="button"
+                                  className="companion-chat-system-action-btn"
+                                  onClick={() => void handleViewLatestItinerary()}
+                                  data-testid="companion-chat-view-itinerary-btn"
+                                >
+                                  Xem lịch trình chi tiết
+                                </button>
+                              </div>
+                            )}
+                            <span className="text-xs opacity-60 ml-1">
+                              {formatMessageTimeVi(msg.createdAt)}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     );
                   }
@@ -1543,7 +1809,11 @@ function CompanionGroupContent({
                           </span>
                         </div>
                         <div className="companion-chat-bubble">
-                          {renderSafeMessageContent(msg.text)}
+                          <CompanionMessageAttachments
+                            attachments={msg.attachments}
+                            authorName={isOwn ? "Bạn" : msg.author.displayName}
+                          />
+                          {msg.text ? renderSafeMessageContent(msg.text) : null}
                         </div>
                       </div>
                     </div>
@@ -1571,7 +1841,95 @@ function CompanionGroupContent({
                   </div>
                 ) : null}
 
+                {pendingImages.length > 0 && (
+                  <div className="cchat-preview-strip">
+                    {pendingImages.map((img, idx) => (
+                      <div key={img.url} className="cchat-prev-thumb">
+                        <img src={img.url} alt={`Ảnh chọn ${idx + 1}`} />
+                        <button
+                          type="button"
+                          className="cchat-prev-remove"
+                          aria-label={`Gỡ ảnh ${idx + 1}`}
+                          onClick={() => setPendingImages((prev) => prev.filter((_, i) => i !== idx))}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                    <span style={{ fontSize: 12, color: "var(--tv-ink-2)" }}>
+                      Đã chọn {pendingImages.length}/{MAX_CHAT_IMAGES_PER_MESSAGE} ảnh
+                    </span>
+                  </div>
+                )}
+
+                <CompanionVoiceRecorderBar
+                  recording={voiceRecording}
+                  elapsedSeconds={voiceElapsed}
+                  draft={voiceDraft}
+                  sending={mediaUploading || composerStatus === "sending"}
+                  onStop={handleStopVoiceRecord}
+                  onCancel={handleCancelVoice}
+                  onSendDraft={() => {
+                    if (!voiceDraft || mediaUploading || sendingRef.current) return;
+                    void (async () => {
+                      setMediaUploading(true);
+                      setComposerError(null);
+                      try {
+                        const ext = voiceDraft.mimeType.includes("mp4") ? "m4a" : "webm";
+                        const file = new File([voiceDraft.blob], `voice-${Date.now()}.${ext}`, { type: voiceDraft.mimeType });
+                        const fd = new FormData();
+                        fd.append("file", file);
+                        fd.append("kind", "VOICE");
+                        fd.append("durationSeconds", String(voiceDraft.durationSeconds));
+                        const res = await fetch(`/api/trip-companions/${encodeURIComponent(group.publicationId)}/media`, {
+                          method: "POST",
+                          credentials: "same-origin",
+                          body: fd,
+                        });
+                        const json = (await res.json()) as { success: boolean; data?: CompanionAttachmentInput; error?: { message: string } };
+                        if (!res.ok || !json.success || !json.data) {
+                          setComposerError(json.error?.message ?? "Không tải được tin nhắn thoại.");
+                          return;
+                        }
+                        await submitMessageAttempt(false, [json.data]);
+                      } catch {
+                        setComposerError("Mất kết nối khi gửi tin nhắn thoại.");
+                      } finally {
+                        setMediaUploading(false);
+                      }
+                    })();
+                  }}
+                />
+
                 <div className="companion-chat-composer-row">
+                  <label
+                    className="cchat-media-tool-btn"
+                    title={`Chọn ảnh (tối đa ${MAX_CHAT_IMAGES_PER_MESSAGE} ảnh)`}
+                    aria-label="Chọn ảnh gửi nhóm"
+                    style={mediaUploading || voiceRecording || Boolean(voiceDraft) || pendingImages.length >= MAX_CHAT_IMAGES_PER_MESSAGE ? { opacity: 0.5, pointerEvents: "none" } : undefined}
+                  >
+                    <ImageIcon size={17} aria-hidden="true" />
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      multiple
+                      hidden
+                      disabled={mediaUploading || voiceRecording || Boolean(voiceDraft) || pendingImages.length >= MAX_CHAT_IMAGES_PER_MESSAGE}
+                      onChange={(e) => void handleChatImagePick(e)}
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    className="cchat-media-tool-btn"
+                    aria-label="Ghi tin nhắn thoại"
+                    title="Ghi tin nhắn thoại (tối đa 2 phút)"
+                    disabled={mediaUploading || voiceRecording || Boolean(voiceDraft) || pendingImages.length > 0 || composerStatus === "sending"}
+                    onClick={() => void handleStartVoiceRecord()}
+                  >
+                    <Mic size={17} aria-hidden="true" />
+                  </button>
+
                   <textarea
                     value={composerText}
                     onChange={(e) => { if (!sendAttemptRef.current && !sendingRef.current) setComposerText(e.target.value); }}
@@ -1581,11 +1939,11 @@ function CompanionGroupContent({
                         void handleSendMessage();
                       }
                     }}
-                    placeholder="Nhập tin nhắn trao đổi với đoàn (Enter để gửi, Shift+Enter xuống dòng)..."
+                    placeholder={pendingImages.length > 0 ? "Thêm chú thích cho ảnh (không bắt buộc)..." : "Nhập tin nhắn trao đổi với đoàn (Enter để gửi, Shift+Enter xuống dòng)..."}
                     className="companion-chat-input"
                     rows={1}
                     maxLength={4000}
-                    disabled={composerStatus === "sending" || composerStatus === "unknown" || reconciling || !chatHistory}
+                    disabled={composerStatus === "sending" || composerStatus === "unknown" || reconciling || !chatHistory || voiceRecording}
                     data-testid="companion-chat-input"
                     aria-label="Nội dung tin nhắn"
                   />
@@ -1623,7 +1981,7 @@ function CompanionGroupContent({
                     <button
                       type="submit"
                       className="companion-chat-send-btn"
-                      disabled={!composerText.trim() || composerStatus === "sending"}
+                      disabled={(!composerText.trim() && pendingImages.length === 0) || composerStatus === "sending" || mediaUploading || voiceRecording}
                       data-testid="companion-chat-send-btn"
                       aria-label="Gửi tin nhắn"
                     >

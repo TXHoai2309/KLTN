@@ -1,0 +1,693 @@
+import type { Database, Prisma } from "@KLTN/db";
+import { requireActor, type AuthorizationDependencies } from "@/server/authorization/guard";
+import { requireTraveler } from "@/server/auth/require-traveler";
+import { AppError } from "@/server/http/app-error";
+import { executeIdempotentWrite } from "@/server/http/idempotency";
+import { isScopedCloudinaryUrl } from "../media/cloudinary-media";
+import { emitUserNotifications, type EmitNotificationInput } from "../notifications/notification-service";
+import { vietnamDateOf } from "../trip-requirement/trip-requirement-readiness";
+import { effectiveTripStatus } from "../trip-read/trip-status";
+import { createGooglePlacesSearch, type PlacesSearch } from "../tripsage-chat/tripsage-places";
+import { buildGoogleMapsDirectionsUrl, haversineKm, roundDistanceKm } from "./safety-alert-geo";
+import {
+  nearbyRescueResponseSchema,
+  ROAD_SAFETY_ALERT_CATEGORIES,
+  ROAD_SAFETY_CATEGORY_LABELS,
+  SAFETY_ALERT_COMMUNITY_RESOLVE_THRESHOLD,
+  SAFETY_ALERT_DEFAULT_RADIUS_KM,
+  SAFETY_ALERT_HOURLY_RATE_LIMIT,
+  SAFETY_ALERT_MATCH_UPCOMING_DAYS,
+  safetyAlertCreateSchema,
+  safetyAlertHideSchema,
+  safetyAlertIdSchema,
+  safetyAlertItemSchema,
+  safetyAlertListQuerySchema,
+  safetyAlertListResponseSchema,
+  safetyAlertVoteSchema,
+  tripMatchedSafetyAlertsResponseSchema,
+  type RoadSafetyAlertCategoryValue,
+} from "./safety-alert-contract";
+
+export interface SafetyAlertDependencies {
+  database: Database;
+  resolveSession: AuthorizationDependencies["resolveSession"];
+  now?: () => Date;
+  placesSearch?: PlacesSearch;
+}
+
+const alertSelect = {
+  id: true,
+  authorId: true,
+  category: true,
+  customTitle: true,
+  severity: true,
+  status: true,
+  description: true,
+  latitude: true,
+  longitude: true,
+  destinationId: true,
+  radiusKm: true,
+  imageUrl: true,
+  confirmCount: true,
+  resolveVoteCount: true,
+  lastConfirmedAt: true,
+  resolvedAt: true,
+  createdAt: true,
+  author: { select: { id: true, name: true } },
+  destination: { select: { id: true, name: true, area: true } },
+} satisfies Prisma.RoadSafetyAlertSelect;
+
+type AlertRow = Prisma.RoadSafetyAlertGetPayload<{ select: typeof alertSelect }>;
+
+async function resolveOptionalViewer(headers: Headers, deps: SafetyAlertDependencies): Promise<{ id: string; role: "TRAVELER" | "ADMIN" } | null> {
+  try {
+    const actor = await requireActor(headers, deps, "account:self");
+    return { id: actor.id, role: actor.role };
+  } catch {
+    return null;
+  }
+}
+
+function projectAlert(
+  row: AlertRow,
+  viewer: { id: string; role: "TRAVELER" | "ADMIN" } | null,
+  viewerVotes: Set<string>,
+) {
+  return safetyAlertItemSchema.parse({
+    id: row.id,
+    category: row.category,
+    categoryLabel: ROAD_SAFETY_CATEGORY_LABELS[row.category],
+    customTitle: row.customTitle ?? null,
+    severity: row.severity,
+    status: row.status,
+    description: row.description,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    radiusKm: row.radiusKm,
+    destination: row.destination
+      ? { id: row.destination.id, name: row.destination.name, area: row.destination.area }
+      : null,
+    imageUrl: row.imageUrl ?? null,
+    reporterLabel: row.author?.name?.trim() || "Cộng đồng",
+    confirmCount: row.confirmCount,
+    resolveVoteCount: row.resolveVoteCount,
+    resolveThreshold: SAFETY_ALERT_COMMUNITY_RESOLVE_THRESHOLD,
+    lastConfirmedAt: row.lastConfirmedAt.toISOString(),
+    resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+    viewerVotedStillActive: viewerVotes.has(`${row.id}:STILL_ACTIVE`),
+    viewerVotedResolved: viewerVotes.has(`${row.id}:RESOLVED`),
+    isAuthor: viewer ? viewer.id === row.authorId : false,
+    canAdminHide: viewer?.role === "ADMIN",
+  });
+}
+
+function emptyCategoryCounts(): Record<RoadSafetyAlertCategoryValue, number> {
+  return Object.fromEntries(ROAD_SAFETY_ALERT_CATEGORIES.map((c) => [c, 0])) as Record<RoadSafetyAlertCategoryValue, number>;
+}
+
+export async function listSafetyAlerts(
+  headers: Headers,
+  rawQuery: unknown,
+  deps: SafetyAlertDependencies,
+) {
+  const parsed = safetyAlertListQuerySchema.safeParse(rawQuery);
+  if (!parsed.success) {
+    throw new AppError("INVALID_SAFETY_ALERT_QUERY", "Tham số lọc cảnh báo không hợp lệ.", 400);
+  }
+  const { category, status, limit } = parsed.data;
+  const viewer = await resolveOptionalViewer(headers, deps);
+
+  const [rows, groupedActive] = await Promise.all([
+    deps.database.roadSafetyAlert.findMany({
+      where: { status, ...(category ? { category } : {}) },
+      orderBy: [{ severity: "desc" }, { lastConfirmedAt: "desc" }, { createdAt: "desc" }],
+      take: limit,
+      select: alertSelect,
+    }),
+    deps.database.roadSafetyAlert.groupBy({
+      by: ["category"],
+      where: { status: "ACTIVE" },
+      _count: { _all: true },
+    }),
+  ]);
+
+  const categoryCounts = emptyCategoryCounts();
+  let totalActive = 0;
+  for (const entry of groupedActive) {
+    categoryCounts[entry.category] = entry._count._all;
+    totalActive += entry._count._all;
+  }
+
+  const viewerVotes = new Set<string>();
+  if (viewer && rows.length > 0) {
+    const votes = await deps.database.roadSafetyAlertVote.findMany({
+      where: { userId: viewer.id, alertId: { in: rows.map((r) => r.id) } },
+      select: { alertId: true, kind: true },
+    });
+    for (const v of votes) viewerVotes.add(`${v.alertId}:${v.kind}`);
+  }
+
+  return safetyAlertListResponseSchema.parse({
+    items: rows.map((row) => projectAlert(row, viewer, viewerVotes)),
+    categoryCounts,
+    totalActive,
+  });
+}
+
+function addDaysIso(isoDate: string, days: number): string {
+  const d = new Date(`${isoDate}T00:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Matches an active road alert against upcoming (<= 7 days) and ongoing trips,
+ * returning deduplicated notification payloads for trip owners and active companion members.
+ */
+async function matchAndNotifyAffectedTrips(
+  tx: Prisma.TransactionClient,
+  alert: AlertRow,
+  now: Date,
+): Promise<void> {
+  const todayVn = vietnamDateOf(now);
+  const maxStartIso = addDaysIso(todayVn, SAFETY_ALERT_MATCH_UPCOMING_DAYS);
+  const minStartIso = addDaysIso(todayVn, -21);
+
+  const trips = await tx.trip.findMany({
+    where: {
+      manuallyCompletedAt: null,
+      startDate: {
+        gte: new Date(`${minStartIso}T00:00:00.000Z`),
+        lte: new Date(`${maxStartIso}T00:00:00.000Z`),
+      },
+    },
+    select: {
+      id: true,
+      userId: true,
+      startDate: true,
+      durationDays: true,
+      manuallyCompletedAt: true,
+      companionPublication: {
+        select: {
+          id: true,
+          canceledAt: true,
+          memberships: { where: { state: "ACTIVE" }, select: { userId: true } },
+        },
+      },
+      days: {
+        select: {
+          visits: {
+            select: {
+              destinationId: true,
+              destination: { select: { name: true, latitude: true, longitude: true } },
+              externalPlace: { select: { name: true, latitude: true, longitude: true } },
+            },
+          },
+        },
+      },
+    },
+    take: 250,
+  });
+
+  const notifications: EmitNotificationInput[] = [];
+  const alertTitle = alert.customTitle?.trim() || ROAD_SAFETY_CATEGORY_LABELS[alert.category];
+
+  for (const trip of trips) {
+    const startIso = trip.startDate.toISOString().slice(0, 10);
+    const { status } = effectiveTripStatus(startIso, trip.durationDays, todayVn, trip.manuallyCompletedAt);
+    if (status === "COMPLETED") continue;
+
+    let nearestKm: number | null = null;
+    let matchedName: string | null = null;
+
+    for (const day of trip.days) {
+      for (const visit of day.visits) {
+        if (alert.destinationId && visit.destinationId === alert.destinationId) {
+          nearestKm = 0;
+          matchedName = visit.destination?.name ?? alert.destination?.name ?? "điểm dừng trong lịch";
+          break;
+        }
+        const point = visit.destination
+          ? { name: visit.destination.name, latitude: visit.destination.latitude, longitude: visit.destination.longitude }
+          : visit.externalPlace && typeof visit.externalPlace.latitude === "number" && typeof visit.externalPlace.longitude === "number"
+            ? { name: visit.externalPlace.name ?? "điểm dừng", latitude: visit.externalPlace.latitude, longitude: visit.externalPlace.longitude }
+            : null;
+        if (!point) continue;
+        const km = haversineKm({ latitude: alert.latitude, longitude: alert.longitude }, point);
+        if (km <= alert.radiusKm && (nearestKm === null || km < nearestKm)) {
+          nearestKm = km;
+          matchedName = point.name;
+        }
+      }
+      if (nearestKm === 0) break;
+    }
+
+    if (matchedName === null) continue;
+
+    const distanceText = nearestKm === 0 || nearestKm === null
+      ? `ngay tại ${matchedName}`
+      : `cách ${matchedName} ${roundDistanceKm(nearestKm).toLocaleString("vi-VN")} km`;
+    const body = `${alertTitle} ${distanceText}. ${alert.description}`;
+
+    if (trip.userId !== alert.authorId) {
+      notifications.push({
+        userId: trip.userId,
+        type: "SAFETY_ALERT_MATCHED",
+        priority: alert.severity === "HIGH" ? "HIGH" : "NORMAL",
+        title: "Cảnh báo đường đèo gần chuyến đi của bạn",
+        body,
+        href: `/trips/${trip.id}`,
+        dedupeKey: `safety-match:${alert.id}:${trip.id}:${trip.userId}`,
+        metadata: { alertId: alert.id, tripId: trip.id },
+      });
+    }
+
+    if (trip.companionPublication && !trip.companionPublication.canceledAt) {
+      const pubId = trip.companionPublication.id;
+      for (const member of trip.companionPublication.memberships) {
+        if (member.userId === alert.authorId || member.userId === trip.userId) continue;
+        notifications.push({
+          userId: member.userId,
+          type: "SAFETY_ALERT_MATCHED",
+          priority: alert.severity === "HIGH" ? "HIGH" : "NORMAL",
+          title: "Cảnh báo đường đèo gần chuyến đồng hành",
+          body,
+          href: `/trip-companions/${pubId}/group`,
+          dedupeKey: `safety-match:${alert.id}:${trip.id}:${member.userId}`,
+          metadata: { alertId: alert.id, tripId: trip.id, publicationId: pubId },
+        });
+      }
+    }
+  }
+
+  await emitUserNotifications(tx, notifications);
+}
+
+export async function createSafetyAlert(
+  headers: Headers,
+  rawInput: unknown,
+  idempotencyKey: string,
+  deps: SafetyAlertDependencies,
+) {
+  const actor = await requireTraveler(headers, deps);
+  const parsed = safetyAlertCreateSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    throw new AppError(
+      "INVALID_SAFETY_ALERT_INPUT",
+      parsed.error.issues[0]?.message ?? "Dữ liệu cảnh báo không hợp lệ.",
+      400,
+    );
+  }
+  const input = parsed.data;
+  if (input.imageUrl && !isScopedCloudinaryUrl(input.imageUrl, "KLTN/safety-alerts")) {
+    throw new AppError("INVALID_SAFETY_ALERT_IMAGE", "Ảnh đính kèm phải được tải qua hệ thống.", 400);
+  }
+
+  const now = (deps.now ?? (() => new Date()))();
+
+  return executeIdempotentWrite({
+    database: deps.database,
+    actorId: actor.userId,
+    operation: "safety-alerts:create",
+    key: idempotencyKey,
+    input,
+    execute: async (tx) => {
+      const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+      const recentCount = await tx.roadSafetyAlert.count({
+        where: { authorId: actor.userId, createdAt: { gte: oneHourAgo } },
+      });
+      if (recentCount >= SAFETY_ALERT_HOURLY_RATE_LIMIT) {
+        throw new AppError(
+          "SAFETY_ALERT_RATE_LIMITED",
+          `Bạn đã gửi tối đa ${SAFETY_ALERT_HOURLY_RATE_LIMIT} cảnh báo trong 1 giờ qua. Vui lòng thử lại sau.`,
+          429,
+        );
+      }
+
+      let validDestinationId: string | null = null;
+      if (input.destinationId) {
+        const dest = await tx.destination.findFirst({
+          where: { id: input.destinationId, visibility: "VISIBLE", deletedAt: null },
+          select: { id: true },
+        });
+        if (!dest) throw new AppError("DESTINATION_NOT_FOUND", "Điểm đến liên kết không tồn tại.", 404);
+        validDestinationId = dest.id;
+      }
+
+      // ADR-67: Never merge GPS coordinates; every report stays an independent pin with its exact coordinates.
+      const created = await tx.roadSafetyAlert.create({
+        data: {
+          authorId: actor.userId,
+          category: input.category,
+          customTitle: input.category === "OTHER" ? input.customTitle!.trim() : null,
+          severity: input.severity,
+          description: input.description,
+          latitude: input.latitude,
+          longitude: input.longitude,
+          destinationId: validDestinationId,
+          radiusKm: input.radiusKm ?? SAFETY_ALERT_DEFAULT_RADIUS_KM,
+          imageUrl: input.imageUrl ?? null,
+          lastConfirmedAt: now,
+        },
+        select: alertSelect,
+      });
+
+      // If reported from inside an active companion group, also post an immediate SYSTEM notice to group chat.
+      if (input.publicationId) {
+        const pub = await tx.tripCompanionPublication.findUnique({
+          where: { id: input.publicationId },
+          select: {
+            id: true,
+            canceledAt: true,
+            trip: { select: { userId: true } },
+            memberships: { where: { userId: actor.userId, state: "ACTIVE" }, select: { userId: true } },
+          },
+        });
+        const isGroupParticipant = pub && !pub.canceledAt && (pub.trip.userId === actor.userId || pub.memberships.length > 0);
+        if (isGroupParticipant) {
+          await tx.$queryRaw`SELECT "id" FROM "trip_companion_publication" WHERE "id" = ${pub.id} FOR UPDATE`;
+          const seqUpdated = await tx.tripCompanionPublication.update({
+            where: { id: pub.id },
+            data: { messageSequence: { increment: 1 } },
+            select: { messageSequence: true },
+          });
+          const label = created.customTitle || ROAD_SAFETY_CATEGORY_LABELS[created.category];
+          await tx.tripCompanionMessage.create({
+            data: {
+              publicationId: pub.id,
+              sequence: seqUpdated.messageSequence,
+              kind: "SYSTEM",
+              authorId: null,
+              text: `${created.author.name} vừa báo tình trạng đường (${label}): ${created.description}`,
+              notice: {
+                type: "ROAD_ALERT_REPORTED",
+                alertId: created.id,
+                category: created.category,
+                severity: created.severity,
+                latitude: created.latitude,
+                longitude: created.longitude,
+              },
+            },
+          });
+        }
+      }
+
+      await matchAndNotifyAffectedTrips(tx, created, now);
+
+      const viewerRole = actor.role ?? "TRAVELER";
+      return projectAlert(created, { id: actor.userId, role: viewerRole }, new Set());
+    },
+  });
+}
+
+export async function voteSafetyAlert(
+  headers: Headers,
+  rawAlertId: string,
+  rawInput: unknown,
+  idempotencyKey: string,
+  deps: SafetyAlertDependencies,
+) {
+  const actor = await requireTraveler(headers, deps);
+  const idParsed = safetyAlertIdSchema.safeParse(rawAlertId);
+  if (!idParsed.success) throw new AppError("INVALID_SAFETY_ALERT_ID", "Mã cảnh báo không hợp lệ.", 400);
+  const alertId = idParsed.data;
+
+  const parsed = safetyAlertVoteSchema.safeParse(rawInput);
+  if (!parsed.success) throw new AppError("INVALID_SAFETY_ALERT_VOTE", "Loại xác nhận không hợp lệ.", 400);
+  const { kind } = parsed.data;
+  const now = (deps.now ?? (() => new Date()))();
+
+  return executeIdempotentWrite({
+    database: deps.database,
+    actorId: actor.userId,
+    operation: "safety-alerts:vote",
+    key: idempotencyKey,
+    input: { alertId, kind },
+    execute: async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "road_safety_alert" WHERE "id" = ${alertId} FOR UPDATE`;
+      const existing = await tx.roadSafetyAlert.findUnique({ where: { id: alertId }, select: alertSelect });
+      if (!existing || existing.status === "HIDDEN_BY_ADMIN") {
+        throw new AppError("SAFETY_ALERT_NOT_FOUND", "Không tìm thấy cảnh báo.", 404);
+      }
+      if (existing.status === "RESOLVED") {
+        throw new AppError("SAFETY_ALERT_ALREADY_RESOLVED", "Cảnh báo này đã được đánh dấu giải quyết.", 409);
+      }
+
+      const existingVote = await tx.roadSafetyAlertVote.findUnique({
+        where: { alertId_userId_kind: { alertId, userId: actor.userId, kind } },
+      });
+
+      let updated = existing;
+      if (!existingVote) {
+        await tx.roadSafetyAlertVote.create({ data: { alertId, userId: actor.userId, kind } });
+        if (kind === "STILL_ACTIVE") {
+          updated = await tx.roadSafetyAlert.update({
+            where: { id: alertId },
+            data: { confirmCount: { increment: 1 }, lastConfirmedAt: now },
+            select: alertSelect,
+          });
+        } else {
+          // ADR-67 Alert resolution: author resolves immediately; community resolves at >= 2 distinct users.
+          const isAuthor = existing.authorId === actor.userId;
+          const nextResolveCount = existing.resolveVoteCount + 1;
+          const shouldResolve = isAuthor || nextResolveCount >= SAFETY_ALERT_COMMUNITY_RESOLVE_THRESHOLD;
+          updated = await tx.roadSafetyAlert.update({
+            where: { id: alertId },
+            data: {
+              resolveVoteCount: nextResolveCount,
+              ...(shouldResolve
+                ? { status: "RESOLVED", resolvedAt: now, resolvedByUserId: actor.userId }
+                : {}),
+            },
+            select: alertSelect,
+          });
+        }
+      }
+
+      const viewerVotesList = await tx.roadSafetyAlertVote.findMany({
+        where: { alertId, userId: actor.userId },
+        select: { alertId: true, kind: true },
+      });
+      const viewerVotes = new Set(viewerVotesList.map((v) => `${v.alertId}:${v.kind}`));
+      return projectAlert(updated, { id: actor.userId, role: actor.role ?? "TRAVELER" }, viewerVotes);
+    },
+  });
+}
+
+export async function hideSafetyAlertByAdmin(
+  headers: Headers,
+  rawAlertId: string,
+  rawInput: unknown,
+  idempotencyKey: string,
+  deps: SafetyAlertDependencies,
+) {
+  const admin = await requireActor(headers, deps, "admin");
+  const idParsed = safetyAlertIdSchema.safeParse(rawAlertId);
+  if (!idParsed.success) throw new AppError("INVALID_SAFETY_ALERT_ID", "Mã cảnh báo không hợp lệ.", 400);
+  const alertId = idParsed.data;
+
+  const parsed = safetyAlertHideSchema.safeParse(rawInput);
+  if (!parsed.success) throw new AppError("INVALID_HIDE_REASON", "Cần nhập lý do ẩn cảnh báo (3–300 ký tự).", 400);
+  const { reason } = parsed.data;
+
+  return executeIdempotentWrite({
+    database: deps.database,
+    actorId: admin.id,
+    operation: "safety-alerts:admin-hide",
+    key: idempotencyKey,
+    input: { alertId, reason },
+    execute: async (tx) => {
+      const existing = await tx.roadSafetyAlert.findUnique({ where: { id: alertId }, select: { id: true } });
+      if (!existing) throw new AppError("SAFETY_ALERT_NOT_FOUND", "Không tìm thấy cảnh báo.", 404);
+      const updated = await tx.roadSafetyAlert.update({
+        where: { id: alertId },
+        data: { status: "HIDDEN_BY_ADMIN", hiddenReason: reason },
+        select: alertSelect,
+      });
+      return projectAlert(updated, { id: admin.id, role: "ADMIN" }, new Set());
+    },
+  });
+}
+
+export async function listSafetyAlertsForTrip(
+  headers: Headers,
+  rawTripId: string,
+  deps: SafetyAlertDependencies,
+) {
+  const actor = await requireTraveler(headers, deps);
+  const tripId = safetyAlertIdSchema.parse(rawTripId);
+  const now = (deps.now ?? (() => new Date()))();
+  const todayVn = vietnamDateOf(now);
+
+  const trip = await deps.database.trip.findUnique({
+    where: { id: tripId },
+    select: {
+      id: true,
+      userId: true,
+      startDate: true,
+      durationDays: true,
+      manuallyCompletedAt: true,
+      companionPublication: {
+        select: {
+          memberships: { where: { userId: actor.userId, state: "ACTIVE" }, select: { userId: true } },
+        },
+      },
+      days: {
+        select: {
+          visits: {
+            select: {
+              destinationId: true,
+              destination: { select: { name: true, latitude: true, longitude: true } },
+              externalPlace: { select: { name: true, latitude: true, longitude: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const canAccess = trip && (trip.userId === actor.userId || (trip.companionPublication?.memberships.length ?? 0) > 0);
+  if (!canAccess) {
+    throw new AppError("TRIP_NOT_FOUND", "Không tìm thấy chuyến đi.", 404);
+  }
+
+  const startIso = trip.startDate.toISOString().slice(0, 10);
+  const { status } = effectiveTripStatus(startIso, trip.durationDays, todayVn, trip.manuallyCompletedAt);
+  const maxStartIso = addDaysIso(todayVn, SAFETY_ALERT_MATCH_UPCOMING_DAYS);
+
+  if (status === "COMPLETED" || startIso > maxStartIso) {
+    return tripMatchedSafetyAlertsResponseSchema.parse({ tripId, matches: [] });
+  }
+
+  const activeAlerts = await deps.database.roadSafetyAlert.findMany({
+    where: { status: "ACTIVE" },
+    orderBy: [{ severity: "desc" }, { lastConfirmedAt: "desc" }],
+    take: 100,
+    select: alertSelect,
+  });
+
+  if (!activeAlerts.length) {
+    return tripMatchedSafetyAlertsResponseSchema.parse({ tripId, matches: [] });
+  }
+
+  const votes = await deps.database.roadSafetyAlertVote.findMany({
+    where: { userId: actor.userId, alertId: { in: activeAlerts.map((a) => a.id) } },
+    select: { alertId: true, kind: true },
+  });
+  const viewerVotes = new Set(votes.map((v) => `${v.alertId}:${v.kind}`));
+
+  const stops = trip.days.flatMap((d) =>
+    d.visits.map((v) => ({
+      destinationId: v.destinationId,
+      name: v.destination?.name ?? v.externalPlace?.name ?? "Điểm dừng",
+      latitude: v.destination?.latitude ?? v.externalPlace?.latitude ?? null,
+      longitude: v.destination?.longitude ?? v.externalPlace?.longitude ?? null,
+    })),
+  );
+
+  const matches = [];
+  for (const alert of activeAlerts) {
+    const matchedStopNames: string[] = [];
+    let nearestDistanceKm: number | null = null;
+
+    for (const stop of stops) {
+      if (alert.destinationId && stop.destinationId === alert.destinationId) {
+        if (!matchedStopNames.includes(stop.name)) matchedStopNames.push(stop.name);
+        nearestDistanceKm = 0;
+        continue;
+      }
+      if (typeof stop.latitude === "number" && typeof stop.longitude === "number") {
+        const km = haversineKm({ latitude: alert.latitude, longitude: alert.longitude }, { latitude: stop.latitude, longitude: stop.longitude });
+        if (km <= alert.radiusKm) {
+          if (!matchedStopNames.includes(stop.name)) matchedStopNames.push(stop.name);
+          if (nearestDistanceKm === null || km < nearestDistanceKm) {
+            nearestDistanceKm = roundDistanceKm(km);
+          }
+        }
+      }
+    }
+
+    if (matchedStopNames.length > 0) {
+      matches.push({
+        alert: projectAlert(alert, { id: actor.userId, role: actor.role ?? "TRAVELER" }, viewerVotes),
+        matchedStopNames,
+        nearestDistanceKm,
+      });
+    }
+  }
+
+  return tripMatchedSafetyAlertsResponseSchema.parse({ tripId, matches });
+}
+
+const RESCUE_QUERIES: ReadonlyArray<{ kind: "REPAIR" | "MEDICAL" | "FUEL"; kindLabel: string; query: string }> = [
+  { kind: "REPAIR", kindLabel: "Sửa xe / cứu hộ", query: "sửa xe máy ô tô" },
+  { kind: "MEDICAL", kindLabel: "Trạm y tế / bệnh viện", query: "trạm y tế bệnh viện" },
+  { kind: "FUEL", kindLabel: "Cây xăng", query: "cây xăng" },
+];
+
+export async function findNearbyRescueServices(
+  latitude: number,
+  longitude: number,
+  deps: Pick<SafetyAlertDependencies, "placesSearch">,
+) {
+  const search = deps.placesSearch
+    ?? createGooglePlacesSearch({ apiKey: () => process.env.GOOGLE_MAPS_API_KEY });
+
+  const results = await Promise.all(
+    RESCUE_QUERIES.map(async (q) => {
+      const outcome = await search(q.query, undefined, { latitude, longitude, radiusKm: 12 });
+      return { q, outcome };
+    }),
+  );
+
+  const anyAvailable = results.some((r) => r.outcome.status !== "UNAVAILABLE");
+  if (!anyAvailable) {
+    return nearbyRescueResponseSchema.parse({ latitude, longitude, status: "UNAVAILABLE", items: [] });
+  }
+
+  const seen = new Set<string>();
+  const items = [];
+  for (const { q, outcome } of results) {
+    if (outcome.status !== "RESULTS") continue;
+    for (const place of outcome.places.slice(0, 2)) {
+      if (seen.has(place.placeId)) continue;
+      seen.add(place.placeId);
+      items.push({
+        placeId: place.placeId,
+        name: place.name,
+        kind: q.kind,
+        kindLabel: q.kindLabel,
+        latitude: place.latitude,
+        longitude: place.longitude,
+        distanceKm: roundDistanceKm(haversineKm({ latitude, longitude }, { latitude: place.latitude, longitude: place.longitude })),
+        googleMapsUrl: buildGoogleMapsDirectionsUrl(place.latitude, place.longitude),
+      });
+    }
+  }
+
+  items.sort((a, b) => a.distanceKm - b.distanceKm);
+  return nearbyRescueResponseSchema.parse({
+    latitude,
+    longitude,
+    status: items.length > 0 ? "RESULTS" : "NO_RESULTS",
+    items: items.slice(0, 6),
+  });
+}
+
+export async function findNearbyRescueForAlert(
+  headers: Headers,
+  rawAlertId: string,
+  deps: SafetyAlertDependencies,
+) {
+  await requireTraveler(headers, deps);
+  const alertId = safetyAlertIdSchema.parse(rawAlertId);
+  const alert = await deps.database.roadSafetyAlert.findUnique({
+    where: { id: alertId },
+    select: { id: true, status: true, latitude: true, longitude: true },
+  });
+  if (!alert || alert.status === "HIDDEN_BY_ADMIN") {
+    throw new AppError("SAFETY_ALERT_NOT_FOUND", "Không tìm thấy cảnh báo.", 404);
+  }
+  return findNearbyRescueServices(alert.latitude, alert.longitude, deps);
+}

@@ -1,0 +1,71 @@
+enum RoadSafetyAlertCategory {
+  LANDSLIDE
+  ACCIDENT
+  FOG
+  ROADWORK
+  WEATHER_HAZARD
+  CLOSED
+  CONGESTION
+  OTHER
+}
+
+enum RoadSafetyAlertSeverity {
+  ADVISORY
+  HIGH
+}
+
+enum RoadSafetyAlertStatus {
+  ACTIVE
+  RESOLVED
+  HIDDEN_BY_ADMIN
+}
+
+enum RoadSafetyAlertVoteKind {
+  STILL_ACTIVE
+  RESOLVED
+}
+
+model RoadSafetyAlert {
+  id               String                  @id @default(cuid())
+  authorId         String
+  author           User                    @relation("RoadSafetyAlertAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  category         RoadSafetyAlertCategory
+  customTitle      String?                 @db.VarChar(120)
+  severity         RoadSafetyAlertSeverity @default(ADVISORY)
+  status           RoadSafetyAlertStatus   @default(ACTIVE)
+  description      String                  @db.VarChar(1000)
+  latitude         Float
+  longitude        Float
+  destinationId    String?
+  destination      Destination?            @relation(fields: [destinationId], references: [id], onDelete: SetNull)
+  radiusKm         Float                   @default(5)
+  imageUrl         String?                 @db.VarChar(2000)
+  confirmCount     Int                     @default(1)
+  resolveVoteCount Int                     @default(0)
+  lastConfirmedAt  DateTime                @default(now()) @db.Timestamptz(3)
+  resolvedAt       DateTime?               @db.Timestamptz(3)
+  resolvedByUserId String?
+  resolvedBy       User?                   @relation("RoadSafetyAlertResolver", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+  hiddenReason     String?                 @db.VarChar(300)
+  createdAt        DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime                @updatedAt @db.Timestamptz(3)
+  votes            RoadSafetyAlertVote[]
+
+  @@index([status, category, createdAt])
+  @@index([destinationId, status])
+  @@index([authorId, createdAt])
+  @@map("road_safety_alert")
+}
+
+model RoadSafetyAlertVote {
+  alertId   String
+  userId    String
+  kind      RoadSafetyAlertVoteKind
+  alert     RoadSafetyAlert         @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  user      User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime                @default(now()) @db.Timestamptz(3)
+
+  @@id([alertId, userId, kind])
+  @@index([userId, createdAt])
+  @@map("road_safety_alert_vote")
+}

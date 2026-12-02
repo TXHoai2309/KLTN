@@ -63,6 +63,7 @@ model Destination {
   travelTimesFrom          DestinationTravelTime[] @relation("TravelTimeFrom")
   travelTimesTo            DestinationTravelTime[] @relation("TravelTimeTo")
   referenceStops           ReferenceItineraryStop[]
+  roadSafetyAlerts         RoadSafetyAlert[]
 
   @@index([area])
   @@index([category])

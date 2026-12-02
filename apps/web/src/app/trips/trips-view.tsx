@@ -93,6 +93,7 @@ import { ItineraryMap } from "@/components/trip-planner/itinerary-map";
 import type { PlannerDay, PlannerStop, TravelLeg } from "@/modules/trip-planner/planner-contract";
 import { getDestinationCoordinates, getDestinationVisual } from "@/lib/destination-visuals";
 import { cleanAreaDisplayLabel, cleanPlaceDisplayName, cleanTravelerDisplay } from "@/lib/traveler-display-clean";
+import { TripSafetyBanner } from "@/components/safety-alerts/trip-safety-banner";
 
 function MemberLeaveAction({
   trip,
@@ -1262,6 +1263,12 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
           <span>{visitLabel(trip.visitCount)}</span>
         </div>
       </header>
+
+      <TripSafetyBanner
+        tripId={trip.id}
+        showReportButton={trip.status !== "COMPLETED"}
+        publicationId={trip.publicationId ?? null}
+      />
 
       {trip.unchecked && trip.unchecked.items.length > 0 && (
         <section className="my-trips-unchecked" data-testid="trip-unchecked-section" aria-label="Các mục chưa kiểm">

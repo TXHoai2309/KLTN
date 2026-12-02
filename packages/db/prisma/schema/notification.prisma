@@ -1,0 +1,36 @@
+enum UserNotificationType {
+  COMPANION_ITINERARY_CHANGED
+  COMPANION_MEMBER_JOINED
+  COMPANION_MEMBER_LEFT
+  COMPANION_MEMBER_REMOVED
+  COMPANION_SOS
+  COMPANION_RALLY_POINT
+  COMPANION_STRAGGLER
+  SAFETY_ALERT_MATCHED
+  TRIP_UPCOMING_REMINDER
+}
+
+enum UserNotificationPriority {
+  NORMAL
+  HIGH
+}
+
+model UserNotification {
+  id        String                   @id @default(cuid())
+  userId    String
+  user      User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      UserNotificationType
+  priority  UserNotificationPriority @default(NORMAL)
+  title     String                   @db.VarChar(200)
+  body      String                   @db.VarChar(500)
+  href      String                   @db.VarChar(500)
+  dedupeKey String?                  @db.VarChar(200)
+  metadata  Json?
+  readAt    DateTime?                @db.Timestamptz(3)
+  createdAt DateTime                 @default(now()) @db.Timestamptz(3)
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, readAt, createdAt])
+  @@index([userId, createdAt])
+  @@map("user_notification")
+}

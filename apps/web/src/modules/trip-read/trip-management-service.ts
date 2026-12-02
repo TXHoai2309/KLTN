@@ -31,10 +31,23 @@ export async function setMyTripCompletion(headers: Headers, id: string, complete
  return executeIdempotentWrite({ database: deps.database, actorId: actor.userId, operation: "trip:completion", key, input: { tripId: id, completed }, execute: async tx => {
   await requireTraveler(headers, { ...deps, database: tx as unknown as Database });
   const where = { id, userId: actor.userId };
-  const trip = await tx.trip.findFirst({ where, select: { startDate: true, durationDays: true } });
+  const trip = await tx.trip.findFirst({ where, select: { startDate: true, durationDays: true, companionPublication: { select: { id: true } } } });
   if (!trip) throw notFound();
   const manuallyCompletedAt = completed ? timeReference : null;
   if ((await tx.trip.updateMany({ where, data: { manuallyCompletedAt } })).count !== 1) throw notFound();
+  // ADR-67: Completing a trip locks and clears live locations & active beacons (while keeping group chat open).
+  if (completed && trip.companionPublication?.id) {
+    const pubId = trip.companionPublication.id;
+    if (tx.tripCompanionMemberLocation?.deleteMany) {
+      await tx.tripCompanionMemberLocation.deleteMany({ where: { publicationId: pubId } });
+    }
+    if (tx.tripCompanionBeacon?.updateMany) {
+      await tx.tripCompanionBeacon.updateMany({
+        where: { publicationId: pubId, status: "ACTIVE" },
+        data: { status: "RESOLVED", resolvedAt: timeReference, resolvedByUserId: actor.userId },
+      });
+    }
+  }
   return { tripId: id, manuallyCompletedAt: manuallyCompletedAt?.toISOString() ?? null,
    ...effectiveTripStatus(trip.startDate.toISOString().slice(0, 10), trip.durationDays, vietnamDateOf(timeReference), manuallyCompletedAt) };
  } });

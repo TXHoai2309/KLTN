@@ -47,7 +47,13 @@ export default async function CompanionGroupPage({ params, searchParams }: Group
   const reqHeaders = await headers();
   const sp = searchParams ? await searchParams : undefined;
   const initialTab =
-    sp?.tab === "chat" ? "chat" : sp?.tab === "members" ? "members" : undefined;
+    sp?.tab === "chat"
+      ? "chat"
+      : sp?.tab === "members"
+        ? "members"
+        : sp?.tab === "live"
+          ? "live"
+          : undefined;
 
   let group;
   let currentUserId: string;
