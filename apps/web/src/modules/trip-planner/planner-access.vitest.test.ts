@@ -76,6 +76,15 @@ describe("form planner with a way to Hà Giang", () => {
     expect(result.accessLeg).toBeDefined();
     expect(result.journeyPlan?.legs.every(leg => (leg.route.durationSeconds ?? 0) < 2 * 3600)).toBe(true);
   });
+  it("takes the coach at the departure clock chosen on the form, and starts Day 1 after it arrives", async () => {
+    const result = await service().propose("owner", "way-coach-0300", { startDate: "2027-01-03", durationDays: 2, transport: "MOTORCYCLE", journey: { origin: HA_NOI, departureMinute: 3 * 60, returnDepartureMinute: null, wayToHaGiang: "COACH", travelerClocks: ["DEPARTURE"] } });
+    const coach = result.accessLeg!.outbound[0]!;
+    expect(coach).toMatchObject({ mode: "SLEEPER_BUS", departTime: "03:00" });
+    // Not the 21:00 night coach: the hub start waits for a ~03:00 + 6 h coach.
+    expect(result.requirement.journey!.departureMinute).toBeGreaterThan(3 * 60 + coach.durationMinutes);
+    const system = await service().propose("owner", "way-coach-sys", { startDate: "2027-01-03", durationDays: 2, transport: "MOTORCYCLE", journey: { origin: HA_NOI, departureMinute: null, returnDepartureMinute: null, wayToHaGiang: "COACH" } });
+    expect(system.accessLeg!.outbound[0]!.departTime).not.toBe("03:00");
+  });
   it("adds no estimated access leg when the traveler drives from home", async () => {
     const result = await service().propose("owner", "way-own-0001", { startDate: "2027-01-03", durationDays: 2, transport: "CAR", journey: { origin: HA_NOI, departureMinute: null, returnDepartureMinute: null, wayToHaGiang: "OWN_VEHICLE" } });
     expect(result.requirement.journey?.origin).toEqual(HA_NOI);

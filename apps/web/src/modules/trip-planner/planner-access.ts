@@ -1,5 +1,5 @@
 import { driveWithRest } from "../trip-origin/rest-policy";
-import { buildCoachReturnAndAccessLeg, computeCoachHubDepartMinute, routeCoachRoadFromOrigin } from "../trip-origin/system-scheduled-journey";
+import { buildCoachReturnAndAccessLeg, coachOutboundFor, computeCoachHubDepartMinute, routeCoachRoadFromOrigin } from "../trip-origin/system-scheduled-journey";
 import {
   haGiangCityHubOrigin,
   haNoiDefaultOrigin,
@@ -18,7 +18,11 @@ import { PLANNING_WINDOW } from "./planner-engine";
 import { estimateSeconds } from "./planner-geography";
 import type { RouteProvider } from "./planner-routes";
 
-export type PlanningJourney = { requirement: TripRequirementInput; homeOrigin: OriginSelection | null; way: WayToHaGiang | null; rentInHaNoi?: boolean };
+export type PlanningJourney = {
+  requirement: TripRequirementInput; homeOrigin: OriginSelection | null; way: WayToHaGiang | null; rentInHaNoi?: boolean;
+  /** The coach clock the traveler chose for a direct coach from home; null keeps the system's night coach. */
+  coachDepartMinute?: number | null;
+};
 
 /** True when the form asks to fly or take the train to Hà Nội and drive up on a vehicle rented there (đợt B). */
 export const rentsInHaNoi = (journey: TripRequirementInput["journey"]) =>
@@ -59,11 +63,16 @@ export async function planningRequirement(requirement: TripRequirementInput, pro
   }
 
   if (isHubTransferWay(way)) {
-    // No first stop yet: the 04:30 night coach and the planning window give the hub departure, without a routing call.
-    const departureMinute = await computeCoachHubDepartMinute({ firstStop: null, transport: "MOTORCYCLE", provider, ...(timeoutMs ? { timeoutMs } : {}) });
+    // A direct coach from home leaves at the clock the traveler chose (ADR-65). Through Hà Nội the clock is the start of
+    // the first leg, not the coach, so those ways keep the system's night coach.
+    const coachDepartMinute = chosenClock && way === "COACH" && !isFarOriginFromHaNoi(homeOrigin) ? journey.departureMinute : null;
+    const coachArriveMinute = coachDepartMinute == null ? undefined
+      : coachOutboundFor(coachDepartMinute, (await routeCoachRoadFromOrigin({ origin: homeOrigin, provider, ...(timeoutMs ? { timeoutMs } : {}) })).durationMinutes).arriveMinute;
+    // No first stop yet: the coach's arrival (04:30 night coach by default) and the planning window give the hub departure.
+    const departureMinute = await computeCoachHubDepartMinute({ firstStop: null, transport: "MOTORCYCLE", provider, ...(timeoutMs ? { timeoutMs } : {}), ...(coachArriveMinute != null ? { coachArriveMinute } : {}) });
     return {
       requirement: { ...requirement, transport: "MOTORCYCLE", journey: { origin: haGiangCityHubOrigin(), departureMinute, returnDepartureMinute: null, wayToHaGiang: way } },
-      homeOrigin, way,
+      homeOrigin, way, coachDepartMinute,
     };
   }
 
@@ -82,6 +91,7 @@ export async function accessLegFor(result: Pick<PlannerResult, "requirement" | "
     home, way, rentInHaNoi: Boolean(planning.rentInHaNoi), startDate: result.requirement.startDate, days: result.requirement.durationDays,
     travelers: result.requirement.companions?.groupSize ?? 1,
     arrivalAtHubMinute: returnLeg?.route.status === "VERIFIED" ? returnLeg.endMinute : null, road,
+    coachDepartMinute: planning.coachDepartMinute ?? null,
   });
 }
 
@@ -91,7 +101,7 @@ export async function accessLegFor(result: Pick<PlannerResult, "requirement" | "
  */
 function accessLegOf(input: {
   home: OriginSelection; way: Exclude<WayToHaGiang, "OWN_VEHICLE">; rentInHaNoi: boolean; startDate: string; days: number; travelers: number;
-  arrivalAtHubMinute: number | null; road: { distanceKm: number | null; durationMinutes: number } | null;
+  arrivalAtHubMinute: number | null; road: { distanceKm: number | null; durationMinutes: number } | null; coachDepartMinute: number | null;
 }): AccessLegPart {
   const mode = input.way === "FLIGHT_COACH" ? "FLIGHT" : input.way === "TRAIN_COACH" ? "TRAIN" : "SLEEPER_BUS";
   if (input.rentInHaNoi && mode !== "SLEEPER_BUS") return viaHaNoiAccessLeg({ home: input.home, mode, travelers: input.travelers, onward: null });
@@ -103,6 +113,7 @@ function accessLegOf(input: {
     ...(viaHaNoi
       ? (input.road ? { haNoiToHgRoad: input.road } : {})
       : (input.road ? { roadDistanceKm: input.road.distanceKm, roadDurationMinutes: input.road.durationMinutes } : {})),
+    ...(!viaHaNoi && input.coachDepartMinute != null ? { chosenOutboundDepartMinute: input.coachDepartMinute } : {}),
   });
   if (!viaHaNoi) return accessLeg;
   return viaHaNoiAccessLeg({ home: input.home, mode, travelers: input.travelers, onward: onwardCoachOf(accessLeg), lateReturnAdvisory: accessLeg.lateReturnAdvisory ?? null });
