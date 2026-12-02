@@ -342,12 +342,13 @@ export default function TripSentenceBuilder({
                 inputMode="numeric"
                 autoComplete="off"
                 maxLength={40}
-                placeholder="Không bắt buộc, ví dụ 5.000.000 hoặc 5tr"
+                placeholder="Nhập số tiền"
                 value={budget}
                 aria-invalid={Boolean(errors.budget)}
-                aria-describedby={errors.budget ? "trip-budget-error" : undefined}
+                aria-describedby={errors.budget ? "trip-budget-hint trip-budget-error" : "trip-budget-hint"}
                 onChange={(event) => onBudgetChange?.(event.target.value)}
               />
+              <span id="trip-budget-hint" className="trip-config-budget-hint">Không bắt buộc. Ví dụ: 5.000.000 hoặc 5tr</span>
             </div>
           </div>
         </div>
