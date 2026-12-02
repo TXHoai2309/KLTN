@@ -455,6 +455,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
         category: stop.destination.category,
         startMinute: stop.arrivalMinute,
         durationMinutes: stop.visitDurationMinutes,
+        scheduleState: stop.scheduleState,
         image: stop.destination.image ? { url: stop.destination.image.url, alt: stop.destination.image.alt } : null,
         external: stop.destination.id.startsWith("ext:"),
         description: cleanTravelerDisplay(stop.destination.description) || null,

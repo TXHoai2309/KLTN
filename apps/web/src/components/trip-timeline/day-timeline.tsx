@@ -272,6 +272,7 @@ export interface DayTimelineStop {
   category?: string | null;
   startMinute: number | null;
   durationMinutes: number | null;
+  scheduleState?: "PLANNED" | "UNSCHEDULED" | "TIME_UNKNOWN";
   image?: { url: string; alt: string } | null;
   fallbackVisual?: { src: string; alt: string };
   href?: string | null;
@@ -1021,7 +1022,13 @@ export function DayTimeline({
                 >
                   <span className="dt-timeline-node my-trips-timeline-node" aria-hidden="true" />
                   <div className={`dt-visit-time${stop.startMinute === null ? " dt-visit-time--unscheduled" : ""}`}>
-                    <strong>{stop.startMinute === null ? "Chưa xếp giờ" : minuteLabel(stop.startMinute)}</strong>
+                    <strong>
+                      {stop.startMinute === null
+                        ? stop.scheduleState === "TIME_UNKNOWN" || (stop.scheduleState === undefined && stop.travelFromPrevious?.verified === false)
+                          ? "Chưa rõ giờ"
+                          : "Chưa xếp giờ"
+                        : minuteLabel(stop.startMinute)}
+                    </strong>
                     {stop.durationMinutes !== null && <span>{stop.durationMinutes} phút</span>}
                   </div>
 
@@ -1078,7 +1085,9 @@ export function DayTimeline({
                           </p>
                         ) : stop.startMinute === null ? (
                           <p className="dt-visit-unscheduled-note" role="note">
-                            Chưa xếp được giờ — điểm này vượt khung giờ ngày hoặc giờ đóng cửa (cần bớt hoặc chuyển sang ngày khác).
+                            {stop.scheduleState === "TIME_UNKNOWN" || (stop.scheduleState === undefined && stop.travelFromPrevious?.verified === false)
+                              ? "Chưa xác định được giờ — thiếu dữ liệu định tuyến cho chặng di chuyển trước đó (thử kiểm tra lại lịch)."
+                              : "Chưa xếp được giờ — điểm này vượt khung giờ ngày hoặc giờ đóng cửa (cần bớt hoặc chuyển sang ngày khác)."}
                           </p>
                         ) : null}
                       </div>

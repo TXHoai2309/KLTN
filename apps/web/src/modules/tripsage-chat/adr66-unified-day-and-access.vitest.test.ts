@@ -513,6 +513,24 @@ describe("ADR-66: unified Day 1..N, flexible late return, province routing, airp
     expect(html).not.toContain("~16:25");
   });
 
+  it("distinguishes TIME_UNKNOWN (missing routing data) from UNSCHEDULED (overtime/closed) on DayTimeline", () => {
+    const html = renderToStaticMarkup(
+      createElement(DayTimeline, {
+        day: {
+          dayIndex: 2,
+          localDate: "2026-12-06",
+          stops: [
+            { id: "s1", destinationId: "d1", order: 1, name: "Thôn Tha", startMinute: 480, durationMinutes: 120, scheduleState: "PLANNED" },
+            { id: "s2", destinationId: "d2", order: 2, name: "Hạ Thành", startMinute: null, durationMinutes: 120, scheduleState: "TIME_UNKNOWN" },
+          ],
+        },
+      }),
+    );
+    expect(html).toContain("Chưa rõ giờ");
+    expect(html).toContain("Chưa xác định được giờ — thiếu dữ liệu định tuyến cho chặng di chuyển trước đó");
+    expect(html).not.toContain("vượt khung giờ ngày hoặc giờ đóng cửa");
+  });
+
   it("preserves empty Day 1 & Day 6 transit days in proposeItinerary and emits late-flight prior-evening advice in searchFlights", async () => {
     const mockLookup: FlightLookup = vi.fn(async () => ({
       status: "RESULTS" as const,

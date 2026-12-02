@@ -5,6 +5,7 @@ import { solveSingleDayDp } from "./hybrid-optimizer/single-day-dp";
 import { buildDayTimeline } from "../tripsage-chat/tripsage-timeline";
 import { toTripProposal } from "./planner-save-adapter";
 import { validatePlannerDays } from "./planner-validator";
+import { optimizeScheduleForWeather } from "./planner-weather-preference";
 import type { PlannerCandidate } from "./planner-candidates";
 import type { PlannerResult, TravelLeg } from "./planner-contract";
 
@@ -241,5 +242,39 @@ describe("Ticket 01: per-day lunch preference across schema, scheduler, DP, time
     expect(feasible.timings[1]!.tookLunchBefore).toBe(true);
     expect(feasible.timings[1]!.arrivalMinute).toBe(760);
     expect(feasible.timings[2]!.departureMinute).toBeLessThanOrEqual(1020);
+  });
+
+  it("never lets optimizeScheduleForWeather invert day order when routes are INSUFFICIENT_DATA (TIME_UNKNOWN)", async () => {
+    const req = baseReq({ lunchAfterDestinationId: phoCoDongVan.id });
+    const missingRoutes = new Map<string, TravelLeg>([
+      [phoCoDongVan.id, { fromDestinationId: docThamMa.id, toDestinationId: phoCoDongVan.id, status: "INSUFFICIENT_DATA", reason: "UNAVAILABLE", distanceMeters: null, durationSeconds: null, provider: null }],
+      [cotCoLungCu.id, { fromDestinationId: phoCoDongVan.id, toDestinationId: cotCoLungCu.id, status: "INSUFFICIENT_DATA", reason: "UNAVAILABLE", distanceMeters: null, durationSeconds: null, provider: null }],
+    ]);
+    const baselineDays = [[docThamMa, phoCoDongVan, cotCoLungCu]];
+    const scheduled = schedulePlannerDays(req, baselineDays, missingRoutes);
+    const validated = validatePlannerDays(req, scheduled, baselineDays.flat());
+    expect(scheduled[0]!.stops[1]!.scheduleState).toBe("TIME_UNKNOWN");
+
+    let calledScheduler = 0;
+    const weatherOpt = await optimizeScheduleForWeather({
+      requirement: req,
+      baselineDays,
+      baseline: {
+        scheduled,
+        checks: validated.checks,
+        stopStatuses: validated.stopStatuses,
+        totalTravelSeconds: 0,
+      },
+      scheduleAndValidate: async (days) => {
+        calledScheduler += 1;
+        const s = schedulePlannerDays(req, days, missingRoutes);
+        const v = validatePlannerDays(req, s, days.flat());
+        return { scheduled: s, checks: v.checks, stopStatuses: v.stopStatuses, totalTravelSeconds: 0 };
+      },
+    });
+
+    expect(weatherOpt.adjusted).toBe(false);
+    expect(calledScheduler).toBe(0);
+    expect(weatherOpt.days[0]!.map(c => c.id)).toEqual([docThamMa.id, phoCoDongVan.id, cotCoLungCu.id]);
   });
 });

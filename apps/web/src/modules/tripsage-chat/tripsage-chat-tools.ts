@@ -799,6 +799,14 @@ function textExplicitlyStatesMidnight(text?: string | null): boolean {
   return /(?:\b0?0\s*(?::\s*00|h\b|gi[oờ]\b)|\bn[uử]a\s*đ[eê]m\b|\b12\s*(?:h|gi[oờ])\s*đ[eê]m\b)/iu.test(text);
 }
 
+const recordDayWindowSchema = z.object({
+  day: z.number().int().min(1).max(30),
+  startMinute: z.number().int().min(300).max(1260).nullable().optional().describe("CHỈ ghi khi người dùng nêu rõ giờ bắt đầu ngày N (300-1260). Để null nếu không nêu."),
+  endMinute: z.number().int().min(300).max(1260).nullable().optional().describe("CHỈ ghi khi người dùng nêu rõ giờ kết thúc ngày N (300-1260). Để null nếu không nêu để giữ mặc định theo nhịp độ."),
+  lunchStartMinute: z.number().int().min(540).max(960).nullable().optional().describe("CHỈ ghi khi người dùng nêu giờ ăn trưa cụ thể của ngày N (540-960). Để null nếu người dùng chỉ nêu điểm ăn trưa sau đó."),
+  lunchAfterDestinationId: z.string().trim().min(1).max(128).nullable().optional().describe("CHỈ ghi khi người dùng nêu rõ nghỉ trưa ngay sau một điểm cụ thể (mã D1..Dn, id hoặc tên điểm). Để null nếu không nêu."),
+}).strict();
+
 /**
  * ADR-66 §5: Optional fields accept `.nullable().optional()` so OpenAI Responses API `.strict()` emits `null`
  * instead of zero-filling numeric fields to `0` (which previously locked `00:00` clocks and broke `resetClocks`).
@@ -816,7 +824,7 @@ const recordInputSchema = z.object({
   dayEndMinute: tripInfoSchema.shape.dayEndMinute.unwrap().nullable().optional().describe("Giờ muộn nhất kết thúc tham quan mỗi ngày, phút trong ngày, 900-1080 (15:00-18:00). Để null nếu không đổi."),
   firstDayStartMinute: tripInfoSchema.shape.firstDayStartMinute.unwrap().nullable().optional().describe("CHỈ ghi khi người dùng muốn bắt đầu tham quan Ngày 1 sớm hoặc muộn hơn mặc định (ví dụ tới 5h sáng muốn nghỉ sáng, chiều 13h30 mới đi → 810; 14h → 840). Phút trong ngày 300-1020 (05:00-17:00). Để null nếu không đổi."),
   wayToHaGiang: tripInfoSchema.shape.wayToHaGiang.unwrap().nullable().optional().describe("Cách lên Hà Giang người dùng chọn: COACH (xe khách tới TP Hà Giang, mặc định), OWN_VEHICLE (tự đi xe từ điểm xuất phát), FLIGHT_COACH (bay ra Hà Nội + xe khách), hoặc TRAIN_COACH (tàu hỏa ra Hà Nội + xe khách). Để null nếu không đổi."),
-  dayWindows: tripInfoSchema.shape.dayWindows.unwrap().nullable().optional().describe("Khung giờ tham quan và mốc nghỉ trưa riêng của từng ngày khi người dùng nói rõ (ví dụ 'nghỉ sáng ngày 1, chiều 13h30 đi' = [{ day: 1, startMinute: 810 }], 'ngày 2 ăn trưa sau Dốc Thẩm Mã' = [{ day: 2, lunchAfterDestinationId: 'Dốc Thẩm Mã' }], 'ngày 2 ăn trưa khoảng 11h30' = [{ day: 2, lunchStartMinute: 690 }]). startMinute/endMinute: 300-1260; lunchStartMinute: 540-960; lunchAfterDestinationId nhận mã D1..Dn, id hoặc tên điểm. Gửi [] để bỏ; để null nếu không đổi."),
+  dayWindows: z.array(recordDayWindowSchema).max(30).nullable().optional().describe("Khung giờ tham quan và mốc nghỉ trưa riêng của từng ngày khi người dùng nói rõ (ví dụ 'nghỉ sáng ngày 1, chiều 13h30 đi' = [{ day: 1, startMinute: 810, endMinute: null, lunchStartMinute: null, lunchAfterDestinationId: null }], 'ngày 2 ăn trưa sau Dốc Thẩm Mã' = [{ day: 2, startMinute: null, endMinute: null, lunchStartMinute: null, lunchAfterDestinationId: 'Dốc Thẩm Mã' }]). Mọi trường con KHÔNG được người dùng nêu rõ PHẢI để null — KHÔNG tự điền startMinute/endMinute/lunchStartMinute. Gửi [] để bỏ; để null nếu không đổi."),
   departureMinute: tripInfoSchema.shape.departureMinute.unwrap().nullable().optional().describe("CHỈ ghi khi người dùng TỰ nói giờ muốn đi ngày 1 (ADR-65), phút trong ngày 0-1439 (ví dụ 'đi 5h' = 300, 'xe sáng 7h30' = 450). KHÔNG gửi 0 nếu người dùng không nói nửa đêm; luôn để null nếu người dùng không nêu giờ để hệ thống tự xếp."),
   returnDepartureMinute: tripInfoSchema.shape.returnDepartureMinute.unwrap().nullable().optional().describe("CHỈ ghi khi người dùng TỰ nói giờ muốn về (ADR-65), phút trong ngày 0-1439. KHÔNG gửi 0 nếu người dùng không nói nửa đêm; luôn để null nếu người dùng không nêu giờ để hệ thống tự xếp."),
   resetClocks: z.boolean().nullable().optional().describe("Ghi true khi người dùng muốn bỏ giờ đi/về đã chọn để hệ thống tự xếp lại (ví dụ 'xe về tối ngày 4, hệ thống tự xếp giờ'). Để null nếu không đổi."),
@@ -1190,12 +1198,13 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       if (recordedInput.returnDepartureMinute === 0 && !statesMidnight) {
         recordedInput.returnDepartureMinute = undefined;
       }
-      const nextEntries = Object.entries(recordedInput).filter(([, value]) => value !== undefined && value !== null);
+      const { dayWindows: rawDayWindows, ...recordedWithoutDayWindows } = recordedInput;
+      const nextEntries = Object.entries(recordedWithoutDayWindows).filter(([, value]) => value !== undefined && value !== null);
       const nextTripInfo: TripsageTripInfo = { ...tripInfo, ...Object.fromEntries(nextEntries) };
-      if (recordedInput.dayWindows != null && recordedInput.dayWindows.length === 0) {
+      if (rawDayWindows != null && rawDayWindows.length === 0) {
         delete nextTripInfo.dayWindows;
-      } else if (recordedInput.dayWindows != null && recordedInput.dayWindows.length > 0) {
-        const needsAnchorResolution = recordedInput.dayWindows.some(w => w.lunchAfterDestinationId !== undefined);
+      } else if (rawDayWindows != null && rawDayWindows.length > 0) {
+        const needsAnchorResolution = rawDayWindows.some(w => w.lunchAfterDestinationId != null);
         const usableForLunch = needsAnchorResolution
           ? await ensureShortCodes().catch(() => null)
           : null;
@@ -1203,32 +1212,53 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         for (const existing of tripInfo.dayWindows ?? []) {
           mergedByDay.set(existing.day, { ...existing });
         }
-        for (const item of recordedInput.dayWindows) {
-          let resolvedLunchAfter = item.lunchAfterDestinationId;
-          if (resolvedLunchAfter !== undefined) {
+        for (const item of rawDayWindows) {
+          let resolvedLunchAfter: string | undefined;
+          if (item.lunchAfterDestinationId != null) {
             if (usableForLunch) {
-              const matched = findCatalogCandidate(resolvedLunchAfter, usableForLunch);
+              const matched = findCatalogCandidate(item.lunchAfterDestinationId, usableForLunch);
               if (!matched) {
                 return {
                   ok: false as const,
                   code: "UNKNOWN_LUNCH_ANCHOR",
-                  message: `Không tìm thấy điểm đến '${resolvedLunchAfter}' trong danh mục để đặt mốc nghỉ trưa. Hãy dùng đúng mã ngắn (D1, D2…), id hoặc tên điểm có trong lịch.`,
+                  message: `Không tìm thấy điểm đến '${item.lunchAfterDestinationId}' trong danh mục để đặt mốc nghỉ trưa. Hãy dùng đúng mã ngắn (D1, D2…), id hoặc tên điểm có trong lịch.`,
                 };
               }
               resolvedLunchAfter = matched.id;
             } else {
-              resolvedLunchAfter = resolveCatalogRef(resolvedLunchAfter);
+              resolvedLunchAfter = resolveCatalogRef(item.lunchAfterDestinationId);
             }
           }
           const prev = mergedByDay.get(item.day);
-          const nextItem = {
+          const nextItem: NonNullable<TripsageTripInfo["dayWindows"]>[number] = {
             ...(prev ?? {}),
-            ...item,
+            day: item.day,
+            ...(item.startMinute != null ? { startMinute: item.startMinute } : {}),
+            ...(item.endMinute != null ? { endMinute: item.endMinute } : {}),
+            ...(item.lunchStartMinute != null ? { lunchStartMinute: item.lunchStartMinute } : {}),
             ...(resolvedLunchAfter !== undefined ? { lunchAfterDestinationId: resolvedLunchAfter } : {}),
           };
-          mergedByDay.set(item.day, nextItem);
+          if (nextItem.startMinute !== undefined && nextItem.endMinute !== undefined && nextItem.endMinute <= nextItem.startMinute) {
+            return {
+              ok: false as const,
+              code: "INVALID_DAY_WINDOW",
+              message: `Khung giờ ngày ${item.day} không hợp lệ: giờ kết thúc phải sau giờ bắt đầu.`,
+            };
+          }
+          if (
+            nextItem.startMinute !== undefined
+            || nextItem.endMinute !== undefined
+            || nextItem.lunchStartMinute !== undefined
+            || nextItem.lunchAfterDestinationId !== undefined
+          ) {
+            mergedByDay.set(item.day, nextItem);
+          }
         }
-        nextTripInfo.dayWindows = [...mergedByDay.values()].sort((a, b) => a.day - b.day);
+        if (mergedByDay.size > 0) {
+          nextTripInfo.dayWindows = [...mergedByDay.values()].sort((a, b) => a.day - b.day);
+        } else {
+          delete nextTripInfo.dayWindows;
+        }
       }
       // ADR-65 / ADR-66 §5: `resetClocks: true` ALWAYS clears traveler clocks unless the traveler explicitly
       // stated a non-zero-filled clock in this exact turn.
@@ -2766,6 +2796,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
               llmPreferredIds: new Set(pickedIds),
               requiredIds: new Set(requiredDestinationIds),
               excludedIds: durationIncreased ? new Set<string>() : new Set(shownIds.filter(id => !pickedIds.includes(id))),
+              ...(transitEmptyDays.size > 0 ? { lockedDayIndices: new Set([...transitEmptyDays].map(d => d - 1)) } : {}),
               lockedDayEndIndices: lockedDayEndIndices.size > 0 ? lockedDayEndIndices : undefined,
               journeyPreferences,
               fill: false,

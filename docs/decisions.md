@@ -1821,4 +1821,4 @@ The owner has per-destination guidance (a docx) with several good time-of-day wi
   - when the docx gives two opening times, the first stated one is used and the other is kept in the notes;
   - a once-a-year event (Khâu Vai) is CLOSED every weekday and opens only through its ONLY_OPEN lunar rule;
   - `ticketVerification` is unchanged; docx prices are written as "tham khảo".
-- Skipped: Núi Cấm (the docx section describes the An Giang mountain, not this record) and Tây Côn Lĩnh (not in the docx). Each update bumps `contentRevision`, invalidating cached travel times for these destinations.
+- A revised docx ("bản (1)") rewrote Núi Cấm for the TP. Hà Giang mountain (the first version described the An Giang one, so it had been skipped), added Tây Côn Lĩnh, and confirmed that 2026-12-02 is a Phố Cáo market day (Thìn/Tuất days, busy about 05:00–09:00). A third pass applied these three records with the same checks. Each update bumps `contentRevision`, invalidating cached travel times for these destinations.

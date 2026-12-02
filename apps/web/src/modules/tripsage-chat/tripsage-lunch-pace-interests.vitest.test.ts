@@ -211,6 +211,27 @@ describe("Ticket 04: chat tools wire per-day lunch shifting, pace, and Explore i
       { day: 1, startMinute: 810 },
       { day: 2, lunchAfterDestinationId: docThamMa.id },
     ]);
+
+    // OpenAI strict-schema null sub-fields must be stripped cleanly without overwriting sibling/unset bounds.
+    const recNullable = await tools.recordTripInfo.execute!(
+      {
+        dayWindows: [
+          {
+            day: 2,
+            startMinute: null,
+            endMinute: null,
+            lunchStartMinute: null,
+            lunchAfterDestinationId: "Phố cổ Đồng Văn",
+          },
+        ],
+      },
+      toolExecOpts("t1b"),
+    ) as { ok: boolean };
+    expect(recNullable.ok).toBe(true);
+    expect(emitted.at(-1)?.dayWindows).toEqual([
+      { day: 1, startMinute: 810 },
+      { day: 2, lunchAfterDestinationId: phoCoDongVan.id },
+    ]);
   });
 
   it("shifts Day 2 lunch right after Dốc Thẩm Mã even on an unchanged-stops edit, trims Đồng Văn gently, and stays 5/5 PASS & saveable", async () => {

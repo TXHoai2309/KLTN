@@ -194,6 +194,16 @@ export async function optimizeScheduleForWeather(input: WeatherPreferenceInput):
     return { adjusted: false, days: baselineDays, evaluated: input.baseline };
   }
 
+  const hasMissingRoutingData = (scheduled: readonly PlannerDay[], checks: readonly PlannerCheck[]) =>
+    checks.some(c => c.key === "TRAVEL_TIME" && c.status === "INSUFFICIENT_DATA")
+    || scheduled.some(day => day.stops.some(stop => stop.scheduleState === "TIME_UNKNOWN" || stop.inbound?.status === "INSUFFICIENT_DATA"));
+
+  // Never reorder stops on weather preferences when route data is missing (`TIME_UNKNOWN` / `INSUFFICIENT_DATA`):
+  // unscheduled legs carry 0 travel time and 0 weather penalty, which would accept arbitrary backtracking swaps.
+  if (hasMissingRoutingData(input.baseline.scheduled, input.baseline.checks)) {
+    return { adjusted: false, days: baselineDays, evaluated: input.baseline };
+  }
+
   const candidatesById = new Map(allCandidates.map(c => [c.id, c]));
   const forecastsById = await fetchForecastsSafely(input.requirement.startDate, allCandidates, input.forecast);
   const baselineScore = scoreScheduledDays(input.baseline.scheduled, candidatesById, forecastsById);
@@ -216,6 +226,7 @@ export async function optimizeScheduleForWeather(input: WeatherPreferenceInput):
   const baselineViolations = input.baseline.checks.filter(c => c.status === "VIOLATION").length;
   const tryCandidate = async (candidateDays: PlannerCandidate[][]) => {
     const evaluated = await input.scheduleAndValidate(candidateDays);
+    if (hasMissingRoutingData(evaluated.scheduled, evaluated.checks)) return;
     if (hasNewViolation(input.baseline.checks, evaluated.checks)) return;
     const candidateViolations = evaluated.checks.filter(c => c.status === "VIOLATION").length;
     // Never accept a lateral violating reorder (an UNSCHEDULED stop gets 0 weather penalty and would falsely "win").
@@ -259,7 +270,8 @@ export async function optimizeScheduleForWeather(input: WeatherPreferenceInput):
         const j = allowedIndices[b]!;
         if (bestDays[j]!.some(c => lockedStopIds.has(c.id)) || dayLunchPreference(input.requirement, j) !== null) continue;
         if ((bestScore.perDay[i] ?? 0) === 0 && (bestScore.perDay[j] ?? 0) === 0) continue;
-        if (!bestDays[i]!.length && !bestDays[j]!.length) continue;
+        // Never swap an empty transit/boundary day (`OUTBOUND_ONLY`/`RETURN_ONLY`) with a sightseeing day.
+        if (!bestDays[i]!.length || !bestDays[j]!.length) continue;
         swapAttempts++;
         const candidateDays = bestDays.map((d, idx) => (idx === i ? [...bestDays[j]!] : idx === j ? [...bestDays[i]!] : [...d]));
         // ADR-55: swapping whole days must keep the loop (at most 5 % longer as the crow flies).
