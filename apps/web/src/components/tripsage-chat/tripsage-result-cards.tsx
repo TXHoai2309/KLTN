@@ -199,6 +199,26 @@ function FlightsCard({ data, pins }: { data: FlightsPart; pins?: PinControl }) {
           )}
           {" · "}Cập nhật {fareTable.crawledAt}
         </p>
+        {fareTable.selectedDepartDateFloor && (
+          <p className={styles.detail}>
+            <strong>Ngày đi {dateLabel(fareTable.selectedDepartDateFloor.date)}:</strong> giá đáy tham khảo từ{" "}
+            <strong>{money(fareTable.selectedDepartDateFloor.baseFareVnd, "VND")}</strong>
+            {fareTable.selectedDepartDateFloor.airline && ` (${fareTable.selectedDepartDateFloor.airline})`}
+            {" · "}chưa gồm thuế phí
+            {fareTable.selectedDepartDateFloor.monthMinVnd != null &&
+              fareTable.selectedDepartDateFloor.monthMinVnd < fareTable.selectedDepartDateFloor.baseFareVnd && (
+                <> · thấp nhất tháng từ {money(fareTable.selectedDepartDateFloor.monthMinVnd, "VND")}</>
+              )}
+          </p>
+        )}
+        {fareTable.selectedReturnDateFloor && (
+          <p className={styles.detail}>
+            <strong>Ngày về {dateLabel(fareTable.selectedReturnDateFloor.date)}:</strong> giá đáy tham khảo từ{" "}
+            <strong>{money(fareTable.selectedReturnDateFloor.baseFareVnd, "VND")}</strong>
+            {fareTable.selectedReturnDateFloor.airline && ` (${fareTable.selectedReturnDateFloor.airline})`}
+            {" · "}chưa gồm thuế phí
+          </p>
+        )}
         {fareTable.isStale && (
           <p className={styles.detail}>
             Giá vé máy bay tham khảo có thể đã cũ (&gt; 3 ngày), hãy kiểm tra giá trực tiếp trước khi đặt.
@@ -237,8 +257,9 @@ function FlightsCard({ data, pins }: { data: FlightsPart; pins?: PinControl }) {
             </p>
             <ul className={styles.rows} aria-label="Giá sàn theo ngày chưa gồm thuế phí">
               {floors.slice(0, 10).map(item => (
-                <li key={item.dayOfMonth}>
-                  Ngày {item.dayOfMonth}: {money(item.baseFareVnd, "VND")} (chưa gồm thuế phí)
+                <li key={item.date ?? item.dayOfMonth}>
+                  {item.date ? `Ngày ${dateLabel(item.date)}` : `Ngày ${item.dayOfMonth}`}: {money(item.baseFareVnd, "VND")}
+                  {item.airline ? ` · ${item.airline}` : ""} (chưa gồm thuế phí)
                 </li>
               ))}
             </ul>
@@ -312,13 +333,14 @@ function FlightsCard({ data, pins }: { data: FlightsPart; pins?: PinControl }) {
 }
 
 function HotelRow({ hotel, nights, near, adults, pin }: { hotel: HotelsPart["hotels"][number]; nights: number; near: string; adults?: number; pin?: ReactNode }) {
-  const { name, distanceKm, room, rating, reviews, price, checkInDate, checkOutDate, phone, address, checkInOut } = hotel;
+  const { name, distanceKm, room, rating, reviews, price, checkInDate, checkOutDate, phone, address, checkInOut, googleMapsUrl, coordinatesExact } = hotel;
   const telHref = phone ? `tel:${phone.replace(/[^\d+]/gu, "")}` : null;
+  const isApproxZero = coordinatesExact === false && distanceKm !== null && distanceKm < 0.1;
   return (
     <li>
       <p><strong>{name}</strong></p>
       <p>
-        Khoảng cách: {distanceKm === null ? <span aria-label="Chưa có dữ liệu khoảng cách">—</span> : `${number.format(distanceKm)} km`}
+        Khoảng cách: {distanceKm === null ? <span aria-label="Chưa có dữ liệu khoảng cách">—</span> : isApproxZero ? "Trong khu vực" : `${number.format(distanceKm)} km`}
         {rating != null && <> · Đánh giá {number.format(rating)}/5{reviews != null ? ` (${reviews})` : ""}</>}
         {room && <> · Phòng {room}</>}
         {checkInOut && <> · {checkInOut}</>}
@@ -341,6 +363,9 @@ function HotelRow({ hotel, nights, near, adults, pin }: { hotel: HotelsPart["hot
         <p className={styles.unpriced}>Chưa có giá online</p>
       )}
       <div className={styles.links}>
+        {googleMapsUrl && (
+          <a className={styles.rowLink} href={googleMapsUrl} target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
+        )}
         <a className={styles.rowLink} href={googleHotelsUrl(name, near)} target="_blank" rel="noopener noreferrer">Google Hotels ↗</a>
         <a className={styles.rowLink} href={bookingComUrl(name, near, checkInDate, checkOutDate, adults)} target="_blank" rel="noopener noreferrer">Booking.com ↗</a>
         <a className={styles.rowLink} href={agodaUrl(name, near, checkInDate, checkOutDate, adults)} target="_blank" rel="noopener noreferrer">Agoda ↗</a>

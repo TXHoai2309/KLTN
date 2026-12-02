@@ -24,7 +24,7 @@ const labels: Record<string, string> = {
   windowHours: "Khung thời gian (giờ)",
   guestMaxMessages: "Khách vãng lai (số lượt, 0 = không giới hạn)",
   travelerMaxMessages: "Khách đã đăng ký (số lượt, 0 = không giới hạn)",
-  provider: "Nhà cung cấp bản đồ", googleMapId: "Google Map ID", enabled: "Bật kiểm soát",
+  provider: "Nhà cung cấp bản đồ", routingProvider: "Nhà cung cấp tính tuyến & km", googleMapId: "Google Map ID", enabled: "Bật kiểm soát",
   abuseProtectionAccepted: "Xác nhận bảo vệ chống lạm dụng", databaseHost: "Host database cho hỏi đáp",
   databaseName: "Tên database cho hỏi đáp", localNetworkId: "Định danh mạng local", legacySourceFilter: "Bộ lọc nguồn theo ID",
   publicSourceIds: "Danh sách ID nguồn công khai", cleanupEnabled: "Bật endpoint dọn dữ liệu hỏi đáp",
@@ -38,6 +38,11 @@ const serviceFieldLabels: Partial<Record<RuntimeService, Record<string, string>>
 const selectOptions: Record<string, readonly [string, string][]> = {
   amadeusEnvironment: [["test", "Thử nghiệm"], ["production", "Chính thức"]],
   provider: [["GOOGLE", "Google Maps"], ["STADIA", "Stadia Maps"]],
+  routingProvider: [
+    ["AUTO", "Theo nhà cung cấp bản đồ"],
+    ["STADIA", "Stadia Maps (tính đường riêng)"],
+    ["GOOGLE", "Google Maps (Routes API)"],
+  ],
 };
 const descriptions: Record<RuntimeService, Record<string, string>> = {
   APPLICATION: {
@@ -57,7 +62,8 @@ const descriptions: Record<RuntimeService, Record<string, string>> = {
     travelerMaxMessages: "Tổng số lượt dùng AI tối đa của mỗi tài khoản đã đăng nhập trong khung giờ, dùng chung trên Trợ lý AI, lập/sửa lịch và phân tích mô tả (0 = không giới hạn).",
   },
   MAPS: {
-    provider: "Dùng cùng nhà cung cấp cho bản đồ tương tác, tìm điểm xuất phát và tính tuyến mới. Tải lại trang để cập nhật bản đồ đang mở.",
+    provider: "Nhà cung cấp cho bản đồ tương tác và tìm điểm xuất phát (cũng dùng cho tính tuyến nếu mục bên dưới để Theo nhà cung cấp bản đồ). Tải lại trang để cập nhật bản đồ đang mở.",
+    routingProvider: "Chọn riêng dịch vụ tính quãng đường, thời gian di chuyển và vẽ nét tuyến. Chọn Stadia Maps để vẫn giữ bản đồ Google nhưng không phát sinh phí Google Routes (dùng khóa STADIA_MAPS_API_KEY).",
     googleMapId: "ID tài nguyên Google Maps cho giao diện bản đồ và ghim nâng cao. Khóa JavaScript và khóa máy chủ được khai báo trong env.",
   },
   QA: {

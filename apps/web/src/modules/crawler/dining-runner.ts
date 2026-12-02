@@ -5,13 +5,28 @@ import {
 } from "../transit-crawler/polite-fetcher";
 import type { CrawlerSourceAuditRow, CrawlerSourceDefinition } from "./crawler-contract";
 import {
+  DEFAULT_GEOCODE_BUDGET_PER_RUN,
+  enrichCrawledPlacesWithGeocoding,
+  isPreciseCoordinateSource,
+  type GeocodeProviders,
+} from "./crawler-geocoder";
+import type { CrawlerStore } from "./crawler-store";
+import {
   crawledDiningCatalogSchema,
+  diningItemExclusionKey,
   type CrawledDiningCatalog,
   type CrawledDiningItem,
   type CrawledDiningKind,
 } from "./dining-contract";
 import { parseDiningListicleHtml } from "./dining-parser";
-import type { HaGiangClusterId } from "./ha-giang-clusters";
+import { matchClusterInText, type HaGiangClusterId } from "./ha-giang-clusters";
+import {
+  fetchHaGiangOsmPois,
+  OSM_SOURCE_DISPLAY_URL,
+  OSM_SOURCE_KEYS,
+  osmPoisToDiningItems,
+  type OsmPoiRecord,
+} from "./osm-overpass";
 
 export type DiningSourceDefinition = {
   sourceKey: string;
@@ -104,14 +119,24 @@ export const DINING_SOURCE_DEFINITIONS: readonly DiningSourceDefinition[] = [
   },
 ] as const;
 
-export const DINING_CRAWLER_SOURCE_DEFINITIONS: readonly CrawlerSourceDefinition[] =
-  DINING_SOURCE_DEFINITIONS.map(s => ({
+export const DINING_OSM_SOURCE_DEFINITION: CrawlerSourceDefinition = {
+  sourceKey: OSM_SOURCE_KEYS.DINING,
+  kind: "DINING",
+  url: OSM_SOURCE_DISPLAY_URL,
+  label: "OpenStreetMap (Overpass) — Ẩm thực & Cà phê 10 cụm Hà Giang (GPS thật)",
+  adapter: "osm-overpass-dining",
+};
+
+export const DINING_CRAWLER_SOURCE_DEFINITIONS: readonly CrawlerSourceDefinition[] = [
+  ...DINING_SOURCE_DEFINITIONS.map(s => ({
     sourceKey: s.sourceKey,
     kind: "DINING" as const,
     url: s.url,
     label: s.label,
     adapter: "vi-dining-listicle",
-  }));
+  })),
+  DINING_OSM_SOURCE_DEFINITION,
+];
 
 export type DiningCrawlRunResult = {
   catalog: CrawledDiningCatalog;
@@ -127,6 +152,13 @@ export async function runDiningCrawl(options: {
   fetcher?: PoliteFetcher;
   disabledSourceKeys?: ReadonlySet<string>;
   previousCatalog?: CrawledDiningCatalog | null;
+  store?: CrawlerStore | null;
+  enableOsmOverpass?: boolean;
+  osmFetcher?: typeof fetch;
+  enableLiveGeocoding?: boolean;
+  geocodeProviders?: GeocodeProviders;
+  maxLiveGeocodeLookups?: number;
+  onLog?: (message: string) => void;
   onEvent?: (event: FetcherLogEvent) => void;
   onProgress?: (completed: number, total: number, detail: string) => void;
   now?: () => Date;
@@ -135,7 +167,8 @@ export async function runDiningCrawl(options: {
   const generatedAt = now().toISOString();
   const fetcher = options.fetcher ?? new PoliteFetcher({ minDelayMs: 900, timeoutMs: 15_000, onEvent: options.onEvent });
   const disabled = options.disabledSourceKeys ?? new Set<string>();
-  const totalSources = DINING_SOURCE_DEFINITIONS.length;
+  const runOsm = Boolean(options.enableOsmOverpass || options.osmFetcher);
+  const totalSources = DINING_SOURCE_DEFINITIONS.length + (runOsm ? 1 : 0);
   let completedSources = 0;
   const tick = (detail: string) => {
     completedSources += 1;
@@ -183,6 +216,9 @@ export async function runDiningCrawl(options: {
       itemsByKey.set(item.itemKey, item);
       return;
     }
+    const existingPrecise = isPreciseCoordinateSource(existing.coordinateSource);
+    const incomingPrecise = isPreciseCoordinateSource(item.coordinateSource);
+    const coordHolder = existingPrecise ? existing : incomingPrecise ? item : existing;
     itemsByKey.set(item.itemKey, {
       ...existing,
       address: existing.address ?? item.address,
@@ -191,6 +227,11 @@ export async function runDiningCrawl(options: {
       minVndPerMeal: existing.minVndPerMeal ?? item.minVndPerMeal,
       maxVndPerMeal: existing.maxVndPerMeal ?? item.maxVndPerMeal,
       specialties: [...new Set([...existing.specialties, ...item.specialties])].slice(0, 6),
+      latitude: coordHolder.latitude,
+      longitude: coordHolder.longitude,
+      coordinateSource: coordHolder.coordinateSource ?? existing.coordinateSource ?? "CLUSTER_FALLBACK",
+      geocodedAt: coordHolder.geocodedAt ?? existing.geocodedAt ?? null,
+      googleMapsUrl: existing.googleMapsUrl ?? item.googleMapsUrl ?? null,
     });
   };
 
@@ -234,7 +275,24 @@ export async function runDiningCrawl(options: {
 
     const prev = prevBySource.get(source.sourceKey) ?? [];
     if (prev.length > 0) {
-      prev.forEach(mergeItem);
+      prev.forEach(oldItem => {
+        // Re-verify cluster from explicit address/name when carrying forward so legacy misassignments self-heal.
+        const healed = !isPreciseCoordinateSource(oldItem.coordinateSource)
+          ? matchClusterInText(`${oldItem.name} ${oldItem.address ?? ""}`)
+          : null;
+        if (healed && healed.clusterId !== oldItem.clusterId) {
+          mergeItem({
+            ...oldItem,
+            itemKey: diningItemExclusionKey(healed.clusterId, oldItem.name),
+            clusterId: healed.clusterId,
+            clusterName: healed.clusterName,
+            latitude: healed.latitude,
+            longitude: healed.longitude,
+          });
+        } else {
+          mergeItem(oldItem);
+        }
+      });
       carriedForwardSources += 1;
     }
     audit.push({
@@ -256,21 +314,132 @@ export async function runDiningCrawl(options: {
     tick(`${source.label}: ${prev.length > 0 ? "giữ bản trước" : isBlocked ? "bị chặn" : "lỗi"}`);
   });
 
-  const items = [...itemsByKey.values()].sort((a, b) =>
-    a.clusterId.localeCompare(b.clusterId) || a.name.localeCompare(b.name, "vi"),
-  );
+  let osmPois: OsmPoiRecord[] = [];
+  if (runOsm) {
+    if (disabled.has(OSM_SOURCE_KEYS.DINING)) {
+      audit.push({
+        sourceKey: OSM_SOURCE_KEYS.DINING,
+        kind: "DINING",
+        url: OSM_SOURCE_DISPLAY_URL,
+        label: DINING_OSM_SOURCE_DEFINITION.label,
+        adapter: DINING_OSM_SOURCE_DEFINITION.adapter,
+        status: "DISABLED",
+        httpStatus: null,
+        fetchedAt: generatedAt,
+        contentHash: null,
+        extractedCount: 0,
+        carriedForward: false,
+        detail: "Nguồn bị tắt bởi Admin (không giữ dữ liệu cũ).",
+      });
+      tick(`Bỏ qua nguồn đang tắt: ${DINING_OSM_SOURCE_DEFINITION.label}`);
+    } else {
+      const osmOutcome = await fetchHaGiangOsmPois({
+        fetcher: options.osmFetcher,
+        now,
+        onLog: options.onLog,
+      });
+      if (osmOutcome.status === "OK") {
+        osmPois = osmOutcome.pois.filter(p => p.category === "DINING");
+        const osmDining = osmPoisToDiningItems(osmPois, osmOutcome.fetchedAt);
+        osmDining.forEach(mergeItem);
+        sourcesOk += 1;
+        audit.push({
+          sourceKey: OSM_SOURCE_KEYS.DINING,
+          kind: "DINING",
+          url: OSM_SOURCE_DISPLAY_URL,
+          label: DINING_OSM_SOURCE_DEFINITION.label,
+          adapter: DINING_OSM_SOURCE_DEFINITION.adapter,
+          status: "OK",
+          httpStatus: osmOutcome.httpStatus,
+          fetchedAt: osmOutcome.fetchedAt,
+          contentHash: osmOutcome.contentHash,
+          extractedCount: osmDining.length,
+          carriedForward: false,
+          detail: `Trích xuất ${osmDining.length} quán ăn / cà phê có GPS từ OpenStreetMap`,
+        });
+        tick(`OpenStreetMap: ${osmDining.length} quán ăn/cà phê`);
+      } else {
+        sourcesError += 1;
+        const prevOsm = prevBySource.get(OSM_SOURCE_KEYS.DINING) ?? [];
+        if (prevOsm.length > 0) {
+          prevOsm.forEach(mergeItem);
+          carriedForwardSources += 1;
+        }
+        audit.push({
+          sourceKey: OSM_SOURCE_KEYS.DINING,
+          kind: "DINING",
+          url: OSM_SOURCE_DISPLAY_URL,
+          label: DINING_OSM_SOURCE_DEFINITION.label,
+          adapter: DINING_OSM_SOURCE_DEFINITION.adapter,
+          status: prevOsm.length > 0 ? "CARRIED_FORWARD" : "ERROR",
+          httpStatus: osmOutcome.httpStatus,
+          fetchedAt: osmOutcome.fetchedAt,
+          contentHash: null,
+          extractedCount: prevOsm.length,
+          carriedForward: prevOsm.length > 0,
+          detail: osmOutcome.detail.slice(0, 320),
+        });
+        tick(`OpenStreetMap: ${prevOsm.length > 0 ? "giữ bản trước" : "lỗi"}`);
+      }
+    }
+  }
+
+  const sortedItems = [...itemsByKey.values()]
+    .sort((a, b) => a.clusterId.localeCompare(b.clusterId) || a.name.localeCompare(b.name, "vi"))
+    .slice(0, 550);
+
+  const enriched = await enrichCrawledPlacesWithGeocoding({
+    items: sortedItems,
+    previousItems: options.previousCatalog?.items,
+    osmPois,
+    store: options.store,
+    providers: options.geocodeProviders,
+    maxLiveLookups: options.maxLiveGeocodeLookups ?? DEFAULT_GEOCODE_BUDGET_PER_RUN,
+    disableLiveGeocoding: !options.enableLiveGeocoding && !options.geocodeProviders,
+    now,
+    onLog: options.onLog,
+  });
+
+  // Drop cross-cluster duplicate ghost records where the exact same venue name exists in another cluster
+  // with precise geocoded coordinates while this duplicate only fell back to a listicle's defaultClusterId.
+  const preciseByFoldedName = new Map<string, string>();
+  for (const item of enriched.items) {
+    if (!isPreciseCoordinateSource(item.coordinateSource)) continue;
+    const norm = item.name
+      .normalize("NFKD")
+      .replace(/[\p{M}\p{Cf}]/gu, "")
+      .replace(/đ/giu, "d")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/gu, " ")
+      .trim();
+    if (norm.length >= 8 && !preciseByFoldedName.has(norm)) {
+      preciseByFoldedName.set(norm, item.clusterId);
+    }
+  }
+  const dedupedCrossCluster = enriched.items.filter(item => {
+    if (isPreciseCoordinateSource(item.coordinateSource)) return true;
+    const norm = item.name
+      .normalize("NFKD")
+      .replace(/[\p{M}\p{Cf}]/gu, "")
+      .replace(/đ/giu, "d")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/gu, " ")
+      .trim();
+    const authoritativeCluster = preciseByFoldedName.get(norm);
+    return !authoritativeCluster || authoritativeCluster === item.clusterId;
+  });
 
   const catalog = crawledDiningCatalogSchema.parse({
     schemaVersion: 1,
     generatedAt,
-    items,
+    items: dedupedCrossCluster,
     sources: audit,
   });
 
   return {
     catalog,
     sourceAudit: audit,
-    sourcesTotal: activeSources.length,
+    sourcesTotal: activeSources.length + (runOsm && !disabled.has(OSM_SOURCE_KEYS.DINING) ? 1 : 0),
     sourcesOk,
     sourcesBlocked,
     sourcesError,

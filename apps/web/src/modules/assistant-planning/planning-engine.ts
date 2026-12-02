@@ -5,7 +5,7 @@ import type { TripRequirementInput } from "../trip-requirement/trip-requirement-
 import { assertTripRequirementClear } from "../trip-requirement/trip-clarification-server";
 import type { PlannerCandidate } from "../trip-planner/planner-candidates";
 import { plannerRoutePairs, schedulePlannerDays, visitDuration, openingFor, MAX_STOPS_PER_DAY } from "../trip-planner/planner-engine";
-import { resolvePlannerRoutes, type RouteProvider } from "../trip-planner/planner-routes";
+import { memoizeRouteProvider, resolvePlannerRoutes, type RouteProvider } from "../trip-planner/planner-routes";
 import { validatePlannerDays } from "../trip-planner/planner-validator";
 import { plannerResultSchema, type PlannerResult, type TravelLeg } from "../trip-planner/planner-contract";
 import { arrangeOvernightAreas, unmetOvernightAreas, type UnmetOvernight } from "./planning-trip-structure";
@@ -52,6 +52,7 @@ export function assertPlanningSelection(raw: unknown, needs: PlanningNeeds, cand
 }
 
 export async function scheduleSelection(needs: PlanningNeeds, selection: PlanningSelection, candidates: readonly PlannerCandidate[], routes: RouteProvider, now: Date, scope?: { current: PlannerResult; affectedDays: readonly number[] }, forecast?: ForecastOptions, options?: { allowBoundaryRepartition?: boolean; journeyPreferences?: JourneyBalancePreferences }): Promise<PlannerResult> {
+  const cachedRoutes = memoizeRouteProvider(routes);
   const requirement = assertTripRequirementClear(needs.requirement, now);
   const selected = assertPlanningSelection(selection, needs, candidates, now);
   const allowedDayIndices = scope ? scope.affectedDays.map(d => d - 1) : undefined;
@@ -60,7 +61,7 @@ export async function scheduleSelection(needs: PlanningNeeds, selection: Plannin
   if (requirement.journey) {
     // A scoped edit retains requested day membership. Whole-brief generation may
     // try the bounded boundary-day partitions, through the same form scheduler.
-    const journey = await planJourney(requirement, selected, routes, 10_000, allowBoundaryRepartition, undefined, false, journeyPreferences);
+    const journey = await planJourney(requirement, selected, cachedRoutes, 10_000, allowBoundaryRepartition, undefined, false, journeyPreferences);
     let { checks, stopStatuses } = validatePlannerDays(requirement, journey.days, selected.flat(), journey.travelOnlyDays);
     const travel = checks.find(check => check.key === "TRAVEL_TIME")!;
     if (journey.check.status === "VIOLATION" || travel.status === "PASS") travel.status = journey.check.status;
@@ -73,7 +74,7 @@ export async function scheduleSelection(needs: PlanningNeeds, selection: Plannin
       requirement,
       baselineJourney: journey,
       selectedByDay: selected,
-      provider: routes,
+      provider: cachedRoutes,
       timeoutMs: 10_000,
       allowBoundaryRepartition,
       forecast,
@@ -115,7 +116,7 @@ export async function scheduleSelection(needs: PlanningNeeds, selection: Plannin
     const first = stops[0];
     if (first && !pairs.some(pair => pair.to.id === first.id) && scope.current.days[i]?.stops[0]?.inbound) scheduleDays.add(i + 1);
   }
-  for (const [id, leg] of await resolvePlannerRoutes(requests, routes, 10_000)) evidence.set(id, leg);
+  for (const [id, leg] of await resolvePlannerRoutes(requests, cachedRoutes, 10_000)) evidence.set(id, leg);
   const legCache = new Map<string, TravelLeg>();
   for (const leg of evidence.values()) legCache.set(`${leg.fromDestinationId}->${leg.toDestinationId}`, leg);
   const scheduled = schedulePlannerDays(requirement, selected.map((stops, i) => scheduleDays.has(i + 1) ? stops : []), evidence);
@@ -132,7 +133,7 @@ export async function scheduleSelection(needs: PlanningNeeds, selection: Plannin
       const candPairs = plannerRoutePairs(candidateDays, requirement.transport);
       const missingPairs = candPairs.filter(p => !legCache.has(`${p.from.id}->${p.to.id}`));
       if (missingPairs.length) {
-        for (const leg of (await resolvePlannerRoutes(missingPairs, routes, 10_000)).values()) {
+        for (const leg of (await resolvePlannerRoutes(missingPairs, cachedRoutes, 10_000)).values()) {
           legCache.set(`${leg.fromDestinationId}->${leg.toDestinationId}`, leg);
         }
       }

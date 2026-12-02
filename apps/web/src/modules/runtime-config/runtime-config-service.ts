@@ -29,7 +29,11 @@ function envDefaults(service: RuntimeService): Record<string, SettingValue | und
     tripAssistantAgentEnabled: process.env.TRIP_ASSISTANT_AGENT !== "off",
   };
   if (service === "AI_LIMITS") return { ...DEFAULT_AI_LIMITS_SETTINGS };
-  if (service === "MAPS") return { provider: mapsProviderFromEnv(), googleMapId: process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID?.trim() ?? "" };
+  if (service === "MAPS") return {
+    provider: mapsProviderFromEnv(),
+    routingProvider: "AUTO",
+    googleMapId: process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID?.trim() ?? "",
+  };
   if (service === "QA") {
     const scope = runtimeScope();
     return {

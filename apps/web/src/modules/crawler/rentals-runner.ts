@@ -4,7 +4,21 @@ import {
   type FetcherLogEvent,
 } from "../transit-crawler/polite-fetcher";
 import type { CrawlerSourceAuditRow, CrawlerSourceDefinition } from "./crawler-contract";
+import {
+  DEFAULT_GEOCODE_BUDGET_PER_RUN,
+  enrichCrawledPlacesWithGeocoding,
+  isPreciseCoordinateSource,
+  type GeocodeProviders,
+} from "./crawler-geocoder";
+import type { CrawlerStore } from "./crawler-store";
 import type { HaGiangClusterId } from "./ha-giang-clusters";
+import {
+  fetchHaGiangOsmPois,
+  OSM_SOURCE_DISPLAY_URL,
+  OSM_SOURCE_KEYS,
+  osmPoisToRentalItems,
+  type OsmPoiRecord,
+} from "./osm-overpass";
 import {
   crawledRentalsCatalogSchema,
   type CrawledRentalItem,
@@ -38,14 +52,24 @@ export const RENTAL_SOURCE_DEFINITIONS: readonly RentalSourceDefinition[] = [
   },
 ];
 
-export const RENTALS_CRAWLER_SOURCE_DEFINITIONS: readonly CrawlerSourceDefinition[] =
-  RENTAL_SOURCE_DEFINITIONS.map(s => ({
+export const RENTALS_OSM_SOURCE_DEFINITION: CrawlerSourceDefinition = {
+  sourceKey: OSM_SOURCE_KEYS.RENTALS,
+  kind: "RENTALS",
+  url: OSM_SOURCE_DISPLAY_URL,
+  label: "OpenStreetMap (Overpass) — Thuê xe máy & Ô tô Hà Giang (GPS thật)",
+  adapter: "osm-overpass-rentals",
+};
+
+export const RENTALS_CRAWLER_SOURCE_DEFINITIONS: readonly CrawlerSourceDefinition[] = [
+  ...RENTAL_SOURCE_DEFINITIONS.map(s => ({
     sourceKey: s.sourceKey,
     kind: "RENTALS" as const,
     url: s.url,
     label: s.label,
     adapter: "vi-rentals-listicle",
-  }));
+  })),
+  RENTALS_OSM_SOURCE_DEFINITION,
+];
 
 export type RentalsCrawlRunResult = {
   catalog: CrawledRentalsCatalog;
@@ -62,6 +86,13 @@ export async function runRentalsCrawl(options: {
   fetcher?: PoliteFetcher;
   disabledSourceKeys?: ReadonlySet<string>;
   previousCatalog?: CrawledRentalsCatalog | null;
+  store?: CrawlerStore | null;
+  enableOsmOverpass?: boolean;
+  osmFetcher?: typeof fetch;
+  enableLiveGeocoding?: boolean;
+  geocodeProviders?: GeocodeProviders;
+  maxLiveGeocodeLookups?: number;
+  onLog?: (message: string) => void;
   onEvent?: (event: FetcherLogEvent) => void;
   onProgress?: (completed: number, total: number, detail: string) => void;
   now?: () => Date;
@@ -70,7 +101,8 @@ export async function runRentalsCrawl(options: {
   const generatedAt = now().toISOString();
   const fetcher = options.fetcher ?? new PoliteFetcher({ minDelayMs: 900, timeoutMs: 15_000, onEvent: options.onEvent });
   const disabled = options.disabledSourceKeys ?? new Set<string>();
-  const totalSources = RENTAL_SOURCE_DEFINITIONS.length;
+  const runOsm = Boolean(options.enableOsmOverpass || options.osmFetcher);
+  const totalSources = RENTAL_SOURCE_DEFINITIONS.length + (runOsm ? 1 : 0);
   let completedSources = 0;
   const tick = (detail: string) => {
     completedSources += 1;
@@ -118,6 +150,9 @@ export async function runRentalsCrawl(options: {
       itemsByKey.set(item.itemKey, item);
       return;
     }
+    const existingPrecise = isPreciseCoordinateSource(existing.coordinateSource);
+    const incomingPrecise = isPreciseCoordinateSource(item.coordinateSource);
+    const coordHolder = existingPrecise ? existing : incomingPrecise ? item : existing;
     itemsByKey.set(item.itemKey, {
       ...existing,
       address: existing.address ?? item.address,
@@ -128,6 +163,11 @@ export async function runRentalsCrawl(options: {
       vehicleModels: [...new Set([...existing.vehicleModels, ...item.vehicleModels])].slice(0, 6),
       earlyRestFree: existing.earlyRestFree || item.earlyRestFree,
       busStationDelivery: existing.busStationDelivery || item.busStationDelivery,
+      latitude: coordHolder.latitude,
+      longitude: coordHolder.longitude,
+      coordinateSource: coordHolder.coordinateSource ?? existing.coordinateSource ?? "CLUSTER_FALLBACK",
+      geocodedAt: coordHolder.geocodedAt ?? existing.geocodedAt ?? null,
+      googleMapsUrl: existing.googleMapsUrl ?? item.googleMapsUrl ?? null,
     });
   };
 
@@ -193,14 +233,96 @@ export async function runRentalsCrawl(options: {
     tick(`${source.label}: ${prev.length > 0 ? "giữ bản trước" : isBlocked ? "bị chặn" : "lỗi"}`);
   });
 
-  const items = [...itemsByKey.values()].sort((a, b) =>
-    a.clusterId.localeCompare(b.clusterId) || a.name.localeCompare(b.name, "vi"),
-  );
+  let osmPois: OsmPoiRecord[] = [];
+  if (runOsm) {
+    if (disabled.has(OSM_SOURCE_KEYS.RENTALS)) {
+      audit.push({
+        sourceKey: OSM_SOURCE_KEYS.RENTALS,
+        kind: "RENTALS",
+        url: OSM_SOURCE_DISPLAY_URL,
+        label: RENTALS_OSM_SOURCE_DEFINITION.label,
+        adapter: RENTALS_OSM_SOURCE_DEFINITION.adapter,
+        status: "DISABLED",
+        httpStatus: null,
+        fetchedAt: generatedAt,
+        contentHash: null,
+        extractedCount: 0,
+        carriedForward: false,
+        detail: "Nguồn bị tắt bởi Admin (không giữ dữ liệu cũ).",
+      });
+      tick(`Bỏ qua nguồn đang tắt: ${RENTALS_OSM_SOURCE_DEFINITION.label}`);
+    } else {
+      const osmOutcome = await fetchHaGiangOsmPois({
+        fetcher: options.osmFetcher,
+        now,
+        onLog: options.onLog,
+      });
+      if (osmOutcome.status === "OK") {
+        osmPois = osmOutcome.pois.filter(p => p.category === "RENTALS");
+        const osmRentals = osmPoisToRentalItems(osmPois, osmOutcome.fetchedAt);
+        osmRentals.forEach(mergeItem);
+        sourcesOk += 1;
+        audit.push({
+          sourceKey: OSM_SOURCE_KEYS.RENTALS,
+          kind: "RENTALS",
+          url: OSM_SOURCE_DISPLAY_URL,
+          label: RENTALS_OSM_SOURCE_DEFINITION.label,
+          adapter: RENTALS_OSM_SOURCE_DEFINITION.adapter,
+          status: "OK",
+          httpStatus: osmOutcome.httpStatus,
+          fetchedAt: osmOutcome.fetchedAt,
+          contentHash: osmOutcome.contentHash,
+          extractedCount: osmRentals.length,
+          carriedForward: false,
+          detail: `Trích xuất ${osmRentals.length} cơ sở thuê xe có GPS từ OpenStreetMap`,
+        });
+        tick(`OpenStreetMap: ${osmRentals.length} cơ sở thuê xe`);
+      } else {
+        sourcesError += 1;
+        const prevOsm = prevBySource.get(OSM_SOURCE_KEYS.RENTALS) ?? [];
+        if (prevOsm.length > 0) {
+          prevOsm.forEach(mergeItem);
+          carriedForwardSources += 1;
+        }
+        audit.push({
+          sourceKey: OSM_SOURCE_KEYS.RENTALS,
+          kind: "RENTALS",
+          url: OSM_SOURCE_DISPLAY_URL,
+          label: RENTALS_OSM_SOURCE_DEFINITION.label,
+          adapter: RENTALS_OSM_SOURCE_DEFINITION.adapter,
+          status: prevOsm.length > 0 ? "CARRIED_FORWARD" : "ERROR",
+          httpStatus: osmOutcome.httpStatus,
+          fetchedAt: osmOutcome.fetchedAt,
+          contentHash: null,
+          extractedCount: prevOsm.length,
+          carriedForward: prevOsm.length > 0,
+          detail: osmOutcome.detail.slice(0, 320),
+        });
+        tick(`OpenStreetMap: ${prevOsm.length > 0 ? "giữ bản trước" : "lỗi"}`);
+      }
+    }
+  }
+
+  const sortedItems = [...itemsByKey.values()]
+    .sort((a, b) => a.clusterId.localeCompare(b.clusterId) || a.name.localeCompare(b.name, "vi"))
+    .slice(0, 180);
+
+  const enriched = await enrichCrawledPlacesWithGeocoding({
+    items: sortedItems,
+    previousItems: options.previousCatalog?.items,
+    osmPois,
+    store: options.store,
+    providers: options.geocodeProviders,
+    maxLiveLookups: options.maxLiveGeocodeLookups ?? DEFAULT_GEOCODE_BUDGET_PER_RUN,
+    disableLiveGeocoding: !options.enableLiveGeocoding && !options.geocodeProviders,
+    now,
+    onLog: options.onLog,
+  });
 
   const catalog = crawledRentalsCatalogSchema.parse({
     schemaVersion: 1,
     generatedAt,
-    items,
+    items: enriched.items,
     sources: audit,
   });
 
@@ -208,7 +330,7 @@ export async function runRentalsCrawl(options: {
     catalog,
     itemCount: catalog.items.length,
     sourceAudit: audit,
-    sourcesTotal: activeSources.length,
+    sourcesTotal: activeSources.length + (runOsm && !disabled.has(OSM_SOURCE_KEYS.RENTALS) ? 1 : 0),
     sourcesOk,
     sourcesBlocked,
     sourcesError,

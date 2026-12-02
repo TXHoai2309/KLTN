@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-02T09:05:27.093Z",
+  "generatedAt": "2026-12-02T11:29:15.906Z",
   "corridors": [
     {
       "itemKey": "flights:SGN-HAN",
@@ -55,12 +55,12 @@
       "calendarDailyFloors": [
         {
           "dayOfMonth": 1,
-          "baseFareVnd": 868000,
+          "baseFareVnd": 1008000,
           "taxesIncluded": false
         },
         {
           "dayOfMonth": 2,
-          "baseFareVnd": 868000,
+          "baseFareVnd": 1008000,
           "taxesIncluded": false
         },
         {
@@ -165,12 +165,12 @@
         },
         {
           "dayOfMonth": 23,
-          "baseFareVnd": 1290000,
+          "baseFareVnd": 1358000,
           "taxesIncluded": false
         },
         {
           "dayOfMonth": 24,
-          "baseFareVnd": 1358000,
+          "baseFareVnd": 1518000,
           "taxesIncluded": false
         },
         {
@@ -209,12 +209,175 @@
           "taxesIncluded": false
         }
       ],
+      "monthlyCalendars": [
+        {
+          "yearMonth": "2027-01",
+          "days": [
+            {
+              "date": "2027-01-01",
+              "baseFareVnd": 1008000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-02",
+              "baseFareVnd": 1008000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-03",
+              "baseFareVnd": 1008000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-04",
+              "baseFareVnd": 868000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-05",
+              "baseFareVnd": 748000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-06",
+              "baseFareVnd": 748000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-07",
+              "baseFareVnd": 1010000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-08",
+              "baseFareVnd": 1130000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-09",
+              "baseFareVnd": 890000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-10",
+              "baseFareVnd": 890000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-11",
+              "baseFareVnd": 748000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-12",
+              "baseFareVnd": 748000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-13",
+              "baseFareVnd": 748000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-14",
+              "baseFareVnd": 748000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-15",
+              "baseFareVnd": 748000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-16",
+              "baseFareVnd": 748000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-17",
+              "baseFareVnd": 748000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-18",
+              "baseFareVnd": 748000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-19",
+              "baseFareVnd": 748000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-20",
+              "baseFareVnd": 868000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-21",
+              "baseFareVnd": 1008000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-22",
+              "baseFareVnd": 1290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-23",
+              "baseFareVnd": 1358000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-24",
+              "baseFareVnd": 1518000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-25",
+              "baseFareVnd": 1518000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-26",
+              "baseFareVnd": 1790000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-27",
+              "baseFareVnd": 2108000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-28",
+              "baseFareVnd": 2300000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-29",
+              "baseFareVnd": 2550000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-30",
+              "baseFareVnd": 2780000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-31",
+              "baseFareVnd": 2780000,
+              "taxesIncluded": false
+            }
+          ],
+          "fetchedAt": "2026-12-02T11:29:15.906Z"
+        }
+      ],
       "calendarNote": "Giá sàn theo ngày trong tháng chưa gồm thuế phí — chỉ dùng tham khảo, không cộng vào ngân sách.",
       "lowestAllInOneWayVnd": 1222600,
       "lowestAllInRoundTripVnd": 2445200,
       "sourceKey": "flights-bestprice-sgn",
       "sourceUrl": "https://www.bestprice.vn/ve-may-bay/ho-chi-minh-di-ha-noi",
-      "fetchedAt": "2026-12-02T09:05:27.093Z"
+      "fetchedAt": "2026-12-02T11:29:15.906Z"
     },
     {
       "itemKey": "flights:DAD-HAN",
@@ -403,7 +566,7 @@
         },
         {
           "dayOfMonth": 29,
-          "baseFareVnd": 290000,
+          "baseFareVnd": 369000,
           "taxesIncluded": false
         },
         {
@@ -417,12 +580,175 @@
           "taxesIncluded": false
         }
       ],
+      "monthlyCalendars": [
+        {
+          "yearMonth": "2027-01",
+          "days": [
+            {
+              "date": "2027-01-01",
+              "baseFareVnd": 490000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-02",
+              "baseFareVnd": 610000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-03",
+              "baseFareVnd": 740000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-04",
+              "baseFareVnd": 610000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-05",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-06",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-07",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-08",
+              "baseFareVnd": 369000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-09",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-10",
+              "baseFareVnd": 490000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-11",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-12",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-13",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-14",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-15",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-16",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-17",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-18",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-19",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-20",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-21",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-22",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-23",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-24",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-25",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-26",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-27",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-28",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-29",
+              "baseFareVnd": 369000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-30",
+              "baseFareVnd": 588000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-31",
+              "baseFareVnd": 490000,
+              "taxesIncluded": false
+            }
+          ],
+          "fetchedAt": "2026-12-02T11:29:15.906Z"
+        }
+      ],
       "calendarNote": "Giá sàn theo ngày trong tháng chưa gồm thuế phí — chỉ dùng tham khảo, không cộng vào ngân sách.",
       "lowestAllInOneWayVnd": 1222600,
       "lowestAllInRoundTripVnd": 2445200,
       "sourceKey": "flights-bestprice-dad",
       "sourceUrl": "https://www.bestprice.vn/ve-may-bay/da-nang-di-ha-noi",
-      "fetchedAt": "2026-12-02T09:05:27.093Z"
+      "fetchedAt": "2026-12-02T11:29:15.906Z"
     },
     {
       "itemKey": "flights:VII-HAN",
@@ -601,12 +927,175 @@
           "taxesIncluded": false
         }
       ],
+      "monthlyCalendars": [
+        {
+          "yearMonth": "2027-01",
+          "days": [
+            {
+              "date": "2027-01-01",
+              "baseFareVnd": 799000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-02",
+              "baseFareVnd": 799000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-03",
+              "baseFareVnd": 799000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-04",
+              "baseFareVnd": 799000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-05",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-06",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-07",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-08",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-09",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-10",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-11",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-12",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-13",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-14",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-15",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-16",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-17",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-18",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-19",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-20",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-21",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-22",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-23",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-24",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-25",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-26",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-27",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-28",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-29",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-30",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-31",
+              "baseFareVnd": 539000,
+              "taxesIncluded": false
+            }
+          ],
+          "fetchedAt": "2026-12-02T11:29:15.906Z"
+        }
+      ],
       "calendarNote": "Giá sàn theo ngày trong tháng chưa gồm thuế phí — chỉ dùng tham khảo, không cộng vào ngân sách.",
       "lowestAllInOneWayVnd": 1117000,
       "lowestAllInRoundTripVnd": 2234000,
       "sourceKey": "flights-bestprice-vii",
       "sourceUrl": "https://www.bestprice.vn/ve-may-bay/vinh-di-ha-noi",
-      "fetchedAt": "2026-12-02T09:05:27.093Z"
+      "fetchedAt": "2026-12-02T11:29:15.906Z"
     },
     {
       "itemKey": "flights:HUI-HAN",
@@ -660,141 +1149,34 @@
           "dayOfMonth": 4,
           "baseFareVnd": 1250000,
           "taxesIncluded": false
-        },
+        }
+      ],
+      "monthlyCalendars": [
         {
-          "dayOfMonth": 5,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 6,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 7,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 8,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 9,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 10,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 11,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 12,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 13,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 14,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 15,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 16,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 17,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 18,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 19,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 20,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 21,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 22,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 23,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 24,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 25,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 26,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 27,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 28,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 29,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 30,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
-        },
-        {
-          "dayOfMonth": 31,
-          "baseFareVnd": 290000,
-          "taxesIncluded": false
+          "yearMonth": "2027-01",
+          "days": [
+            {
+              "date": "2027-01-01",
+              "baseFareVnd": 1250000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-02",
+              "baseFareVnd": 1250000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-03",
+              "baseFareVnd": 1250000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-04",
+              "baseFareVnd": 1250000,
+              "taxesIncluded": false
+            }
+          ],
+          "fetchedAt": "2026-12-02T11:29:15.906Z"
         }
       ],
       "calendarNote": "Giá sàn theo ngày trong tháng chưa gồm thuế phí — chỉ dùng tham khảo, không cộng vào ngân sách.",
@@ -802,7 +1184,7 @@
       "lowestAllInRoundTripVnd": 2427000,
       "sourceKey": "flights-bestprice-hui",
       "sourceUrl": "https://www.bestprice.vn/ve-may-bay/hue-di-ha-noi",
-      "fetchedAt": "2026-12-02T09:05:27.093Z"
+      "fetchedAt": "2026-12-02T11:29:15.906Z"
     },
     {
       "itemKey": "flights:CXR-HAN",
@@ -844,22 +1226,22 @@
         },
         {
           "dayOfMonth": 2,
-          "baseFareVnd": 1198000,
+          "baseFareVnd": 1358000,
           "taxesIncluded": false
         },
         {
           "dayOfMonth": 3,
-          "baseFareVnd": 1518000,
+          "baseFareVnd": 1610000,
           "taxesIncluded": false
         },
         {
           "dayOfMonth": 4,
-          "baseFareVnd": 1518000,
+          "baseFareVnd": 1440000,
           "taxesIncluded": false
         },
         {
           "dayOfMonth": 5,
-          "baseFareVnd": 690000,
+          "baseFareVnd": 490000,
           "taxesIncluded": false
         },
         {
@@ -899,7 +1281,7 @@
         },
         {
           "dayOfMonth": 13,
-          "baseFareVnd": 368000,
+          "baseFareVnd": 490000,
           "taxesIncluded": false
         },
         {
@@ -954,7 +1336,7 @@
         },
         {
           "dayOfMonth": 24,
-          "baseFareVnd": 368000,
+          "baseFareVnd": 490000,
           "taxesIncluded": false
         },
         {
@@ -993,12 +1375,175 @@
           "taxesIncluded": false
         }
       ],
+      "monthlyCalendars": [
+        {
+          "yearMonth": "2027-01",
+          "days": [
+            {
+              "date": "2027-01-01",
+              "baseFareVnd": 1008000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-02",
+              "baseFareVnd": 1358000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-03",
+              "baseFareVnd": 1610000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-04",
+              "baseFareVnd": 1440000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-05",
+              "baseFareVnd": 490000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-06",
+              "baseFareVnd": 368000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-07",
+              "baseFareVnd": 368000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-08",
+              "baseFareVnd": 490000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-09",
+              "baseFareVnd": 490000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-10",
+              "baseFareVnd": 490000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-11",
+              "baseFareVnd": 490000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-12",
+              "baseFareVnd": 368000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-13",
+              "baseFareVnd": 490000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-14",
+              "baseFareVnd": 368000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-15",
+              "baseFareVnd": 368000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-16",
+              "baseFareVnd": 368000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-17",
+              "baseFareVnd": 490000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-18",
+              "baseFareVnd": 368000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-19",
+              "baseFareVnd": 490000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-20",
+              "baseFareVnd": 368000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-21",
+              "baseFareVnd": 368000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-22",
+              "baseFareVnd": 368000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-23",
+              "baseFareVnd": 368000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-24",
+              "baseFareVnd": 490000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-25",
+              "baseFareVnd": 490000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-26",
+              "baseFareVnd": 890000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-27",
+              "baseFareVnd": 1008000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-28",
+              "baseFareVnd": 1130000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-29",
+              "baseFareVnd": 1358000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-30",
+              "baseFareVnd": 1610000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-31",
+              "baseFareVnd": 1688000,
+              "taxesIncluded": false
+            }
+          ],
+          "fetchedAt": "2026-12-02T11:29:15.906Z"
+        }
+      ],
       "calendarNote": "Giá sàn theo ngày trong tháng chưa gồm thuế phí — chỉ dùng tham khảo, không cộng vào ngân sách.",
       "lowestAllInOneWayVnd": 1654600,
       "lowestAllInRoundTripVnd": 3309200,
       "sourceKey": "flights-bestprice-cxr",
       "sourceUrl": "https://www.bestprice.vn/ve-may-bay/nha-trang-di-ha-noi",
-      "fetchedAt": "2026-12-02T09:05:27.093Z"
+      "fetchedAt": "2026-12-02T11:29:15.906Z"
     },
     {
       "itemKey": "flights:DLI-HAN",
@@ -1035,7 +1580,7 @@
       "calendarDailyFloors": [
         {
           "dayOfMonth": 1,
-          "baseFareVnd": 1518000,
+          "baseFareVnd": 1358000,
           "taxesIncluded": false
         },
         {
@@ -1060,7 +1605,7 @@
         },
         {
           "dayOfMonth": 6,
-          "baseFareVnd": 890000,
+          "baseFareVnd": 1008000,
           "taxesIncluded": false
         },
         {
@@ -1189,12 +1734,175 @@
           "taxesIncluded": false
         }
       ],
+      "monthlyCalendars": [
+        {
+          "yearMonth": "2027-01",
+          "days": [
+            {
+              "date": "2027-01-01",
+              "baseFareVnd": 1358000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-02",
+              "baseFareVnd": 1688000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-03",
+              "baseFareVnd": 2550000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-04",
+              "baseFareVnd": 1610000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-05",
+              "baseFareVnd": 1008000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-06",
+              "baseFareVnd": 1008000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-07",
+              "baseFareVnd": 890000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-08",
+              "baseFareVnd": 890000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-09",
+              "baseFareVnd": 1010000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-10",
+              "baseFareVnd": 1440000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-11",
+              "baseFareVnd": 1008000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-12",
+              "baseFareVnd": 1008000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-13",
+              "baseFareVnd": 1008000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-14",
+              "baseFareVnd": 890000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-15",
+              "baseFareVnd": 890000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-16",
+              "baseFareVnd": 890000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-17",
+              "baseFareVnd": 1358000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-18",
+              "baseFareVnd": 1008000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-19",
+              "baseFareVnd": 1008000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-20",
+              "baseFareVnd": 748000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-21",
+              "baseFareVnd": 638000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-22",
+              "baseFareVnd": 638000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-23",
+              "baseFareVnd": 748000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-24",
+              "baseFareVnd": 1290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-25",
+              "baseFareVnd": 1008000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-26",
+              "baseFareVnd": 1198000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-27",
+              "baseFareVnd": 1358000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-28",
+              "baseFareVnd": 1358000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-29",
+              "baseFareVnd": 1898000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-30",
+              "baseFareVnd": 1688000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-31",
+              "baseFareVnd": 1898000,
+              "taxesIncluded": false
+            }
+          ],
+          "fetchedAt": "2026-12-02T11:29:15.906Z"
+        }
+      ],
       "calendarNote": "Giá sàn theo ngày trong tháng chưa gồm thuế phí — chỉ dùng tham khảo, không cộng vào ngân sách.",
       "lowestAllInOneWayVnd": 1654600,
       "lowestAllInRoundTripVnd": 2878000,
       "sourceKey": "flights-bestprice-dli",
       "sourceUrl": "https://www.bestprice.vn/ve-may-bay/da-lat-di-ha-noi",
-      "fetchedAt": "2026-12-02T09:05:27.093Z"
+      "fetchedAt": "2026-12-02T11:29:15.906Z"
     },
     {
       "itemKey": "flights:VCA-HAN",
@@ -1325,7 +2033,7 @@
         },
         {
           "dayOfMonth": 21,
-          "baseFareVnd": 879000,
+          "baseFareVnd": 890000,
           "taxesIncluded": false
         },
         {
@@ -1335,7 +2043,7 @@
         },
         {
           "dayOfMonth": 23,
-          "baseFareVnd": 1130000,
+          "baseFareVnd": 1010000,
           "taxesIncluded": false
         },
         {
@@ -1365,18 +2073,181 @@
         },
         {
           "dayOfMonth": 29,
-          "baseFareVnd": 2419000,
+          "baseFareVnd": 2290000,
           "taxesIncluded": false
         },
         {
           "dayOfMonth": 30,
-          "baseFareVnd": 2709000,
+          "baseFareVnd": 2290000,
           "taxesIncluded": false
         },
         {
           "dayOfMonth": 31,
-          "baseFareVnd": 2989000,
+          "baseFareVnd": 2290000,
           "taxesIncluded": false
+        }
+      ],
+      "monthlyCalendars": [
+        {
+          "yearMonth": "2027-01",
+          "days": [
+            {
+              "date": "2027-01-01",
+              "baseFareVnd": 1290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-02",
+              "baseFareVnd": 1290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-03",
+              "baseFareVnd": 1610000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-04",
+              "baseFareVnd": 1010000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-05",
+              "baseFareVnd": 690000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-06",
+              "baseFareVnd": 690000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-07",
+              "baseFareVnd": 690000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-08",
+              "baseFareVnd": 690000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-09",
+              "baseFareVnd": 690000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-10",
+              "baseFareVnd": 690000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-11",
+              "baseFareVnd": 690000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-12",
+              "baseFareVnd": 690000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-13",
+              "baseFareVnd": 690000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-14",
+              "baseFareVnd": 690000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-15",
+              "baseFareVnd": 690000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-16",
+              "baseFareVnd": 690000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-17",
+              "baseFareVnd": 890000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-18",
+              "baseFareVnd": 690000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-19",
+              "baseFareVnd": 890000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-20",
+              "baseFareVnd": 690000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-21",
+              "baseFareVnd": 890000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-22",
+              "baseFareVnd": 1130000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-23",
+              "baseFareVnd": 1010000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-24",
+              "baseFareVnd": 1290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-25",
+              "baseFareVnd": 1409000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-26",
+              "baseFareVnd": 1610000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-27",
+              "baseFareVnd": 2030000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-28",
+              "baseFareVnd": 2139000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-29",
+              "baseFareVnd": 2290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-30",
+              "baseFareVnd": 2290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-31",
+              "baseFareVnd": 2290000,
+              "taxesIncluded": false
+            }
+          ],
+          "fetchedAt": "2026-12-02T11:29:15.906Z"
         }
       ],
       "calendarNote": "Giá sàn theo ngày trong tháng chưa gồm thuế phí — chỉ dùng tham khảo, không cộng vào ngân sách.",
@@ -1384,7 +2255,7 @@
       "lowestAllInRoundTripVnd": 4540400,
       "sourceKey": "flights-bestprice-vca",
       "sourceUrl": "https://www.bestprice.vn/ve-may-bay/can-tho-di-ha-noi",
-      "fetchedAt": "2026-12-02T09:05:27.093Z"
+      "fetchedAt": "2026-12-02T11:29:15.906Z"
     },
     {
       "itemKey": "flights:PQC-HAN",
@@ -1427,7 +2298,7 @@
       "calendarDailyFloors": [
         {
           "dayOfMonth": 1,
-          "baseFareVnd": 590000,
+          "baseFareVnd": 519000,
           "taxesIncluded": false
         },
         {
@@ -1457,17 +2328,17 @@
         },
         {
           "dayOfMonth": 7,
-          "baseFareVnd": 590000,
+          "baseFareVnd": 299000,
           "taxesIncluded": false
         },
         {
           "dayOfMonth": 8,
-          "baseFareVnd": 519000,
+          "baseFareVnd": 299000,
           "taxesIncluded": false
         },
         {
           "dayOfMonth": 9,
-          "baseFareVnd": 519000,
+          "baseFareVnd": 299000,
           "taxesIncluded": false
         },
         {
@@ -1477,12 +2348,12 @@
         },
         {
           "dayOfMonth": 11,
-          "baseFareVnd": 590000,
+          "baseFareVnd": 299000,
           "taxesIncluded": false
         },
         {
           "dayOfMonth": 12,
-          "baseFareVnd": 519000,
+          "baseFareVnd": 299000,
           "taxesIncluded": false
         },
         {
@@ -1502,7 +2373,7 @@
         },
         {
           "dayOfMonth": 16,
-          "baseFareVnd": 519000,
+          "baseFareVnd": 590000,
           "taxesIncluded": false
         },
         {
@@ -1512,22 +2383,22 @@
         },
         {
           "dayOfMonth": 18,
-          "baseFareVnd": 590000,
+          "baseFareVnd": 299000,
           "taxesIncluded": false
         },
         {
           "dayOfMonth": 19,
-          "baseFareVnd": 519000,
+          "baseFareVnd": 299000,
           "taxesIncluded": false
         },
         {
           "dayOfMonth": 20,
-          "baseFareVnd": 519000,
+          "baseFareVnd": 299000,
           "taxesIncluded": false
         },
         {
           "dayOfMonth": 21,
-          "baseFareVnd": 590000,
+          "baseFareVnd": 299000,
           "taxesIncluded": false
         },
         {
@@ -1537,27 +2408,27 @@
         },
         {
           "dayOfMonth": 23,
-          "baseFareVnd": 590000,
+          "baseFareVnd": 299000,
           "taxesIncluded": false
         },
         {
           "dayOfMonth": 24,
-          "baseFareVnd": 590000,
+          "baseFareVnd": 299000,
           "taxesIncluded": false
         },
         {
           "dayOfMonth": 25,
-          "baseFareVnd": 590000,
+          "baseFareVnd": 299000,
           "taxesIncluded": false
         },
         {
           "dayOfMonth": 26,
-          "baseFareVnd": 779000,
+          "baseFareVnd": 299000,
           "taxesIncluded": false
         },
         {
           "dayOfMonth": 27,
-          "baseFareVnd": 590000,
+          "baseFareVnd": 299000,
           "taxesIncluded": false
         },
         {
@@ -1577,8 +2448,171 @@
         },
         {
           "dayOfMonth": 31,
-          "baseFareVnd": 1010000,
+          "baseFareVnd": 890000,
           "taxesIncluded": false
+        }
+      ],
+      "monthlyCalendars": [
+        {
+          "yearMonth": "2027-01",
+          "days": [
+            {
+              "date": "2027-01-01",
+              "baseFareVnd": 519000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-02",
+              "baseFareVnd": 1439000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-03",
+              "baseFareVnd": 1440000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-04",
+              "baseFareVnd": 1130000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-05",
+              "baseFareVnd": 890000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-06",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-07",
+              "baseFareVnd": 299000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-08",
+              "baseFareVnd": 299000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-09",
+              "baseFareVnd": 299000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-10",
+              "baseFareVnd": 590000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-11",
+              "baseFareVnd": 299000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-12",
+              "baseFareVnd": 299000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-13",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-14",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-15",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-16",
+              "baseFareVnd": 590000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-17",
+              "baseFareVnd": 890000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-18",
+              "baseFareVnd": 299000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-19",
+              "baseFareVnd": 299000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-20",
+              "baseFareVnd": 299000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-21",
+              "baseFareVnd": 299000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-22",
+              "baseFareVnd": 290000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-23",
+              "baseFareVnd": 299000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-24",
+              "baseFareVnd": 299000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-25",
+              "baseFareVnd": 299000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-26",
+              "baseFareVnd": 299000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-27",
+              "baseFareVnd": 299000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-28",
+              "baseFareVnd": 890000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-29",
+              "baseFareVnd": 890000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-30",
+              "baseFareVnd": 890000,
+              "taxesIncluded": false
+            },
+            {
+              "date": "2027-01-31",
+              "baseFareVnd": 890000,
+              "taxesIncluded": false
+            }
+          ],
+          "fetchedAt": "2026-12-02T11:29:15.906Z"
         }
       ],
       "calendarNote": "Giá sàn theo ngày trong tháng chưa gồm thuế phí — chỉ dùng tham khảo, không cộng vào ngân sách.",
@@ -1586,7 +2620,7 @@
       "lowestAllInRoundTripVnd": 2985200,
       "sourceKey": "flights-bestprice-pqc",
       "sourceUrl": "https://www.bestprice.vn/ve-may-bay/phu-quoc-di-ha-noi",
-      "fetchedAt": "2026-12-02T09:05:27.093Z"
+      "fetchedAt": "2026-12-02T11:29:15.906Z"
     }
   ],
   "sources": [
@@ -1598,11 +2632,11 @@
       "adapter": "bestprice-flights-html",
       "status": "OK",
       "httpStatus": 200,
-      "fetchedAt": "2026-12-02T09:05:27.093Z",
-      "contentHash": "caf720ce6e71004368662456def19413684004230c3af98e60de9b690687f25e",
+      "fetchedAt": "2026-12-02T11:29:15.906Z",
+      "contentHash": "aead062bd093551a3c083b5837060dd452896bfcd5807244fe165510968dd826",
       "extractedCount": 6,
       "carriedForward": false,
-      "detail": "SGN→HAN: 6 hãng, 31 ngày sàn"
+      "detail": "SGN→HAN: 6 hãng, 31 ngày (2027-01)"
     },
     {
       "sourceKey": "flights-bestprice-dad",
@@ -1612,11 +2646,11 @@
       "adapter": "bestprice-flights-html",
       "status": "OK",
       "httpStatus": 200,
-      "fetchedAt": "2026-12-02T09:05:27.093Z",
-      "contentHash": "c70a86a7870478063e5158bb670af69a9714ca98eb813d34fea1dd940af7482f",
+      "fetchedAt": "2026-12-02T11:29:15.906Z",
+      "contentHash": "c6adff17902ccd77e5ce24ba42f84304d14fc5eed803cd709171cb52e6c9b736",
       "extractedCount": 5,
       "carriedForward": false,
-      "detail": "DAD→HAN: 5 hãng, 31 ngày sàn"
+      "detail": "DAD→HAN: 5 hãng, 31 ngày (2027-01)"
     },
     {
       "sourceKey": "flights-bestprice-vii",
@@ -1626,11 +2660,11 @@
       "adapter": "bestprice-flights-html",
       "status": "OK",
       "httpStatus": 200,
-      "fetchedAt": "2026-12-02T09:05:27.093Z",
-      "contentHash": "5029916234eba90ae5d27844c414eefa0ab03812983df053fa68ce193a9d6614",
+      "fetchedAt": "2026-12-02T11:29:15.906Z",
+      "contentHash": "240f9c13162a1261ecf8d17b43363d22a3d5a8a203ba2079a8ba010cb0f5212f",
       "extractedCount": 1,
       "carriedForward": false,
-      "detail": "VII→HAN: 1 hãng, 31 ngày sàn"
+      "detail": "VII→HAN: 1 hãng, 31 ngày (2027-01)"
     },
     {
       "sourceKey": "flights-bestprice-hui",
@@ -1640,11 +2674,11 @@
       "adapter": "bestprice-flights-html",
       "status": "OK",
       "httpStatus": 200,
-      "fetchedAt": "2026-12-02T09:05:27.093Z",
-      "contentHash": "8c7f80eda1ec626d52e9ab35fba9eaf644dc2285268d34d5149b88c9f593b31d",
+      "fetchedAt": "2026-12-02T11:29:15.906Z",
+      "contentHash": "5a1c9529d343e8bde083630ee50e728a180c6cb274758bef3926ad2463fa38e9",
       "extractedCount": 3,
       "carriedForward": false,
-      "detail": "HUI→HAN: 3 hãng, 31 ngày sàn"
+      "detail": "HUI→HAN: 3 hãng, 4 ngày (2027-01)"
     },
     {
       "sourceKey": "flights-bestprice-cxr",
@@ -1654,11 +2688,11 @@
       "adapter": "bestprice-flights-html",
       "status": "OK",
       "httpStatus": 200,
-      "fetchedAt": "2026-12-02T09:05:27.093Z",
-      "contentHash": "f7ecc7bc2bc7a98915bbd0efaf275f44ba528ffbec22aee5e7b76e6a6d6516ce",
+      "fetchedAt": "2026-12-02T11:29:15.906Z",
+      "contentHash": "123f5c1166464069cb3e4e9c73dcd64819922865f6f0f389711cae605119ab12",
       "extractedCount": 3,
       "carriedForward": false,
-      "detail": "CXR→HAN: 3 hãng, 31 ngày sàn"
+      "detail": "CXR→HAN: 3 hãng, 31 ngày (2027-01)"
     },
     {
       "sourceKey": "flights-bestprice-dli",
@@ -1668,11 +2702,11 @@
       "adapter": "bestprice-flights-html",
       "status": "OK",
       "httpStatus": 200,
-      "fetchedAt": "2026-12-02T09:05:27.093Z",
-      "contentHash": "8db089aaf26fdfaa5cec66fdf926c0b4f1672e33e81952bb88dad3930c9ac9d4",
+      "fetchedAt": "2026-12-02T11:29:15.906Z",
+      "contentHash": "221aa291fa3df38da7b4c9a8d61da2cd9016bfd93578d90e94f7cc7069abb58e",
       "extractedCount": 3,
       "carriedForward": false,
-      "detail": "DLI→HAN: 3 hãng, 31 ngày sàn"
+      "detail": "DLI→HAN: 3 hãng, 31 ngày (2027-01)"
     },
     {
       "sourceKey": "flights-bestprice-vca",
@@ -1682,11 +2716,11 @@
       "adapter": "bestprice-flights-html",
       "status": "OK",
       "httpStatus": 200,
-      "fetchedAt": "2026-12-02T09:05:27.093Z",
-      "contentHash": "32d9d2d7a4c3552eba6893dd5106331a51323fd987289b3984a04cad18026a73",
+      "fetchedAt": "2026-12-02T11:29:15.906Z",
+      "contentHash": "2a82a1c7281637351b941503dd877a2e5eacd7b61d0e9e470f7f7c5f28fa3a24",
       "extractedCount": 2,
       "carriedForward": false,
-      "detail": "VCA→HAN: 2 hãng, 31 ngày sàn"
+      "detail": "VCA→HAN: 2 hãng, 31 ngày (2027-01)"
     },
     {
       "sourceKey": "flights-bestprice-pqc",
@@ -1696,11 +2730,11 @@
       "adapter": "bestprice-flights-html",
       "status": "OK",
       "httpStatus": 200,
-      "fetchedAt": "2026-12-02T09:05:27.093Z",
-      "contentHash": "257b54f169e885a07f54356e7d18113ad787c479bd276a0686e9f6a582343132",
+      "fetchedAt": "2026-12-02T11:29:15.906Z",
+      "contentHash": "f8cc5bb482a78b5739370567166cab9891a1575440e1edc02435b859178bb4cb",
       "extractedCount": 4,
       "carriedForward": false,
-      "detail": "PQC→HAN: 4 hãng, 31 ngày sàn"
+      "detail": "PQC→HAN: 4 hãng, 31 ngày (2027-01)"
     }
   ]
 }

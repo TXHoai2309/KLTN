@@ -152,14 +152,29 @@ function previewTargetForStop(stop: PlannerResult["days"][number]["stops"][numbe
   return canPreviewPlace(target) ? target : null;
 }
 
+function displaySuggestionDistanceKm(place?: TimelineSuggestion["place"] | null): number | null {
+  if (!place || typeof place.distanceKm !== "number") return null;
+  const isApproxCentroid =
+    place.coordinatesExact === false ||
+    (place.coordinatesExact === undefined && Boolean(place.placeId?.startsWith("crawled:")));
+  if (isApproxCentroid && place.distanceKm < 0.1) return null;
+  return place.distanceKm;
+}
+
 function previewTargetForSuggestion(suggestion: TimelineSuggestion): PlacePreviewTarget | null {
-  const placeId = suggestion.place?.placeId;
+  const place = suggestion.place;
+  const placeId = place?.placeId;
   if (!placeId) return null;
-  const rawName = suggestion.place?.name || suggestion.title;
+  const rawName = place?.name || suggestion.title;
   const target: PlacePreviewTarget = {
     kind: "GOOGLE_PLACE",
     name: cleanPlaceDisplayName(rawName) || rawName,
     placeId,
+    ...(typeof place.latitude === "number" ? { latitude: place.latitude } : {}),
+    ...(typeof place.longitude === "number" ? { longitude: place.longitude } : {}),
+    ...(place.address ? { address: place.address } : {}),
+    ...(place.googleMapsUrl ? { verifiedGoogleMapsUrl: place.googleMapsUrl } : {}),
+    ...(typeof place.coordinatesExact === "boolean" ? { coordinatesExact: place.coordinatesExact } : {}),
   };
   return canPreviewPlace(target) ? target : null;
 }
@@ -354,7 +369,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
       .map((s) => ({
         key: s.place!.placeId ?? s.title,
         name: s.title,
-        distanceKm: s.place!.distanceKm,
+        distanceKm: displaySuggestionDistanceKm(s.place),
         previewTarget: previewTargetForSuggestion(s),
       }));
     const lodgingChoices = overnightSuggestions
@@ -366,7 +381,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
         return {
           key: placeId,
           name: s.place?.name || s.title,
-          distanceKm: s.place?.distanceKm ?? null,
+          distanceKm: displaySuggestionDistanceKm(s.place),
           chosen: isChosen,
           onChoose: () => onToggleChosenLodging(activePlannerDay.day, placeId),
           previewTarget: previewTargetForSuggestion(s),
@@ -397,7 +412,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
         .map((s) => ({
           key: s.place!.placeId ?? s.title,
           name: s.title,
-          distanceKm: s.place!.distanceKm,
+          distanceKm: displaySuggestionDistanceKm(s.place),
           previewTarget: previewTargetForSuggestion(s),
         }));
       const preferenceBadges = visitSuggestions
@@ -472,7 +487,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
                 key: m.place?.placeId ?? `${lunchSlot}-${mIdx}`,
                 name: m.title,
                 detail: m.detail,
-                distanceKm: m.place?.distanceKm ?? null,
+                distanceKm: displaySuggestionDistanceKm(m.place),
                 previewTarget: previewTargetForSuggestion(m),
               })),
               onRequestMeals: lunchMeals.length === 0 ? () => onRequestMeals(activePlannerDay.day) : undefined,
@@ -486,7 +501,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
       .map((s) => ({
         key: s.place!.placeId ?? s.title,
         name: s.title,
-        distanceKm: s.place!.distanceKm,
+        distanceKm: displaySuggestionDistanceKm(s.place),
         previewTarget: previewTargetForSuggestion(s),
       }));
 

@@ -40,6 +40,17 @@ export type TypicalPriceRange = {
   currency: string;
 };
 
+export type CrawledSelectedDateFloor = {
+  date: string;
+  baseFareVnd: number;
+  airline?: string | null;
+  flightNumber?: string | null;
+  monthMinVnd?: number | null;
+  monthMaxVnd?: number | null;
+  source?: "PRE_CRAWLED" | "ON_DEMAND_CACHED" | "ON_DEMAND_LIVE";
+  taxesIncluded: false;
+};
+
 export type CrawledFlightFareTableOutcome = {
   originAirport: string;
   destinationAirport: string;
@@ -56,8 +67,13 @@ export type CrawledFlightFareTableOutcome = {
   }>;
   dailyFloorsExclTax: Array<{
     dayOfMonth: number;
+    date?: string;
     baseFareVnd: number;
+    airline?: string | null;
   }>;
+  selectedDepartDateFloor?: CrawledSelectedDateFloor | null;
+  selectedReturnDateFloor?: CrawledSelectedDateFloor | null;
+  preCrawledMonths?: string[];
   lowestAllInTotalVnd: number | null;
   crawledAt: string;
   isStale: boolean;

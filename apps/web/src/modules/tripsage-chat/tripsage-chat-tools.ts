@@ -13,7 +13,7 @@ import type { TravelTimeCacheBundle } from "../trip-planner/destination-travel-c
 import { planningSelectionSchema } from "../assistant-planning/planning-contract";
 import type { PlannerResult } from "../trip-planner/planner-contract";
 import { EXTERNAL_PLACE_ID_PREFIX, externalPlannerCandidate, isSchedulablePlaceId, type PlannerCandidate } from "../trip-planner/planner-candidates";
-import type { RouteProvider } from "../trip-planner/planner-routes";
+import { memoizeRouteProvider, type RouteProvider } from "../trip-planner/planner-routes";
 import { INTEREST_VALUES, PACE_VALUES, tripRequirementInputSchema, type TripTransport } from "../trip-requirement/trip-requirement-contract";
 import { QUESTION_BY_FIELD } from "../trip-requirement/trip-clarification-rules";
 import type { FuelPriceLookup } from "./tripsage-fuel-price";
@@ -153,6 +153,7 @@ export async function repairOvertimeItinerary(input: {
   keepDaySplit?: boolean;
 }): Promise<OvertimeRepairOutcome> {
   const runScheduler = input.scheduler ?? scheduleSelection;
+  const routes = memoizeRouteProvider(input.routes);
   const violationChecks = (r: PlannerResult) => r.checks.filter(check => check.status === "VIOLATION").length;
   const violationIssues = (r: PlannerResult) =>
     r.checks.filter(check => check.status === "VIOLATION").reduce((sum, check) => sum + Math.max(1, check.issues.length), 0);
@@ -207,7 +208,7 @@ export async function repairOvertimeItinerary(input: {
     const removedIds = currentDays.flat().filter(id => !nextDays.flat().includes(id));
     input.onProgress?.(`đợt ${stepCounter}/${Math.max(5, stepCounter)}`);
     stepCounter += 1;
-    const attempt = await runScheduler(input.needs, { days: nextDays }, currentChosen, input.routes, input.now, undefined, undefined, input.scheduleOpts).catch(() => null);
+    const attempt = await runScheduler(input.needs, { days: nextDays }, currentChosen, routes, input.now, undefined, undefined, input.scheduleOpts).catch(() => null);
     if (!attempt) break;
     if (isNoWorse(attempt, rawResult)) {
       rawResult = attempt;
@@ -238,7 +239,7 @@ export async function repairOvertimeItinerary(input: {
     const removedIds = currentDays.flat().filter(id => !nextDays.flat().includes(id));
     input.onProgress?.(`đợt ${stepCounter}/${Math.max(5, stepCounter)}`);
     stepCounter += 1;
-    const attempt = await runScheduler(input.needs, { days: nextDays }, currentChosen, input.routes, input.now, undefined, undefined, input.scheduleOpts).catch(() => null);
+    const attempt = await runScheduler(input.needs, { days: nextDays }, currentChosen, routes, input.now, undefined, undefined, input.scheduleOpts).catch(() => null);
     if (!attempt) break;
     currentDays = nextDays;
     if (isNoWorse(attempt, rawResult)) {
@@ -279,7 +280,7 @@ export async function repairOvertimeItinerary(input: {
     });
     input.onProgress?.(`đợt ${stepCounter}/${Math.max(5, stepCounter)}`);
     stepCounter += 1;
-    const attempt = await runScheduler(input.needs, { days: currentDays }, nextChosen, input.routes, input.now, undefined, undefined, input.scheduleOpts).catch(() => null);
+    const attempt = await runScheduler(input.needs, { days: currentDays }, nextChosen, routes, input.now, undefined, undefined, input.scheduleOpts).catch(() => null);
     if (!attempt) break;
     currentChosen = nextChosen;
     if (isNoWorse(attempt, rawResult)) {
@@ -292,13 +293,13 @@ export async function repairOvertimeItinerary(input: {
   if (violationChecks(rawResult) > 0 && Date.now() < deadline) {
     const flexNeeds = { ...input.needs, requirement: { ...input.needs.requirement, restMode: "COMPACT" as const } };
     input.onProgress?.(`đợt ${stepCounter}/${Math.max(5, stepCounter)}`);
-    const compactAttempt = await runScheduler(flexNeeds, { days: currentDays }, currentChosen, input.routes, input.now, undefined, undefined, input.scheduleOpts).catch(() => null);
+    const compactAttempt = await runScheduler(flexNeeds, { days: currentDays }, currentChosen, routes, input.now, undefined, undefined, input.scheduleOpts).catch(() => null);
     if (compactAttempt && isBetter(compactAttempt, rawResult)) {
       rawResult = compactAttempt;
       compactApplied = true;
     }
     if (violationChecks(rawResult) > 0 && input.scheduleOpts && !input.keepDaySplit) {
-      const repartitioned = await runScheduler(flexNeeds, { days: currentDays }, currentChosen, input.routes, input.now, undefined, undefined, { allowBoundaryRepartition: true }).catch(() => null);
+      const repartitioned = await runScheduler(flexNeeds, { days: currentDays }, currentChosen, routes, input.now, undefined, undefined, { allowBoundaryRepartition: true }).catch(() => null);
       if (repartitioned && isBetter(repartitioned, rawResult)) {
         rawResult = repartitioned;
         compactApplied = true;
@@ -1562,6 +1563,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
     inputSchema: proposeInputSchema,
     execute: async (input, options) => {
       if (proposals >= maxProposals) return { ok: false as const, code: "PROPOSAL_LIMIT", message: "Đã đạt số lần lập lịch tối đa trong lượt này. Hãy tóm tắt và mời người dùng nhắn tiếp." };
+      const planningRoutes = memoizeRouteProvider(context.planning.routes);
       const pendingDateConflict = proposals === 0 && context.latestUserText ? detectDateRangeDurationConflict(context.latestUserText, now()) : null;
       const priorConflictAsked = (context.userHistoryTexts ?? []).some(text => detectDateRangeDurationConflict(text, now()) !== null);
       if (pendingDateConflict && !priorConflictAsked) {
@@ -1713,7 +1715,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           !isLegacyClockJourney && isHubWay && homeOrigin?.confirmed && !alreadyAtHgHub
             ? await routeCoachRoadFromOrigin({
                 origin: effectiveWay === "COACH" ? homeOrigin : haNoiDefaultOrigin(),
-                provider: context.planning.routes,
+                provider: planningRoutes,
                 timeoutMs: 10_000,
               })
             : null;
@@ -1747,7 +1749,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
                 firstStop,
                 day1TargetStart,
                 transport: resolvedTransport,
-                provider: context.planning.routes,
+                provider: planningRoutes,
                 timeoutMs: 10_000,
                 ...(chosenCoachOutbound ? { coachArriveMinute: chosenCoachOutbound.arriveMinute } : {}),
               })
@@ -1756,7 +1758,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
                 firstStop,
                 day1TargetStart,
                 transport: resolvedTransport,
-                provider: context.planning.routes,
+                provider: planningRoutes,
                 timeoutMs: 10_000,
               })).departureMinute;
           return {
@@ -1977,7 +1979,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             fill: relaxSignals.relaxAddDayMode ? false : (durationIncreased || shownIds.length === 0 || pickedIds.length >= shownIds.length),
             travelLookup: travelCache?.lookup,
             windingFactor: travelCache?.windingFactor,
-            coordinateRoute: context.planning.routes.coordinateRoute,
+            coordinateRoute: planningRoutes.coordinateRoute,
           }).catch(() => null);
           if (arranged) {
             const innerArrangedIds = arranged.days.map(day => day.map(c => c.id));
@@ -2013,7 +2015,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
               }
             : undefined;
         context.emitPlanProgress?.({ step: "VALIDATE", state: "running", detail: "đợt 1/5" });
-        let rawResult = await scheduleSelection(activeNeeds, resolvedSelection, chosen, context.planning.routes, now(), undefined, undefined, scheduleOpts);
+        let rawResult = await scheduleSelection(activeNeeds, resolvedSelection, chosen, planningRoutes, now(), undefined, undefined, scheduleOpts);
         let flexApplied = false;
         let compactApplied = false;
         let trimmedApplied = false;
@@ -2035,7 +2037,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             initialResult: rawResult,
             needs: activeNeeds,
             chosen,
-            routes: context.planning.routes,
+            routes: planningRoutes,
             now: now(),
             scheduleOpts,
             addedStopIds: addedSet,
@@ -2077,7 +2079,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             returnOnlyNeeds,
             returnSplitSelection,
             chosen,
-            context.planning.routes,
+            planningRoutes,
             now(),
             undefined,
             undefined,
@@ -2502,6 +2504,12 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             name: found.name,
             distanceKm: Math.round(distanceKm * 10) / 10,
             ...(openingHours ? { openingHours } : {}),
+            ...(Number.isFinite(found.latitude) && Number.isFinite(found.longitude)
+              ? { latitude: found.latitude, longitude: found.longitude }
+              : {}),
+            ...(found.address?.trim() ? { address: found.address.trim().slice(0, 260) } : {}),
+            ...(found.googleMapsUrl?.trim() ? { googleMapsUrl: found.googleMapsUrl.trim().slice(0, 1000) } : {}),
+            ...(typeof found.coordinatesExact === "boolean" ? { coordinatesExact: found.coordinatesExact } : {}),
           };
         }
         const parsed = suggestionSchema.safeParse({ slotId: item.slotId, kind: item.kind, title: item.title, ...(item.detail ? { detail: item.detail } : {}), ...(place ? { place } : {}) });

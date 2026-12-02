@@ -440,3 +440,15 @@ _Avoid_: Ghi đè rỗng, bỏ qua toàn bộ lượt thu thập.
 **Crawler exclusion (mục đã ẩn khỏi danh mục thu thập)**:
 Một nguồn dữ liệu hoặc một mục thu thập cụ thể do Quản trị viên tắt hoặc ẩn đi để loại khỏi hiển thị xuyên qua các lần thu thập sau mà không cần sửa tay dữ liệu thô.
 _Avoid_: Xóa vĩnh viễn khỏi nguồn gốc, chỉnh sửa tay giá cào.
+
+**Geocoded coordinate (tọa độ đã định vị)**:
+Vĩ độ và kinh độ của một mục tham khảo tự thu thập được xác định riêng cho đúng địa điểm đó (từ liên kết bản đồ gốc trong bài viết hoặc đối chiếu địa chỉ địa lý trong phạm vi Hà Giang và khu vực tương ứng), dùng để tính khoảng cách và hiển thị vị trí.
+_Avoid_: Tọa độ tâm cụm, tọa độ đã kiểm định thực địa, tọa độ mặc định.
+
+**Cluster fallback coordinate (tọa độ tâm cụm dự phòng)**:
+Vĩ độ và kinh độ ước lượng theo tâm cụm hoặc tiểu khu của một mục tham khảo tự thu thập khi không thể định vị riêng địa điểm hoặc kết quả đối chiếu bị lệch khỏi khu vực của mục đó.
+_Avoid_: Tọa độ chính xác, tọa độ bị lỗi, tọa độ trống.
+
+**Persisted map URL (liên kết bản đồ lưu sẵn)**:
+Liên kết mở Google Maps được chuẩn hóa và lưu trực tiếp cùng mỗi mục tham khảo tự thu thập ngay trong bản chụp danh mục để dùng thống nhất giữa trang quản trị và luồng hành trình.
+_Avoid_: Liên kết dựng tạm ở giao diện quản trị, liên kết đặt chỗ, liên kết tự viết bởi AI.

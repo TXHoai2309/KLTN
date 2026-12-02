@@ -73,3 +73,39 @@ model CrawlerItemExclusion {
   @@index([kind, createdAt(sort: Desc)])
   @@map("crawler_item_exclusion")
 }
+
+model FlightMonthFareCache {
+  id              String   @id
+  originCode      String   @db.Char(3)
+  destinationCode String   @db.Char(3)
+  yearMonth       String   @db.Char(7)
+  daysJson        Json
+  sourceUrl       String   @db.VarChar(500)
+  fetchedAt       DateTime @db.Timestamptz(3)
+  expiresAt       DateTime @db.Timestamptz(3)
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([originCode, destinationCode, yearMonth])
+  @@index([expiresAt])
+  @@map("flight_month_fare_cache")
+}
+
+model CrawlerGeocodeCache {
+  queryHash      String   @id @db.Char(64)
+  normalizedText String   @db.VarChar(320)
+  clusterId      String   @db.VarChar(32)
+  status         String   @db.VarChar(16)
+  provider       String?  @db.VarChar(24)
+  latitude       Float?
+  longitude      Float?
+  displayName    String?  @db.VarChar(300)
+  fetchedAt      DateTime @db.Timestamptz(3)
+  expiresAt      DateTime @db.Timestamptz(3)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@index([clusterId, status])
+  @@map("crawler_geocode_cache")
+}

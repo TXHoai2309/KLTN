@@ -5,6 +5,13 @@ import {
 } from "../transit-crawler/polite-fetcher";
 import type { CrawlerSourceAuditRow, CrawlerSourceDefinition } from "./crawler-contract";
 import {
+  DEFAULT_GEOCODE_BUDGET_PER_RUN,
+  enrichCrawledPlacesWithGeocoding,
+  isPreciseCoordinateSource,
+  type GeocodeProviders,
+} from "./crawler-geocoder";
+import type { CrawlerStore } from "./crawler-store";
+import {
   crawledActivitiesCatalogSchema,
   type CrawledActivitiesCatalog,
   type CrawledActivityItem,
@@ -15,6 +22,13 @@ import {
   parseActivitiesListicleHtml,
 } from "./activities-parser";
 import type { HaGiangClusterId } from "./ha-giang-clusters";
+import {
+  fetchHaGiangOsmPois,
+  OSM_SOURCE_DISPLAY_URL,
+  OSM_SOURCE_KEYS,
+  osmPoisToActivityItems,
+  type OsmPoiRecord,
+} from "./osm-overpass";
 
 export type ActivitySourceDefinition = {
   sourceKey: string;
@@ -98,14 +112,24 @@ export const ACTIVITY_SOURCE_DEFINITIONS: readonly ActivitySourceDefinition[] = 
   },
 ] as const;
 
-export const ACTIVITIES_CRAWLER_SOURCE_DEFINITIONS: readonly CrawlerSourceDefinition[] =
-  ACTIVITY_SOURCE_DEFINITIONS.map(s => ({
+export const ACTIVITIES_OSM_SOURCE_DEFINITION: CrawlerSourceDefinition = {
+  sourceKey: OSM_SOURCE_KEYS.ACTIVITIES,
+  kind: "ACTIVITIES",
+  url: OSM_SOURCE_DISPLAY_URL,
+  label: "OpenStreetMap (Overpass) — Điểm ngắm cảnh & Chợ phiên Hà Giang (GPS thật)",
+  adapter: "osm-overpass-activities",
+};
+
+export const ACTIVITIES_CRAWLER_SOURCE_DEFINITIONS: readonly CrawlerSourceDefinition[] = [
+  ...ACTIVITY_SOURCE_DEFINITIONS.map(s => ({
     sourceKey: s.sourceKey,
     kind: "ACTIVITIES" as const,
     url: s.url,
     label: s.label,
     adapter: "vi-activities-listicle",
-  }));
+  })),
+  ACTIVITIES_OSM_SOURCE_DEFINITION,
+];
 
 export type ActivitiesCrawlRunResult = {
   catalog: CrawledActivitiesCatalog;
@@ -123,6 +147,13 @@ export async function runActivitiesCrawl(options: {
   disabledSourceKeys?: ReadonlySet<string>;
   previousCatalog?: CrawledActivitiesCatalog | null;
   excludeExploreNames?: readonly string[];
+  store?: CrawlerStore | null;
+  enableOsmOverpass?: boolean;
+  osmFetcher?: typeof fetch;
+  enableLiveGeocoding?: boolean;
+  geocodeProviders?: GeocodeProviders;
+  maxLiveGeocodeLookups?: number;
+  onLog?: (message: string) => void;
   onEvent?: (event: FetcherLogEvent) => void;
   onProgress?: (completed: number, total: number, detail: string) => void;
   now?: () => Date;
@@ -134,7 +165,8 @@ export async function runActivitiesCrawl(options: {
   const excludeExploreSet = new Set(
     (options.excludeExploreNames ?? []).map(foldVietnamese).filter(Boolean),
   );
-  const totalSources = ACTIVITY_SOURCE_DEFINITIONS.length;
+  const runOsm = Boolean(options.enableOsmOverpass || options.osmFetcher);
+  const totalSources = ACTIVITY_SOURCE_DEFINITIONS.length + (runOsm ? 1 : 0);
   let completedSources = 0;
   const tick = (detail: string) => {
     completedSources += 1;
@@ -183,6 +215,9 @@ export async function runActivitiesCrawl(options: {
       itemsByKey.set(item.itemKey, item);
       return;
     }
+    const existingPrecise = isPreciseCoordinateSource(existing.coordinateSource);
+    const incomingPrecise = isPreciseCoordinateSource(item.coordinateSource);
+    const coordHolder = existingPrecise ? existing : incomingPrecise ? item : existing;
     itemsByKey.set(item.itemKey, {
       ...existing,
       address: existing.address ?? item.address,
@@ -190,6 +225,11 @@ export async function runActivitiesCrawl(options: {
       marketSchedule: existing.marketSchedule ?? item.marketSchedule ?? null,
       ticketPrice: existing.ticketPrice ?? item.ticketPrice ?? null,
       highlight: existing.highlight ?? item.highlight,
+      latitude: coordHolder.latitude,
+      longitude: coordHolder.longitude,
+      coordinateSource: coordHolder.coordinateSource ?? existing.coordinateSource ?? "CLUSTER_FALLBACK",
+      geocodedAt: coordHolder.geocodedAt ?? existing.geocodedAt ?? null,
+      googleMapsUrl: existing.googleMapsUrl ?? item.googleMapsUrl ?? null,
     });
   };
 
@@ -255,14 +295,96 @@ export async function runActivitiesCrawl(options: {
     tick(`${source.label}: ${prev.length > 0 ? "giữ bản trước" : isBlocked ? "bị chặn" : "lỗi"}`);
   });
 
-  const items = [...itemsByKey.values()].sort((a, b) =>
-    a.clusterId.localeCompare(b.clusterId) || a.name.localeCompare(b.name, "vi"),
-  );
+  let osmPois: OsmPoiRecord[] = [];
+  if (runOsm) {
+    if (disabled.has(OSM_SOURCE_KEYS.ACTIVITIES)) {
+      audit.push({
+        sourceKey: OSM_SOURCE_KEYS.ACTIVITIES,
+        kind: "ACTIVITIES",
+        url: OSM_SOURCE_DISPLAY_URL,
+        label: ACTIVITIES_OSM_SOURCE_DEFINITION.label,
+        adapter: ACTIVITIES_OSM_SOURCE_DEFINITION.adapter,
+        status: "DISABLED",
+        httpStatus: null,
+        fetchedAt: generatedAt,
+        contentHash: null,
+        extractedCount: 0,
+        carriedForward: false,
+        detail: "Nguồn bị tắt bởi Admin (không giữ dữ liệu cũ).",
+      });
+      tick(`Bỏ qua nguồn đang tắt: ${ACTIVITIES_OSM_SOURCE_DEFINITION.label}`);
+    } else {
+      const osmOutcome = await fetchHaGiangOsmPois({
+        fetcher: options.osmFetcher,
+        now,
+        onLog: options.onLog,
+      });
+      if (osmOutcome.status === "OK") {
+        osmPois = osmOutcome.pois.filter(p => p.category === "ACTIVITIES");
+        const osmActivities = osmPoisToActivityItems(osmPois, osmOutcome.fetchedAt, excludeExploreSet);
+        osmActivities.forEach(mergeItem);
+        sourcesOk += 1;
+        audit.push({
+          sourceKey: OSM_SOURCE_KEYS.ACTIVITIES,
+          kind: "ACTIVITIES",
+          url: OSM_SOURCE_DISPLAY_URL,
+          label: ACTIVITIES_OSM_SOURCE_DEFINITION.label,
+          adapter: ACTIVITIES_OSM_SOURCE_DEFINITION.adapter,
+          status: "OK",
+          httpStatus: osmOutcome.httpStatus,
+          fetchedAt: osmOutcome.fetchedAt,
+          contentHash: osmOutcome.contentHash,
+          extractedCount: osmActivities.length,
+          carriedForward: false,
+          detail: `Trích xuất ${osmActivities.length} điểm ngắm cảnh / chợ phiên có GPS từ OpenStreetMap`,
+        });
+        tick(`OpenStreetMap: ${osmActivities.length} điểm phụ`);
+      } else {
+        sourcesError += 1;
+        const prevOsm = prevBySource.get(OSM_SOURCE_KEYS.ACTIVITIES) ?? [];
+        if (prevOsm.length > 0) {
+          prevOsm.forEach(mergeItem);
+          carriedForwardSources += 1;
+        }
+        audit.push({
+          sourceKey: OSM_SOURCE_KEYS.ACTIVITIES,
+          kind: "ACTIVITIES",
+          url: OSM_SOURCE_DISPLAY_URL,
+          label: ACTIVITIES_OSM_SOURCE_DEFINITION.label,
+          adapter: ACTIVITIES_OSM_SOURCE_DEFINITION.adapter,
+          status: prevOsm.length > 0 ? "CARRIED_FORWARD" : "ERROR",
+          httpStatus: osmOutcome.httpStatus,
+          fetchedAt: osmOutcome.fetchedAt,
+          contentHash: null,
+          extractedCount: prevOsm.length,
+          carriedForward: prevOsm.length > 0,
+          detail: osmOutcome.detail.slice(0, 320),
+        });
+        tick(`OpenStreetMap: ${prevOsm.length > 0 ? "giữ bản trước" : "lỗi"}`);
+      }
+    }
+  }
+
+  const sortedItems = [...itemsByKey.values()]
+    .sort((a, b) => a.clusterId.localeCompare(b.clusterId) || a.name.localeCompare(b.name, "vi"))
+    .slice(0, 400);
+
+  const enriched = await enrichCrawledPlacesWithGeocoding({
+    items: sortedItems,
+    previousItems: options.previousCatalog?.items,
+    osmPois,
+    store: options.store,
+    providers: options.geocodeProviders,
+    maxLiveLookups: options.maxLiveGeocodeLookups ?? DEFAULT_GEOCODE_BUDGET_PER_RUN,
+    disableLiveGeocoding: !options.enableLiveGeocoding && !options.geocodeProviders,
+    now,
+    onLog: options.onLog,
+  });
 
   const catalog = crawledActivitiesCatalogSchema.parse({
     schemaVersion: 1,
     generatedAt,
-    items,
+    items: enriched.items,
     sources: audit,
   });
 
@@ -270,7 +392,7 @@ export async function runActivitiesCrawl(options: {
     catalog,
     itemCount: catalog.items.length,
     sourceAudit: audit,
-    sourcesTotal: activeSources.length,
+    sourcesTotal: activeSources.length + (runOsm && !disabled.has(OSM_SOURCE_KEYS.ACTIVITIES) ? 1 : 0),
     sourcesOk,
     sourcesBlocked,
     sourcesError,

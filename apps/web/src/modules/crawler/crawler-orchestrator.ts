@@ -24,6 +24,7 @@ import {
   type CrawlerTarget,
   type CrawlerTrigger,
 } from "./crawler-contract";
+import type { GeocodeProviders } from "./crawler-geocoder";
 import type { CrawlerStore } from "./crawler-store";
 import { CRAWLED_ACTIVITIES_CATALOG } from "./crawled-activities-catalog.generated";
 import { CRAWLED_DINING_CATALOG } from "./crawled-dining-catalog.generated";
@@ -243,12 +244,15 @@ export async function getSnapshotInspection(options: {
   now?: () => Date;
 }) {
   const current = (options.now ?? (() => new Date()))();
-  const [retained, exclusions, selected] = await Promise.all([
+  const [retained, exclusions, selected, flightMonthCaches] = await Promise.all([
     options.store.listSnapshots(options.kind, 10),
     options.store.listExclusions(options.kind),
     options.version != null
       ? options.store.getSnapshotByVersion(options.kind, options.version)
       : options.store.getActiveSnapshot(options.kind),
+    options.kind === "FLIGHTS" && options.store.listFlightMonthCache
+      ? options.store.listFlightMonthCache(current)
+      : Promise.resolve([]),
   ]);
 
   const fallback = staticFallbackForKind(options.kind);
@@ -267,6 +271,7 @@ export async function getSnapshotInspection(options: {
     staleness: computeCatalogStaleness(options.kind, crawledAt, current),
     payload: selected?.payload ?? fallback.payload,
     exclusions,
+    flightMonthCaches,
     retainedSnapshots: retained
       .sort((a, b) => b.version - a.version)
       .map(s => ({
@@ -294,9 +299,16 @@ export async function executeCrawlJob(options: {
   exploreDestinationNames?: readonly string[];
   onEvent?: (event: CrawlerStreamEvent) => void;
   fetcherFactory?: (kind: CrawlerKind, onFetchEvent: (ev: FetcherLogEvent) => void) => PoliteFetcher;
+  enableOsmOverpass?: boolean;
+  osmFetcher?: typeof fetch;
+  enableLiveGeocoding?: boolean;
+  geocodeProviders?: GeocodeProviders;
+  maxLiveGeocodeLookups?: number;
   now?: () => Date;
 }): Promise<ExecuteCrawlResult> {
   const now = options.now ?? (() => new Date());
+  const enableOsmOverpass = options.enableOsmOverpass ?? !options.fetcherFactory;
+  const enableLiveGeocoding = options.enableLiveGeocoding ?? !options.fetcherFactory;
   const emit = (ev: CrawlerStreamEvent) => {
     try {
       options.onEvent?.(ev);
@@ -466,6 +478,13 @@ export async function executeCrawlJob(options: {
           fetcher,
           previousCatalog: prevParsed?.success ? prevParsed.data : null,
           disabledSourceKeys: disabledKeys,
+          store: options.store,
+          enableOsmOverpass,
+          osmFetcher: options.osmFetcher,
+          enableLiveGeocoding,
+          geocodeProviders: options.geocodeProviders,
+          maxLiveGeocodeLookups: options.maxLiveGeocodeLookups,
+          onLog: msg => pushLog("info", msg, kind),
           now,
           onProgress,
         });
@@ -486,12 +505,27 @@ export async function executeCrawlJob(options: {
           res.sourceAudit,
           res.carriedForwardSources,
         );
+        const prunedCacheCount = await options.store.pruneExpiredFlightMonthCache?.(now()).catch(() => 0);
+        if (prunedCacheCount && prunedCacheCount > 0) {
+          pushLog("info", `Đã dọn ${prunedCacheCount} bản ghi cache lịch vé máy bay quá hạn.`, "FLIGHTS");
+        }
+        const prunedGeoCount = await options.store.pruneExpiredGeocodeCache?.(now()).catch(() => 0);
+        if (prunedGeoCount && prunedGeoCount > 0) {
+          pushLog("info", `Đã dọn ${prunedGeoCount} bản ghi cache tọa độ địa lý quá hạn.`, "FLIGHTS");
+        }
       } else if (kind === "DINING") {
         const prevParsed = prevSnap ? crawledDiningCatalogSchema.safeParse(prevSnap.payload) : null;
         const res = await runDiningCrawl({
           fetcher,
           previousCatalog: prevParsed?.success ? prevParsed.data : null,
           disabledSourceKeys: disabledKeys,
+          store: options.store,
+          enableOsmOverpass,
+          osmFetcher: options.osmFetcher,
+          enableLiveGeocoding,
+          geocodeProviders: options.geocodeProviders,
+          maxLiveGeocodeLookups: options.maxLiveGeocodeLookups,
+          onLog: msg => pushLog("info", msg, kind),
           now,
           onProgress,
         });
@@ -509,6 +543,13 @@ export async function executeCrawlJob(options: {
           previousCatalog: prevParsed?.success ? prevParsed.data : null,
           disabledSourceKeys: disabledKeys,
           excludeExploreNames: options.exploreDestinationNames,
+          store: options.store,
+          enableOsmOverpass,
+          osmFetcher: options.osmFetcher,
+          enableLiveGeocoding,
+          geocodeProviders: options.geocodeProviders,
+          maxLiveGeocodeLookups: options.maxLiveGeocodeLookups,
+          onLog: msg => pushLog("info", msg, kind),
           now,
           onProgress,
         });
@@ -525,6 +566,13 @@ export async function executeCrawlJob(options: {
           fetcher,
           previousCatalog: prevParsed?.success ? prevParsed.data : null,
           disabledSourceKeys: disabledKeys,
+          store: options.store,
+          enableOsmOverpass,
+          osmFetcher: options.osmFetcher,
+          enableLiveGeocoding,
+          geocodeProviders: options.geocodeProviders,
+          maxLiveGeocodeLookups: options.maxLiveGeocodeLookups,
+          onLog: msg => pushLog("info", msg, kind),
           now,
           onProgress,
         });

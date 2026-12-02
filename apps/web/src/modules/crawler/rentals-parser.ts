@@ -1,5 +1,6 @@
 import { decodeHtmlEntities, extractTelLinks, stripHtmlToText } from "../transit-crawler/html-parser";
 import { extractVietnameseHotlines, foldVietnamese } from "../transit-crawler/vi-transit-parser";
+import { buildCrawledGoogleMapsUrl, extractGoogleMapsFromHtml } from "./crawler-geocoder";
 import { extractOpeningHours } from "./dining-parser";
 import { resolveClusterAndCoords, type HaGiangClusterId } from "./ha-giang-clusters";
 import {
@@ -147,6 +148,9 @@ export function parseRentalsListicleHtml(input: {
     const busStationDelivery =
       /(?:giao\s*(?:nhan\s*)?xe\s*(?:tai|o|tan\s*noi|ben\s*xe)|ben\s*xe\s*ha\s*giang|gan\s*ben\s*xe|doi\s*dien\s*ben\s*xe)/u.test(foldedSection);
 
+    const htmlMaps = extractGoogleMapsFromHtml(sectionHtml, geo.clusterId);
+    const hasHtmlCoords = htmlMaps.latitude !== null && htmlMaps.longitude !== null;
+
     items.push({
       itemKey,
       name,
@@ -161,8 +165,16 @@ export function parseRentalsListicleHtml(input: {
       vehicleModels: extractVehicleModels(sectionText, kind),
       earlyRestFree,
       busStationDelivery,
-      latitude: geo.latitude,
-      longitude: geo.longitude,
+      latitude: hasHtmlCoords ? htmlMaps.latitude! : geo.latitude,
+      longitude: hasHtmlCoords ? htmlMaps.longitude! : geo.longitude,
+      googleMapsUrl: buildCrawledGoogleMapsUrl({
+        name,
+        address,
+        clusterName: geo.clusterName,
+        extractedUrl: htmlMaps.url,
+      }),
+      coordinateSource: hasHtmlCoords ? "HTML_LINK" : "CLUSTER_FALLBACK",
+      geocodedAt: hasHtmlCoords ? input.fetchedAt : null,
       sourceKey: input.sourceKey,
       sourceUrl: input.sourceUrl,
       fetchedAt: input.fetchedAt,

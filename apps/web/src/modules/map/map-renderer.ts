@@ -6,16 +6,17 @@ import { mountGoogleDestinations, mountGooglePin, mountGoogleItinerary } from ".
 import { mountMapLibre, mountDestinationPinPicker as mountStadiaPin } from "./maplibre-renderer";
 import { mountItineraryMap as mountStadiaItinerary } from "./itinerary-map-renderer";
 
+export type ClientMapSettings = Pick<MapSettings, "provider" | "googleMapId">;
 export type MapLibrary = { provider: "GOOGLE"; sdk: GoogleMapsSdk; mapId: string } | { provider: "STADIA"; sdk: typeof MapLibre };
 export const MAP_SETTINGS_CACHE_TTL_MS = 300_000;
 const FORCE_REFRESH_MIN_GAP_MS = 5_000;
 // One lookup is shared by every map on the page and reused for 5 minutes, so remounting maps on tab switches or saves never hammer /api/maps/config.
-let cachedSettings: { at: number; promise: Promise<MapSettings> } | null = null;
+let cachedSettings: { at: number; promise: Promise<ClientMapSettings> } | null = null;
 /** Test seam to reset cached map settings between isolated unit tests. */
 export function resetMapSettingsCacheForTests() {
   cachedSettings = null;
 }
-function fetchMapSettings(forceRefresh = false): Promise<MapSettings> {
+function fetchMapSettings(forceRefresh = false): Promise<ClientMapSettings> {
   const now = Date.now();
   if (cachedSettings) {
     const age = now - cachedSettings.at;
@@ -29,17 +30,17 @@ function fetchMapSettings(forceRefresh = false): Promise<MapSettings> {
   promise.catch(() => { if (cachedSettings === entry) cachedSettings = null; });
   return promise;
 }
-async function requestMapSettings(): Promise<MapSettings> {
+async function requestMapSettings(): Promise<ClientMapSettings> {
   const response = await fetch("/api/maps/config", { cache: "no-store" });
   if (!response.ok) throw new Error("Map configuration is unavailable");
-  const { data } = await response.json() as { data?: Partial<MapSettings> };
+  const { data } = await response.json() as { data?: Partial<ClientMapSettings> };
   if ((data?.provider !== "GOOGLE" && data?.provider !== "STADIA") || typeof data.googleMapId !== "string") {
     throw new Error("Map configuration is unavailable");
   }
   return { provider: data.provider, googleMapId: data.googleMapId };
 }
 export async function loadMapLibrary(
-  settings?: MapSettings,
+  settings?: ClientMapSettings,
   options?: { forceRefresh?: boolean },
 ): Promise<MapLibrary> {
   const { provider, googleMapId } = settings ?? await fetchMapSettings(options?.forceRefresh === true);

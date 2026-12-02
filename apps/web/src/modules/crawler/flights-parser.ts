@@ -270,6 +270,27 @@ export function parseBestPriceFlightHtml(input: {
   if (airlineFares.length === 0) return null;
 
   const calendarDailyFloors = extractMonthlyCalendarFloors(tables);
+  const embeddedMonthMatch =
+    /<option\b[^>]*\bselected(?:=["']?selected["']?)?[^>]*>\s*Tháng\s+(\d{1,2})\s*\/\s*(20\d{2})\s*<\/option>/iu.exec(
+      noScript,
+    );
+  const embeddedMonthlyCalendars =
+    embeddedMonthMatch && calendarDailyFloors.length > 0
+      ? (() => {
+          const yyyy = embeddedMonthMatch[2]!;
+          const mm = embeddedMonthMatch[1]!.padStart(2, "0");
+          const yearMonth = `${yyyy}-${mm}`;
+          const daysInMonth = new Date(Date.UTC(Number(yyyy), Number(mm), 0)).getUTCDate();
+          const days = calendarDailyFloors
+            .filter(f => f.dayOfMonth >= 1 && f.dayOfMonth <= daysInMonth)
+            .map(f => ({
+              date: `${yearMonth}-${String(f.dayOfMonth).padStart(2, "0")}`,
+              baseFareVnd: f.baseFareVnd,
+              taxesIncluded: false as const,
+            }));
+          return days.length > 0 ? [{ yearMonth, days, fetchedAt: input.fetchedAt }] : [];
+        })()
+      : [];
   const fullText = decodeHtmlEntities(stripHtmlToText(noScript));
   const meta = extractRouteMetadata(tables, fullText);
 
@@ -297,6 +318,7 @@ export function parseBestPriceFlightHtml(input: {
     latestDepartWindow: meta.latestDepartWindow,
     airlineFares,
     calendarDailyFloors,
+    monthlyCalendars: embeddedMonthlyCalendars,
     calendarNote: "Giá sàn theo ngày trong tháng chưa gồm thuế phí — chỉ dùng tham khảo, không cộng vào ngân sách.",
     lowestAllInOneWayVnd: oneWayValues.length > 0 ? Math.min(...oneWayValues) : null,
     lowestAllInRoundTripVnd: roundTripValues.length > 0 ? Math.min(...roundTripValues) : null,

@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import {
   Bus,
+  CalendarDays,
+  Database,
   ExternalLink,
   Eye,
   EyeOff,
@@ -13,11 +15,14 @@ import {
   TrainFront,
 } from "lucide-react";
 import type { CrawlerKind } from "@/modules/crawler/crawler-contract";
+import type { FlightMonthCacheRecord } from "@/modules/crawler/crawler-store";
 
 export type ExclusionActionTarget = {
   itemKey: string;
   itemLabel: string;
 };
+
+type GeoSourceTag = "HTML_LINK" | "OSM_OVERPASS" | "STADIA" | "NOMINATIM" | "CLUSTER_FALLBACK";
 
 type BaseRow = {
   rowKey: string;
@@ -27,6 +32,9 @@ type BaseRow = {
   searchHaystack: string;
   sourceUrl: string | null;
   googleMapsSearchUrl: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  coordinateSource?: GeoSourceTag | null;
 };
 
 type CoachRow = BaseRow & {
@@ -75,6 +83,7 @@ type FlightAirlineRow = BaseRow & {
   oneWayText: string;
   roundTripText: string;
   calendarDaysCount: number;
+  preCrawledMonths: string[];
 };
 
 type DiningRow = BaseRow & {
@@ -151,6 +160,39 @@ function foldSlug(value: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/gu, "-")
     .replace(/^-+|-+$/gu, "");
+}
+
+function isPreciseCoord(source?: GeoSourceTag | null): boolean {
+  return source === "HTML_LINK" || source === "OSM_OVERPASS" || source === "STADIA" || source === "NOMINATIM";
+}
+
+function parseGeoMeta(item: Record<string, unknown>, name: string, address: string, cluster: string): {
+  latitude: number | null;
+  longitude: number | null;
+  coordinateSource: GeoSourceTag;
+  googleMapsSearchUrl: string;
+} {
+  const latitude = typeof item.latitude === "number" && Number.isFinite(item.latitude) ? item.latitude : null;
+  const longitude = typeof item.longitude === "number" && Number.isFinite(item.longitude) ? item.longitude : null;
+  const rawSource = typeof item.coordinateSource === "string" ? item.coordinateSource : null;
+  const coordinateSource: GeoSourceTag =
+    rawSource === "HTML_LINK" ||
+    rawSource === "OSM_OVERPASS" ||
+    rawSource === "STADIA" ||
+    rawSource === "NOMINATIM" ||
+    rawSource === "CLUSTER_FALLBACK"
+      ? rawSource
+      : "CLUSTER_FALLBACK";
+  const persistedUrl =
+    typeof item.googleMapsUrl === "string" && item.googleMapsUrl.trim().startsWith("https://")
+      ? item.googleMapsUrl.trim()
+      : null;
+  return {
+    latitude,
+    longitude,
+    coordinateSource,
+    googleMapsSearchUrl: persistedUrl ?? googleMapsPlaceSearchUrl(name, address !== "Hà Giang" ? address : cluster),
+  };
 }
 
 function googleMapsPlaceSearchUrl(name: string, area?: string | null): string {
@@ -309,6 +351,7 @@ function parseLodgingRows(payload: unknown): LodgingRow[] {
     const checkInOut = typeof item.checkInOut === "string" && item.checkInOut.trim() ? item.checkInOut.trim() : null;
     const phone = typeof item.phone === "string" && item.phone.trim() ? item.phone.trim() : null;
     const itemKey = String(item.itemKey ?? "");
+    const geo = parseGeoMeta(item, name, address, cluster);
     return {
       rowKey: itemKey,
       exclusionKey: itemKey,
@@ -323,8 +366,11 @@ function parseLodgingRows(payload: unknown): LodgingRow[] {
       checkInOut,
       phone,
       sourceUrl: typeof item.sourceUrl === "string" ? item.sourceUrl : null,
-      googleMapsSearchUrl: googleMapsPlaceSearchUrl(name, cluster),
-      searchHaystack: `${name} ${address} ${kindLabel} ${cluster} ${roomSummary} ${priceText} ${checkInOut ?? ""} ${phone ?? ""}`.toLowerCase(),
+      googleMapsSearchUrl: geo.googleMapsSearchUrl,
+      latitude: geo.latitude,
+      longitude: geo.longitude,
+      coordinateSource: geo.coordinateSource,
+      searchHaystack: `${name} ${address} ${kindLabel} ${cluster} ${roomSummary} ${priceText} ${checkInOut ?? ""} ${phone ?? ""} ${geo.coordinateSource}`.toLowerCase(),
     };
   });
 }
@@ -347,6 +393,16 @@ function parseFlightRows(payload: unknown): FlightAirlineRow[] {
     const windowText = early && late ? `${early} – ${late}` : early ? `Từ ${early}` : late ? `Đến ${late}` : null;
     const freq = shortFrequency(c.dailyFrequency);
     const cal = Array.isArray(c.calendarDailyFloors) ? c.calendarDailyFloors : [];
+    const monthlyCals = Array.isArray(c.monthlyCalendars)
+      ? (c.monthlyCalendars as Array<{ yearMonth?: unknown; days?: unknown[] }>)
+      : [];
+    const preCrawledMonths = monthlyCals
+      .map(m => (typeof m.yearMonth === "string" ? m.yearMonth : ""))
+      .filter(Boolean);
+    const totalMonthlyDays = monthlyCals.reduce(
+      (sum, m) => sum + (Array.isArray(m.days) ? m.days.length : 0),
+      0,
+    );
     const fares = Array.isArray(c.airlineFares) ? (c.airlineFares as Array<Record<string, unknown>>) : [];
     const sourceUrl = typeof c.sourceUrl === "string" ? c.sourceUrl : null;
 
@@ -368,7 +424,8 @@ function parseFlightRows(payload: unknown): FlightAirlineRow[] {
         frequencyFull: freq.full,
         oneWayText,
         roundTripText,
-        calendarDaysCount: cal.length,
+        calendarDaysCount: totalMonthlyDays > 0 ? totalMonthlyDays : cal.length,
+        preCrawledMonths,
         sourceUrl,
         googleMapsSearchUrl: null,
         searchHaystack: `${originCity} ${originCode} ${airline} ${durationText} ${windowText ?? ""} ${freq.full ?? ""} ${oneWayText} ${roundTripText}`.toLowerCase(),
@@ -402,6 +459,7 @@ function parseDiningRows(payload: unknown): DiningRow[] {
     const specialties = Array.isArray(item.specialties) ? (item.specialties as string[]).filter(Boolean) : [];
     const phone = typeof item.phone === "string" && item.phone.trim() ? item.phone.trim() : null;
     const itemKey = String(item.itemKey ?? "");
+    const geo = parseGeoMeta(item, name, address, cluster);
     return {
       rowKey: itemKey,
       exclusionKey: itemKey,
@@ -416,8 +474,11 @@ function parseDiningRows(payload: unknown): DiningRow[] {
       priceText,
       phone,
       sourceUrl: typeof item.sourceUrl === "string" ? item.sourceUrl : null,
-      googleMapsSearchUrl: googleMapsPlaceSearchUrl(name, cluster),
-      searchHaystack: `${name} ${address} ${kindLabel} ${cluster} ${openingHours ?? ""} ${specialties.join(" ")} ${priceText} ${phone ?? ""}`.toLowerCase(),
+      googleMapsSearchUrl: geo.googleMapsSearchUrl,
+      latitude: geo.latitude,
+      longitude: geo.longitude,
+      coordinateSource: geo.coordinateSource,
+      searchHaystack: `${name} ${address} ${kindLabel} ${cluster} ${openingHours ?? ""} ${specialties.join(" ")} ${priceText} ${phone ?? ""} ${geo.coordinateSource}`.toLowerCase(),
     };
   });
 }
@@ -441,6 +502,7 @@ function parseActivityRows(payload: unknown): ActivityRow[] {
       typeof item.ticketPrice === "string" && item.ticketPrice.trim() ? item.ticketPrice.trim() : "Tham khảo";
     const highlight = typeof item.highlight === "string" && item.highlight.trim() ? item.highlight.trim() : null;
     const itemKey = String(item.itemKey ?? "");
+    const geo = parseGeoMeta(item, name, address, cluster);
     return {
       rowKey: itemKey,
       exclusionKey: itemKey,
@@ -455,8 +517,11 @@ function parseActivityRows(payload: unknown): ActivityRow[] {
       ticketPrice,
       highlight,
       sourceUrl: typeof item.sourceUrl === "string" ? item.sourceUrl : null,
-      googleMapsSearchUrl: googleMapsPlaceSearchUrl(name, cluster),
-      searchHaystack: `${name} ${address} ${kindLabel} ${cluster} ${scheduleText ?? ""} ${openingHours ?? ""} ${ticketPrice} ${highlight ?? ""}`.toLowerCase(),
+      googleMapsSearchUrl: geo.googleMapsSearchUrl,
+      latitude: geo.latitude,
+      longitude: geo.longitude,
+      coordinateSource: geo.coordinateSource,
+      searchHaystack: `${name} ${address} ${kindLabel} ${cluster} ${scheduleText ?? ""} ${openingHours ?? ""} ${ticketPrice} ${highlight ?? ""} ${geo.coordinateSource}`.toLowerCase(),
     };
   });
 }
@@ -485,6 +550,7 @@ function parseRentalRows(payload: unknown): RentalRow[] {
     const busStationDelivery = item.busStationDelivery === true;
     const phone = typeof item.phone === "string" && item.phone.trim() ? item.phone.trim() : null;
     const itemKey = String(item.itemKey ?? "");
+    const geo = parseGeoMeta(item, name, address, cluster);
     return {
       rowKey: itemKey,
       exclusionKey: itemKey,
@@ -500,8 +566,11 @@ function parseRentalRows(payload: unknown): RentalRow[] {
       busStationDelivery,
       phone,
       sourceUrl: typeof item.sourceUrl === "string" ? item.sourceUrl : null,
-      googleMapsSearchUrl: googleMapsPlaceSearchUrl(name, cluster),
-      searchHaystack: `${name} ${address} ${cluster} ${vehicleModels.join(" ")} ${priceText} ${openingHours ?? ""} ${earlyRestFree ? "nghi tam mien phi sang som" : ""} ${busStationDelivery ? "giao ben xe" : ""} ${phone ?? ""}`.toLowerCase(),
+      googleMapsSearchUrl: geo.googleMapsSearchUrl,
+      latitude: geo.latitude,
+      longitude: geo.longitude,
+      coordinateSource: geo.coordinateSource,
+      searchHaystack: `${name} ${address} ${cluster} ${vehicleModels.join(" ")} ${priceText} ${openingHours ?? ""} ${earlyRestFree ? "nghi tam mien phi sang som" : ""} ${busStationDelivery ? "giao ben xe" : ""} ${phone ?? ""} ${geo.coordinateSource}`.toLowerCase(),
     };
   });
 }
@@ -631,15 +700,30 @@ function PhoneCell({ phone }: { phone: string | null }) {
   );
 }
 
+const GEO_SOURCE_LABELS: Record<GeoSourceTag, string> = {
+  HTML_LINK: "Đã định vị · HTML",
+  OSM_OVERPASS: "Đã định vị · OSM",
+  STADIA: "Đã định vị · Stadia",
+  NOMINATIM: "Đã định vị · Nominatim",
+  CLUSTER_FALLBACK: "Tâm cụm",
+};
+
 function RowTitle({
   title,
   subtitle,
   isExcluded,
+  latitude,
+  longitude,
+  coordinateSource,
 }: {
   title: string;
   subtitle?: string | null;
   isExcluded: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
+  coordinateSource?: GeoSourceTag | null;
 }) {
+  const precise = isPreciseCoord(coordinateSource);
   return (
     <div>
       <div className="flex items-center gap-1.5">
@@ -653,6 +737,22 @@ function RowTitle({
         )}
       </div>
       {subtitle && <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{subtitle}</p>}
+      {coordinateSource && latitude != null && longitude != null && (
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          <span
+            className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium ${
+              precise
+                ? "border border-emerald-600/30 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+                : "border border-amber-500/30 bg-amber-50/70 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+            }`}
+          >
+            {GEO_SOURCE_LABELS[coordinateSource]}
+          </span>
+          <span className="font-mono text-[10px] tabular-nums text-muted-foreground">
+            {latitude.toFixed(5)}, {longitude.toFixed(5)}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -715,9 +815,150 @@ function ActionCell({
   );
 }
 
+type FlightCalendarDay = {
+  date: string;
+  baseFareVnd: number;
+  airline: string | null;
+  flightNumber: string | null;
+};
+
+type FlightCalendarCorridor = {
+  originCode: string;
+  originCity: string;
+  corridorLabel: string;
+  months: Array<{
+    yearMonth: string;
+    days: FlightCalendarDay[];
+  }>;
+};
+
+function parseFlightCalendars(payload: unknown): FlightCalendarCorridor[] {
+  if (!payload || typeof payload !== "object") return [];
+  const corridors = Array.isArray((payload as Record<string, unknown>).corridors)
+    ? ((payload as Record<string, unknown>).corridors as Array<Record<string, unknown>>)
+    : [];
+  return corridors.map(c => {
+    const originCode = String(c.originCode ?? "");
+    const originCity = String(c.originCity ?? "");
+    const monthly = Array.isArray(c.monthlyCalendars)
+      ? (c.monthlyCalendars as Array<Record<string, unknown>>)
+      : [];
+    const months = monthly
+      .map(m => {
+        const yearMonth = typeof m.yearMonth === "string" ? m.yearMonth : "";
+        const rawDays = Array.isArray(m.days) ? (m.days as Array<Record<string, unknown>>) : [];
+        const days: FlightCalendarDay[] = rawDays
+          .filter(d => typeof d.date === "string" && typeof d.baseFareVnd === "number")
+          .map(d => ({
+            date: String(d.date),
+            baseFareVnd: Number(d.baseFareVnd),
+            airline: typeof d.airline === "string" ? d.airline : null,
+            flightNumber: typeof d.flightNumber === "string" ? d.flightNumber : null,
+          }))
+          .sort((a, b) => a.date.localeCompare(b.date));
+        return { yearMonth, days };
+      })
+      .filter(m => m.yearMonth && m.days.length > 0)
+      .sort((a, b) => a.yearMonth.localeCompare(b.yearMonth));
+    return {
+      originCode,
+      originCity,
+      corridorLabel: `${originCity} (${originCode}) → Hà Nội (HAN)`,
+      months,
+    };
+  });
+}
+
+function fmtShortDay(isoDate: string): string {
+  return `${isoDate.slice(8, 10)}/${isoDate.slice(5, 7)}`;
+}
+
+function fmtYearMonthVi(yearMonth: string): string {
+  return `Tháng ${yearMonth.slice(5, 7)}/${yearMonth.slice(0, 4)}`;
+}
+
+function fmtDateTimeVn(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function FlightDaysGrid({ days }: { days: readonly FlightCalendarDay[] }) {
+  if (days.length === 0) {
+    return (
+      <p className="rounded-lg border border-border bg-muted/20 px-4 py-6 text-center text-xs text-muted-foreground">
+        Chưa có dữ liệu giá từng ngày cho tháng này.
+      </p>
+    );
+  }
+  const minVnd = Math.min(...days.map(d => d.baseFareVnd));
+  const maxVnd = Math.max(...days.map(d => d.baseFareVnd));
+  return (
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
+        <span>
+          Thấp nhất tháng:{" "}
+          <strong className="text-emerald-700 dark:text-emerald-400 tabular-nums">{fmtVnd(minVnd)}</strong>
+        </span>
+        <span>·</span>
+        <span>
+          Cao nhất tháng: <strong className="text-foreground tabular-nums">{fmtVnd(maxVnd)}</strong>
+        </span>
+        <span>·</span>
+        <span>{days.length} ngày (chưa gồm thuế phí)</span>
+      </div>
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7">
+        {days.map(day => {
+          const isLowest = day.baseFareVnd === minVnd;
+          return (
+            <div
+              key={day.date}
+              className={`rounded-lg border px-2.5 py-2 transition ${
+                isLowest
+                  ? "border-emerald-600/40 bg-emerald-50/70 dark:bg-emerald-950/40"
+                  : "border-border bg-card hover:bg-muted/25"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-mono text-[11px] font-semibold tabular-nums text-foreground">
+                  {fmtShortDay(day.date)}
+                </span>
+                {isLowest && (
+                  <span className="rounded bg-emerald-700 px-1 py-0.5 text-[9px] font-semibold text-white">
+                    Rẻ nhất
+                  </span>
+                )}
+              </div>
+              <div
+                className={`mt-1 font-mono text-xs font-bold tabular-nums ${
+                  isLowest ? "text-emerald-800 dark:text-emerald-300" : "text-foreground"
+                }`}
+              >
+                {fmtVnd(day.baseFareVnd)}
+              </div>
+              {day.airline && (
+                <div className="mt-0.5 truncate text-[10px] text-muted-foreground" title={day.flightNumber ?? day.airline}>
+                  {day.airline}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function CrawlerInspectorTable({
   kind,
   payload,
+  flightMonthCaches = [],
   loading,
   excludedSet,
   mutatingKey,
@@ -729,6 +970,7 @@ export function CrawlerInspectorTable({
 }: {
   kind: CrawlerKind;
   payload: unknown;
+  flightMonthCaches?: readonly FlightMonthCacheRecord[];
   loading: boolean;
   excludedSet: ReadonlySet<string>;
   mutatingKey: string | null;
@@ -739,6 +981,11 @@ export function CrawlerInspectorTable({
   onToggleExclusion: (target: ExclusionActionTarget, isExcluded: boolean) => void;
 }) {
   const [transitModeFilter, setTransitModeFilter] = useState<"ALL" | "COACH" | "RAIL">("ALL");
+  const [geoFilter, setGeoFilter] = useState<"ALL" | "PRECISE" | "FALLBACK">("ALL");
+  const [flightSubView, setFlightSubView] = useState<"AIRLINES" | "CALENDAR_60D" | "ON_DEMAND_CACHE">("AIRLINES");
+  const [selectedCalendarCorridor, setSelectedCalendarCorridor] = useState<string>("SGN");
+  const [selectedCalendarMonth, setSelectedCalendarMonth] = useState<string>("");
+  const [expandedCacheKey, setExpandedCacheKey] = useState<string | null>(null);
 
   const parsed = useMemo(() => {
     switch (kind) {
@@ -747,7 +994,11 @@ export function CrawlerInspectorTable({
       case "LODGING":
         return { kind: "LODGING" as const, rows: parseLodgingRows(payload) };
       case "FLIGHTS":
-        return { kind: "FLIGHTS" as const, rows: parseFlightRows(payload) };
+        return {
+          kind: "FLIGHTS" as const,
+          rows: parseFlightRows(payload),
+          calendars: parseFlightCalendars(payload),
+        };
       case "DINING":
         return { kind: "DINING" as const, rows: parseDiningRows(payload) };
       case "ACTIVITIES":
@@ -773,9 +1024,21 @@ export function CrawlerInspectorTable({
     [allBaseRows],
   );
 
+  const isPlaceDomain =
+    parsed.kind === "LODGING" ||
+    parsed.kind === "DINING" ||
+    parsed.kind === "ACTIVITIES" ||
+    parsed.kind === "RENTALS";
+  const preciseCount = isPlaceDomain
+    ? allBaseRows.filter(r => isPreciseCoord(r.coordinateSource)).length
+    : 0;
+  const fallbackCount = isPlaceDomain ? allBaseRows.length - preciseCount : 0;
+
   const q = searchQuery.trim().toLowerCase();
   const matches = (row: BaseRow) => {
     if (groupFilter !== "ALL" && row.group !== groupFilter) return false;
+    if (isPlaceDomain && geoFilter === "PRECISE" && !isPreciseCoord(row.coordinateSource)) return false;
+    if (isPlaceDomain && geoFilter === "FALLBACK" && isPreciseCoord(row.coordinateSource)) return false;
     if (!q) return true;
     return row.searchHaystack.includes(q);
   };
@@ -826,6 +1089,30 @@ export function CrawlerInspectorTable({
                 onClick={() => setTransitModeFilter(opt.id)}
                 className={`rounded-md px-2.5 py-1 font-medium transition ${
                   transitModeFilter === opt.id
+                    ? "bg-emerald-700 text-white"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {isPlaceDomain && totalCount > 0 && (
+          <div className="inline-flex items-center rounded-lg border border-border bg-card p-0.5 text-xs">
+            {(
+              [
+                { id: "ALL", label: `Tất cả (${totalCount})` },
+                { id: "PRECISE", label: `Đã định vị (${preciseCount})` },
+                { id: "FALLBACK", label: `Chưa định vị (${fallbackCount})` },
+              ] as const
+            ).map(opt => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setGeoFilter(opt.id)}
+                className={`rounded-md px-2 py-1 font-medium transition ${
+                  geoFilter === opt.id
                     ? "bg-emerald-700 text-white"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
@@ -1035,7 +1322,14 @@ export function CrawlerInspectorTable({
                   return (
                     <tr key={row.rowKey} className={isExcluded ? "bg-muted/30 opacity-65" : "hover:bg-muted/20"}>
                       <td className="min-w-[180px] max-w-[260px] px-2.5 py-2.5 align-top">
-                        <RowTitle title={row.name} subtitle={row.address} isExcluded={isExcluded} />
+                        <RowTitle
+                          title={row.name}
+                          subtitle={row.address}
+                          isExcluded={isExcluded}
+                          latitude={row.latitude}
+                          longitude={row.longitude}
+                          coordinateSource={row.coordinateSource}
+                        />
                       </td>
                       <td className={tdCompact}>
                         <span className="inline-flex rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium text-foreground">
@@ -1071,75 +1365,280 @@ export function CrawlerInspectorTable({
           </table>
         </div>
       ) : parsed.kind === "FLIGHTS" ? (
-        <div className="space-y-2">
-          <p className="text-[11px] text-muted-foreground">
-            Bảng tách phẳng từng hãng theo chặng (giá tham khảo đã gồm thuế phí cơ bản). Lịch 31 ngày giá sàn chưa gồm thuế phí xem trong nút <strong>JSON gốc</strong>.
-          </p>
-          <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-2xs">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border bg-muted/40 text-[11px] uppercase tracking-wider text-muted-foreground">
-                <tr>
-                  <th className={thClass}>Chặng bay</th>
-                  <th className={thCompact}>Hãng bay</th>
-                  <th className={thCompact}>Thời gian bay</th>
-                  <th className={thCompact}>Khung giờ bay</th>
-                  <th className={thCompact}>Tần suất</th>
-                  <th className={thCompact}>Giá 1 chiều</th>
-                  <th className={thCompact}>Giá khứ hồi</th>
-                  <th className={`${thCompact} text-right`}>Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/70">
-                {parsed.rows.filter(matches).length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-muted-foreground">
-                      Không có chặng bay phù hợp bộ lọc.
-                    </td>
-                  </tr>
-                ) : (
-                  parsed.rows.filter(matches).map(row => {
-                    const isExcluded = excludedSet.has(row.exclusionKey);
-                    return (
-                      <tr key={row.rowKey} className={isExcluded ? "bg-muted/30 opacity-65" : "hover:bg-muted/20"}>
-                        <td className="px-2.5 py-2.5 align-top whitespace-nowrap">
-                          <RowTitle title={row.corridorLabel} isExcluded={isExcluded} />
-                        </td>
-                        <td className={`${tdCompact} font-semibold text-foreground`}>
-                          {row.airline}
-                        </td>
-                        <td className={`${tdCompact} text-muted-foreground`}>
-                          {row.durationText}
-                        </td>
-                        <td className={`${tdCompact} font-mono tabular-nums text-foreground`}>
-                          {row.windowText ?? "—"}
-                        </td>
-                        <td
-                          className={`${tdCompact} text-muted-foreground`}
-                          title={row.frequencyFull ?? undefined}
-                        >
-                          {row.frequencyShort ?? "—"}
-                        </td>
-                        <td className={`${tdCompact} font-semibold tabular-nums text-emerald-800 dark:text-emerald-300`}>
-                          {row.oneWayText}
-                        </td>
-                        <td className={`${tdCompact} font-medium tabular-nums text-foreground`}>
-                          {row.roundTripText}
-                        </td>
-                        <ActionCell
-                          row={row}
-                          isExcluded={isExcluded}
-                          hideLabel="Ẩn tuyến"
-                          mutatingKey={mutatingKey}
-                          onToggleExclusion={onToggleExclusion}
-                        />
+        (() => {
+          const allPreMonths = [...new Set(parsed.calendars.flatMap(c => c.months.map(m => m.yearMonth)))].sort();
+          const totalPreDays = parsed.calendars.reduce(
+            (sum, c) => sum + c.months.reduce((ms, m) => ms + m.days.length, 0),
+            0,
+          );
+          const activeCorridor =
+            parsed.calendars.find(c => c.originCode === selectedCalendarCorridor) ?? parsed.calendars[0] ?? null;
+          const activeMonthObj =
+            activeCorridor?.months.find(m => m.yearMonth === selectedCalendarMonth)
+            ?? activeCorridor?.months[0]
+            ?? null;
+
+          return (
+            <div className="space-y-3">
+              {/* 3-mode Flight Inspector Sub-toggle */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="inline-flex flex-wrap items-center rounded-lg border border-border bg-card p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setFlightSubView("AIRLINES")}
+                    className={`rounded-md px-2.5 py-1 font-medium transition ${
+                      flightSubView === "AIRLINES"
+                        ? "bg-emerald-700 text-white"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Bảng giá theo hãng ({parsed.rows.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFlightSubView("CALENDAR_60D")}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
+                      flightSubView === "CALENDAR_60D"
+                        ? "bg-emerald-700 text-white"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <CalendarDays className="size-3.5" />
+                    Lịch giá 60 ngày ({allPreMonths.length > 0 ? allPreMonths.map(m => `${m.slice(5, 7)}/${m.slice(0, 4)}`).join(", ") : `${totalPreDays} ngày`})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFlightSubView("ON_DEMAND_CACHE")}
+                    className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-medium transition ${
+                      flightSubView === "ON_DEMAND_CACHE"
+                        ? "bg-emerald-700 text-white"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <Database className="size-3.5" />
+                    Cache On-Demand &gt; 60 ngày ({flightMonthCaches.length})
+                  </button>
+                </div>
+                <span className="text-[11px] text-muted-foreground">
+                  {flightSubView === "AIRLINES"
+                    ? "Giá theo hãng đã gồm thuế phí cơ bản."
+                    : flightSubView === "CALENDAR_60D"
+                      ? "Giá đáy theo ngày (chưa gồm thuế phí) cào sẵn lúc 06:00 hằng ngày."
+                      : "Các tháng xa hơn 60 ngày tự cào khi du khách hỏi & lưu DB 24 giờ."}
+                </span>
+              </div>
+
+              {flightSubView === "AIRLINES" ? (
+                <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-2xs">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-border bg-muted/40 text-[11px] uppercase tracking-wider text-muted-foreground">
+                      <tr>
+                        <th className={thClass}>Chặng bay</th>
+                        <th className={thCompact}>Hãng bay</th>
+                        <th className={thCompact}>Thời gian bay</th>
+                        <th className={thCompact}>Khung giờ bay</th>
+                        <th className={thCompact}>Tần suất</th>
+                        <th className={thCompact}>Giá 1 chiều</th>
+                        <th className={thCompact}>Giá khứ hồi</th>
+                        <th className={`${thCompact} text-right`}>Thao tác</th>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                    </thead>
+                    <tbody className="divide-y divide-border/70">
+                      {parsed.rows.filter(matches).length === 0 ? (
+                        <tr>
+                          <td colSpan={8} className="px-4 py-8 text-center text-muted-foreground">
+                            Không có chặng bay phù hợp bộ lọc.
+                          </td>
+                        </tr>
+                      ) : (
+                        parsed.rows.filter(matches).map(row => {
+                          const isExcluded = excludedSet.has(row.exclusionKey);
+                          return (
+                            <tr key={row.rowKey} className={isExcluded ? "bg-muted/30 opacity-65" : "hover:bg-muted/20"}>
+                              <td className="px-2.5 py-2.5 align-top whitespace-nowrap">
+                                <RowTitle title={row.corridorLabel} isExcluded={isExcluded} />
+                              </td>
+                              <td className={`${tdCompact} font-semibold text-foreground`}>
+                                {row.airline}
+                              </td>
+                              <td className={`${tdCompact} text-muted-foreground`}>
+                                {row.durationText}
+                              </td>
+                              <td className={`${tdCompact} font-mono tabular-nums text-foreground`}>
+                                {row.windowText ?? "—"}
+                              </td>
+                              <td
+                                className={`${tdCompact} text-muted-foreground`}
+                                title={row.frequencyFull ?? undefined}
+                              >
+                                {row.frequencyShort ?? "—"}
+                              </td>
+                              <td className={`${tdCompact} font-semibold tabular-nums text-emerald-800 dark:text-emerald-300`}>
+                                {row.oneWayText}
+                              </td>
+                              <td className={`${tdCompact} font-medium tabular-nums text-foreground`}>
+                                {row.roundTripText}
+                              </td>
+                              <ActionCell
+                                row={row}
+                                isExcluded={isExcluded}
+                                hideLabel="Ẩn tuyến"
+                                mutatingKey={mutatingKey}
+                                onToggleExclusion={onToggleExclusion}
+                              />
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              ) : flightSubView === "CALENDAR_60D" ? (
+                <div className="space-y-3 rounded-xl border border-border bg-card p-4 shadow-2xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-3">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {parsed.calendars.map(corridor => {
+                        const active = activeCorridor?.originCode === corridor.originCode;
+                        return (
+                          <button
+                            key={corridor.originCode}
+                            type="button"
+                            onClick={() => {
+                              setSelectedCalendarCorridor(corridor.originCode);
+                              if (!corridor.months.some(m => m.yearMonth === selectedCalendarMonth)) {
+                                setSelectedCalendarMonth(corridor.months[0]?.yearMonth ?? "");
+                              }
+                            }}
+                            className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                              active
+                                ? "bg-emerald-700 text-white"
+                                : "border border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+                            }`}
+                          >
+                            {corridor.originCode} · {corridor.originCity}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {activeCorridor && activeCorridor.months.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {activeCorridor.months.map(m => {
+                          const active = activeMonthObj?.yearMonth === m.yearMonth;
+                          return (
+                            <button
+                              key={m.yearMonth}
+                              type="button"
+                              onClick={() => setSelectedCalendarMonth(m.yearMonth)}
+                              className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition ${
+                                active
+                                  ? "border-emerald-700 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                  : "border-border bg-background text-muted-foreground hover:text-foreground"
+                              }`}
+                            >
+                              {fmtYearMonthVi(m.yearMonth)} ({m.days.length} ngày)
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {activeCorridor && activeMonthObj ? (
+                    <FlightDaysGrid days={activeMonthObj.days} />
+                  ) : (
+                    <p className="py-6 text-center text-xs text-muted-foreground">
+                      Chặng này chưa có lịch giá theo ngày trong snapshot hiện tại. Hãy nhấn <strong>Thu thập lại</strong> ở thẻ Vé máy bay.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-2xs">
+                  {flightMonthCaches.length === 0 ? (
+                    <div className="px-6 py-10 text-center text-xs text-muted-foreground space-y-1.5">
+                      <p className="font-semibold text-foreground">
+                        Chưa có tháng xa hơn 60 ngày nào đang được cache trong DB.
+                      </p>
+                      <p>
+                        Khi du khách hỏi vé máy bay ở tháng thứ 3 trở đi (hoặc chặng chiều về) trong Trợ lý AI, hệ thống sẽ tự cào 1 lần duy nhất cho cả tháng đó, lưu vào bảng <code className="rounded bg-muted px-1 py-0.5">flight_month_fare_cache</code> (TTL 24 giờ) và hiển thị ngay tại đây.
+                      </p>
+                    </div>
+                  ) : (
+                    <table className="w-full text-left text-xs">
+                      <thead className="border-b border-border bg-muted/40 text-[11px] uppercase tracking-wider text-muted-foreground">
+                        <tr>
+                          <th className={thCompact}>Chặng</th>
+                          <th className={thCompact}>Tháng</th>
+                          <th className={thCompact}>Số ngày</th>
+                          <th className={thCompact}>Giá sàn (chưa thuế phí)</th>
+                          <th className={thCompact}>Cào lúc</th>
+                          <th className={thCompact}>Hết hạn cache</th>
+                          <th className={`${thCompact} text-right`}>Chi tiết</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/70">
+                        {flightMonthCaches.map(cache => {
+                          const rowId = `${cache.originCode}:${cache.destinationCode}:${cache.yearMonth}`;
+                          const expanded = expandedCacheKey === rowId;
+                          const prices = cache.days.map(d => d.baseFareVnd);
+                          const minP = prices.length > 0 ? Math.min(...prices) : null;
+                          const maxP = prices.length > 0 ? Math.max(...prices) : null;
+                          return (
+                            <Fragment key={rowId}>
+                              <tr className="hover:bg-muted/20">
+                                <td className={`${tdCompact} font-semibold text-foreground`}>
+                                  {cache.originCode} → {cache.destinationCode}
+                                </td>
+                                <td className={`${tdCompact} font-medium text-foreground`}>
+                                  {fmtYearMonthVi(cache.yearMonth)}
+                                </td>
+                                <td className={`${tdCompact} tabular-nums text-muted-foreground`}>
+                                  {cache.days.length} ngày
+                                </td>
+                                <td className={`${tdCompact} font-medium tabular-nums text-emerald-800 dark:text-emerald-300`}>
+                                  {minP != null && maxP != null ? `${fmtVnd(minP)} – ${fmtVnd(maxP)}` : "—"}
+                                </td>
+                                <td className={`${tdCompact} tabular-nums text-muted-foreground`}>
+                                  {fmtDateTimeVn(cache.fetchedAt)}
+                                </td>
+                                <td className={`${tdCompact} tabular-nums text-muted-foreground`}>
+                                  {fmtDateTimeVn(cache.expiresAt)}
+                                </td>
+                                <td className={`${tdCompact} text-right`}>
+                                  <button
+                                    type="button"
+                                    onClick={() => setExpandedCacheKey(expanded ? null : rowId)}
+                                    className="rounded-md border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground hover:bg-muted"
+                                  >
+                                    {expanded ? "Thu gọn" : "Xem lịch ngày"}
+                                  </button>
+                                </td>
+                              </tr>
+                              {expanded && (
+                                <tr>
+                                  <td colSpan={7} className="bg-muted/15 p-4">
+                                    <FlightDaysGrid
+                                      days={cache.days.map(d => ({
+                                        date: d.date,
+                                        baseFareVnd: d.baseFareVnd,
+                                        airline: d.airline ?? null,
+                                        flightNumber: d.flightNumber ?? null,
+                                      }))}
+                                    />
+                                  </td>
+                                </tr>
+                              )}
+                            </Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })()
       ) : parsed.kind === "DINING" ? (
         <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-2xs">
           <table className="w-full text-left text-xs">
@@ -1168,7 +1667,14 @@ export function CrawlerInspectorTable({
                   return (
                     <tr key={row.rowKey} className={isExcluded ? "bg-muted/30 opacity-65" : "hover:bg-muted/20"}>
                       <td className="min-w-[180px] max-w-[260px] px-2.5 py-2.5 align-top">
-                        <RowTitle title={row.name} subtitle={row.address} isExcluded={isExcluded} />
+                        <RowTitle
+                          title={row.name}
+                          subtitle={row.address}
+                          isExcluded={isExcluded}
+                          latitude={row.latitude}
+                          longitude={row.longitude}
+                          coordinateSource={row.coordinateSource}
+                        />
                       </td>
                       <td className={tdCompact}>
                         <span className="inline-flex rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium text-foreground">
@@ -1230,7 +1736,14 @@ export function CrawlerInspectorTable({
                   return (
                     <tr key={row.rowKey} className={isExcluded ? "bg-muted/30 opacity-65" : "hover:bg-muted/20"}>
                       <td className="min-w-[180px] max-w-[250px] px-2.5 py-2.5 align-top">
-                        <RowTitle title={row.name} subtitle={row.address} isExcluded={isExcluded} />
+                        <RowTitle
+                          title={row.name}
+                          subtitle={row.address}
+                          isExcluded={isExcluded}
+                          latitude={row.latitude}
+                          longitude={row.longitude}
+                          coordinateSource={row.coordinateSource}
+                        />
                       </td>
                       <td className={tdCompact}>
                         <span className="inline-flex rounded-md border border-border bg-muted/50 px-1.5 py-0.5 text-[11px] font-medium text-foreground">
@@ -1305,7 +1818,14 @@ export function CrawlerInspectorTable({
                   return (
                     <tr key={row.rowKey} className={isExcluded ? "bg-muted/30 opacity-65" : "hover:bg-muted/20"}>
                       <td className="min-w-[180px] max-w-[240px] px-2.5 py-2.5 align-top">
-                        <RowTitle title={row.name} subtitle={row.address} isExcluded={isExcluded} />
+                        <RowTitle
+                          title={row.name}
+                          subtitle={row.address}
+                          isExcluded={isExcluded}
+                          latitude={row.latitude}
+                          longitude={row.longitude}
+                          coordinateSource={row.coordinateSource}
+                        />
                       </td>
                       <td className={`${tdCompact} font-medium text-foreground`}>
                         {row.cluster}

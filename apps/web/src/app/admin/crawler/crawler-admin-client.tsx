@@ -42,6 +42,7 @@ import type {
   CrawlerStreamEvent,
   MergedSourceRule,
 } from "@/modules/crawler/crawler-orchestrator";
+import type { FlightMonthCacheRecord } from "@/modules/crawler/crawler-store";
 import {
   CrawlerInspectorTable,
   type ExclusionActionTarget,
@@ -65,6 +66,7 @@ type SnapshotInspectionPayload = {
   };
   payload: unknown;
   exclusions: CrawlerItemExclusionRecord[];
+  flightMonthCaches?: FlightMonthCacheRecord[];
   retainedSnapshots: Array<{
     id: string;
     version: number;
@@ -804,6 +806,7 @@ export default function CrawlerAdminClient() {
           <CrawlerInspectorTable
             kind={inspectorKind}
             payload={inspection?.payload ?? null}
+            flightMonthCaches={inspection?.flightMonthCaches ?? []}
             loading={inspectionLoading}
             excludedSet={excludedSet}
             mutatingKey={mutatingKey}

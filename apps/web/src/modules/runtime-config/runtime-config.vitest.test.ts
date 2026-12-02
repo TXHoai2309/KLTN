@@ -160,10 +160,13 @@ describe("Admin runtime configuration vault", () => {
     vi.stubEnv("QA_PREVIEW_RUNTIME_ENABLED", "true");
     await updateConfiguration("admin-1", "maps", { service: "MAPS", changes: { provider: "GOOGLE", googleMapId: "admin-map-id" } });
     await updateConfiguration("admin-1", "qa", { service: "QA", changes: { enabled: false, cleanupEnabled: true } });
-    expect(await mapSettings()).toEqual({ provider: "GOOGLE", googleMapId: "admin-map-id" });
+    expect(await mapSettings()).toEqual({ provider: "GOOGLE", routingProvider: "AUTO", googleMapId: "admin-map-id" });
     expect(await qaSettings()).toMatchObject({ enabled: false, cleanupEnabled: true });
+    await updateConfiguration("admin-1", "maps-routing", { service: "MAPS", changes: { routingProvider: "STADIA" } });
+    expect(await mapSettings()).toEqual({ provider: "GOOGLE", routingProvider: "STADIA", googleMapId: "admin-map-id" });
     vi.stubEnv("VERCEL_ENV", "preview");
     expect((await mapSettings()).provider).toBe("STADIA");
+    expect((await mapSettings()).routingProvider).toBe("AUTO");
     expect(await qaSettings()).toMatchObject({ enabled: true, cleanupEnabled: false });
   });
 

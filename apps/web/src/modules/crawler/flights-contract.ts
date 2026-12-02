@@ -108,6 +108,27 @@ export const crawledDailyFloorSchema = z.object({
 });
 export type CrawledDailyFloor = z.infer<typeof crawledDailyFloorSchema>;
 
+export const crawledDateFloorSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/u),
+  baseFareVnd: z.number().int().min(50_000).max(20_000_000),
+  airline: z.string().min(1).max(80).nullable().optional(),
+  flightNumber: z.string().min(2).max(24).nullable().optional(),
+  isMonthLowest: z.boolean().optional(),
+  taxesIncluded: z.literal(false),
+});
+export type CrawledDateFloor = z.infer<typeof crawledDateFloorSchema>;
+
+export const crawledMonthlyCalendarSchema = z.object({
+  yearMonth: z.string().regex(/^\d{4}-\d{2}$/u),
+  days: z.array(crawledDateFloorSchema).max(31),
+  fetchedAt: z.string().min(10),
+});
+export type CrawledMonthlyCalendar = z.infer<typeof crawledMonthlyCalendarSchema>;
+
+export const FLIGHT_PRE_CRAWL_DAYS = 60;
+export const FLIGHT_MONTH_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+export const FLIGHT_ON_DEMAND_MAX_MONTHS_AHEAD = 11;
+
 export const crawledFlightCorridorSchema = z.object({
   itemKey: z.string().min(3).max(80),
   originCode: z.enum(FLIGHT_ORIGIN_CODES),
@@ -122,6 +143,7 @@ export const crawledFlightCorridorSchema = z.object({
   latestDepartWindow: z.string().min(1).max(32).nullable(),
   airlineFares: z.array(crawledAirlineFareSchema).min(1).max(12),
   calendarDailyFloors: z.array(crawledDailyFloorSchema).max(31),
+  monthlyCalendars: z.array(crawledMonthlyCalendarSchema).max(12).default([]),
   calendarNote: z.string().min(1).max(160),
   lowestAllInOneWayVnd: z.number().int().min(300_000).max(20_000_000).nullable(),
   lowestAllInRoundTripVnd: z.number().int().min(600_000).max(40_000_000).nullable(),
@@ -141,6 +163,39 @@ export type CrawledFlightsCatalog = z.infer<typeof crawledFlightsCatalogSchema>;
 
 export function flightCorridorItemKey(originCode: FlightOriginCode): string {
   return `flights:${originCode}-HAN`;
+}
+
+/**
+ * Returns the distinct `YYYY-MM` months (in `Asia/Ho_Chi_Minh`) required to cover at least
+ * `horizonDays` (default 60 days) starting from `now`.
+ */
+export function getPreCrawlMonths(now: Date = new Date(), horizonDays: number = FLIGHT_PRE_CRAWL_DAYS): string[] {
+  const vnToday = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+  const [y0, m0, d0] = vnToday.split("-").map(Number) as [number, number, number];
+  const startUtc = Date.UTC(y0, m0 - 1, d0);
+  const endUtc = startUtc + Math.max(1, horizonDays - 1) * 86_400_000;
+  const endDate = new Date(endUtc);
+
+  const months: string[] = [];
+  let y = y0;
+  let m = m0;
+  const endY = endDate.getUTCFullYear();
+  const endM = endDate.getUTCMonth() + 1;
+  while (y < endY || (y === endY && m <= endM)) {
+    months.push(`${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}`);
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+    if (months.length >= 6) break;
+  }
+  return months;
 }
 
 export function formatFlightDurationVi(minutes: number): string {

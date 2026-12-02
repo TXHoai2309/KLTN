@@ -1714,3 +1714,61 @@ The application accumulated 12 external service integrations, including paid scr
 - Requires one additive Prisma migration (`crawler.prisma`) and one cron entry in `vercel.json` (`CRON_SECRET` configured on Vercel).
 - Existing `Constraint Validator`, `APPROVED_ACCESS_ROUTE_PRICES` (ADR-52), and legacy SerpApi/Firecrawl/Places/AddressKit adapter unit tests remain intact while runtime wiring defaults to the Zero-API providers.
 - Cloud egress IPs from Vercel `sin1` may occasionally be filtered by small Vietnamese websites; `BLOCKED_BY_POLICY` handling plus per-source carry-forward prevents partial blocks from degrading live data.
+
+## ADR-70 — Independent Routing Provider (`MAPS.routingProvider`) & Per-Operation Route Memoization (2026-12-02)
+
+- **Status:** Accepted by the owner (2026-12-02). Narrowly extends the `MAPS` runtime-config contract without changing display map rendering, Constraint Validator rules, or database schema.
+- **Date:** 2026-12-02
+
+### Context
+
+Google Routes API classifies `travelMode: "TWO_WHEELER"` (used for `MOTORCYCLE` trips) under the `Routes: Compute Routes Enterprise` SKU (`6EBD-08E5-319A`, 1,000 free requests/month), causing paid overage (~€39.45 across 3,888 requests over 30 days) even when the owner only wants Google Maps for interactive map display. Separately, multi-pass itinerary planning (`proposeItinerary`, `repairOvertimeItinerary`, `scheduleSelection`, `planner-service`) repeatedly re-fetched identical verified road legs across arrangement, overtime repair rounds, and weather passes.
+
+### Decision
+
+1. **Separate `routingProvider` switch under `MAPS` in `/admin/settings`:** Add `routingProvider: "AUTO" | "GOOGLE" | "STADIA"` (default `"AUTO"` = follow `MAPS.provider`) to `mapSettingsSchema` (`runtime-config-contract.ts`) and `/admin/settings` (`settings-client.tsx`). Legacy encrypted `MAPS` rows missing `routingProvider` remain valid and default to `"AUTO"`.
+2. **Keep display maps & origin search on `MAPS.provider`, route calculation on `resolveRoutingProvider(settings)`:** `createRuntimeRouting()` and `reference-itinerary-server.ts` resolve server-side routing exclusively from `resolveRoutingProvider(settings)` (so Google Maps can remain active for UI maps while Stadia Maps handles road distance/duration/polylines via `STADIA_MAPS_API_KEY`). Module-level singletons (`reference-itinerary-server.ts`) refresh resolved routing settings on a 10-second TTL and partition `getReferenceSampleTimeline`'s cache key by active routing provider so Admin switches take effect immediately without restart. `createRuntimeRouting()` also memoizes `runtimeSetting("STADIA", "apiKey")` per resolution window instead of querying `runtime_config` once per leg.
+3. **Per-operation route memoization (`memoizeRouteProvider`):** Add `memoizeRouteProvider` in `planner-routes.ts` and wrap route providers per operation in `proposeItinerary`, `repairOvertimeItinerary`, `scheduleSelection`, `createPlannerService.propose`, and `seed-reference-itineraries.mts` (which also reads provider-matched `destination_travel_time` rows). Only `VERIFIED` results are retained in-memory for the lifetime of that operation; non-`VERIFIED` results and rejections are evicted so transient failures and timeouts can retry.
+
+### Consequences
+
+- Zero Prisma schema or migration changes; switching `routingProvider` between `STADIA`, `GOOGLE`, and `AUTO` takes effect at runtime in `/admin/settings` without redeployment.
+- Preserves existing `Constraint Validator` freshness on `saveTrip` and `applyEdit` (`US-32`), preserves `itinerary-map-model.ts` rendering of `STADIA_MAPS` geometries on Google Maps basemaps, and keeps `GOOGLE_MAPS` content blocked on Stadia basemaps.
+- Eliminates repeated upstream routing calls within a single planning/repair turn, reducing both Stadia credit consumption and latency.
+
+## ADR-71 — OpenStreetMap Overpass Enrichment, Deterministic Auto-Geocoding & Persisted Map URLs for Crawled Places (2026-12-03)
+
+- **Status:** Accepted by the owner (`Q1–Q7` via `/grill-with-docs`, 2026-12-03). Extends `ADR-69` without changing `Constraint Validator` or `Scheduled visit` invariants. Terms recorded in [GLOSSARY.md](../GLOSSARY.md).
+- **Date:** 2026-12-03
+
+### Context
+
+Crawled place catalogs (`LODGING`, `DINING`, `ACTIVITIES`, `RENTALS`) relied solely on Vietnamese travel-blog listicles (~272 items total, sparse outside TP Hà Giang and Đồng Văn, with 0 dining records in Bắc Mê and 1–2 lodging records in Yên Minh / Sủng Là). Moreover, items only stored 10-cluster centroid coordinates and never persisted a `googleMapsUrl` in PostgreSQL snapshots (`crawler-inspector-table.tsx` synthesized search URLs purely in the Admin FE). As a result, itinerary Haversine ranking (`searchHotels`, `searchPlaces`, `nearbyActivitySuggestions`, `nearbyLodgingSuggestions`) assigned identical distances to all venues in a cluster, `TimelineSuggestion` / `HotelsPart` dropped coordinates and map URLs, and `PlacePreviewModal` failed to embed maps when `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` was disabled under Stadia Maps.
+
+### Decision
+
+1. **OpenStreetMap Overpass open-data enrichment (0 API key, ODbL 1.0):**
+   - Add an OpenStreetMap Overpass source (`osm-overpass.ts`, multi-mirror fallback with polite `User-Agent`, Admin toggleable, covered by `Source carry-forward`) across `LODGING`, `DINING`, `ACTIVITIES`, and `RENTALS` inside the Hà Giang bounding box (`22.15..23.40`, `104.30..105.58`).
+   - Filter out cross-border Chinese names, generic noise names (`< 3` chars, `"Market"`, `"Bia Hoi"`), and canonical Explore DB destinations; assign each POI to its nearest Hà Giang cluster (`<= 25 km`).
+   - When a blog-crawled item matches an OSM POI by normalized name in the same cluster, preserve the blog's rich metadata (reference pricing, room tiers, specialties, phone) while inheriting the real OSM GPS coordinates (`coordinateSource = "OSM_OVERPASS"`). Raise catalog ceilings (`LODGING <= 500`, `DINING <= 400`, `ACTIVITIES <= 200`, `RENTALS <= 100`) and continue ranking priced blog items ahead of unpriced OSM records in traveler lookups.
+
+2. **Deterministic 4-layer auto-geocoding funnel (`crawler-geocoder.ts`) with zero Google Maps API dependency:**
+   - Clean blog address noise (parenthetical hints, `"cách bến xe..."`, trailing phone digits) and build a narrow-to-wide query cascade (`name + address + Hà Giang` → `address + cluster + Hà Giang`, or `name + cluster + Hà Giang` when `address` is null).
+   - Resolve in priority order: **(0) snapshot carry-forward** when `(itemKey, address)` is unchanged → **(1) DB cache `crawler_geocode_cache`** → **(2) embedded HTML Google Maps link/coords (`HTML_LINK`)** → **(3) local OSM name+cluster match (`OSM_OVERPASS`)** → **(4) Stadia Geocoding v2** (`boundary.rect` Hà Giang) → **Nominatim/OSM** (`>= 1.1s` delay, `viewbox` bounded).
+   - **Mandatory 4-layer Sanity Gate (never persist wrong coordinates):** accept a geocoded candidate only if **(a)** inside Hà Giang bbox (`22.0..23.5`, `104.2..105.7`), **(b)** concrete point/address/street precision (reject `locality`/`county`/`region` centroids), **(c)** Haversine distance to the item's cluster centroid `<= 25 km`, and **(d)** meaningful name-token overlap for `poi`/`venue` results (or street match against raw address for `address`/`street` results). Otherwise record a `MISS` and safely retain `Cluster fallback coordinate` (`coordinateSource = "CLUSTER_FALLBACK"`).
+
+3. **Persistent DB cache (`crawler_geocode_cache`) & Vercel `300s` runtime budget:**
+   - Add additive Prisma model `CrawlerGeocodeCache` (`crawler_geocode_cache`) in `packages/db/prisma/schema/crawler.prisma` keyed by normalized `queryHash` (`SHA-256`), with **90-day TTL** for hits and **14-day TTL** for misses, pruned automatically in the daily `06:00` Cron.
+   - Cap uncached live geocode calls to **60 items per web/Cron run** so Vercel Fluid Compute stays well under `45s`, complemented by a one-time CLI backfill seeding all existing items into Neon DB and bundled `.generated.json` fallbacks.
+
+4. **Persisted `googleMapsUrl`, keyless `PlacePreviewModal`, and itinerary/Admin wiring:**
+   - Persist `googleMapsUrl`, `coordinateSource` (`"HTML_LINK" | "OSM_OVERPASS" | "STADIA" | "NOMINATIM" | "CLUSTER_FALLBACK"`), and `geocodedAt` directly in snapshot payloads (kept optional on read for 100% backward compatibility with older snapshots and saved chat history).
+   - Keep `latitude`/`longitude` for Haversine ranking and map embeds; generate `googleMapsUrl` from an extracted authentic Google Maps link when present, otherwise a normalized `https://www.google.com/maps/search/?api=1&query=<Name>, <Address or Cluster>, Hà Giang` URL so travelers open rich place cards with photos and reviews instead of bare coordinate pins.
+   - Pass `latitude`, `longitude`, `address`, `googleMapsUrl`, and `coordinateSource` through `ExternalPlaceSuggestion`, `TimelineSuggestion["place"]`, and `HotelsPart["hotels"][]`; render `Google Maps ↗` on `HotelsCard`; enable zero-key Google Maps iframe fallback in `PlacePreviewModal` (`q=lat,lng` for `Geocoded coordinate`, `q=name, address/cluster, Hà Giang` for `Cluster fallback coordinate`); display coordinates, precision badge (`Đã định vị` vs `Tâm cụm`), and a `"Chưa định vị"` quick filter in `/admin/crawler`.
+   - Preserve all `ADR-69` boundaries: `Crawled reference item`s never become `Scheduled visit`s, never enter `Constraint Validator`, and do not add unverified markers onto `ItineraryMap`.
+
+### Consequences
+
+- Requires one additive Prisma migration (`crawler_geocode_cache`) and one-time backfill across the 4 place domains (`LODGING`, `DINING`, `ACTIVITIES`, `RENTALS`).
+- Dramatically expands Hà Giang coverage across all 10 clusters (eliminating empty clusters like Bắc Mê dining) with 0 paid Google API calls and 0 runtime geocoding during user chat.
+- Unpriced OSM items supplement geographic coverage while priced blog records keep ranking priority on traveler cards.
