@@ -11,6 +11,7 @@ import {
 } from "../trip-requirement/trip-requirement-contract";
 import {
   buildAccessLeg,
+  corridorCoachClocks,
   matchCoachOperatorForCorridor,
   sameAccessPlace,
   type AccessLegBuildOptions,
@@ -23,7 +24,7 @@ import {
   findEligibleDepartureAirport,
 } from "../tripsage-chat/vietnam-airports";
 import type { AirportAvailabilityResult } from "../tripsage-chat/airport-availability";
-import { findNearestRailStation } from "../transit-catalog/transit-catalog-service";
+import { findNearestRailStation, resolveTransitProvince } from "../transit-catalog/transit-catalog-service";
 import { driveWithRest, type RestMode } from "./rest-policy";
 import { planJourney } from "./journey-planner";
 import type { JourneyRoute } from "./journey-route-contract";
@@ -250,6 +251,42 @@ export function coachOutboundFor(
   return { departMinute, arriveMinute, overnight: true, durationMinutes: safeDuration };
 }
 
+type TransitCatalogOptions = Pick<AccessLegBuildOptions, "transitCatalog" | "transitExcludedKeys"> | null | undefined;
+
+/** Crawled timetable of the coach a traveler takes: from their own province, or the Hà Nội ⇄ TP Hà Giang coach when via Hà Nội. */
+export function homeCoachClocks(home: OriginSelection, viaHaNoi: boolean, direction: "outbound" | "return", transit?: TransitCatalogOptions): number[] {
+  const provinceId = viaHaNoi ? "ha-noi" : resolveTransitProvince({ label: home.label, latitude: home.latitude, longitude: home.longitude })?.provinceId;
+  return provinceId ? corridorCoachClocks(provinceId, direction, transit?.transitCatalog ?? undefined, transit?.transitExcludedKeys) : [];
+}
+
+/**
+ * A real departure from the timetable: for a clock the traveler wants, the first coach at or after it (the day's last
+ * one when it is later than all); without a wish, the coach nearest the system's own clock. Null without a timetable.
+ */
+export function timetableDeparture(clocks: readonly number[], wanted: number | null, systemMinute: number): number | null {
+  if (!clocks.length) return null;
+  if (wanted != null) return clocks.find(clock => clock >= wanted) ?? clocks.at(-1)!;
+  const gap = (clock: number) => Math.min(Math.abs(clock - systemMinute), 1440 - Math.abs(clock - systemMinute));
+  return clocks.reduce((best, clock) => (gap(clock) < gap(best) ? clock : best));
+}
+
+/** The outbound coach on the crawled timetable (`coachOutboundFor` keeps the estimate when no timetable is known). */
+export function coachOutboundOnTimetable(clocks: readonly number[], wanted: number | null | undefined, durationMinutes?: number) {
+  const real = timetableDeparture(clocks, wanted ?? null, coachOutboundFor(null, durationMinutes).departMinute);
+  return coachOutboundFor(real ?? wanted, durationMinutes);
+}
+
+/**
+ * The system's return coach moved onto the timetable: the first real coach at or after the planned clock that evening.
+ * When the evening has none left, the late-night estimate and its advisory stay (ADR-66: never add a lodging night).
+ * shortcut: a late return past the last listed coach is still an estimate; ask the owner before moving it to next morning.
+ */
+export function returnOnTimetable(clocks: readonly number[], selection: ReturnCoachSelection): ReturnCoachSelection {
+  if (selection.departMinute == null || selection.departNextDay) return selection;
+  const real = clocks.find(clock => clock >= selection.departMinute!);
+  return real == null ? selection : chosenReturnCoach(real);
+}
+
 /**
  * ADR-65 / ADR-66: the return coach at the traveler's clock.
  * 05:00–11:59 means explicit next-morning coach (`nextMorning: true`);
@@ -343,10 +380,12 @@ export function buildCoachReturnAndAccessLeg(input: {
   /** Optional crawled catalog + requested/default carrier enrichment (coach operator, train code, airline). */
   carrierOptions?: Omit<AccessLegBuildOptions, "lateReturnAdvisory"> | null;
 }): { coach: CoachLegSummary; accessLeg: ReturnType<typeof buildAccessLeg> } {
+  const way = input.wayToHaGiang ?? "COACH";
+  // Clocks come from the crawled timetable of the coach actually taken (own province, or Hà Nội when via Hà Nội).
+  const coachClocks = (direction: "outbound" | "return") => homeCoachClocks(input.homeOrigin, way !== "COACH", direction, input.carrierOptions);
   const returnSelection = input.chosenReturnDepartMinute != null
     ? chosenReturnCoach(input.chosenReturnDepartMinute)
-    : selectReturnCoachDeparture(input.arrivalAtHubMinute);
-  const way = input.wayToHaGiang ?? "COACH";
+    : returnOnTimetable(coachClocks("return"), selectReturnCoachDeparture(input.arrivalAtHubMinute));
   const hnHgDuration = input.haNoiToHgRoad?.durationMinutes ?? SYSTEM_SCHEDULED_DEFAULTS.coachOutboundDurationMinutes;
   const hnHgDistanceKm = input.haNoiToHgRoad?.distanceKm ?? null;
   const effectiveRoadDuration =
@@ -382,7 +421,7 @@ export function buildCoachReturnAndAccessLeg(input: {
     if (!parts) return null;
     return Number(parts[1]) * 60 + Number(parts[2]);
   })();
-  const outbound = coachOutboundFor(input.chosenOutboundDepartMinute ?? matchedCoachClockMinute, effectiveRoadDuration);
+  const outbound = coachOutboundOnTimetable(coachClocks("outbound"), input.chosenOutboundDepartMinute ?? matchedCoachClockMinute, effectiveRoadDuration);
   const lastSightseeingDate = addIsoDays(input.startDate, Math.max(0, input.sightseeingDays - 1));
   const returnDepartDate = returnSelection.departMinute != null
     ? (returnSelection.nextMorning || returnSelection.departNextDay)

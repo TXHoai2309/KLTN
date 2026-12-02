@@ -483,6 +483,26 @@ function isCoachOperatorExcluded(
   );
 }
 
+/**
+ * Real departure clocks (minutes, ascending, unique) of the listed operators on a province ⇄ TP Hà Giang coach corridor,
+ * skipping operators an admin hid; [] when the corridor or its timetable is unknown.
+ */
+export function corridorCoachClocks(
+  provinceId: string,
+  direction: "outbound" | "return",
+  catalog: CrawledTransitCatalog = CRAWLED_TRANSIT_CATALOG,
+  excludedKeys?: ReadonlySet<string> | null,
+): number[] {
+  const corridor = catalog.coachCorridors.find(item => item.provinceId === provinceId);
+  if (!corridor || excludedKeys?.has(`coach:${provinceId}`) || excludedKeys?.has(provinceId)) return [];
+  const clocks = corridor.operators
+    .filter(op => !isCoachOperatorExcluded(provinceId, op.name, excludedKeys))
+    .flatMap(op => (direction === "return" ? op.returnClocks : op.outboundClocks))
+    .map(clock => parseClockHhMm(clock))
+    .filter((minute): minute is number => minute !== null);
+  return [...new Set(clocks)].sort((a, b) => a - b);
+}
+
 function findCoachCorridorForSegment(
   from: string,
   to: string,

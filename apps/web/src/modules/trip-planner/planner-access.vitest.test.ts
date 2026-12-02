@@ -6,6 +6,9 @@ import { TripsageAccessLegCard } from "@/components/tripsage-chat/tripsage-acces
 import { haGiangCityHubOrigin, missingJourneyFields } from "../trip-origin/trip-origin-contract";
 import { tripRequirementInputSchema } from "../trip-requirement/trip-requirement-contract";
 import { planningRequirement } from "./planner-access";
+import { corridorCoachClocks } from "../tripsage-chat/tripsage-access-leg";
+import { minuteToHHMM } from "../trip-origin/system-scheduled-contract";
+import { returnOnTimetable, timetableDeparture } from "../trip-origin/system-scheduled-journey";
 import { hubOrigin } from "../tripsage-chat/trip-hubs";
 import { candidates, referenceTime } from "./__fixtures__/planner-fixtures";
 import { createPlannerService } from "./planner-service";
@@ -76,14 +79,31 @@ describe("form planner with a way to Hà Giang", () => {
     expect(result.accessLeg).toBeDefined();
     expect(result.journeyPlan?.legs.every(leg => (leg.route.durationSeconds ?? 0) < 2 * 3600)).toBe(true);
   });
-  it("takes the coach at the departure clock chosen on the form, and starts Day 1 after it arrives", async () => {
+  it("takes the first coach on the crawled timetable at or after the clock chosen on the form, and starts Day 1 after it", async () => {
+    const outClocks = corridorCoachClocks("ha-noi", "outbound"), backClocks = corridorCoachClocks("ha-noi", "return");
+    const firstAfter3 = outClocks.find(clock => clock >= 3 * 60)!;
     const result = await service().propose("owner", "way-coach-0300", { startDate: "2027-01-03", durationDays: 2, transport: "MOTORCYCLE", journey: { origin: HA_NOI, departureMinute: 3 * 60, returnDepartureMinute: null, wayToHaGiang: "COACH", travelerClocks: ["DEPARTURE"] } });
     const coach = result.accessLeg!.outbound[0]!;
-    expect(coach).toMatchObject({ mode: "SLEEPER_BUS", departTime: "03:00" });
-    // Not the 21:00 night coach: the hub start waits for a ~03:00 + 6 h coach.
-    expect(result.requirement.journey!.departureMinute).toBeGreaterThan(3 * 60 + coach.durationMinutes);
+    // No coach leaves at 03:00: the earliest real one after it (05:50 in the 02/12 crawl).
+    expect(coach).toMatchObject({ mode: "SLEEPER_BUS", departTime: minuteToHHMM(firstAfter3) });
+    expect(result.requirement.journey!.departureMinute).toBeGreaterThan(firstAfter3 + coach.durationMinutes);
     const system = await service().propose("owner", "way-coach-sys", { startDate: "2027-01-03", durationDays: 2, transport: "MOTORCYCLE", journey: { origin: HA_NOI, departureMinute: null, returnDepartureMinute: null, wayToHaGiang: "COACH" } });
-    expect(system.accessLeg!.outbound[0]!.departTime).not.toBe("03:00");
+    // The system's night coach and return coach are real departures too.
+    expect(outClocks.map(minuteToHHMM)).toContain(system.accessLeg!.outbound[0]!.departTime);
+    expect(backClocks.map(minuteToHHMM)).toContain(system.accessLeg!.return[0]!.departTime);
+  });
+  it("picks timetable clocks: first at or after a wish, nearest to the system clock; a late return past the last coach stays", () => {
+    expect(timetableDeparture([350, 420, 1260, 1320], 180, 1260)).toBe(350);
+    expect(timetableDeparture([350, 420, 1260, 1320], 1400, 1260)).toBe(1320);
+    expect(timetableDeparture([350, 420, 1260, 1320], null, 1275)).toBe(1260);
+    expect(timetableDeparture([], 180, 1260)).toBeNull();
+    const late = { departMinute: 1350, nextMorning: false, departNextDay: false, spillsPastMidnight: false, spillsPast2Am: false, label: "Đêm muộn 22:30", lateReturnAdvisory: "x" };
+    // Past the last listed coach (22:00): the late-night estimate and advisory stay, no extra lodging night (ADR-66).
+    expect(returnOnTimetable([360, 1140, 1320], late)).toBe(late);
+    // An evening clock that does not run moves to the next real coach.
+    expect(returnOnTimetable([360, 1140, 1320], { ...late, departMinute: 1170, label: "Tối 19:30", lateReturnAdvisory: null })).toMatchObject({ departMinute: 1320, nextMorning: false });
+    expect(returnOnTimetable([360, 1140, 1320], { ...late, departMinute: 1140, label: "Tối 19:00", lateReturnAdvisory: null })).toMatchObject({ departMinute: 1140, nextMorning: false });
+    expect(returnOnTimetable([], late)).toBe(late);
   });
   it("adds no estimated access leg when the traveler drives from home", async () => {
     const result = await service().propose("owner", "way-own-0001", { startDate: "2027-01-03", durationDays: 2, transport: "CAR", journey: { origin: HA_NOI, departureMinute: null, returnDepartureMinute: null, wayToHaGiang: "OWN_VEHICLE" } });

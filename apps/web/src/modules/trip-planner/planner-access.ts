@@ -1,5 +1,5 @@
 import { driveWithRest } from "../trip-origin/rest-policy";
-import { buildCoachReturnAndAccessLeg, coachOutboundFor, computeCoachHubDepartMinute, routeCoachRoadFromOrigin } from "../trip-origin/system-scheduled-journey";
+import { buildCoachReturnAndAccessLeg, coachOutboundOnTimetable, computeCoachHubDepartMinute, homeCoachClocks, routeCoachRoadFromOrigin } from "../trip-origin/system-scheduled-journey";
 import {
   haGiangCityHubOrigin,
   haNoiDefaultOrigin,
@@ -67,7 +67,8 @@ export async function planningRequirement(requirement: TripRequirementInput, pro
     // the first leg, not the coach, so those ways keep the system's night coach.
     const coachDepartMinute = chosenClock && way === "COACH" && !isFarOriginFromHaNoi(homeOrigin) ? journey.departureMinute : null;
     const coachArriveMinute = coachDepartMinute == null ? undefined
-      : coachOutboundFor(coachDepartMinute, (await routeCoachRoadFromOrigin({ origin: homeOrigin, provider, ...(timeoutMs ? { timeoutMs } : {}) })).durationMinutes).arriveMinute;
+      // The same timetable coach as the access leg, so Day 1 starts after the coach that really runs.
+      : coachOutboundOnTimetable(homeCoachClocks(homeOrigin, false, "outbound"), coachDepartMinute, (await routeCoachRoadFromOrigin({ origin: homeOrigin, provider, ...(timeoutMs ? { timeoutMs } : {}) })).durationMinutes).arriveMinute;
     // No first stop yet: the coach's arrival (04:30 night coach by default) and the planning window give the hub departure.
     const departureMinute = await computeCoachHubDepartMinute({ firstStop: null, transport: "MOTORCYCLE", provider, ...(timeoutMs ? { timeoutMs } : {}), ...(coachArriveMinute != null ? { coachArriveMinute } : {}) });
     return {
