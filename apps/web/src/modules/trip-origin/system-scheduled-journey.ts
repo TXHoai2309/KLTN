@@ -290,7 +290,7 @@ export function chosenReturnCoach(departMinute: number): ReturnCoachSelection {
   };
 }
 
-function estimateTrainToHaNoi(homeOrigin: OriginSelection): { durationMinutes: number; distanceKm: number } {
+export function estimateTrainToHaNoi(homeOrigin: OriginSelection): { durationMinutes: number; distanceKm: number } {
   const straightKm = Math.max(100, distanceToHaNoiKm(homeOrigin));
   const railDistanceKm = Math.round(straightKm * 1.32);
   // Vietnam North-South railway averages ~54 km/h including stops (SGN→HN ~32h, DAD→HN ~15-16h, VII→HN ~6h).

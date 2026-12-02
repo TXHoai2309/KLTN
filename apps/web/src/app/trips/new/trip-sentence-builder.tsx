@@ -126,7 +126,9 @@ export default function TripSentenceBuilder({
   const way = journey?.wayToHaGiang ? resolveWayToHaGiang(journey) : null;
   const waySummary = way === null ? null : way === "OWN_VEHICLE"
     ? `Tự đi ${transport === "CAR" ? "ô tô" : transport === "MOTORCYCLE" ? "xe máy" : "xe"} từ nhà`
-    : `${WAY_TO_HA_GIANG_LABELS[way]} + thuê xe máy`;
+    : journey?.rentInHaNoi && (way === "FLIGHT_COACH" || way === "TRAIN_COACH")
+      ? `${way === "FLIGHT_COACH" ? "Máy bay" : "Tàu hỏa"} ra Hà Nội + thuê ${transport === "CAR" ? "ô tô" : "xe máy"} tự lái lên`
+      : `${WAY_TO_HA_GIANG_LABELS[way]} + thuê xe máy`;
 
   // Compute personalization summary label and count
   const summaryTags: string[] = [];

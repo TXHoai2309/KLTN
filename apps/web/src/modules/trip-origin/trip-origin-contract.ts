@@ -86,6 +86,11 @@ const tripJourneyObjectSchema = z.object({
    * not a Validator violation; system-scheduled clocks never plan driving past midnight.
    */
   travelerClocks: z.array(z.enum(TRAVELER_CLOCK_KINDS)).max(2).optional(),
+  /**
+   * 2026-12-02 (đợt B): with a flight or train to Hà Nội, the traveler rents the `transport` vehicle in Hà Nội and drives up
+   * instead of taking the coach. Form-only: the planned and saved journey is an own-vehicle trip from Hà Nội.
+   */
+  rentInHaNoi: z.boolean().optional(),
 }).strict();
 /** ADR-63 removed the desired return clock. Saved trips and conversations may still carry `returnDeadlineMinute`; it is dropped on read. */
 function dropRetiredJourneyFields(value: unknown): unknown {

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { haGiangCityHubOrigin, missingJourneyFields } from "../trip-origin/trip-origin-contract";
 import { tripRequirementInputSchema } from "../trip-requirement/trip-requirement-contract";
 import { planningRequirement } from "./planner-access";
+import { hubOrigin } from "../tripsage-chat/trip-hubs";
 import { candidates, referenceTime } from "./__fixtures__/planner-fixtures";
 import { createPlannerService } from "./planner-service";
 import type { RouteProvider } from "./planner-routes";
@@ -77,5 +78,39 @@ describe("form planner with a way to Hà Giang", () => {
     expect(result.requirement.journey?.origin).toEqual(HA_NOI);
     expect(result.requirement.journey?.departureMinute).not.toBeNull();
     expect(result.accessLeg).toBeUndefined();
+  });
+});
+
+describe("đợt B: máy bay/tàu ra Hà Nội rồi thuê xe tự lái lên Hà Giang", () => {
+  const routes: RouteProvider = {
+    async route(pair) { return { fromDestinationId: pair.from.id, toDestinationId: pair.to.id, status: "VERIFIED", reason: null, durationSeconds: 1800, distanceMeters: 15_000, provider: "GOOGLE_MAPS" }; },
+    async coordinateRoute(pair) {
+      const far = Math.abs(pair.from.latitude - pair.to.latitude) > 1 || Math.abs(pair.from.longitude - pair.to.longitude) > 1;
+      return { status: "VERIFIED", reason: null, durationSeconds: far ? 6 * 3600 : 1800, distanceMeters: far ? 300_000 : 15_000, provider: "GOOGLE_MAPS" };
+    },
+  };
+  const rental = (way: "FLIGHT_COACH" | "TRAIN_COACH", extra: object = {}) => ({ origin: DA_NANG, departureMinute: null, returnDepartureMinute: null, wayToHaGiang: way, rentInHaNoi: true, ...extra });
+
+  it("plans from Hà Nội on the vehicle the traveler rents there, as an own-vehicle trip", async () => {
+    for (const transport of ["CAR", "MOTORCYCLE"] as const) {
+      const planned = await planningRequirement(requirement(rental("FLIGHT_COACH"), transport), noRoutes);
+      expect(planned.requirement.transport).toBe(transport);
+      expect(planned.requirement.journey).toEqual({ origin: hubOrigin("HA_NOI"), departureMinute: 6 * 60, returnDepartureMinute: null, wayToHaGiang: "OWN_VEHICLE" });
+      expect(planned).toMatchObject({ homeOrigin: DA_NANG, way: "FLIGHT_COACH", rentInHaNoi: true });
+    }
+  });
+  it("keeps a departure clock the traveler chose for the drive from Hà Nội", async () => {
+    const planned = await planningRequirement(requirement(rental("TRAIN_COACH", { departureMinute: 300, travelerClocks: ["DEPARTURE"] }), "CAR"), noRoutes);
+    expect(planned.requirement.journey).toMatchObject({ origin: hubOrigin("HA_NOI"), departureMinute: 300, travelerClocks: ["DEPARTURE"], wayToHaGiang: "OWN_VEHICLE" });
+  });
+  it("estimates only the flight or train to Hà Nội and back, never a coach", async () => {
+    const service = createPlannerService({ repository: { candidates: async () => candidates, recheck: async () => true }, routes, now: () => referenceTime, id: () => "proposal-rent" });
+    const flight = await service.propose("owner", "way-rent-flight", { startDate: "2027-01-03", durationDays: 3, transport: "CAR", journey: rental("FLIGHT_COACH") });
+    expect(flight.requirement.journey?.origin).toEqual(hubOrigin("HA_NOI"));
+    expect(flight.accessLeg?.outbound.map(segment => segment.mode)).toEqual(["FLIGHT"]);
+    expect(flight.accessLeg?.return.map(segment => segment.mode)).toEqual(["FLIGHT"]);
+    const train = await service.propose("owner", "way-rent-train", { startDate: "2027-01-03", durationDays: 3, transport: "MOTORCYCLE", journey: rental("TRAIN_COACH") });
+    expect(train.accessLeg?.outbound.map(segment => segment.mode)).toEqual(["TRAIN"]);
+    expect(train.accessLeg?.hubName).toBe(hubOrigin("HA_NOI").label);
   });
 });
