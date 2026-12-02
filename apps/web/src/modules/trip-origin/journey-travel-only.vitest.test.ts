@@ -58,7 +58,8 @@ describe("travel-only boundary days and anchors", () => {
   });
   it("repartitions bounded boundary alternatives only when they improve verified constraints, preserving chain/days/mode", async () => {
     const selected = [[candidate("a")], [candidate("b")], []];
-    const result = await planJourney(base, selected, routes(660, 60), undefined, true);
+    // 10 h outbound from 07:00 (at, not over, the 10-hour car limit of 2026-12-02): a same-day visit no longer fits, so the boundary moves.
+    const result = await planJourney({ ...base, journey: { ...base.journey!, departureMinute: 420 } }, selected, routes(600, 60), undefined, true);
     expect(result.days[0]?.journeyDayKind).toBe("OUTBOUND_ONLY");
     expect(result.days.flatMap(day => day.stops.map(stop => stop.destination.id))).toEqual(["a", "b"]);
     expect(result.days).toHaveLength(3);

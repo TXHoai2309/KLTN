@@ -6746,3 +6746,13 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
 - **Planner:** nút "Chỉnh sửa lịch trước khi lưu" — thêm/xóa/đổi thứ tự/chuyển ngày/đổi giờ/thời lượng/giờ đi-về, hoàn tác/làm lại; mỗi thay đổi gọi lại `/api/trips/validate` (debounce 400 ms) và hiện lỗi tại điểm/ngày kèm gợi ý. Giờ người dùng chỉnh bị khóa; "Tối ưu lại giờ" xem trước rồi mới áp dụng. Lưu dùng bản đã sửa.
 - **Validation:** Vitest toàn bộ 5134 pass, 2 fail có sẵn trên `ThaiAnh` (tripsage-cost-card CSS, editorial-display-transform); `tsc` sạch; thử local: 03:00 + ~8,6 giờ xe máy bị chặn với hai lỗi, khóa giờ và tối ưu hoạt động, xóa rồi hoàn tác khôi phục.
 - **Chưa làm:** chi phí theo khoản sau mỗi thay đổi (Bước 3; hiện chỉ hiện tổng km/giờ lái); giới hạn giờ lái chưa gắn vào sửa chuyến đã lưu (`evaluateEditJourney`); chưa lưu thành công một bản đã sửa đạt hết điều kiện trên giao diện.
+
+## 2026-12-02 — Bước 2: đo và cải tiến planner
+
+- **Branch:** `feat/deterministic-planner-cost` (chưa push). Báo cáo: `docs/performance/planner-benchmark-2026-12-02.md`.
+- **Bộ đo:** 20 tình huống cố định trên 33 điểm đến chụp từ catalogue development, định tuyến giả tất định có đếm lượt gọi; test kiểm tra cùng đầu vào cho cùng kết quả.
+- **Thay đổi:** giới hạn giờ lái nằm trong check hành trình của planner; phân biệt vi phạm không tránh được (`DRIVING_LEG_TOO_LONG`, `NIGHT_DEPARTURE`) để bước chọn điểm không bớt điểm vô ích. Planner không còn đánh dấu "lưu được" khi có vi phạm.
+- **Kết quả:** vi phạm 15 → 11 (còn lại đều không tránh được bằng chọn/sắp điểm); "lưu được nhưng vi phạm" 6 → 0; km +6, lượt gọi định tuyến +6, điểm +1; thời gian chạy dao động, không kết luận.
+- **Sửa lỗi phát sinh:** sau thay đổi trên, trình sửa tay biến mất với lịch còn vi phạm; nay hiện qua `toEditableProposal`, nút lưu vẫn bị chặn.
+- **Test cũ được chỉnh:** ba test dùng chặng lái vượt giới hạn mới (ADR-63 về muộn, ngày chỉ đi đường, lịch mẫu T3) — giữ ý định, chỉnh số giờ hoặc ghi nhận hành vi mới.
+- **Khác ADR-65:** ADR-65 cho giờ người đi tự chọn chỉ cảnh báo khi lái khuya; ngưỡng chủ dự án duyệt 2026-12-02 chặn xe máy trong 22:00–05:00 kể cả giờ tự chọn. Chưa ghi ADR mới.

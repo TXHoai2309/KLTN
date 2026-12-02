@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { candidates, fakeRoutes, referenceTime, requirement } from "../trip-planner/__fixtures__/planner-fixtures";
 import { createPlannerService } from "../trip-planner/planner-service";
-import { toSaveProposal } from "./trip-save-adapter";
+import { toEditableProposal, toSaveProposal } from "./trip-save-adapter";
 
 const planner = createPlannerService({
   repository: { candidates: async () => candidates, recheck: async () => true },
@@ -38,5 +38,14 @@ describe("US-30 planner to save handoff", () => {
     expect(toSaveProposal({ ...valid, days: valid.days.map((day, index) => index === 0 ? {
       ...day, stops: day.stops.map((stop, stopIndex) => stopIndex === 0 ? { ...stop, arrivalMinute: null, departureMinute: null, scheduleState: "TIME_UNKNOWN" as const } : stop),
     } : day) })).toBeNull();
+  });
+});
+
+describe("editable proposal before Save", () => {
+  it("lets the traveler edit and re-check a plan that is not saveable yet, but never one with an assumed origin or date", async () => {
+    const result = await planner.propose("traveler", "editable-handoff", requirement);
+    expect(toSaveProposal(result)).toBeNull();
+    expect(toEditableProposal(result)).toEqual(toSaveProposal({ ...result, eligibleForFinalConfirmation: true }));
+    expect(toEditableProposal({ ...result, assumedFields: ["origin"] })).toBeNull();
   });
 });

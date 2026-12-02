@@ -66,6 +66,8 @@ describe("planner draft", () => {
     expect(fixSuggestion("VISIT_TOO_SHORT")).toMatch(/thời lượng/);
     expect(fixSuggestion("DAILY_DRIVING_LIMIT")).toMatch(/Thêm ngày/);
     expect(fixSuggestion("NIGHT_DRIVING")).toMatch(/05:00/);
+    expect(fixSuggestion("NIGHT_DEPARTURE")).toMatch(/05:00/);
+    expect(fixSuggestion("DRIVING_LEG_TOO_LONG")).toMatch(/xe khách/);
     expect(fixSuggestion("SOMETHING_NEW")).toBeNull();
   });
   it("keeps a time the traveler set when the schedule is repaired", () => {

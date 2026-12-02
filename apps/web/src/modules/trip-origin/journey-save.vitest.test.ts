@@ -104,8 +104,8 @@ describe("daily driving limits at the save boundary", () => {
     payload.proposal.days[0]!.visits[0]!.startMinute = 960;
     const validation = await previewTripValidation(new Headers(), payload.proposal, test.deps, now);
     const codes = validation.groups.travelTime.findings.map(finding => finding.reasonCode);
-    expect(codes).toContain("DAILY_DRIVING_LIMIT");
-    expect(codes).toContain("NIGHT_DRIVING");
+    expect(codes).toContain("DRIVING_LEG_TOO_LONG");
+    expect(codes).toContain("NIGHT_DEPARTURE");
     expect(validation.groups.travelTime.status).toBe("VIOLATION");
     expect(validation.canConfirm).toBe(false);
   });

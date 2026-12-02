@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Calendar, LoaderCircle, RotateCcw, X } from "lucide-react";
 import type { PlannerResult } from "@/modules/trip-planner/planner-contract";
-import { toSaveProposal, toUncheckedSavePlan } from "@/modules/trip-save/trip-save-adapter";
+import { toEditableProposal, toSaveProposal, toUncheckedSavePlan } from "@/modules/trip-save/trip-save-adapter";
 import { requestTripValidation, submitTripSave } from "@/modules/trip-save/trip-save-client";
 import { isTripSaveNavigationLocked, type SaveState } from "@/modules/trip-save/trip-save-state";
 import { uncheckedItemLabel, type UncheckedItem } from "@/modules/trip-save/unchecked-checks";
@@ -53,7 +53,11 @@ export function TripConfirmationSection({
   const plan = useMemo(() => {
     const checked = toSaveProposal(result);
     if (checked) return { proposal: checked, unchecked: NO_UNCHECKED };
-    return toUncheckedSavePlan(result);
+    const uncheckedPlan = toUncheckedSavePlan(result);
+    if (uncheckedPlan) return uncheckedPlan;
+    // A plan that still fails a check is shown, checked and editable; the fresh Validator keeps Save blocked until it passes.
+    const editable = toEditableProposal(result);
+    return editable ? { proposal: editable, unchecked: NO_UNCHECKED } : null;
   }, [result]);
   // The traveler's edited copy, when they changed something; Save and the Validator then use it instead of the planner's.
   const [draft, setDraft] = useState<TripProposal | null>(null);

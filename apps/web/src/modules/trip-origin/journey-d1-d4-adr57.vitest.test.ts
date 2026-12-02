@@ -47,7 +47,8 @@ describe("ADR-57 (D1 & D4): return deadline advisory & flexible mandatory lunch"
       suggestedDurationMinutes: 60,
       minimumDurationMinutes: 30,
     });
-    const service = makePlanner([stop], { coordSeconds: 21_600 }); // 6h drive + 30m rest -> return past 18:00
+    // Motorbike: 3h30 each way (7 h) stays under the 8-hour limit (2026-12-02) while the return still ends after 18:00.
+    const service = makePlanner([stop], { coordSeconds: 12_600 });
 
     const result = await service.propose("owner-d1", "req-d1-late-return", {
       ...requirement,
@@ -55,7 +56,7 @@ describe("ADR-57 (D1 & D4): return deadline advisory & flexible mandatory lunch"
       durationDays: 1,
       journey: {
         ...COMPLETE_JOURNEY_FIXTURE,
-        departureMinute: 480, // 08:00 -> +6h30m = 14:30 arrive, +1h visit = 15:30, +6h30m return = 22:00 (> 18:00)
+        departureMinute: 600, // 10:00 -> +3h30 drive and rest -> visit -> +3h30 return ends after 18:00, before 22:00
       },
     });
 
