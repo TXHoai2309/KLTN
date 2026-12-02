@@ -55,4 +55,11 @@ describe("US-29C result UI", () => {
     expect(html).toContain("Kiểm tra hành trình");
     expect(html).not.toContain("<button");
   });
+  it("shows driving notices in yellow, without turning them into errors", () => {
+    const validation = { ...validateItinerary([visit], [], reference), advisories: [{ reasonCode: "DAILY_DRIVING_LONG", message: "Ngày 1 lái xe máy khoảng 9 giờ.", dayIndex: 1 }] };
+    const html = renderToStaticMarkup(createElement(TripValidationPanel, { validation, hideAction: true }));
+    expect(html).toContain("Lưu ý");
+    expect(html).toContain("Ngày 1 lái xe máy khoảng 9 giờ.");
+    expect(html).not.toContain("Vi phạm");
+  });
 });

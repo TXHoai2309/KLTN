@@ -118,16 +118,15 @@ describe("one-day authoritative origin routing/scheduling", () => {
   });
 });
 
-describe("daily driving limits inside the planner's journey check", () => {
-  it("does not offer a motorbike day with more than 8 hours of riding as saveable", async () => {
-    const result = await service(provider(5 * 3600, 4 * 3600)).propose("owner", "driving-limit-moto", { ...base, transport: "MOTORCYCLE" });
-    const travel = result.checks.find(check => check.key === "TRAVEL_TIME")!;
-    expect(travel.issues.map(issue => issue.code)).toContain("DAILY_DRIVING_LIMIT");
-    expect(travel.status).toBe("VIOLATION");
-    expect(result.eligibleForFinalConfirmation).toBe(false);
+describe("long driving days are a notice, never a block (owner 2026-12-02)", () => {
+  it("warns about a motorbike day with more than 8 hours of riding and keeps it saveable", async () => {
+    const result = await service(provider(5 * 3600, 4 * 3600)).propose("owner", "driving-notice-moto", { ...base, transport: "MOTORCYCLE" });
+    expect(result.warnings.map(warning => warning.code)).toContain("LONG_DRIVING_DAY");
+    expect(result.checks.find(check => check.key === "TRAVEL_TIME")!.status).toBe("PASS");
+    expect(result.eligibleForFinalConfirmation).toBe(true);
   });
-  it("keeps the same day by car (under 10 hours) saveable", async () => {
-    const result = await service(provider(5 * 3600, 4 * 3600)).propose("owner", "driving-limit-car", { ...base, transport: "CAR" });
-    expect(result.checks.find(check => check.key === "TRAVEL_TIME")!.issues.map(issue => issue.code)).not.toContain("DAILY_DRIVING_LIMIT");
+  it("lets a motorbike ride 7 hours without the notice", async () => {
+    const result = await service(provider(4 * 3600, 3 * 3600)).propose("owner", "driving-notice-moto-7h", { ...base, transport: "MOTORCYCLE" });
+    expect(result.warnings.map(warning => warning.code)).not.toContain("LONG_DRIVING_DAY");
   });
 });

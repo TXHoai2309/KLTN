@@ -63,6 +63,10 @@ export function TripValidationPanel({ validation, onConfirm, pending = false, ac
         </li>;
       })}
     </ul>
+    {(validation.advisories?.length ?? 0) > 0 && <div role="note" className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+      <h3 className="font-medium">Lưu ý (không chặn lưu)</h3>
+      {validation.advisories!.map((advisory, index) => <p key={`${advisory.reasonCode}-${index}`} className="break-words">{advisory.message}</p>)}
+    </div>}
     {!hideAction && <div className="flex flex-wrap items-center justify-end gap-3">{secondaryActions}<Button type="button" disabled={!validation.canConfirm || !onConfirm || pending} onClick={onConfirm} aria-busy={pending}>
       {pending && <LoaderCircle className="animate-spin" aria-hidden="true" />}
       {pending ? "Đang lưu…" : actionLabel}

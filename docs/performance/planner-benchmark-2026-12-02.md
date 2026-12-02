@@ -58,3 +58,12 @@ Lượt gọi định tuyến không có cặp trùng trong một lần lập l�
 | S18 | 859 → 860 | 22.6 → 22.6 | 3 → 2 | 8 → 8 | 6 → 6 | 26 → 27 | có → không | DRIVING_LEG_TOO_LONG,NIGHT_DRIVING → DRIVING_LEG_TOO_LONG |
 | S19 | 184 → 184 | 4.8 → 4.8 | 0 → 0 | 17 → 17 | 0 → 0 | 16 → 16 | không → không | — → — |
 | S20 | 237 → 237 | 5.3 → 5.3 | 0 → 0 | 22 → 22 | 7 → 7 | 21 → 21 | không → không | — → — |
+
+
+## Cập nhật cùng ngày — chủ dự án đổi giờ lái thành cảnh báo vàng
+
+Chủ dự án quyết định lái quá giờ và lái đêm chỉ là **lưu ý, không chặn lưu** (người ở xa phải lái lâu). Vì vậy hai thay đổi thuật toán
+ở trên (planner tránh vi phạm giờ lái, tách vi phạm không tránh được) đã được gỡ; thuật toán chọn/sắp điểm trở lại như trước, chỉ ngưỡng
+lưu ý xe máy nâng từ 6 lên 8 giờ. Số liệu hiện tại (cùng 20 tình huống): vi phạm 0, lưu ý giờ lái 23,
+18/20 phương án lưu được, tổng km 11659, lượt gọi định tuyến 492.
+Các chuyến xe máy từ Hà Nội giờ lưu được kèm lưu ý; hướng xử lý tận gốc là lựa chọn "xe khách + thuê xe máy" (đợt A).

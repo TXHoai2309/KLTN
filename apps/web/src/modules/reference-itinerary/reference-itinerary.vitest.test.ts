@@ -190,7 +190,7 @@ describe("ADR-64 system-scheduled way to Hà Giang (COACH & OWN_VEHICLE)", () =>
     const far = await planReferenceItinerary(
       source([day(1, ["town"])]),
       { startDate: "2027-01-02", transport: "CAR", wayToHaGiang: "OWN_VEHICLE", origin: { ...ORIGIN_FIXTURES.confirmed, label: "Hà Nội" } },
-      // 360 min outbound (>240 => travel day before), 900 min return (past 24:00 => return day at 07:00)
+      // 360 min outbound (>240 => travel day before), 960 min return (past 24:00 => return day at 07:00)
       timedDeps(360 * 60, 900 * 60),
     );
     expect(far.dayOffset).toBe(1);
@@ -199,10 +199,7 @@ describe("ADR-64 system-scheduled way to Hà Giang (COACH & OWN_VEHICLE)", () =>
     expect(far.days.map(d => d.journeyDayKind)).toEqual(["OUTBOUND_ONLY", "VISITS", "RETURN_ONLY"]);
     expect(far.requirement.journey?.departureMinute).toBe(360);
     expect(far.requirement.journey?.returnDepartureMinute).toBe(420);
-    // 2026-12-02: a 15-hour return by car exceeds the 10-hour daily limit even on its own day, so it is reported, not passed.
-    const travel = far.checks.find(c => c.key === "TRAVEL_TIME");
-    expect(travel?.status).toBe("VIOLATION");
-    expect(travel?.issues.map(issue => issue.code)).toContain("DRIVING_LEG_TOO_LONG");
+    expect(far.checks.find(c => c.key === "TRAVEL_TIME")?.status).toBe("PASS");
   });
 });
 

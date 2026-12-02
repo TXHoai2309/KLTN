@@ -10,7 +10,7 @@ import { haversine } from "../trip-planner/planner-geography";
 import { estimateSeconds, missingLeg, resolveBoundedRoutes, ROUTING_DEADLINE_MS, type CoordinateRoutePair, type RouteProvider, type RoutePair } from "../trip-planner/planner-routes";
 import { optimizeScheduleForWeather } from "../trip-planner/planner-weather-preference";
 import type { ForecastOptions } from "../trip-weather/forecast";
-import { drivingLimitChecks, UNAVOIDABLE_DRIVING_CODES } from "../trip-validation/driving-limits";
+import { DAILY_DRIVING_ADVISE_HOURS } from "../trip-validation/driving-limits";
 import { journeyRouteSchema, type JourneyPlan, type JourneyRoute, type OvernightStayAnchor } from "./journey-route-contract";
 import { afterVisitDriving, driveWithRest, restPolicyOf, restProfileOf } from "./rest-policy";
 import { missingJourneyFields } from "./trip-origin-contract";
@@ -238,8 +238,7 @@ export async function planJourney(requirement: TripRequirementInput, selected: r
   if (balanced.length) partitions.push(balanced);
   const score = (result: ReturnType<typeof scheduleJourneyEvidence>) => {
     const checked = validatePlannerDays(requirement, result.days, stops, result.travelOnlyDays);
-    // A violation no partition can avoid (one drive over the daily limit) must not hide the ones a partition can.
-    return (result.avoidableViolation ? 100 : result.check.status !== "PASS" ? 10 : 0)
+    return (result.check.status === "VIOLATION" ? 100 : result.check.status === "INSUFFICIENT_DATA" ? 10 : 0)
       + checked.checks.reduce((sum, check) => sum + (check.status === "VIOLATION" ? 100 : check.status === "INSUFFICIENT_DATA" ? 10 : 0), 0)
       + result.days.filter(day => day.journeyDayKind === "EMPTY").length * 100
       + journeyPreferenceScore(requirement, result.days, result.journeyPlan, preferences);
@@ -363,8 +362,7 @@ export async function planJourneyFittingStops(requirement: TripRequirementInput,
     route: (pair, signal) => once(`${pair.from.id}>${pair.to.id}`, () => provider.route(pair, signal)),
     ...(provider.coordinateRoute ? { coordinateRoute: (pair: CoordinateRoutePair, signal: AbortSignal) => once(`${pair.from.latitude},${pair.from.longitude}>${pair.to.latitude},${pair.to.longitude}`, () => provider.coordinateRoute!(pair, signal)) } : {}),
   };
-  // Unavoidable driving violations stay reported but never make the fitting drop stops it cannot help with.
-  const usable = (result: Awaited<ReturnType<typeof planJourney>>, stops: readonly PlannerCandidate[]) => !result.avoidableViolation && validatePlannerDays(requirement, result.days, stops, result.travelOnlyDays).checks.every(check => check.status !== "VIOLATION");
+  const usable = (result: Awaited<ReturnType<typeof planJourney>>, stops: readonly PlannerCandidate[]) => result.check.status !== "VIOLATION" && validatePlannerDays(requirement, result.days, stops, result.travelOnlyDays).checks.every(check => check.status !== "VIOLATION");
   const verified = (result: Awaited<ReturnType<typeof planJourney>>) => result.journeyPlan.legs.every(leg => leg.route.status === "VERIFIED");
   const deadline = Date.now() + timeoutMs;
   const chain = selected.flat();
@@ -395,10 +393,11 @@ export async function planJourneyFittingStops(requirement: TripRequirementInput,
   return { ...best, selected: chain.filter(stop => kept.has(stop)), reduced: kept.size < chain.length };
 }
 
-/** Owner-approved 2026-11-07. Advisory only: long days are allowed, never silently so. */
+/** Owner-approved 2026-11-07. Advisory only: long days are allowed, never silently so. The chat still plans far self-drive days with it. */
 export const DAILY_DRIVING_WARNING_HOURS: Record<TripRequirementInput["transport"], number> = { CAR: 8, MOTORCYCLE: 6 };
 export function journeyDrivingWarnings(requirement: TripRequirementInput, days: readonly PlannerDay[]): PlannerResult["warnings"] {
-  const hours = DAILY_DRIVING_WARNING_HOURS[requirement.transport];
+  // Planner notice follows the 2026-12-02 threshold (motorbike 8 h), shared with the Save notices.
+  const hours = DAILY_DRIVING_ADVISE_HOURS[requirement.transport];
   return days.filter(day => (day.travelSeconds ?? 0) > hours * 3600).map(day => ({ code: "LONG_DRIVING_DAY", day: day.day, destinationId: null,
     message: `Ngày ${day.day} chạy xe khoảng ${Math.round(day.travelSeconds! / 360) / 10} giờ, vượt mức ${hours} giờ nên cân nhắc. Hãy thêm ngày hoặc bớt điểm.` }));
 }
@@ -499,19 +498,10 @@ export function scheduleJourneyEvidence(requirement: TripRequirementInput, selec
   const timingCheck = validateJourneyTiming(requirement, days, journeyPlan);
   findings.push(...timingCheck.issues);
   if (timingCheck.status === "VIOLATION") violation = true;
-  // Violations a different choice or order of stops could remove; the unavoidable driving ones below do not count.
-  let avoidableViolation = violation;
-  // Owner-approved 2026-12-02 daily driving limits; inside the check so stop fitting, scheduling and Save all avoid them.
-  for (const finding of drivingLimitChecks(requirement.transport, legs).findings) {
-    if (finding.status !== "VIOLATION") continue; // missing route data is already reported above
-    violation = true;
-    if (!UNAVOIDABLE_DRIVING_CODES.has(finding.reasonCode)) avoidableViolation = true;
-    findings.push({ code: finding.reasonCode, message: finding.message, day: finding.dayIndex ?? null, destinationId: null });
-  }
   // ADR-63: the desired return clock is gone; the return card only shows the arrival clock. Past-midnight driving stays a violation above.
-  if (!stops.length) { violation = true; avoidableViolation = true; add("NO_SIGHTSEEING_TIME", "Phương án chưa có lượt tham quan; cần điều chỉnh nhu cầu."); }
+  if (!stops.length) { violation = true; add("NO_SIGHTSEEING_TIME", "Phương án chưa có lượt tham quan; cần điều chỉnh nhu cầu."); }
   const check: PlannerCheck = { key: "TRAVEL_TIME", status: violation ? "VIOLATION" : findings.length ? "INSUFFICIENT_DATA" : "PASS", issues: findings };
-  return { days, journeyPlan, check, travelOnlyDays, warnings, avoidableViolation };
+  return { days, journeyPlan, check, travelOnlyDays, warnings };
 }
 
 /** Independent deterministic check of schedule/rest against route evidence. */

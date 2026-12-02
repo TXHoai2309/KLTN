@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { JourneyPlan } from "../trip-origin/journey-route-contract";
-import { drivingLimitChecks, UNAVOIDABLE_DRIVING_CODES } from "./driving-limits";
+import { validateItinerary } from "./trip-validation";
+import { drivingAdvisories, withDrivingAdvisories } from "./driving-limits";
 
 type Leg = JourneyPlan["legs"][number];
 const verified = (minutes: number) => ({ status: "VERIFIED" as const, reason: null, durationSeconds: minutes * 60, distanceMeters: minutes * 500, provider: "GOOGLE_MAPS" as const });
@@ -13,50 +14,30 @@ const leg = (day: number, startMinute: number | null, route: Leg["route"], kind:
 });
 const codes = (items: readonly { reasonCode: string }[]) => items.map(item => item.reasonCode).sort();
 
-describe("drivingLimitChecks", () => {
-  it("blocks a motorbike day leaving at 03:00 with almost 9 hours of riding, naming what no reordering can fix", () => {
-    const result = drivingLimitChecks("MOTORCYCLE", [leg(1, 180, verified(530), "OUTBOUND")]);
-    expect(codes(result.findings)).toEqual(["DRIVING_LEG_TOO_LONG", "NIGHT_DEPARTURE"]);
-    expect(result.findings.every(finding => finding.status === "VIOLATION" && finding.group === "travelTime")).toBe(true);
-    expect(result.findings.find(f => f.reasonCode === "DRIVING_LEG_TOO_LONG")!.message).toMatch(/8 giờ.*(nghỉ lại|xe khách)/);
+describe("drivingAdvisories (owner 2026-12-02: long or night driving is a yellow notice, never a block)", () => {
+  it("warns about a motorbike day leaving at 03:00 with almost 9 hours of riding", () => {
+    const result = drivingAdvisories("MOTORCYCLE", [leg(1, 180, verified(530), "OUTBOUND")]);
+    expect(codes(result)).toEqual(["DAILY_DRIVING_LONG", "NIGHT_DRIVING"]);
+    expect(result.find(item => item.reasonCode === "DAILY_DRIVING_LONG")).toMatchObject({ dayIndex: 1 });
+    expect(result.find(item => item.reasonCode === "DAILY_DRIVING_LONG")!.message).toContain("8 giờ");
   });
-  it("calls a day too long when its legs add up past the limit but none does alone", () => {
-    const result = drivingLimitChecks("MOTORCYCLE", [leg(1, 420, verified(300)), leg(1, 780, verified(240))]);
-    expect(codes(result.findings)).toEqual(["DAILY_DRIVING_LIMIT"]);
+  it("lets a motorbike ride up to 8 hours a day without a notice", () => {
+    expect(drivingAdvisories("MOTORCYCLE", [leg(1, 420, verified(240)), leg(1, 720, verified(230))])).toEqual([]);
   });
-  it("calls late driving after a scheduled stop avoidable, unlike the traveler's own night departure", () => {
-    expect(codes(drivingLimitChecks("MOTORCYCLE", [leg(1, 1260, verified(90), "RETURN")]).findings)).toEqual(["NIGHT_DRIVING"]);
+  it("warns a car day above 8 hours", () => {
+    expect(drivingAdvisories("CAR", [leg(1, 360, verified(470))])).toEqual([]);
+    expect(codes(drivingAdvisories("CAR", [leg(1, 360, verified(540))]))).toEqual(["DAILY_DRIVING_LONG"]);
   });
-  it("lists the codes no reordering of stops can remove", () => {
-    expect([...UNAVOIDABLE_DRIVING_CODES].sort()).toEqual(["DRIVING_LEG_TOO_LONG", "NIGHT_DEPARTURE"]);
+  it("counts each day separately and skips legs without data", () => {
+    expect(drivingAdvisories("MOTORCYCLE", [leg(1, 420, verified(300)), leg(2, 420, verified(300)), leg(2, null, missing)])).toEqual([]);
   });
-  it("only advises a motorbike day between 6 and 8 hours in daylight", () => {
-    const result = drivingLimitChecks("MOTORCYCLE", [leg(1, 420, verified(240)), leg(1, 720, verified(180))]);
-    expect(result.findings).toEqual([]);
-    expect(codes(result.advisories)).toEqual(["DAILY_DRIVING_LONG"]);
-  });
-  it("uses the car thresholds: advise above 8 hours, block above 10", () => {
-    expect(drivingLimitChecks("CAR", [leg(1, 360, verified(540))]).findings).toEqual([]);
-    expect(codes(drivingLimitChecks("CAR", [leg(1, 360, verified(540))]).advisories)).toEqual(["DAILY_DRIVING_LONG"]);
-    expect(codes(drivingLimitChecks("CAR", [leg(1, 360, verified(330)), leg(1, 720, verified(330))]).findings)).toEqual(["DAILY_DRIVING_LIMIT"]);
-  });
-  it("advises, but does not block, night driving by car", () => {
-    const result = drivingLimitChecks("CAR", [leg(2, 1260, verified(120), "RETURN")]);
-    expect(result.findings).toEqual([]);
-    expect(codes(result.advisories)).toEqual(["NIGHT_DRIVING"]);
-  });
-  it("never counts a day with an unknown leg as within the limit", () => {
-    const result = drivingLimitChecks("MOTORCYCLE", [leg(1, 420, verified(60)), leg(1, null, missing)]);
-    expect(result.findings).toEqual([expect.objectContaining({ reasonCode: "DRIVING_HOURS_UNKNOWN", status: "INSUFFICIENT_DATA" })]);
-  });
-  it("names the day of a day-level finding so it can be shown under that day", () => {
-    const result = drivingLimitChecks("MOTORCYCLE", [leg(2, 420, verified(270)), leg(2, 720, verified(270)), leg(3, 420, verified(420))]);
-    expect(result.findings[0]).toMatchObject({ reasonCode: "DAILY_DRIVING_LIMIT", dayIndex: 2 });
-    expect(result.advisories[0]).toMatchObject({ reasonCode: "DAILY_DRIVING_LONG", dayIndex: 3 });
-  });
-  it("counts each day separately", () => {
-    const result = drivingLimitChecks("MOTORCYCLE", [leg(1, 420, verified(300)), leg(2, 420, verified(300))]);
-    expect(result.findings).toEqual([]);
-    expect(result.advisories).toEqual([]);
+  it("never blocks Save: the validation keeps its status and only gains notices", () => {
+    const reference = new Date("2026-10-15T00:00:00.000Z");
+    const visit = { visitId: "v", dayIndex: 1, order: 1, localDate: "2026-10-20", startMinute: 480, plannedDurationMinutes: 60, minimumDurationMinutes: 30, openingDays: [{ dayOfWeek: "TUESDAY" as const, status: "OPEN" as const, intervals: [{ opensAtMinute: 0, closesAtMinute: 1440 }] }] };
+    const base = validateItinerary([visit], [], reference);
+    const merged = withDrivingAdvisories(base, "MOTORCYCLE", [leg(1, 180, verified(600), "OUTBOUND")]);
+    expect(merged.canConfirm).toBe(base.canConfirm);
+    expect(merged.groups).toEqual(base.groups);
+    expect(codes(merged.advisories ?? [])).toEqual(["DAILY_DRIVING_LONG", "NIGHT_DRIVING"]);
   });
 });

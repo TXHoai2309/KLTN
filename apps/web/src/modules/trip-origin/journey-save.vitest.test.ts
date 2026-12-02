@@ -94,8 +94,8 @@ describe("fresh authoritative journey Save", () => {
   });
 });
 
-describe("daily driving limits at the save boundary", () => {
-  it("blocks a motorbike trip leaving at 03:00 with about 9 hours of riding", async () => {
+describe("driving notices at the save boundary (owner 2026-12-02: notice, never a block)", () => {
+  it("adds yellow notices for a motorbike trip leaving at 03:00 with about 9 hours of riding, without blocking", async () => {
     const test = fixture();
     test.deps.getRoute = async () => ({ kind: "ok", provider: "GOOGLE_MAPS", durationSeconds: 9 * 3600, distanceMeters: 300_000 });
     const payload = input();
@@ -103,16 +103,15 @@ describe("daily driving limits at the save boundary", () => {
     payload.proposal.journey = { ...COMPLETE_JOURNEY_FIXTURE, departureMinute: 180 };
     payload.proposal.days[0]!.visits[0]!.startMinute = 960;
     const validation = await previewTripValidation(new Headers(), payload.proposal, test.deps, now);
-    const codes = validation.groups.travelTime.findings.map(finding => finding.reasonCode);
-    expect(codes).toContain("DRIVING_LEG_TOO_LONG");
-    expect(codes).toContain("NIGHT_DEPARTURE");
-    expect(validation.groups.travelTime.status).toBe("VIOLATION");
-    expect(validation.canConfirm).toBe(false);
+    const notices = (validation.advisories ?? []).map(item => item.reasonCode);
+    expect(notices).toContain("DAILY_DRIVING_LONG");
+    expect(notices).toContain("NIGHT_DRIVING");
+    expect(validation.groups.travelTime.findings.map(finding => finding.reasonCode)).not.toContain("DAILY_DRIVING_LONG");
   });
-  it("keeps a short car day saveable", async () => {
+  it("keeps a short car day free of driving notices", async () => {
     const test = fixture();
     const validation = await previewTripValidation(new Headers(), input().proposal, test.deps, now);
-    expect(validation.groups.travelTime.findings.map(finding => finding.reasonCode)).not.toContain("DAILY_DRIVING_LIMIT");
+    expect((validation.advisories ?? []).map(item => item.reasonCode)).not.toContain("DAILY_DRIVING_LONG");
     expect(validation.canConfirm).toBe(true);
   });
 });

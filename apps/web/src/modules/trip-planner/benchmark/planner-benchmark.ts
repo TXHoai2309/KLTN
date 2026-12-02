@@ -1,5 +1,5 @@
 import fixture from "../__fixtures__/benchmark-candidates.json";
-import { drivingLimitChecks } from "../../trip-validation/driving-limits";
+import { drivingAdvisories } from "../../trip-validation/driving-limits";
 import type { TripRequirementInputRaw } from "../../trip-requirement/trip-requirement-contract";
 import { interestScore, type PlannerCandidate } from "../planner-candidates";
 import type { PlannerResult } from "../planner-contract";
@@ -57,7 +57,7 @@ export const SCENARIOS: Scenario[] = [
 
 export type ScenarioMetrics = {
   id: string; totalKm: number | null; drivingHours: number | null; violations: number; stops: number; interestStops: number;
-  runtimeMs: number; routeCalls: number; uniqueRoutePairs: number; saveable: boolean; violationCodes: string; signature: string;
+  runtimeMs: number; routeCalls: number; uniqueRoutePairs: number; saveable: boolean; violationCodes: string; drivingNotices: number; signature: string;
 };
 
 function countingRouter() {
@@ -83,14 +83,12 @@ function countingRouter() {
   return { routes, calls: () => calls, uniquePairs: () => pairs.size };
 }
 
-/** Same rule before and after: driving limits from the journey legs, plus every other issue of a check in VIOLATION. */
+/** Same rule before and after: every issue of a check in VIOLATION (missing data aside). Driving hours are notices (owner 2026-12-02). */
 function violationCodes(result: PlannerResult): string[] {
-  const driving = result.journeyPlan ? drivingLimitChecks(result.requirement.transport, result.journeyPlan.legs).findings.filter(f => f.status === "VIOLATION").map(f => f.reasonCode) : [];
-  const own = new Set(["DAILY_DRIVING_LIMIT", "DRIVING_LEG_TOO_LONG", "NIGHT_DRIVING", "NIGHT_DEPARTURE"]);
-  const planner = result.checks.filter(check => check.status === "VIOLATION").flatMap(check => check.issues).map(issue => issue.code)
-    .filter(code => !own.has(code) && !/UNKNOWN|MISSING|INSUFFICIENT/.test(code));
-  return [...planner, ...driving];
+  return result.checks.filter(check => check.status === "VIOLATION").flatMap(check => check.issues).map(issue => issue.code)
+    .filter(code => !/UNKNOWN|MISSING|INSUFFICIENT/.test(code));
 }
+const drivingNotices = (result: PlannerResult) => result.journeyPlan ? drivingAdvisories(result.requirement.transport, result.journeyPlan.legs).length : 0;
 
 export async function runScenario(scenario: Scenario): Promise<ScenarioMetrics> {
   const router = countingRouter();
@@ -108,6 +106,7 @@ export async function runScenario(scenario: Scenario): Promise<ScenarioMetrics> 
     drivingHours: totals?.drivingSeconds != null ? Math.round(totals.drivingSeconds / 360) / 10 : daySeconds ? Math.round(daySeconds / 360) / 10 : null,
     violations: violationCodes(result).length,
     violationCodes: [...new Set(violationCodes(result))].join(","),
+    drivingNotices: drivingNotices(result),
     stops: stops.length,
     interestStops: stops.filter(stop => interestScore(stop.destination as PlannerCandidate, result.requirement.interests) > 0).length,
     runtimeMs,
