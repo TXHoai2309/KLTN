@@ -535,6 +535,11 @@
   opacity: 0.85;
 }
 
+/* The form has its own labelled clear button; hide Chrome/Edge's native one so only one X shows. */
+.destination-search input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
+}
+
 .destination-search input[type="search"]:focus-visible {
   outline: none;
   box-shadow: none;
@@ -1078,7 +1083,11 @@
   }
   .destination-filter > summary { width: 100%; min-height: 42px; }
   .destination-filter-options { position: static; width: 100%; min-width: 0; max-width: 100%; margin-top: 6px; }
-  .explore-page .destination-clear { min-height: 32px; width: 100%; justify-content: center; margin: 4px 0 0; }
+  /* Shares a row with the search form, so it must stay content-sized: width: 100% squeezes the form to 0. */
+  .explore-page .destination-clear { margin: 0; }
+  /* On the narrowest phones the clear button drops to its own line instead of squeezing the keyword. */
+  .explore-search-toolbar .destination-search-wrapper { flex-wrap: wrap; }
+  .explore-search-toolbar .destination-search { flex: 1 1 220px; }
   .explore-destinations .explore-section-heading {
     margin: 12px 0 12px;
   }
