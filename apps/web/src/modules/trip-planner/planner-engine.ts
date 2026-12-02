@@ -177,6 +177,13 @@ export function plannerRoutePairs(days: readonly PlannerCandidate[][], transport
   const stops = days.flat();
   return stops.slice(1).map((to, index) => ({ from: stops[index]!, to, transport }));
 }
+/**
+ * Days where lunch was due but did not fit: the next stop could not move 60 minutes later inside its hours or the day
+ * window. The schedule stays valid (lunch never hard-blocks), but day balancing prefers a split that keeps lunch.
+ * Kept beside the days rather than in the PlannerDay contract; balancers read it on the objects they just scheduled.
+ */
+const lunchSkippedDays = new WeakSet<PlannerDay>();
+export const skippedLunch = (day: PlannerDay): boolean => lunchSkippedDays.has(day);
 export type JourneyScheduleTiming = { starts: ReadonlyMap<number, number | null>; restBefore: ReadonlyMap<string, number | null>; fixedArrivals?: ReadonlyMap<string, number> };
 /** `dayOffset`: trip day index of `selected[0]` when scheduling a slice of the trip (day balancing, per-day fitting). */
 export function schedulePlannerDays(requirement: TripRequirementInput, selected: readonly PlannerCandidate[][], routes: ReadonlyMap<string, TravelLeg>, timing?: JourneyScheduleTiming, dayOffset = 0): PlannerDay[] {
@@ -184,7 +191,7 @@ export function schedulePlannerDays(requirement: TripRequirementInput, selected:
     const date = dateForDay(requirement.startDate, index);
     const window = dayWindow(requirement, dayOffset + index);
     let cursor: number | null = timing?.starts.has(index + 1) ? timing.starts.get(index + 1)! : timing ? morningDepartureMinute(requirement, dayOffset + index) : window.startMinute;
-    let lunched = false;
+    let lunched = false, lunchDidNotFit = false;
     // ADR-42 §3: per-trip lunch length and latest visit end; defaults keep the owner-approved 60 min and 18:00.
     const lunchMinutes = requirement.dayRhythm?.lunchMinutes ?? LUNCH.minutes;
     const dayEnd = window.endMinute;
@@ -243,14 +250,16 @@ export function schedulePlannerDays(requirement: TripRequirementInput, selected:
         if (canShiftNext) {
           cursor = shiftedBase;
           lunched = true;
-        }
+        } else lunchDidNotFit = true;
       }
       const { id, name, description, area, address, category, latitude, longitude, image } = candidate;
       return { order: order + 1, destination: { id, name, description, area, address, category, latitude, longitude, image, ...(candidate.external ? { external: true as const } : {}) }, arrivalMinute: arrival,
         departureMinute: departure, visitDurationMinutes: duration, ...(candidate.userChosenDuration ? { userChosenDuration: true as const } : {}), scheduleState: state, inbound, validationStatus: "INSUFFICIENT_DATA" };
     });
     const complete = stops.length > 0 && stops.every(stop => !stop.inbound || stop.inbound.status === "VERIFIED");
-    return { day: index + 1, date, stops, distanceMeters: complete ? stops.reduce((sum, stop) => sum + (stop.inbound?.distanceMeters ?? 0), 0) : null,
+    const day: PlannerDay = { day: index + 1, date, stops, distanceMeters: complete ? stops.reduce((sum, stop) => sum + (stop.inbound?.distanceMeters ?? 0), 0) : null,
       travelSeconds: complete ? stops.reduce((sum, stop) => sum + (stop.inbound?.durationSeconds ?? 0), 0) : null };
+    if (lunchDidNotFit && !lunched) lunchSkippedDays.add(day);
+    return day;
   });
 }
