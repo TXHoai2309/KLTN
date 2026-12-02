@@ -211,5 +211,46 @@ describe("Ticket 03: Stage 1 Exact Single-Day Time-Windowed Bitmask DP", () => {
       expect(option.droppedIds.length).toBe(1);
     }
   });
+
+  it("ADR-71: orders stops to capture structured BEST timeWindows and avoid AVOID windows (scoped by month)", () => {
+    const morningBest = candidate("morning-best", {
+      name: "Điểm đẹp buổi sáng",
+      latitude: 23.175,
+      longitude: 105.215,
+      suggestedDurationMinutes: 120,
+      minimumDurationMinutes: 60,
+      openingDays: openRange(480, 1080),
+      timeWindows: [
+        { kind: "BEST", start: "08:00", end: "10:30", months: [], reason: "Sương tan bớt, nắng đẹp" },
+        { kind: "AVOID", start: "10:30", end: "16:30", months: [], reason: "Nắng gắt chói mắt" },
+      ],
+    });
+    const afternoonBest = candidate("afternoon-best", {
+      name: "Điểm đẹp buổi chiều",
+      latitude: 23.168,
+      longitude: 105.211,
+      suggestedDurationMinutes: 120,
+      minimumDurationMinutes: 60,
+      openingDays: openRange(480, 1080),
+      timeWindows: [
+        { kind: "AVOID", start: "08:00", end: "10:30", months: [], reason: "Sương mù dày buổi sáng" },
+        { kind: "BEST", start: "10:30", end: "16:30", months: [10, 11, 12], reason: "Nắng chiều mùa đông đẹp" },
+      ],
+    });
+
+    // startPoint is right on `afternoon-best`, so pure distance prefers `[afternoon-best, morning-best]`;
+    // ADR-71 BEST/AVOID scoring must overcome the tiny drive difference and visit `morning-best` first.
+    const res = solveSingleDayDp({
+      stops: [afternoonBest, morningBest],
+      dayIndex: 0,
+      date: "2026-12-08",
+      requirement: baseReq,
+      dayStart: { startPoint: { latitude: 23.168, longitude: 105.211 }, startMinute: 480 },
+      includeScenicBuffer: false,
+    });
+
+    expect(res.feasible).toBe(true);
+    expect(res.orderedStops.map(s => s.id)).toEqual(["morning-best", "afternoon-best"]);
+  });
 });
 

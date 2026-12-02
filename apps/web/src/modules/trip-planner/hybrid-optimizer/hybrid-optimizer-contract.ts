@@ -28,6 +28,8 @@ export type HybridOptimizerWeights = {
   llmSeedBonus: number;
   bestMonthBonus: number;
   bestVisitWindowBonus: number;
+  avoidVisitWindowPenalty: number;
+  highlightEventBonus: number;
   sameCategoryNearPenalty: number;
   travelMinutePenalty: number;
   backtrackPenalty: number;
@@ -45,7 +47,9 @@ export const DEFAULT_HYBRID_WEIGHTS: HybridOptimizerWeights = {
   stopValueWeight: 120,
   llmSeedBonus: 65,
   bestMonthBonus: 45,
-  bestVisitWindowBonus: 55,
+  bestVisitWindowBonus: 90,
+  avoidVisitWindowPenalty: 140,
+  highlightEventBonus: 120,
   sameCategoryNearPenalty: 55,
   travelMinutePenalty: 1.5,
   backtrackPenalty: 220,

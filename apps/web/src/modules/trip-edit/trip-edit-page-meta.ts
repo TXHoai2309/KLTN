@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { Database } from "@KLTN/db";
+import { destinationScheduleRulesSelect, scheduleRuleFromRow } from "../destination/destination-visit-timing";
 import {
   openingDayFromMinuteIntervals,
   type EditCatalogDestinationMeta,
@@ -32,6 +33,7 @@ export async function loadPublicCatalogMeta(
           },
         },
       },
+      scheduleRules: destinationScheduleRulesSelect,
     },
   });
 
@@ -48,6 +50,7 @@ export async function loadPublicCatalogMeta(
           intervals: day.intervals,
         }),
       ),
+      ...(row.scheduleRules?.length ? { scheduleRules: row.scheduleRules.map(scheduleRuleFromRow) } : {}),
     };
   }
   return result;

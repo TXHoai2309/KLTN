@@ -4,6 +4,11 @@ import {
   extractAdminCommuneOrTown,
   OVERNIGHT_TOWN_CENTERS,
 } from "@/lib/traveler-display-clean";
+import {
+  resolveEffectiveOpeningForDate,
+  type ScheduleRuleInput,
+} from "./destination-schedule-resolver";
+import { vietnamDateOf } from "../trip-requirement/trip-requirement-readiness";
 
 export type ExploreSortMode = "name" | "nearest" | "popular";
 
@@ -168,7 +173,13 @@ export function vietnamWeekdayKey(now = new Date()): string {
 export function isDestinationOpenToday(
   openingDays: readonly { dayOfWeek: string; status: string }[],
   now = new Date(),
+  scheduleRules?: readonly ScheduleRuleInput[] | null,
 ): boolean | null {
+  if (scheduleRules?.some(r => r.effect === "ONLY_OPEN")) {
+    const effective = resolveEffectiveOpeningForDate(undefined, scheduleRules, vietnamDateOf(now));
+    if (!effective || effective.status === "UNKNOWN") return null;
+    return effective.status === "OPEN";
+  }
   if (!openingDays.length) return null;
   const today = vietnamWeekdayKey(now);
   const entry = openingDays.find(day => day.dayOfWeek === today);

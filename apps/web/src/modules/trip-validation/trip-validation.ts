@@ -12,6 +12,7 @@ export type ValidationVisit = {
   plannedDurationMinutes: number;
   minimumDurationMinutes: number | null;
   openingDays: Parameters<typeof checkOpeningHours>[1];
+  scheduleRules?: Parameters<typeof checkOpeningHours>[2];
 };
 export type RouteSnapshot = {
   fromVisitId: string;
@@ -148,7 +149,7 @@ export function validateItinerary(visits: readonly ValidationVisit[], routes: re
     if (current.localDate === null) {
       add("openingHours", "INSUFFICIENT_DATA", "START_DATE_MISSING", { affectedVisitId: current.visitId });
     } else {
-      const opening = checkOpeningHours({ visitId: current.visitId, localDate: current.localDate, startMinute: current.startMinute, endMinute: current.startMinute + current.plannedDurationMinutes }, current.openingDays);
+      const opening = checkOpeningHours({ visitId: current.visitId, localDate: current.localDate, startMinute: current.startMinute, endMinute: current.startMinute + current.plannedDurationMinutes }, current.openingDays, current.scheduleRules);
       add("openingHours", opening.status, opening.reason, { affectedVisitId: current.visitId });
     }
     const minimum = checkMinimumVisitDuration({ visitId: current.visitId, plannedDurationMinutes: current.plannedDurationMinutes }, current);

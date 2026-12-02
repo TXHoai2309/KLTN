@@ -1,6 +1,7 @@
 import type { TripRequirementInput } from "../trip-requirement/trip-requirement-contract";
 import { weekdays } from "../destination/destination-contract";
 import { isDestinationEligibleForNewItinerary } from "../destination/destination-eligibility";
+import { resolveEffectiveOpeningForDate } from "../destination/destination-schedule-resolver";
 import type { PlannerCandidate } from "./planner-candidates";
 import { orderPlannerCandidates, pickPlannerStops } from "./planner-order";
 export { haversine } from "./planner-geography";
@@ -171,7 +172,9 @@ export function dateForDay(startDate: string | null, index: number): string | nu
   return `${values.year}-${values.month}-${values.day}`;
 }
 export function weekdayOf(date: string) { return weekdays[(new Date(`${date}T12:00:00+07:00`).getUTCDay() + 6) % 7]; }
-export function openingFor(candidate: PlannerCandidate, date: string | null) { return date ? candidate.openingDays.find(day => day.dayOfWeek === weekdayOf(date)) : undefined; }
+export function openingFor(candidate: Pick<PlannerCandidate, "openingDays" | "scheduleRules">, date: string | null) {
+  return resolveEffectiveOpeningForDate(candidate.openingDays, candidate.scheduleRules, date) ?? undefined;
+}
 export function visitDuration(candidate: PlannerCandidate) {
   const suggested = candidate.suggestedDurationMinutes, minimum = candidate.minimumDurationMinutes;
   if ((suggested !== null && (!Number.isInteger(suggested) || suggested <= 0)) || (minimum !== null && (!Number.isInteger(minimum) || minimum <= 0))) return null;

@@ -3,6 +3,7 @@ import type { Database, Prisma } from "@KLTN/db";
 
 import { AppError } from "@/server/http/app-error";
 import { visibleDestinationWhere } from "../destination/destination-eligibility";
+import { destinationScheduleRulesSelect, destinationTimeWindowsSelect } from "../destination/destination-visit-timing";
 import type { StructuredLlmClient } from "../preference-extraction/preference-extraction-client";
 import {
   assertResolutionReferencesServerData,
@@ -89,6 +90,8 @@ const eligibleDestinationSelect = {
       intervals: { orderBy: { opensAtMinute: "asc" as const }, select: { opensAtMinute: true, closesAtMinute: true } },
     },
   },
+  timeWindows: destinationTimeWindowsSelect,
+  scheduleRules: destinationScheduleRulesSelect,
 } satisfies Prisma.DestinationSelect;
 
 type EligibleDestination = Prisma.DestinationGetPayload<{

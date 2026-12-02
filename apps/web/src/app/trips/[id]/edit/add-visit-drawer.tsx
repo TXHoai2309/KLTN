@@ -252,7 +252,7 @@ export default function AddVisitDrawer({
 
   const selectedMeta = selectedItem ? resolveMeta(selectedItem.id) : null;
   const selectedOpening = selectedItem
-    ? formatOpeningSummaryForDate(selectedMeta?.openingDays, targetLocalDate)
+    ? formatOpeningSummaryForDate(selectedMeta?.openingDays, targetLocalDate, selectedMeta?.scheduleRules)
     : null;
 
   return (
@@ -387,7 +387,7 @@ export default function AddVisitDrawer({
             <ul className={styles.drawerList}>
               {visibleItems.map((item) => {
                 const meta = resolveMeta(item.id);
-                const opening = formatOpeningSummaryForDate(meta?.openingDays, targetLocalDate);
+                const opening = formatOpeningSummaryForDate(meta?.openingDays, targetLocalDate, meta?.scheduleRules);
                 const isSelected = selectedItem?.id === item.id;
                 const isFav = favoriteIds.has(item.id);
                 const durationLabel =

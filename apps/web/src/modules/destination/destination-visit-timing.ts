@@ -5,7 +5,7 @@ import { bestMonthsSchema } from "./best-months";
  * ADR-71: structured visit timing entered by admins. Client-safe; no import of destination-contract (it imports this).
  * - Time windows: good (BEST) or to-avoid (AVOID) time-of-day ranges, optionally limited to some months.
  * - Schedule rules: every-N-days markets (anchored on one confirmed occurrence) and lunar/solar yearly events.
- * Planner/assistant use is out of scope here: these fields are stored and edited only.
+ * Shared across admin editing, deterministic opening/event validators, Hybrid Optimizer Tier-3 scoring, and assistant advisories.
  */
 export const TIME_WINDOW_KINDS = ["BEST", "AVOID"] as const;
 export type TimeWindowKind = (typeof TIME_WINDOW_KINDS)[number];
@@ -134,3 +134,17 @@ export const scheduleRuleToRow = (rule: ScheduleRule, position: number) => ({
   endMinute: rule.end === null ? null : timingToMinute(rule.end),
   note: rule.note,
 });
+
+/** Reusable Prisma `select` fragments for ADR-71 relations (plain `as const`, zero `@KLTN/db` import, client-safe). */
+export const destinationTimeWindowsSelect = {
+  select: { kind: true, startMinute: true, endMinute: true, months: true, reason: true },
+  orderBy: { position: "asc" as const },
+} as const;
+
+export const destinationScheduleRulesSelect = {
+  select: {
+    kind: true, effect: true, label: true, intervalDays: true, anchorDate: true,
+    month: true, day: true, durationDays: true, startMinute: true, endMinute: true, note: true,
+  },
+  orderBy: { position: "asc" as const },
+} as const;

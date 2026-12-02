@@ -215,16 +215,23 @@ function serverContext(ctx: TripAssistantAgentContext): EditIntentPromptServerCo
 }
 
 function openingSummary(dest: AdvisoryCatalogDestination): string {
-  if (!dest.openingDays || dest.openingDays.length === 0) return "chưa có dữ liệu giờ mở cửa";
-  return dest.openingDays
-    .map((day) => {
-      if (day.status !== "OPEN") return `${day.dayOfWeek}: ${day.status === "CLOSED" ? "đóng cửa" : "chưa rõ"}`;
-      const ranges = day.intervals
-        .map((i) => `${minuteClockLabel(i.opensAtMinute)}-${minuteClockLabel(i.closesAtMinute)}`)
-        .join(", ");
-      return `${day.dayOfWeek}: ${ranges || "mở"}`;
-    })
-    .join("; ");
+  const onlyOpen = (dest.scheduleRules ?? []).filter((r) => r.effect === "ONLY_OPEN");
+  const highlights = (dest.scheduleRules ?? []).filter((r) => r.effect === "HIGHLIGHT");
+  if (onlyOpen.length > 0) {
+    return `Chỉ mở theo lịch đặc biệt: ${onlyOpen.map((r) => r.label).join(", ")}`;
+  }
+  const weekly = !dest.openingDays || dest.openingDays.length === 0
+    ? "chưa có dữ liệu giờ mở cửa"
+    : dest.openingDays
+        .map((day) => {
+          if (day.status !== "OPEN") return `${day.dayOfWeek}: ${day.status === "CLOSED" ? "đóng cửa" : "chưa rõ"}`;
+          const ranges = day.intervals
+            .map((i) => `${minuteClockLabel(i.opensAtMinute)}-${minuteClockLabel(i.closesAtMinute)}`)
+            .join(", ");
+          return `${day.dayOfWeek}: ${ranges || "mở"}`;
+        })
+        .join("; ");
+  return highlights.length > 0 ? `${weekly} | Dịp nổi bật: ${highlights.map((r) => r.label).join(", ")}` : weekly;
 }
 
 export function searchCatalog(

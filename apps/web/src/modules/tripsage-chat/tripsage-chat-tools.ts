@@ -8,6 +8,12 @@ import { isUsablePlanningCandidate, scheduleSelection } from "../assistant-plann
 import { TRAVELER_CLOCK_LATE_DRIVING_CODE, type JourneyBalancePreferences } from "../trip-origin/journey-planner";
 import { detectRelaxAndFamilySignals, findMustVisitIds, foldSignalText } from "./tripsage-relax-signals";
 import { applyGroupSizeDurationScale, dayLunchPreference, openingFor, selectPlannerDays } from "../trip-planner/planner-engine";
+import {
+  evaluateVisitTiming,
+  formatMatchedSpecialEvent,
+  matchingScheduleRulesOnDate,
+} from "../destination/destination-schedule-resolver";
+import { timingFromMinute } from "../destination/destination-visit-timing";
 import { arrangeTripRoute, orderRoundTrip, stopValue } from "../trip-planner/planner-route";
 import type { CachedTravelTime, TravelTimeCacheBundle, TravelTimeLookup } from "../trip-planner/destination-travel-cache";
 import { logOptimizationTrace, runHybridOptimizer } from "../trip-planner/hybrid-optimizer/hybrid-optimizer";
@@ -16,7 +22,7 @@ import { planningSelectionSchema } from "../assistant-planning/planning-contract
 import type { PlannerResult } from "../trip-planner/planner-contract";
 import { EXTERNAL_PLACE_ID_PREFIX, externalPlannerCandidate, isSchedulablePlaceId, matchedCandidateInterests, type PlannerCandidate } from "../trip-planner/planner-candidates";
 import { memoizeRouteProvider, type RouteProvider } from "../trip-planner/planner-routes";
-import { INTEREST_OPTIONS, PACE_VALUES, SELECTABLE_INTEREST_VALUES, tripRequirementInputSchema, type TripInterest, type TripTransport } from "../trip-requirement/trip-requirement-contract";
+import { INTEREST_OPTIONS, isValidCalendarDate, PACE_VALUES, SELECTABLE_INTEREST_VALUES, tripRequirementInputSchema, type TripInterest, type TripTransport } from "../trip-requirement/trip-requirement-contract";
 import { QUESTION_BY_FIELD } from "../trip-requirement/trip-clarification-rules";
 import type { FuelPriceLookup } from "./tripsage-fuel-price";
 import type { ExternalPlaceSuggestion, PlacesSearch } from "./tripsage-places";
@@ -1952,6 +1958,18 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         const interestListNote = statedInterests.length > 0
           ? ` Các điểm khớp sở thích người dùng (${statedInterests.map(interestLabelVi).join(", ")}) được đánh dấu matchesInterests=true và đẩy lên đầu; nếu chưa đủ cho số ngày hoặc cần nối cung đường, vẫn có thể bổ sung các điểm ngoài nhóm và giải thích rõ.`
           : "";
+        const tripDates: { day: number; date: string }[] =
+          tripInfo.startDate && tripInfo.durationDays && tripInfo.durationDays >= 1
+            ? Array.from({ length: Math.min(14, tripInfo.durationDays) }, (_, idx) => ({
+                day: idx + 1,
+                date: addCalendarDaysIso(tripInfo.startDate!, idx),
+              }))
+            : [];
+        const tripMonths = tripDates.length > 0
+          ? [...new Set(tripDates.map(item => Number(item.date.slice(5, 7))))]
+          : tripInfo.startDate
+            ? [Number(tripInfo.startDate.slice(5, 7))]
+            : [];
         return {
           ok: true as const,
           count: ordered.length,
@@ -1967,6 +1985,16 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             const detourMinutes = detourMinutesById.get(c.id);
             const openOnTargetDay = openOnTargetDayById.get(c.id);
             const matched = statedInterests.length > 0 ? matchedCandidateInterests(c, statedInterests) : [];
+            const specialEventsOnTrip =
+              tripDates.length > 0 && c.scheduleRules?.length
+                ? tripDates.flatMap(({ day, date }) =>
+                    matchingScheduleRulesOnDate(c.scheduleRules, date).map(rule => ({
+                      day,
+                      date,
+                      ...formatMatchedSpecialEvent(rule),
+                    })),
+                  )
+                : [];
             return {
               code: codeById.get(c.id)!,
               routeOrder: routeOrder.get(c.id),
@@ -1975,6 +2003,10 @@ export function createTripsageChatTools(context: TripsageToolContext) {
               area: c.area,
               category: c.category,
               ...(c.interests?.length ? { interests: c.interests } : {}),
+              ...(c.bestMonths?.length ? { bestMonths: c.bestMonths } : {}),
+              ...(tripMonths.length > 0 && c.bestMonths?.length ? { inBestSeason: tripMonths.some(m => c.bestMonths!.includes(m)) } : {}),
+              ...(c.isMountainPass ? { isMountainPass: true } : {}),
+              ...(specialEventsOnTrip.length ? { specialEventsOnTrip } : {}),
               ...(statedInterests.length > 0 ? { matchesInterests: matched.length > 0, matchedInterests: matched.map(interestLabelVi) } : {}),
               visitMinutes: c.suggestedDurationMinutes ?? c.minimumDurationMinutes,
               ...(distanceKmById.has(c.id) ? { distanceKm: distanceKmById.get(c.id) } : {}),
@@ -2003,7 +2035,6 @@ export function createTripsageChatTools(context: TripsageToolContext) {
     SATURDAY: "Thứ Bảy",
     SUNDAY: "Chủ Nhật",
   };
-  const formatMinuteClock = (minutes: number) => `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
   const mergeIntervals = (intervals: readonly { opensAtMinute: number; closesAtMinute: number }[]) => {
     const sorted = [...intervals].sort((a, b) => a.opensAtMinute - b.opensAtMinute || a.closesAtMinute - b.closesAtMinute);
     const merged: { opensAtMinute: number; closesAtMinute: number }[] = [];
@@ -2015,7 +2046,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         merged.push({ ...iv });
       }
     }
-    return merged.map(iv => `${formatMinuteClock(iv.opensAtMinute)}–${formatMinuteClock(iv.closesAtMinute)}`);
+    return merged.map(iv => `${timingFromMinute(Math.min(1440, iv.opensAtMinute))}–${timingFromMinute(Math.min(1440, iv.closesAtMinute))}`);
   };
   const foldSimple = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[\p{M}\p{Cf}]/gu, "").replace(/đ/gu, "d").replace(/\s+/gu, " ").trim();
   const findCatalogCandidate = (ref: string, all: readonly PlannerCandidate[]): PlannerCandidate | undefined => {
@@ -2059,9 +2090,21 @@ export function createTripsageChatTools(context: TripsageToolContext) {
               "Không tìm thấy điểm đến này trong danh mục KLTN. Nếu người dùng hỏi về một địa điểm cụ thể, hãy kiểm tra tiếp qua lookupLocalKnowledge và searchPlaces; nếu cả 3 nguồn đều không có địa điểm khớp tên thì từ chối mô tả hay đánh giá 'có đáng đi không' (có thể gợi ý ngắn điểm thật trong danh mục), tuyệt đối không bịa.",
           };
         }
-        const targetWeekday = dayOfWeek ?? (date ? WEEKDAY_NAMES[new Date(`${date}T00:00:00Z`).getUTCDay()] : undefined);
-        const formatDay = (dow: (typeof WEEKDAY_NAMES)[number]) => {
-          const entry = found.openingDays.find(d => d.dayOfWeek === dow);
+        if (date && !isValidCalendarDate(date)) {
+          return {
+            ok: false as const,
+            code: "INVALID_DATE",
+            message: `Ngày ${date} không hợp lệ theo lịch dương. Hãy kiểm tra lại ngày cụ thể (YYYY-MM-DD).`,
+          };
+        }
+        const hasOnlyOpenRules = Boolean(found.scheduleRules?.some(r => r.effect === "ONLY_OPEN"));
+        const targetWeekday = date
+          ? WEEKDAY_NAMES[new Date(`${date}T00:00:00Z`).getUTCDay()]
+          : dayOfWeek;
+        const formatEntry = (
+          dow: (typeof WEEKDAY_NAMES)[number],
+          entry: { status: string; intervals: readonly { opensAtMinute: number; closesAtMinute: number }[] } | undefined,
+        ) => {
           const labelVi = WEEKDAY_LABELS_VI[dow];
           if (!entry || entry.status === "UNKNOWN") {
             return { dayOfWeek: dow, labelVi, status: "UNKNOWN" as const, intervals: [] as string[], summary: `${labelVi}: Chưa có dữ liệu giờ mở cửa` };
@@ -2078,9 +2121,29 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             summary: intervals.length ? `${labelVi}: Mở cửa ${intervals.join(", ")}` : `${labelVi}: Mở cửa (chưa rõ khung giờ cụ thể)`,
           };
         };
+        const formatDay = (dow: (typeof WEEKDAY_NAMES)[number]) =>
+          formatEntry(dow, found.openingDays.find(d => d.dayOfWeek === dow));
         const orderedWeek: (typeof WEEKDAY_NAMES)[number][] = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"];
-        const weeklyHours = orderedWeek.map(formatDay);
-        const requestedDay = targetWeekday ? formatDay(targetWeekday) : undefined;
+        const weeklyHours = hasOnlyOpenRules
+          ? [{ summary: "Chỉ hoạt động vào những ngày đặc biệt trong scheduleRules (không mở cố định theo thứ hằng tuần)." }]
+          : orderedWeek.map(formatDay);
+        // ADR-71: when an exact `date` is provided, resolve effective opening through `openingFor` (honors ONLY_OPEN lunar/periodic rules).
+        const requestedDay = date && targetWeekday
+          ? formatEntry(targetWeekday, openingFor(found, date))
+          : targetWeekday
+            ? hasOnlyOpenRules
+              ? {
+                  dayOfWeek: targetWeekday,
+                  labelVi: WEEKDAY_LABELS_VI[targetWeekday],
+                  status: "UNKNOWN" as const,
+                  intervals: [] as string[],
+                  summary: `${WEEKDAY_LABELS_VI[targetWeekday]}: Điểm này chỉ hoạt động vào các ngày đặc biệt (cần ngày dương lịch cụ thể YYYY-MM-DD để kiểm tra theo scheduleRules).`,
+                }
+              : formatDay(targetWeekday)
+            : undefined;
+        const matchingEventsOnDate = date
+          ? matchingScheduleRulesOnDate(found.scheduleRules, date).map(formatMatchedSpecialEvent)
+          : undefined;
         const ticketPrice = found.ticketPrice?.trim() || null;
         return {
           ok: true as const,
@@ -2092,13 +2155,17 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           minimumDurationMinutes: found.minimumDurationMinutes,
           source: "dữ liệu điểm đến trong danh mục KLTN",
           ...(requestedDay ? { requestedDay } : {}),
+          ...(matchingEventsOnDate ? { matchingEventsOnDate } : {}),
           weeklyHours: weeklyHours.map(d => d.summary),
           ticketPrice,
           ticketPriceNote: ticketPrice ? "Theo dữ liệu điểm đến trong danh mục KLTN." : "chưa có giá vé trong dữ liệu",
+          ...(found.bestMonths?.length ? { bestMonths: found.bestMonths } : {}),
+          ...(found.timeWindows?.length ? { timeWindows: found.timeWindows } : {}),
+          ...(found.scheduleRules?.length ? { scheduleRules: found.scheduleRules } : {}),
           // L3: editorial best time / visit notes; null means the catalog has none (say so, or mark advice as general knowledge).
           bestVisitTime: found.bestVisitTime ?? null,
           visitNotes: found.visitNotes ?? null,
-          note: "Trả lời bằng đúng giờ mở cửa từ dữ liệu này và ghi rõ nguồn là dữ liệu điểm đến. Khi tư vấn khung giờ ghé: dùng bestVisitTime/visitNotes nếu có (kèm lý do như sương mù, ánh sáng, giờ mở cửa) và nói là theo dữ liệu điểm đến; nếu null thì khung giờ chỉ là gợi ý chung, phải ghi rõ là gợi ý tham khảo, không phải thông tin đã xác minh. Nếu visitNotes nêu nhiều kiểu trải nghiệm (ví dụ ngắm từ trên đèo và đi thuyền) thì tách rõ từng kiểu. Nếu ticketPrice là null thì nói rõ 'chưa có giá vé trong dữ liệu', TUYỆT ĐỐI KHÔNG bịa giá vé. Nếu câu hỏi người dùng mơ hồ về điểm (ví dụ 'điểm thứ 2'), nêu rõ bạn đang hiểu là điểm nào trong lịch hoặc hỏi lại kèm suggestReplies tên các điểm.",
+          note: "Trả lời bằng đúng giờ mở cửa từ dữ liệu này và ghi rõ nguồn là dữ liệu điểm đến. Khi tư vấn khung giờ ghé hoặc ngày đặc biệt: ưu tiên dùng timeWindows (BEST/AVOID kèm reason), scheduleRules / matchingEventsOnDate, và bestVisitTime/visitNotes nếu có và nói là theo dữ liệu điểm đến; nếu không có thì khung giờ chỉ là gợi ý chung, phải ghi rõ là gợi ý tham khảo, không phải thông tin đã xác minh. Nếu visitNotes nêu nhiều kiểu trải nghiệm (ví dụ ngắm từ trên đèo và đi thuyền) thì tách rõ từng kiểu. Nếu ticketPrice là null thì nói rõ 'chưa có giá vé trong dữ liệu', TUYỆT ĐỐI KHÔNG bịa giá vé. Nếu câu hỏi người dùng mơ hồ về điểm (ví dụ 'điểm thứ 2'), nêu rõ bạn đang hiểu là điểm nào trong lịch hoặc hỏi lại kèm suggestReplies tên các điểm.",
         };
       } catch (error) {
         return failure(error);
@@ -3287,6 +3354,8 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         const interestAlignmentNote = interestAlignment
           ? ` ĐỐI CHIẾU SỞ THÍCH (${interestAlignment.requestedInterests.join(", ")}): khớp ${interestAlignment.matchedStops.length}/${scheduledCandidates.length} điểm (${interestAlignment.matchedStops.join(", ") || "chưa có"})${interestAlignment.supplementedStops.length ? `; bổ sung thêm điểm ngoài nhóm thuận đường/nổi bật: ${interestAlignment.supplementedStops.join(", ")}` : ""}. Hãy giải thích tự nhiên sự tương ứng với sở thích người dùng (và vì sao có bổ sung thêm điểm ngoài nhóm nếu có).`
           : "";
+        const candidateById = new Map(all.map(c => [c.id, c]));
+        const advisoryHighlights: string[] = [];
         const dayScheduleSummary = result.days.map(day => {
           const dayLegs = (result.journeyPlan?.legs ?? []).filter(leg => leg.day === day.day);
           const restMinutes = dayLegs.reduce((sum, leg) => sum + (leg.restMinutes ?? 0), 0);
@@ -3296,14 +3365,51 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             distanceKm: day.distanceMeters != null ? Math.round((day.distanceMeters / 1000) * 10) / 10 : null,
             drivingMinutes: day.travelSeconds != null ? Math.ceil(day.travelSeconds / 60) : null,
             restMinutes,
-            stops: day.stops.map(stop => ({
-              name: names.get(stop.destination.id) ?? stop.destination.name,
-              arrival: stop.arrivalMinute !== null ? minuteToHHMM(stop.arrivalMinute) : null,
-              departure: stop.departureMinute !== null ? minuteToHHMM(stop.departureMinute) : null,
-              visitMinutes: stop.visitDurationMinutes,
-            })),
+            stops: day.stops.map(stop => {
+              const stopName = names.get(stop.destination.id) ?? stop.destination.name;
+              const cand = candidateById.get(stop.destination.id);
+              const timing = cand
+                ? evaluateVisitTiming({
+                    timeWindows: cand.timeWindows,
+                    scheduleRules: cand.scheduleRules,
+                    isoDate: day.date,
+                    startMinute: stop.arrivalMinute,
+                    durationMinutes: stop.visitDurationMinutes,
+                  })
+                : null;
+              const specialEvent = timing?.matchedSpecialEvents[0];
+              const bestWindowReason = timing?.matchedBestReasons.length ? timing.matchedBestReasons.join("; ") : undefined;
+              const avoidWindowWarning = timing?.matchedAvoidReasons.length ? timing.matchedAvoidReasons.join("; ") : undefined;
+              const visitNote = cand?.visitNotes?.trim() ? clip(cand.visitNotes.trim(), 240) : undefined;
+              const hasAdvisory = Boolean(bestWindowReason || avoidWindowWarning || specialEvent || visitNote);
+              if (specialEvent) {
+                advisoryHighlights.push(`Ngày ${day.day} (${stopName}): trúng dịp ${specialEvent.label}${specialEvent.clockRange ? ` (${specialEvent.clockRange})` : ""}`);
+              }
+              if (avoidWindowWarning) {
+                advisoryHighlights.push(`Ngày ${day.day} (${stopName}): khung giờ cần lưu ý (${avoidWindowWarning})`);
+              }
+              return {
+                name: stopName,
+                arrival: stop.arrivalMinute !== null ? minuteToHHMM(stop.arrivalMinute) : null,
+                departure: stop.departureMinute !== null ? minuteToHHMM(stop.departureMinute) : null,
+                visitMinutes: stop.visitDurationMinutes,
+                ...(hasAdvisory
+                  ? {
+                      stopAdvisory: {
+                        ...(bestWindowReason ? { bestWindowReason } : {}),
+                        ...(avoidWindowWarning ? { avoidWindowWarning } : {}),
+                        ...(specialEvent ? { specialEvent } : {}),
+                        ...(visitNote ? { visitNote } : {}),
+                      },
+                    }
+                  : {}),
+              };
+            }),
           };
         });
+        const stopAdvisoryNote = advisoryHighlights.length
+          ? ` LƯU Ý ĐIỂM ĐẾN TỪ DB (stopAdvisory): ${advisoryHighlights.slice(0, 4).join("; ")}. Hãy chủ động nhắc tự nhiên 1–2 lưu ý giá trị nhất này trong phần tóm tắt hoặc '### Vài lưu ý' (chỉ trích đúng lý do/ghi chú từ stopAdvisory, không tự bịa).`
+          : "";
         const timingBasis = {
           vehicle: result.requirement.transport === "CAR" ? "Ô tô" : "Xe máy",
           maxAverageSpeedKmh: result.requirement.transport === "CAR" ? 50 : 40,
@@ -3356,7 +3462,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             problems: result.checks.filter(check => check.status === "VIOLATION").flatMap(check => check.issues.slice(0, 6).map(issue => ({ check: check.key, day: issue.day ?? null, code: issue.code, message: issue.message }))),
             repairHint: "Có vi phạm. Đọc problems rồi chỉnh đúng ngày bị nêu (máy chủ đã thử bớt điểm kém nổi bật nhất; nếu vẫn chưa đạt thì thay điểm xa nhất của ngày đó bằng điểm gần tuyến hơn) và gọi proposeItinerary lại một lần; đừng đổi các ngày không bị nêu. Nếu vẫn không đạt, nói thẳng với người dùng nguyên nhân và đề xuất điều chỉnh.",
           } : {}),
-          note: `Lịch đầy đủ đã hiển thị cho người dùng (không chép lại thành bảng giờ chi tiết). Hãy trả lời tự nhiên, ấm áp: tóm tắt rõ những gì mình vừa xếp/chỉnh (ví dụ 'mình đã xếp/chỉnh như này…' theo đúng thứ tự các ngày) và có thể thêm 1–3 lưu ý chuẩn bị thực tế gắn với tuyến/điểm trong lịch; trạng thái khác PASS nghĩa là chưa được xác nhận. ${keepDaySplit ? "Máy chủ giữ nguyên cách chia ngày bạn gửi (có ngày đã khóa) và chỉ tính giờ, kiểm tra" : "Máy chủ đã sắp thứ tự và chia ngày theo tuyến đường"}.${trimmedVisitsNote}${interestAlignmentNote}${uncheckedReasonsNote}${substitutedStops.length ? ` Đã tự đổi ${substitutedStops.map(s => `${s.removedName} sang ${s.addedName}`).join(", ")} để phù hợp giờ mở cửa/thời tiết/ngân sách; hãy giải thích tự nhiên theo tên địa điểm, TUYỆT ĐỐI KHÔNG nhắc thuật ngữ thuật toán hay điểm tối ưu.` : ""}${coachReturnNote}${lockedDayNote}${survivingAddedStops.length ? ` Máy chủ đã nối thêm ${survivingAddedStops.map(cleanStopName).join(", ")} gần tuyến để lịch các ngày cân đối hơn.` : ""}${relaxSpreadNote}${missingRequiredNote}${unmetOvernightNote}${clockWarnings.length ? " CÓ CẢNH BÁO GIỜ ĐI/VỀ (trước bình minh hoặc lái xe qua nửa đêm): nêu rủi ro trong departureWarnings và đưa lựa chọn đổi giờ kèm lựa chọn giữ nguyên; giờ người dùng đã chọn vẫn lưu được." : ""}${blockingAssumed.length > 0 ? ` Đây là bản nháp giả định (${assumedFields.join(", ")}): viết một dòng gọn nêu các giả định đang dùng, hỏi ĐÚNG MỘT câu về giả định quan trọng nhất (nơi xuất phát hoặc ngày đi), đưa giả định còn lại vào suggestReplies; lịch chưa lưu được cho tới khi xác nhận nơi xuất phát và ngày đi.` : context.features?.has("hotels") && result.days.length > 1 ? " Ngày đi và nơi xuất phát đã xác nhận: hãy gọi song song trong cùng một bước searchHotels (stays gồm các khu nghỉ đêm, gộp đêm liên tiếp cùng điểm cuối ngày) cùng estimateCosts / planAccessLeg (nếu không phụ thuộc nhau) để panel cập nhật nhanh." : " Có thể gọi song song các công cụ độc lập như searchPlaces (chỗ nghỉ) và estimateCosts trong cùng một bước."}${external.length ? " Có địa điểm ngoài danh mục (Google Maps): chưa được kiểm tra, thời gian ở lại chỉ là ước tính, lịch này chưa thể lưu." : ""}`
+          note: `Lịch đầy đủ đã hiển thị cho người dùng (không chép lại thành bảng giờ chi tiết). Hãy trả lời tự nhiên, ấm áp: tóm tắt rõ những gì mình vừa xếp/chỉnh (ví dụ 'mình đã xếp/chỉnh như này…' theo đúng thứ tự các ngày) và có thể thêm 1–3 lưu ý chuẩn bị thực tế gắn với tuyến/điểm trong lịch; trạng thái khác PASS nghĩa là chưa được xác nhận. ${keepDaySplit ? "Máy chủ giữ nguyên cách chia ngày bạn gửi (có ngày đã khóa) và chỉ tính giờ, kiểm tra" : "Máy chủ đã sắp thứ tự và chia ngày theo tuyến đường"}.${trimmedVisitsNote}${interestAlignmentNote}${uncheckedReasonsNote}${stopAdvisoryNote}${substitutedStops.length ? ` Đã tự đổi ${substitutedStops.map(s => `${s.removedName} sang ${s.addedName}`).join(", ")} để phù hợp giờ mở cửa/thời tiết/ngân sách; hãy giải thích tự nhiên theo tên địa điểm, TUYỆT ĐỐI KHÔNG nhắc thuật ngữ thuật toán hay điểm tối ưu.` : ""}${coachReturnNote}${lockedDayNote}${survivingAddedStops.length ? ` Máy chủ đã nối thêm ${survivingAddedStops.map(cleanStopName).join(", ")} gần tuyến để lịch các ngày cân đối hơn.` : ""}${relaxSpreadNote}${missingRequiredNote}${unmetOvernightNote}${clockWarnings.length ? " CÓ CẢNH BÁO GIỜ ĐI/VỀ (trước bình minh hoặc lái xe qua nửa đêm): nêu rủi ro trong departureWarnings và đưa lựa chọn đổi giờ kèm lựa chọn giữ nguyên; giờ người dùng đã chọn vẫn lưu được." : ""}${blockingAssumed.length > 0 ? ` Đây là bản nháp giả định (${assumedFields.join(", ")}): viết một dòng gọn nêu các giả định đang dùng, hỏi ĐÚNG MỘT câu về giả định quan trọng nhất (nơi xuất phát hoặc ngày đi), đưa giả định còn lại vào suggestReplies; lịch chưa lưu được cho tới khi xác nhận nơi xuất phát và ngày đi.` : context.features?.has("hotels") && result.days.length > 1 ? " Ngày đi và nơi xuất phát đã xác nhận: hãy gọi song song trong cùng một bước searchHotels (stays gồm các khu nghỉ đêm, gộp đêm liên tiếp cùng điểm cuối ngày) cùng estimateCosts / planAccessLeg (nếu không phụ thuộc nhau) để panel cập nhật nhanh." : " Có thể gọi song song các công cụ độc lập như searchPlaces (chỗ nghỉ) và estimateCosts trong cùng một bước."}${external.length ? " Có địa điểm ngoài danh mục (Google Maps): chưa được kiểm tra, thời gian ở lại chỉ là ước tính, lịch này chưa thể lưu." : ""}`
         };
       } catch (error) {
         // A plan the server rejected for its input (wrong day count, unknown id) is a correction, not one of the turn's tries.

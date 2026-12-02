@@ -2,6 +2,7 @@ import { preSunriseSafetyText } from "./pre-sunrise-text";
 import { z } from "zod";
 
 import { cleanTravelerProse } from "../../lib/traveler-display-clean";
+import { resolveEffectiveOpeningForDate, type ScheduleRuleInput } from "../destination/destination-schedule-resolver";
 import { formatDecimalNumber } from "../../lib/traveler-number-format";
 import type { StructuredLlmClient } from "../preference-extraction/preference-extraction-client";
 import { isPreferenceExtractionError } from "../preference-extraction/preference-extraction-errors";
@@ -82,6 +83,7 @@ export type AdvisoryCatalogDestination = {
     status: "OPEN" | "CLOSED" | "UNKNOWN";
     intervals: { opensAtMinute: number; closesAtMinute: number }[];
   }[];
+  scheduleRules?: readonly ScheduleRuleInput[];
 };
 
 export type AdvisoryDayWeatherDigest = {
@@ -600,11 +602,8 @@ function generateCandidateRemedies(input: {
       const visit = dayEntry?.visits.find((v) => v.visitId === finding.affectedVisitId);
       const dest = visit ? catalogById.get(visit.destinationId) : undefined;
       const localDate = dayEntry ? tripDayDate(next.startDate, dayEntry.dayIndex) : null;
-      if (!dayEntry || !visit || !dest?.openingDays || !localDate) continue;
-      const weekday = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" })
-        .format(new Date(`${localDate}T00:00:00Z`))
-        .toUpperCase();
-      const openDay = dest.openingDays.find((od) => od.dayOfWeek === weekday);
+      if (!dayEntry || !visit || (!dest?.openingDays && !dest?.scheduleRules) || !localDate) continue;
+      const openDay = resolveEffectiveOpeningForDate(dest.openingDays, dest.scheduleRules, localDate);
       const interval = openDay?.status === "OPEN" ? openDay.intervals[0] : undefined;
       if (!interval) continue;
       if (visit.startMinute < interval.opensAtMinute && interval.opensAtMinute + visit.plannedDurationMinutes <= interval.closesAtMinute) {

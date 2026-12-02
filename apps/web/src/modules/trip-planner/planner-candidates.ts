@@ -1,5 +1,13 @@
 import type { Database, Prisma } from "@KLTN/db";
 import { visibleDestinationWhere, isDestinationEligibleForNewItinerary, findEligibleDestinationIds } from "../destination/destination-eligibility";
+import {
+  destinationScheduleRulesSelect,
+  destinationTimeWindowsSelect,
+  scheduleRuleFromRow,
+  timeWindowFromRow,
+  type ScheduleRule,
+  type TimeWindow,
+} from "../destination/destination-visit-timing";
 import { publicHttpsUrl } from "../content-profile/content-profile-contract";
 import { destinationMediaWhere, isDestinationMediaUsable } from "../destination/destination-media-eligibility";
 import { richContentText } from "../culture/culture-rich-content";
@@ -25,6 +33,9 @@ export type PlannerCandidate = z.infer<typeof plannerDestinationSchema> & {
   /** Editorial "best time to visit" and visit notes (L3); advisory text for the chat, never passed to the Validator. */
   bestVisitTime?: string;
   visitNotes?: string;
+  /** ADR-71 structured soft visit windows (`BEST` / `AVOID` scoped by month) and special schedule rules (`ONLY_OPEN` / `HIGHLIGHT`). */
+  timeWindows?: TimeWindow[];
+  scheduleRules?: ScheduleRule[];
   openingDays: { dayOfWeek: string; status: string; intervals: { opensAtMinute: number; closesAtMinute: number }[] }[];
 };
 export const MAX_CANDIDATES = 64;
@@ -48,6 +59,8 @@ const select = {
   suggestedDurationMinutes: true, minimumDurationMinutes: true, isOutdoor: true, isMountainPass: true, bestMonths: true, ticketPrice: true, bestVisitTime: true, visitNotes: true,
   media: { where: destinationMediaWhere, take: 20, orderBy: [{ isCover: "desc" as const }, { position: "asc" as const }, { id: "asc" as const }], select: { url: true, alt: true, author: true, sourceUrl: true, websiteRights: true, storageReference: true } },
   openingDays: { orderBy: { dayOfWeek: "asc" as const }, select: { dayOfWeek: true, status: true, intervals: { orderBy: { opensAtMinute: "asc" as const }, select: { opensAtMinute: true, closesAtMinute: true } } } },
+  timeWindows: destinationTimeWindowsSelect,
+  scheduleRules: destinationScheduleRulesSelect,
 } satisfies Prisma.DestinationSelect;
 export async function retrievePlannerCandidates(database: Pick<Database, "destination">, ids?: readonly string[], excludedIds: readonly string[] = []): Promise<PlannerCandidate[]> {
   return (await retrievePlannerCandidateInventory(database, ids, excludedIds)).candidates;
@@ -69,6 +82,8 @@ export async function retrievePlannerCandidateInventory(database: Pick<Database,
       ...(row.bestMonths?.length ? { bestMonths: row.bestMonths } : {}),
       ...(row.ticketPrice != null ? { ticketPrice: row.ticketPrice } : {}),
       ...(row.bestVisitTime?.trim() ? { bestVisitTime: row.bestVisitTime.trim() } : {}), ...(row.visitNotes?.trim() ? { visitNotes: row.visitNotes.trim() } : {}),
+      ...(row.timeWindows?.length ? { timeWindows: row.timeWindows.map(timeWindowFromRow) } : {}),
+      ...(row.scheduleRules?.length ? { scheduleRules: row.scheduleRules.map(scheduleRuleFromRow) } : {}),
       openingDays: row.openingDays };
   });
   return { candidates, publicRowCount: publicRows.length, invalidCoordinateCount: publicRows.filter(row => !excludedIds.includes(row.id) && !coordinateValid(row)).length,

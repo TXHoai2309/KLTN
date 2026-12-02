@@ -1,3 +1,4 @@
+import { evaluateVisitTiming } from "../../destination/destination-schedule-resolver";
 import { computeSunTimes } from "../../trip-weather/sun-times";
 import type { PointForecast } from "../../trip-weather/forecast";
 import { weatherAdvisories, windowWeather } from "../../trip-weather/trip-weather-service";
@@ -312,13 +313,30 @@ export function solveSingleDayDp(input: SingleDayDpInput): SingleDayDpResult {
     let weatherAdvisoriesCount = 0;
     let outdoorAfterSunset = 0;
 
-    // Best visit window soft bonus (overlap >= 20 min or >= half visit).
-    const prefWin = bestWindows[idx];
-    if (prefWin) {
-      const overlap = Math.min(departureMinute, prefWin.endMinute) - Math.max(arrivalMinute, prefWin.startMinute);
-      if (overlap >= Math.min(20, Math.floor((departureMinute - arrivalMinute) / 2))) {
-        delta += weights.bestVisitWindowBonus;
+    // ADR-71 (§3.5): Use structured `timeWindows` whenever present on the destination (never fall back to prose
+    // `bestVisitTime` in off-season months); fall back to legacy `parseBestVisitWindow` ONLY when `timeWindows` is empty.
+    const timingEval = evaluateVisitTiming({
+      timeWindows: stop.timeWindows,
+      scheduleRules: stop.scheduleRules,
+      isoDate: input.date,
+      startMinute: arrivalMinute,
+      durationMinutes: Math.max(1, departureMinute - arrivalMinute),
+    });
+    const hasStructuredTimeWindows = Boolean(stop.timeWindows && stop.timeWindows.length > 0);
+    if (hasStructuredTimeWindows) {
+      delta += weights.bestVisitWindowBonus * timingEval.bestFit;
+      delta -= weights.avoidVisitWindowPenalty * timingEval.avoidHit;
+    } else {
+      const prefWin = bestWindows[idx];
+      if (prefWin) {
+        const overlap = Math.min(departureMinute, prefWin.endMinute) - Math.max(arrivalMinute, prefWin.startMinute);
+        if (overlap >= Math.min(20, Math.floor((departureMinute - arrivalMinute) / 2))) {
+          delta += weights.bestVisitWindowBonus;
+        }
       }
+    }
+    if (timingEval.highlightHit) {
+      delta += weights.highlightEventBonus;
     }
 
     // Same-category spatial diversity penalty within 15 min drive on the same day.

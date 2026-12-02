@@ -283,4 +283,57 @@ describe("Ticket 04: Stage 2 Multi-Day Local Search, Substitute Pool & Budget", 
     expect(result.trace.violationsAfter).toBe(0);
     expect(result.trace.movesAccepted.relocate).toBeGreaterThan(0);
   });
+
+  it("ADR-71: swaps a HIGHLIGHT market stop onto its actual event day (Phố Cáo 6-day cycle -> 2026-12-08)", async () => {
+    const req = tripRequirementInputSchema.parse({
+      startDate: "2026-12-07", // Day 1 = 2026-12-07, Day 2 = 2026-12-08 (Phố Cáo market day!)
+      durationDays: 2,
+      transport: "MOTORCYCLE",
+      pace: "MODERATE",
+      interests: ["CULTURE_HISTORY"],
+    });
+    const phoCao = candidate("pho-cao", {
+      name: "Làng Phố Cáo",
+      latitude: 23.220,
+      longitude: 105.235,
+      suggestedDurationMinutes: 90,
+      minimumDurationMinutes: 60,
+      openingDays: openAllWeek(),
+      scheduleRules: [
+        {
+          kind: "EVERY_N_DAYS",
+          effect: "HIGHLIGHT",
+          label: "Chợ phiên Phố Cáo",
+          intervalDays: 6,
+          anchorDate: "2026-12-02",
+          month: null,
+          day: null,
+          durationDays: 1,
+          start: "05:00",
+          end: "11:00",
+          note: "Chợ lùi 6 ngày họp một lần, đông vui buổi sáng.",
+        },
+      ],
+    });
+    const nearbyVillage = candidate("sung-la", {
+      name: "Làng Sủng Là",
+      latitude: 23.220,
+      longitude: 105.235,
+      suggestedDurationMinutes: 90,
+      minimumDurationMinutes: 60,
+      openingDays: openAllWeek(),
+    });
+
+    const result = await runHybridOptimizer({
+      requirement: req,
+      days: [[phoCao], [nearbyVillage]],
+      pool: [phoCao, nearbyVillage],
+      journeyPreferences: { forbidEmptyBoundaryDays: true },
+      fill: false,
+    });
+
+    // Multi-day local search must swap Phố Cáo onto Day 2 (2026-12-08) to catch the HIGHLIGHT market!
+    expect(result.days[0]!.map(s => s.id)).toEqual(["sung-la"]);
+    expect(result.days[1]!.map(s => s.id)).toEqual(["pho-cao"]);
+  });
 });

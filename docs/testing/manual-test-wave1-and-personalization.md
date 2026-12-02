@@ -277,6 +277,24 @@
 
 ---
 
+### Case 6G — Khung giờ đẹp/tránh (`timeWindows`), lịch đặc biệt (`scheduleRules` chu kỳ N ngày & Âm lịch) & AI chủ động khuyên điểm đến (ADR-71)
+1. **Lịch âm `ONLY_OPEN` đồng bộ Chat ↔ Lưu chuyến ↔ Sửa chuyến (Chợ tình Khâu Vai — 26–27/3 âm lịch):**
+   - Mở `/assistant`, hỏi:
+     > `Chợ tình Khâu Vai ngày 12/05/2026 có mở cửa không? Còn ngày 15/05/2026 thì sao?`
+   - [ ] AI gọi `getDestinationInfo` trả lời đúng theo dữ liệu DB: ngày `12/05/2026` (26/3 âm lịch) **mở cửa** (`00:00–24:00`, kèm ghi chú dịp Chợ tình Khâu Vai); ngày `15/05/2026` **đóng cửa**.
+   - Lập lịch có **Chợ tình Khâu Vai** vào ngày `12/05/2026` → kiểm tra đạt **5/5** và bấm **Lưu chuyến**:
+   - [ ] Lưu chuyến **thành công** (Save validator dùng cùng `resolveEffectiveOpeningForDate`, KHÔNG bị báo `CLOSED_ALL_DAY`). Mở `/trips/[id]/edit` sửa giờ cũng giữ nguyên trạng thái mở cửa hợp lệ.
+2. **Dịp nổi bật chu kỳ N ngày (`HIGHLIGHT` — Chợ phiên Phố Cáo chu kỳ 6 ngày, mốc `2026-12-02`):**
+   - Mở `/assistant`, lập lịch 3 ngày đi Hà Giang **từ `06/12/2026` đến `08/12/2026`** có **Làng Phố Cáo** (hoặc nhờ gợi ý điểm vùng Đồng Văn):
+   - [ ] Bộ tối ưu ưu tiên xếp **Làng Phố Cáo** vào **Ngày 3 (`08/12/2026` — đúng ngày họp chợ phiên)** và vào khung sáng thay vì ngày thường.
+   - [ ] AI **chủ động nhắc người dùng** ngay trong lời tóm tắt hoặc mục `### Vài lưu ý` rằng ngày đó trùng dịp **Chợ phiên Phố Cáo** (trích đúng ghi chú từ DB, không tự bịa).
+3. **Khung giờ `BEST` / `AVOID` theo tháng & lời khuyên chủ động (`stopAdvisory` — ví dụ Dốc Thẩm Mã / Đèo Mã Pì Lèng):**
+   - Lập lịch đi tháng 12 có **Dốc Thẩm Mã** (đã có `BEST 08:00–10:30` / `14:30–16:30`, `AVOID 17:00–24:00` trong Admin):
+   - [ ] Bộ tối ưu ưu tiên xếp điểm vào khung `BEST` và né khung `AVOID`.
+   - [ ] AI chủ động nêu 1–2 lưu ý thời điểm/mẹo ghé trích đúng từ `stopAdvisory` (`bestWindowReason` / `avoidWindowWarning` / `visitNote`) trong lời tư vấn.
+
+---
+
 ## Ghi chú báo lỗi nhanh (nếu gặp ca bất thường khi test tay)
 Khi gặp lỗi ở bước nào, chỉ cần chụp lại:
 1. Ảnh màn hình khung chat + timeline bên phải (hoặc màn hình `/trips/...`).

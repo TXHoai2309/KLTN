@@ -1,4 +1,6 @@
 import { fromMinute, toMinute, weekdays } from "../destination/destination-contract";
+import { resolveEffectiveOpeningForDate, type ScheduleRuleInput } from "../destination/destination-schedule-resolver";
+import type { ScheduleRule } from "../destination/destination-visit-timing";
 import type { FavoriteList } from "../favorite/favorite-contract";
 import type { PublicLocation } from "../destination/public-destination-query";
 import { isValidCalendarDate } from "../trip-requirement/trip-requirement-contract";
@@ -21,6 +23,7 @@ export type EditCatalogDestinationMeta = {
   minimumDurationMinutes: number | null;
   isOutdoor?: boolean;
   openingDays: OpeningDayMeta[];
+  scheduleRules?: ScheduleRule[];
 };
 
 export type SmartVisitTiming = {
@@ -59,7 +62,19 @@ export function openingDayFromMinuteIntervals(input: {
 export function findOpeningDayForDate(
   openingDays: readonly OpeningDayMeta[] | null | undefined,
   localDate: string | null,
+  scheduleRules?: readonly ScheduleRuleInput[] | null,
 ): OpeningDayMeta | null {
+  if (!localDate || !isValidCalendarDate(localDate)) return null;
+  if (scheduleRules?.some((r) => r.effect === "ONLY_OPEN")) {
+    const effective = resolveEffectiveOpeningForDate(undefined, scheduleRules, localDate);
+    if (!effective) return null;
+    const weekday = weekdayForLocalDate(localDate) ?? "MONDAY";
+    return openingDayFromMinuteIntervals({
+      dayOfWeek: weekday,
+      status: effective.status === "OPEN" || effective.status === "CLOSED" ? effective.status : "UNKNOWN",
+      intervals: effective.intervals,
+    });
+  }
   const weekday = weekdayForLocalDate(localDate);
   if (!weekday || !openingDays?.length) return null;
   return openingDays.find((day) => day.dayOfWeek === weekday) ?? null;
@@ -68,8 +83,9 @@ export function findOpeningDayForDate(
 export function formatOpeningSummaryForDate(
   openingDays: readonly OpeningDayMeta[] | null | undefined,
   localDate: string | null,
+  scheduleRules?: readonly ScheduleRuleInput[] | null,
 ): { status: "OPEN" | "CLOSED" | "UNKNOWN"; label: string } {
-  const day = findOpeningDayForDate(openingDays, localDate);
+  const day = findOpeningDayForDate(openingDays, localDate, scheduleRules);
   if (!day || day.status === "UNKNOWN") {
     return { status: "UNKNOWN", label: "Chưa có dữ liệu giờ mở cửa" };
   }
@@ -126,7 +142,7 @@ export function computeSmartVisitTiming(input: {
   }
 
   let adjustedForOpening = false;
-  const openingDay = findOpeningDayForDate(input.meta?.openingDays, input.localDate);
+  const openingDay = findOpeningDayForDate(input.meta?.openingDays, input.localDate, input.meta?.scheduleRules);
   if (openingDay?.status === "OPEN" && openingDay.intervals.length > 0) {
     const parsedIntervals = openingDay.intervals
       .map((item) => ({ opens: toMinute(item.opensAt), closes: toMinute(item.closesAt) }))

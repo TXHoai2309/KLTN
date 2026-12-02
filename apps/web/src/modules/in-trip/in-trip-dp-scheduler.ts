@@ -2,6 +2,12 @@ import type { EditCandidate, EditCandidateVisit } from "../trip-edit/edit-candid
 import { vietnamDateOf } from "../trip-requirement/trip-requirement-readiness";
 import { tripRequirementInputSchema, type TripTransport } from "../trip-requirement/trip-requirement-contract";
 import type { PlannerCandidate } from "../trip-planner/planner-candidates";
+import {
+  toScheduleRuleDto,
+  toTimeWindowDto,
+  type ScheduleRuleInput,
+  type TimeWindowInput,
+} from "../destination/destination-schedule-resolver";
 import { solveSingleDayDp } from "../trip-planner/hybrid-optimizer/single-day-dp";
 import type { InTripLocation } from "./in-trip-location";
 import type { MandatoryEndpoint } from "./mandatory-endpoint";
@@ -15,6 +21,8 @@ export type InTripDpDestinationMeta = {
   isOutdoor?: boolean;
   isMountainPass?: boolean;
   openingDays?: { dayOfWeek: string; status: string; intervals: { opensAtMinute: number; closesAtMinute: number }[] }[];
+  timeWindows?: readonly TimeWindowInput[];
+  scheduleRules?: readonly ScheduleRuleInput[];
 };
 
 export type InTripDpDropOption = {
@@ -79,6 +87,8 @@ function toPlannerCandidate(visit: EditCandidateVisit, meta: InTripDpDestination
     minimumDurationMinutes: visit.plannedDurationMinutes,
     ...(meta.isOutdoor ? { isOutdoor: true } : {}),
     ...(meta.isMountainPass ? { isMountainPass: true } : {}),
+    ...(meta.timeWindows?.length ? { timeWindows: meta.timeWindows.map(toTimeWindowDto) } : {}),
+    ...(meta.scheduleRules?.length ? { scheduleRules: meta.scheduleRules.map(toScheduleRuleDto) } : {}),
     openingDays: meta.openingDays ?? [],
   };
 }
