@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { buildTripAssistantRequest, retainTripAssistantRequest } from "@/modules/trip-requirement/trip-assistant-handoff";
+import { buildTripAssistantRequest, planningRoute, retainTripAssistantRequest, type PlanningMode } from "@/modules/trip-requirement/trip-assistant-handoff";
 import { ArrowLeft } from "lucide-react";
 import { useUnsavedChanges } from "@/components/admin/use-unsaved-changes";
 
@@ -133,7 +133,8 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
     if (saved) {
       setFields(saved.fields);
       setJourney(saved.journey);
-      if (saved.planner && !assistantPlanning) {
+      // A saved planner only exists after "Tự xếp lịch" or the fallback, so it is restored even when the assistant is on.
+      if (saved.planner) {
         setPlanner(saved.planner);
         const urlStep = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("step") : null;
         setActiveTab(urlStep === "details" ? "details" : saved.activeTab);
@@ -201,6 +202,7 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
       : { kind: "idle" };
 
   const submissionLock = useRef(false);
+  const planningModeRef = useRef<PlanningMode>("assistant");
   const naturalLanguageLock = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const naturalLanguageAbortRef = useRef<AbortController | null>(null);
@@ -339,8 +341,10 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
     setConfirmDialogOpen(true);
   }
 
-  async function handleConfirmCreateTrip() {
+  async function handleConfirmCreateTrip(mode: PlanningMode) {
     if (saveLock.current) return;
+    // Kept in a ref so a confirmation made later in the review dialog follows the same choice.
+    planningModeRef.current = mode;
     const clientErrors = validateRequiredFields(fields, new Date());
     if (Object.keys(clientErrors).length > 0) {
       setErrors(clientErrors);
@@ -463,10 +467,10 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
     startPlanning(confirmedSnapshot);
   }
 
-  /** The assistant builds the itinerary when it is available; the form's own preview is the fallback. */
+  /** The assistant builds the itinerary when chosen and available; "Tự xếp lịch" and the fallback use the form's own planner. */
   function startPlanning(snapshot: ConfirmedTripRequirement) {
     setReviewOpen(false);
-    if (assistantPlanning && userId) {
+    if (planningRoute({ assistantPlanning, userId, mode: planningModeRef.current }) === "assistant" && userId) {
       retainTripAssistantRequest(userId, buildTripAssistantRequest(snapshot.requirement));
       allowLeave();
       router.push("/assistant");
@@ -547,7 +551,9 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
             onClose={() => {
               if (!pending) setConfirmDialogOpen(false);
             }}
-            onConfirm={() => void handleConfirmCreateTrip()}
+            onConfirm={() => void handleConfirmCreateTrip("assistant")}
+            onConfirmManual={() => void handleConfirmCreateTrip("manual")}
+            assistantAvailable={assistantPlanning}
             isSubmitting={pending}
             error={confirmError}
             durationDays={fields.durationDays}

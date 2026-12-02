@@ -2053,3 +2053,24 @@
   margin-left: auto;
   white-space: nowrap;
 }
+
+/* Constraint Validator results above the sticky save bar (manual planning). */
+.planner-validation-block {
+  display: grid;
+  gap: 12px;
+  max-width: 1200px;
+  margin: 16px auto 0;
+  padding: 0 16px 120px;
+}
+.planner-unchecked {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 0.875rem;
+}
+.planner-unchecked ul {
+  margin: 0;
+  padding-left: 20px;
+}

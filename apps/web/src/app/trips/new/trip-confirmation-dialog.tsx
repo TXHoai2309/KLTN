@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, AlertCircle, LoaderCircle, X } from "lucide-react";
 import {
   INTEREST_OPTIONS,
@@ -15,6 +15,10 @@ export type TripConfirmationDialogProps = {
   isOpen: boolean;
   onClose: () => void;
   onConfirm: () => void;
+  /** "Tự xếp lịch": rule-based planner with the Constraint Validator, never the assistant. */
+  onConfirmManual: () => void;
+  /** The AI choice is offered only when the assistant can serve it; otherwise the dialog offers manual planning only. */
+  assistantAvailable?: boolean;
   isSubmitting?: boolean;
   error?: string | null;
 
@@ -32,6 +36,8 @@ export default function TripConfirmationDialog({
   isOpen,
   onClose,
   onConfirm,
+  onConfirmManual,
+  assistantAvailable = false,
   isSubmitting = false,
   error = null,
   durationDays,
@@ -43,6 +49,7 @@ export default function TripConfirmationDialog({
   pace,
 }: TripConfirmationDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const [chosen, setChosen] = useState<"assistant" | "manual">("assistant");
 
   // Lock body scroll and handle Escape key
   useEffect(() => {
@@ -137,7 +144,9 @@ export default function TripConfirmationDialog({
         {/* Body */}
         <div className="trip-confirm-body">
           <p id="trip-confirm-dialog-desc" className="trip-confirm-desc">
-            AI sẽ dựa trên những lựa chọn của bạn để sắp xếp một lịch trình Hà Giang phù hợp.
+            {assistantAvailable
+              ? "AI sẽ dựa trên những lựa chọn của bạn để sắp xếp một lịch trình Hà Giang phù hợp. Hoặc chọn Tự xếp lịch để hệ thống xếp theo quy tắc và kiểm tra ràng buộc trước khi lưu."
+              : "Hệ thống sẽ xếp lịch theo quy tắc và kiểm tra ràng buộc trước khi bạn lưu."}
           </p>
 
           {/* Recap Card */}
@@ -162,7 +171,7 @@ export default function TripConfirmationDialog({
           </div>
 
           <p className="trip-confirm-hint">
-            Bạn vẫn có thể chỉnh sửa lịch trình sau khi AI tạo xong.
+            Bạn vẫn có thể chỉnh sửa lịch trình sau khi tạo xong.
           </p>
 
           {error && (
@@ -186,22 +195,40 @@ export default function TripConfirmationDialog({
 
           <button
             type="button"
-            className="trip-confirm-primary-btn"
-            onClick={onConfirm}
+            className={assistantAvailable ? "trip-confirm-secondary-btn" : "trip-confirm-primary-btn"}
+            onClick={() => { setChosen("manual"); onConfirmManual(); }}
             disabled={isSubmitting}
           >
-            {isSubmitting ? (
+            {isSubmitting && chosen === "manual" ? (
               <>
                 <LoaderCircle size={16} className="trip-spinner" aria-hidden="true" />
                 <span>Đang chuẩn bị…</span>
               </>
             ) : (
-              <>
-                <span>Tạo bằng AI</span>
-                <ArrowRight size={16} aria-hidden="true" />
-              </>
+              <span>Tự xếp lịch</span>
             )}
           </button>
+
+          {assistantAvailable && (
+            <button
+              type="button"
+              className="trip-confirm-primary-btn"
+              onClick={() => { setChosen("assistant"); onConfirm(); }}
+              disabled={isSubmitting}
+            >
+              {isSubmitting && chosen === "assistant" ? (
+                <>
+                  <LoaderCircle size={16} className="trip-spinner" aria-hidden="true" />
+                  <span>Đang chuẩn bị…</span>
+                </>
+              ) : (
+                <>
+                  <span>Tạo bằng AI</span>
+                  <ArrowRight size={16} aria-hidden="true" />
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
     </div>

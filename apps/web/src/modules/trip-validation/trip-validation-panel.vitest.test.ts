@@ -42,4 +42,17 @@ describe("US-29C result UI", () => {
     expect(business).toContain("Chưa đủ thông tin để kiểm tra");
     expect(business).not.toContain("Dịch vụ định tuyến");
   });
+  it("names places instead of raw ids and never prints undefined for a finding without ids", () => {
+    const validation = validateItinerary([{ ...visit, minimumDurationMinutes: 90 }], [], reference);
+    validation.groups.travelTime.findings.push({ group: "travelTime", status: "VIOLATION", reasonCode: "X", message: "Chưa khớp." });
+    const html = renderToStaticMarkup(createElement(TripValidationPanel, { validation, placeNames: new Map([["day-1-visit-1", "Cột cờ Lũng Cú"]]) }));
+    expect(html).toContain("Cột cờ Lũng Cú");
+    expect(html).not.toContain("day-1-visit-1");
+    expect(html).not.toContain("undefined");
+  });
+  it("hides its own action when the caller owns the save button", () => {
+    const html = renderToStaticMarkup(createElement(TripValidationPanel, { validation: validateItinerary([visit], [], reference), hideAction: true }));
+    expect(html).toContain("Kiểm tra hành trình");
+    expect(html).not.toContain("<button");
+  });
 });

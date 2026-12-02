@@ -6729,3 +6729,12 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
   - `npx tsc --noEmit` trong `apps/web`: **0 lỗi**.
   - Vitest (`--maxWorkers=1`) trên 13 file test liên quan (bao gồm 3 test mới trong `adr66-unified-day-and-access.vitest.test.ts` + `journey-planner.vitest.test.ts` + `planner-route.vitest.test.ts` + các suite `tripsage-*`, `day-timeline`, `suggested-trips`, `trips-travel-day-tabs`): **13/13 file qua, 107/107 test qua**.
   - `git diff --check`: sạch; quét chuỗi bí mật trên `git diff`: 0 kết quả. Chưa chạy lại `next build` cục bộ do giới hạn RAM Windows như ghi nhận ở trên.
+
+## 2026-12-02 — Tạo chuyến thủ công có Constraint Validator
+
+- **Branch:** `feat/manual-trip-validator` (tách từ `ThaiAnh`, chưa push).
+- **Task:** Thêm nút "Tự xếp lịch" ở `/trips/new`, chạy planner theo quy tắc (không gọi AI), hiện lại bảng 4 nhóm Validator trước khi lưu. Spec: `docs/superpowers/specs/2026-12-02-manual-trip-validator-design.md`.
+- **Giữ nguyên:** "Tạo bằng AI" và ADR-59; máy chủ lưu (`trip-save-service`) không đổi và vẫn tự kiểm tra lại.
+- **Thay đổi:** `planningRoute` quyết định đi Trợ lý hay planner; hộp xác nhận có thêm "Tự xếp lịch" (chỉ còn nút này khi Trợ lý không khả dụng); `TripConfirmationSection` render `TripValidationPanel` và phần xác nhận địa điểm ngoài danh mục (`acknowledgedUnchecked`); panel hiện tên địa điểm thay mã, không còn "Chặng undefined → undefined"; nháp planner được khôi phục kể cả khi chat bật.
+- **Validation:** 503 Vitest pass ở các thư mục liên quan; `tsc --noEmit` sạch (sau `npm run db:generate`); `git diff --check` sạch. Dự án không có cấu hình lint. Thử local: "Tự xếp lịch" ở lại planner, bảng 4 nhóm hiện, nhóm Thời gian di chuyển vi phạm nên nút lưu khóa.
+- **Chưa kiểm:** chưa thử lưu thành công một lịch đạt cả 4 nhóm trên giao diện; chưa thử lại nhánh "Tạo bằng AI" trên giao diện (đã có unit test cho `planningRoute`); chưa chạy test PostgreSQL integration.

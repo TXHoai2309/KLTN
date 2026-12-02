@@ -4,7 +4,7 @@ import { Button } from "@KLTN/ui/components/button";
 import { CircleAlert, LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
 
-import type { TripValidation, ValidationGroupName } from "./trip-validation";
+import type { TripValidation, ValidationFinding, ValidationGroupName } from "./trip-validation";
 
 const groups: { name: ValidationGroupName; label: string }[] = [
   { name: "openingHours", label: "Giờ hoạt động" },
@@ -25,12 +25,23 @@ function statusLabel(name: ValidationGroupName, status: keyof typeof labels): st
     : "Chưa đủ thông tin để kiểm tra";
 }
 
-export function TripValidationPanel({ validation, onConfirm, pending = false, actionLabel = "Xác nhận và lưu", secondaryActions }: {
+function findingPrefix(finding: ValidationFinding, name: (id: string) => string): string {
+  if (finding.affectedVisitId) return `${name(finding.affectedVisitId)}: `;
+  if (finding.visitIds) return `${finding.visitIds.map(name).join(" và ")}: `;
+  if (finding.fromVisitId && finding.toVisitId) return `Chặng ${name(finding.fromVisitId)} → ${name(finding.toVisitId)}: `;
+  return "";
+}
+
+export function TripValidationPanel({ validation, onConfirm, pending = false, actionLabel = "Xác nhận và lưu", secondaryActions, hideAction = false, placeNames }: {
   validation: TripValidation;
   onConfirm?: () => void;
   pending?: boolean;
   actionLabel?: string;
   secondaryActions?: ReactNode;
+  /** Results only: the caller owns the save button (the planner's sticky bar). */
+  hideAction?: boolean;
+  /** Visit id → place name; ids without a name are shown as they are. */
+  placeNames?: ReadonlyMap<string, string>;
 }) {
   return <section aria-labelledby="trip-validation-heading" className="min-w-0 space-y-4 rounded-lg border border-border bg-card p-4 text-card-foreground sm:p-6">
     <h2 id="trip-validation-heading" className="text-lg font-semibold">Kiểm tra hành trình</h2>
@@ -45,16 +56,16 @@ export function TripValidationPanel({ validation, onConfirm, pending = false, ac
           </p>
           {group.findings.length > 0 && <div className="mt-2 space-y-1 break-words text-sm">
             {group.findings.map((finding, index) => <p key={`${finding.reasonCode}-${index}`}>
-              {finding.affectedVisitId ? `Lượt ${finding.affectedVisitId}: ` : finding.visitIds ? `Lượt ${finding.visitIds.join(" và ")}: ` : `Chặng ${finding.fromVisitId} → ${finding.toVisitId}: `}
+              {findingPrefix(finding, id => placeNames?.get(id) ?? id)}
               {finding.message}
             </p>)}
           </div>}
         </li>;
       })}
     </ul>
-    <div className="flex flex-wrap items-center justify-end gap-3">{secondaryActions}<Button type="button" disabled={!validation.canConfirm || !onConfirm || pending} onClick={onConfirm} aria-busy={pending}>
+    {!hideAction && <div className="flex flex-wrap items-center justify-end gap-3">{secondaryActions}<Button type="button" disabled={!validation.canConfirm || !onConfirm || pending} onClick={onConfirm} aria-busy={pending}>
       {pending && <LoaderCircle className="animate-spin" aria-hidden="true" />}
       {pending ? "Đang lưu…" : actionLabel}
-    </Button></div>
+    </Button></div>}
   </section>;
 }

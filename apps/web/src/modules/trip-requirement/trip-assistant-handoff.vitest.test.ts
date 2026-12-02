@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tripInfoSchema } from "../tripsage-chat/tripsage-chat-context";
-import { buildTripAssistantRequest, consumeTripAssistantRequest, retainTripAssistantRequest } from "./trip-assistant-handoff";
+import { buildTripAssistantRequest, consumeTripAssistantRequest, planningRoute, retainTripAssistantRequest } from "./trip-assistant-handoff";
 import { tripRequirementInputSchema } from "./trip-requirement-contract";
 
 const journey = {
@@ -57,5 +57,18 @@ describe("one-time handoff to the assistant", () => {
   it("drops a stale request instead of sending it later", () => {
     retainTripAssistantRequest("u1", request(), 0);
     expect(consumeTripAssistantRequest("USER:u1", 5 * 60_000 + 1)).toBeNull();
+  });
+});
+
+describe("planningRoute", () => {
+  it("sends the manual choice to the rule-based planner even when the assistant is available", () => {
+    expect(planningRoute({ assistantPlanning: true, userId: "u", mode: "manual" })).toBe("planner");
+  });
+  it("keeps the AI choice on the assistant when it is available", () => {
+    expect(planningRoute({ assistantPlanning: true, userId: "u", mode: "assistant" })).toBe("assistant");
+  });
+  it("falls back to the planner when the assistant is unavailable or no user is signed in", () => {
+    expect(planningRoute({ assistantPlanning: false, userId: "u", mode: "assistant" })).toBe("planner");
+    expect(planningRoute({ assistantPlanning: true, mode: "assistant" })).toBe("planner");
   });
 });

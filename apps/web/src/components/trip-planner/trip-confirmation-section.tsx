@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Calendar, LoaderCircle, RotateCcw, X } from "lucide-react";
 import type { PlannerResult } from "@/modules/trip-planner/planner-contract";
-import { toSaveProposal } from "@/modules/trip-save/trip-save-adapter";
+import { toSaveProposal, toUncheckedSavePlan } from "@/modules/trip-save/trip-save-adapter";
 import { requestTripValidation, submitTripSave } from "@/modules/trip-save/trip-save-client";
 import { isTripSaveNavigationLocked, type SaveState } from "@/modules/trip-save/trip-save-state";
+import { uncheckedItemLabel, type UncheckedItem } from "@/modules/trip-save/unchecked-checks";
 import type { TripValidation } from "@/modules/trip-validation/trip-validation";
+import { TripValidationPanel } from "@/modules/trip-validation/trip-validation-panel";
 import { vietnamDateOf } from "@/modules/trip-requirement/trip-requirement-readiness";
 import { formatVietnameseDate } from "@/lib/date-only";
 
@@ -14,6 +16,17 @@ type PreviewState =
   | { signature: string; kind: "loading" }
   | { signature: string; kind: "ready"; validation: TripValidation }
   | { signature: string; kind: "error"; message: string };
+
+const NO_UNCHECKED: UncheckedItem[] = [];
+
+/**
+ * All four groups satisfied, or — when the only gaps are unchecked data of places outside the catalogue — an explicit tick and
+ * no violation. Missing data never counts as a pass; the server re-checks both rules on Save.
+ */
+export function manualSaveReadiness({ validation, unchecked, acknowledged }: { validation: TripValidation; unchecked: readonly UncheckedItem[]; acknowledged: boolean }): boolean {
+  if (unchecked.length === 0) return validation.canConfirm;
+  return acknowledged && Object.values(validation.groups).every(group => group.status !== "VIOLATION");
+}
 
 export function TripConfirmationSection({
   result,
@@ -34,8 +47,17 @@ export function TripConfirmationSection({
   onRegenerate?: () => void;
   disabled?: boolean;
 }) {
-  const proposal = useMemo(() => toSaveProposal(result), [result]);
+  const plan = useMemo(() => {
+    const checked = toSaveProposal(result);
+    if (checked) return { proposal: checked, unchecked: NO_UNCHECKED };
+    return toUncheckedSavePlan(result);
+  }, [result]);
+  const proposal = plan?.proposal ?? null;
+  const unchecked = plan?.unchecked ?? NO_UNCHECKED;
   const signature = JSON.stringify(proposal);
+  const [acknowledged, setAcknowledged] = useState(false);
+  // A new key whenever the proposal or the confirmed list changes; a retry of the same attempt reuses it.
+  const keySignature = JSON.stringify({ signature, acknowledged: acknowledged ? unchecked : null });
   const [attempt, setAttempt] = useState(0);
   const [preview, setPreview] = useState<PreviewState>({ signature, kind: "loading" });
   const [selectedDate, setSelectedDate] = useState("");
@@ -50,6 +72,7 @@ export function TripConfirmationSection({
     if (!proposal) return;
     const controller = new AbortController();
     setPreview({ signature, kind: "loading" });
+    setAcknowledged(false);
     void requestTripValidation(proposal, controller.signal).then((response) => {
       if (controller.signal.aborted) return;
       setPreview(
@@ -86,10 +109,10 @@ export function TripConfirmationSection({
     ) {
       return;
     }
-    if (preview.kind !== "ready" || !preview.validation.canConfirm) return;
+    if (preview.kind !== "ready" || !manualSaveReadiness({ validation: preview.validation, unchecked, acknowledged })) return;
 
-    if (keyRef.current?.signature !== signature) {
-      keyRef.current = { signature, key: crypto.randomUUID() };
+    if (keyRef.current?.signature !== keySignature) {
+      keyRef.current = { signature: keySignature, key: crypto.randomUUID() };
     }
     const controller = new AbortController();
     pendingRef.current = controller;
@@ -97,7 +120,7 @@ export function TripConfirmationSection({
     onSaveStateChange?.("pending");
     setSaveMessage("Đang xác nhận và lưu chuyến đi…");
 
-    const response = await submitTripSave(proposal, keyRef.current.key, controller.signal);
+    const response = await submitTripSave(proposal, keyRef.current.key, controller.signal, fetch, unchecked.length ? unchecked : undefined);
     if (controller.signal.aborted) return;
     pendingRef.current = null;
 
@@ -119,7 +142,8 @@ export function TripConfirmationSection({
 
   const hasStartDate = Boolean(result.requirement.startDate);
   const isValidationReady = preview.signature === signature && preview.kind === "ready";
-  const canConfirm = isValidationReady && preview.validation.canConfirm;
+  const canConfirm = isValidationReady && manualSaveReadiness({ validation: preview.validation, unchecked, acknowledged });
+  const placeNames = new Map(result.days.flatMap(day => day.stops.map(stop => [stop.destination.id, stop.destination.name] as const)));
   const canSave = Boolean(proposal) && canConfirm && !disabled && saveState !== "pending" && saveState !== "success";
 
   const totalStops = result.days.reduce((acc, d) => acc + d.stops.length, 0);
@@ -129,6 +153,33 @@ export function TripConfirmationSection({
     : null;
 
   return (
+    <>
+    {isValidationReady && (
+      <div className="planner-validation-block">
+        <TripValidationPanel validation={preview.validation} hideAction placeNames={placeNames} />
+        {unchecked.length > 0 && (
+          <div role="group" aria-label="Các mục chưa kiểm" className="planner-unchecked">
+            <p>Lịch có địa điểm ngoài danh mục nên một số điều kiện chưa kiểm được. Các mục này không được tính là đã đạt:</p>
+            <ul>
+              {unchecked.map(item => (
+                <li key={`${item.check}|${item.reasonCode}|${item.placeId}`}>
+                  {placeNames.get(item.placeId) ?? "Địa điểm ngoài danh mục"} (ngoài danh mục) — {uncheckedItemLabel(item)}
+                </li>
+              ))}
+            </ul>
+            <label>
+              <input
+                type="checkbox"
+                checked={acknowledged}
+                disabled={disabled || isLocked}
+                onChange={e => setAcknowledged(e.target.checked)}
+              />{" "}
+              Tôi đã đọc và vẫn muốn lưu với các mục chưa kiểm
+            </label>
+          </div>
+        )}
+      </div>
+    )}
     <footer className="planner-sticky-bar" aria-label="Thao tác lưu và điều chỉnh lịch trình">
       <div className="planner-bar-content">
         {/* Left Side: Summary / Date prompt / Guidance */}
@@ -266,5 +317,6 @@ export function TripConfirmationSection({
         </div>
       </div>
     </footer>
+    </>
   );
 }

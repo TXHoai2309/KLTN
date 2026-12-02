@@ -43,6 +43,13 @@ export function buildTripAssistantRequest(requirement: TripRequirementInput): Tr
   };
 }
 
+export type PlanningMode = "assistant" | "manual";
+
+/** "Tự xếp lịch" always uses the rule-based planner; the AI choice uses the assistant only when it can serve the request. */
+export function planningRoute({ assistantPlanning, userId, mode }: { assistantPlanning: boolean; userId?: string; mode: PlanningMode }): "assistant" | "planner" {
+  return mode === "assistant" && assistantPlanning && userId ? "assistant" : "planner";
+}
+
 const HANDOFF_TTL_MS = 5 * 60_000;
 let handoff: { principal: string; request: TripAssistantRequest; at: number } | null = null;
 

@@ -10,6 +10,8 @@ describe("TripConfirmationDialog", () => {
         isOpen: true,
         onClose: () => {},
         onConfirm: () => {},
+        onConfirmManual: () => {},
+        assistantAvailable: true,
         durationDays: "3",
         transport: "CAR",
         startDate: "",
@@ -36,6 +38,8 @@ describe("TripConfirmationDialog", () => {
         isOpen: true,
         onClose: () => {},
         onConfirm: () => {},
+        onConfirmManual: () => {},
+        assistantAvailable: true,
         durationDays: "4",
         transport: "MOTORCYCLE",
         startDate: "2026-10-27",
@@ -61,6 +65,8 @@ describe("TripConfirmationDialog", () => {
         isOpen: true,
         onClose: () => {},
         onConfirm: () => {},
+        onConfirmManual: () => {},
+        assistantAvailable: true,
         isSubmitting: true,
         durationDays: "3",
         transport: "CAR",
@@ -82,6 +88,8 @@ describe("TripConfirmationDialog", () => {
         isOpen: true,
         onClose: () => {},
         onConfirm: () => {},
+        onConfirmManual: () => {},
+        assistantAvailable: true,
         durationDays: "2",
         transport: "CAR",
         startDate: "",
@@ -104,6 +112,8 @@ describe("TripConfirmationDialog", () => {
         isOpen: false,
         onClose: () => {},
         onConfirm: () => {},
+        onConfirmManual: () => {},
+        assistantAvailable: true,
         durationDays: "2",
         transport: "CAR",
         startDate: "",
@@ -115,5 +125,21 @@ describe("TripConfirmationDialog", () => {
     );
 
     expect(html).toBe("");
+  });
+
+  it("offers manual planning next to the AI choice, and only manual when the assistant is unavailable", () => {
+    const base = {
+      isOpen: true, onClose: () => {}, onConfirm: () => {}, onConfirmManual: () => {},
+      durationDays: "3", transport: "MOTORCYCLE" as const, startDate: "",
+      companionType: "" as const, companionGroupSize: "", interests: [], pace: "" as const,
+    };
+    const both = renderToStaticMarkup(createElement(TripConfirmationDialog, { ...base, assistantAvailable: true }));
+    expect(both).toContain("Tự xếp lịch");
+    expect(both).toContain("Tạo bằng AI");
+
+    const manualOnly = renderToStaticMarkup(createElement(TripConfirmationDialog, { ...base, assistantAvailable: false }));
+    expect(manualOnly).toContain("Tự xếp lịch");
+    expect(manualOnly).not.toContain("Tạo bằng AI");
+    expect(manualOnly).not.toContain("AI sẽ dựa trên");
   });
 });
