@@ -21,8 +21,8 @@ function envDefaults(service: RuntimeService): Record<string, SettingValue | und
   if (service === "APPLICATION") return {
     chatEnabled: process.env.TRIPSAGE_CHAT_ENABLED === "true",
     budget: process.env.TRIPSAGE_FEATURE_BUDGET === "true",
-    flights: process.env.TRIPSAGE_FEATURE_FLIGHTS === "true",
-    hotels: process.env.TRIPSAGE_FEATURE_HOTELS === "true",
+    flights: process.env.TRIPSAGE_FEATURE_FLIGHTS !== "false",
+    hotels: process.env.TRIPSAGE_FEATURE_HOTELS !== "false",
     memory: process.env.TRIPSAGE_FEATURE_MEMORY === "true",
     calendar: process.env.TRIPSAGE_FEATURE_CALENDAR === "true",
     amadeusEnvironment: process.env.AMADEUS_ENV === "production" ? "production" : "test",
@@ -60,9 +60,35 @@ function envDefaults(service: RuntimeService): Record<string, SettingValue | und
   return { apiKey: process.env.STADIA_MAPS_API_KEY };
 }
 
+const LEGACY_AI_LIMITS_KEYS = new Set([
+  "guestWindowHours",
+  "travelerWindowHours",
+  "guestNetworkMaxMessages",
+  "adminMaxMessages",
+  "adminWindowHours",
+  "globalDailyMaxMessages",
+  "burstPerMinute",
+]);
+
+function normalizeStored(service: RuntimeService, raw: Record<string, unknown>): Record<string, unknown> {
+  if (service !== "AI_LIMITS") return raw;
+  const next: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    if (!LEGACY_AI_LIMITS_KEYS.has(key)) next[key] = value;
+  }
+  if (next.windowHours === undefined) {
+    const legacyWindow = raw.guestWindowHours ?? raw.travelerWindowHours;
+    if (legacyWindow !== undefined) next.windowHours = legacyWindow;
+  }
+  return next;
+}
+
 function parseStored(service: RuntimeService, payload: string, scope: string): Record<string, SettingValue> {
   const raw = decryptConfig(payload, scope, service);
-  const parsed = settingSchemas[service].safeParse(raw);
+  const normalized = raw && typeof raw === "object" && !Array.isArray(raw)
+    ? normalizeStored(service, raw as Record<string, unknown>)
+    : raw;
+  const parsed = settingSchemas[service].safeParse(normalized);
   if (!parsed.success) throw new AppError("CONFIG_VAULT_UNAVAILABLE", "Cấu hình đang hoạt động không hợp lệ.", 503);
   return parsed.data;
 }

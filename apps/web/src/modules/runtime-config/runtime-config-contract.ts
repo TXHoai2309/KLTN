@@ -10,29 +10,17 @@ const quotaWindowHours = z.number().int().min(1).max(168);
 
 export const aiLimitsSettingsSchema = z.object({
   enabled: z.boolean(),
+  windowHours: quotaWindowHours,
   guestMaxMessages: quotaCount,
-  guestWindowHours: quotaWindowHours,
-  guestNetworkMaxMessages: quotaCount,
   travelerMaxMessages: quotaCount,
-  travelerWindowHours: quotaWindowHours,
-  adminMaxMessages: quotaCount,
-  adminWindowHours: quotaWindowHours,
-  globalDailyMaxMessages: quotaCount,
-  burstPerMinute: quotaCount,
 }).strict();
 export type AiLimitsSettings = z.infer<typeof aiLimitsSettingsSchema>;
 
 export const DEFAULT_AI_LIMITS_SETTINGS: AiLimitsSettings = {
   enabled: true,
+  windowHours: 5,
   guestMaxMessages: 100,
-  guestWindowHours: 5,
-  guestNetworkMaxMessages: 200,
   travelerMaxMessages: 300,
-  travelerWindowHours: 5,
-  adminMaxMessages: 0,
-  adminWindowHours: 5,
-  globalDailyMaxMessages: 10_000,
-  burstPerMinute: 8,
 };
 
 export const applicationSettingsSchema = z.object({

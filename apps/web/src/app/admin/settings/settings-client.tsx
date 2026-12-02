@@ -21,15 +21,9 @@ const labels: Record<string, string> = {
   chatEnabled: "Chat lập hành trình", budget: "Ước tính ngân sách", flights: "Tra cứu chuyến bay",
   hotels: "Tra cứu khách sạn", memory: "Ghi nhớ sở thích", calendar: "Xuất lịch chuyến đi",
   amadeusEnvironment: "Môi trường Amadeus", tripAssistantAgentEnabled: "Trợ lý chỉnh sửa chuyến đã lưu",
-  guestMaxMessages: "Khách vãng lai: số lượt tối đa",
-  guestWindowHours: "Khách vãng lai: khung thời gian (giờ)",
-  guestNetworkMaxMessages: "Khách vãng lai: trần theo IP/mạng",
-  travelerMaxMessages: "Khách đã đăng ký: số lượt tối đa",
-  travelerWindowHours: "Khách đã đăng ký: khung thời gian (giờ)",
-  adminMaxMessages: "Quản trị viên: số lượt tối đa (0 = không giới hạn)",
-  adminWindowHours: "Quản trị viên: khung thời gian (giờ)",
-  globalDailyMaxMessages: "Trần tổng toàn hệ thống / 24 giờ (0 = tắt)",
-  burstPerMinute: "Chống gửi dồn: tối đa lượt / phút (0 = tắt)",
+  windowHours: "Khung thời gian (giờ)",
+  guestMaxMessages: "Khách vãng lai (số lượt, 0 = không giới hạn)",
+  travelerMaxMessages: "Khách đã đăng ký (số lượt, 0 = không giới hạn)",
   provider: "Nhà cung cấp bản đồ", googleMapId: "Google Map ID", enabled: "Bật kiểm soát",
   abuseProtectionAccepted: "Xác nhận bảo vệ chống lạm dụng", databaseHost: "Host database cho hỏi đáp",
   databaseName: "Tên database cho hỏi đáp", localNetworkId: "Định danh mạng local", legacySourceFilter: "Bộ lọc nguồn theo ID",
@@ -57,16 +51,10 @@ const descriptions: Record<RuntimeService, Record<string, string>> = {
     tripAssistantAgentEnabled: "Dùng trợ lý có công cụ mô phỏng và kiểm tra khi sửa chuyến đã lưu. Tắt để dùng luồng tư vấn cơ bản.",
   },
   AI_LIMITS: {
-    enabled: "Bật hoặc tắt nhanh toàn bộ kiểm soát hạn mức tin nhắn AI theo khung giờ. Tắt để mở không giới hạn khi cần demo/kiểm thử.",
-    guestMaxMessages: "Số lượt hỏi AI tối đa cho mỗi phiên khách vãng lai (theo cookie) trong khung giờ trượt. Đặt 0 để không giới hạn.",
-    guestWindowHours: "Độ dài cửa sổ trượt tính bằng giờ (1–168 giờ) áp dụng cho khách vãng lai và trần mạng/IP.",
-    guestNetworkMaxMessages: "Tổng lượt hỏi AI tối đa của khách vãng lai từ cùng một địa chỉ IP/mạng trong khung giờ trượt, nhằm chống xóa cookie/mở ẩn danh nhưng vẫn dung thứ nhiều người dùng chung Wi-Fi. Đặt 0 để tắt.",
-    travelerMaxMessages: "Tổng lượt gọi AI tối đa của mỗi tài khoản khách đã đăng ký trong khung giờ trượt (gộp Trợ lý AI, lập/chỉnh hành trình, AI đang đi và phân tích mô tả form). Đặt 0 để không giới hạn.",
-    travelerWindowHours: "Độ dài cửa sổ trượt tính bằng giờ (1–168 giờ) áp dụng cho khách đã đăng ký.",
-    adminMaxMessages: "Số lượt gọi AI tối đa cho tài khoản Quản trị viên trong khung giờ trượt. Mặc định 0 = miễn giới hạn hoàn toàn.",
-    adminWindowHours: "Độ dài cửa sổ trượt tính bằng giờ (1–168 giờ) áp dụng cho Quản trị viên khi đặt số lượt > 0.",
-    globalDailyMaxMessages: "Trần tổng số lượt gọi AI của toàn bộ hệ thống (Khách vãng lai + Khách đã đăng ký) trong 24 giờ gần nhất để bảo vệ chi phí OpenAI. Đặt 0 để tắt.",
-    burstPerMinute: "Số lượt gọi AI tối đa trong 60 giây gần nhất cho mỗi người dùng (Khách vãng lai & Khách đã đăng ký) nhằm chống spam liên tục. Đặt 0 để tắt.",
+    enabled: "Bật hoặc tắt nhanh giới hạn tin nhắn AI. Tắt để mở không giới hạn khi cần thử nghiệm hoặc demo.",
+    windowHours: "Khoảng thời gian tính lùi (1–168 giờ) dùng chung cho cả khách vãng lai và khách đã đăng ký.",
+    guestMaxMessages: "Số lượt hỏi AI tối đa của mỗi khách chưa đăng nhập trong khung giờ (0 = không giới hạn). Hệ thống tự áp thêm trần mạng gấp đôi (2×) để hạn chế xóa cookie hoặc mở tab ẩn danh.",
+    travelerMaxMessages: "Tổng số lượt dùng AI tối đa của mỗi tài khoản đã đăng nhập trong khung giờ, dùng chung trên Trợ lý AI, lập/sửa lịch và phân tích mô tả (0 = không giới hạn).",
   },
   MAPS: {
     provider: "Dùng cùng nhà cung cấp cho bản đồ tương tác, tìm điểm xuất phát và tính tuyến mới. Tải lại trang để cập nhật bản đồ đang mở.",
@@ -236,13 +224,13 @@ export default function SettingsClient() {
         {group.service === "AI_LIMITS" && (
           <div className="mb-4 space-y-2">
             <p className="text-sm text-muted-foreground">
-              Áp dụng chung cho toàn bộ luồng AI phía người dùng (Trợ lý AI, Hỏi đáp, lập/sửa hành trình bằng AI, AI đang đi và phân tích mô tả form) theo cửa sổ trượt trên PostgreSQL. Thay đổi có hiệu lực ngay ở lượt gửi tiếp theo.
+              Áp dụng chung cho mọi luồng AI phía người dùng (Trợ lý AI, Hỏi đáp, lập/sửa lịch và phân tích mô tả). Quản trị viên luôn không bị giới hạn; thay đổi có hiệu lực ngay.
             </p>
             {data.aiQuotaUsage24h && (
               <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-foreground" data-testid="ai-quota-usage-24h">
                 {data.aiQuotaUsage24h.unavailable
                   ? "Chưa khởi tạo bảng thống kê hạn mức AI trong cơ sở dữ liệu."
-                  : <>24 giờ qua toàn hệ thống đã dùng <strong>{data.aiQuotaUsage24h.total.toLocaleString("vi-VN")}</strong>{data.aiQuotaUsage24h.globalDailyLimit > 0 ? ` / ${data.aiQuotaUsage24h.globalDailyLimit.toLocaleString("vi-VN")}` : ""} lượt (Khách vãng lai: <strong>{data.aiQuotaUsage24h.guest.toLocaleString("vi-VN")}</strong> · Khách đã đăng ký: <strong>{data.aiQuotaUsage24h.traveler.toLocaleString("vi-VN")}</strong>{data.aiQuotaUsage24h.admin > 0 ? ` · Quản trị: ${data.aiQuotaUsage24h.admin.toLocaleString("vi-VN")}` : ""}).</>}
+                  : <>24 giờ qua đã dùng <strong>{data.aiQuotaUsage24h.total.toLocaleString("vi-VN")}</strong> lượt (Khách vãng lai: <strong>{data.aiQuotaUsage24h.guest.toLocaleString("vi-VN")}</strong> · Khách đã đăng ký: <strong>{data.aiQuotaUsage24h.traveler.toLocaleString("vi-VN")}</strong>).</>}
               </p>
             )}
           </div>
@@ -275,7 +263,9 @@ export default function SettingsClient() {
               <label htmlFor={id} className="text-sm font-medium">{label}</label>
               {description && <SettingHelp label={label} description={description} />}
             </div>
-            <p className="text-xs text-muted-foreground">{field.configured ? field.source === "CMS" ? "Đã lưu trong quản trị" : "Triển khai hoặc mặc định" : "Chưa cấu hình"}</p>
+            {group.service !== "AI_LIMITS" && (
+              <p className="text-xs text-muted-foreground">{field.configured ? field.source === "CMS" ? "Đã lưu trong quản trị" : "Triển khai hoặc mặc định" : "Chưa cấu hình"}</p>
+            )}
             {options ? <select id={id} disabled={busy !== null || pending !== null} className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={drafts[id] ?? currentValue} onChange={event => setDraft(event.target.value)}>
                 {options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select> : field.name.endsWith("Model") ? <><select id={id} disabled={busy !== null || pending !== null || availableModels.length === 0} className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={drafts[id] ?? currentModel} onChange={event => {
@@ -287,12 +277,12 @@ export default function SettingsClient() {
                 });
               }}>
                 {!currentModel && <option value="" disabled>Chưa cấu hình</option>}{currentModel && !availableModels.includes(currentModel) && <option value={currentModel}>{currentModel}</option>}{availableModels.map(model => <option key={model} value={model}>{model}</option>)}
-              </select>{modelListError && <p role="status" className="text-xs text-amber-700">{modelListError}</p>}{!modelListError && availableModels.length === 0 && <p className="text-xs text-muted-foreground">Chưa có model phù hợp. Kiểm tra khóa OpenAI đang dùng rồi tải lại trang.</p>}</> : <input id={id} disabled={busy !== null || pending !== null} type={isNumericField ? "number" : "text"} min={isNumericField ? (field.name.endsWith("WindowHours") ? 1 : 0) : undefined} max={isNumericField ? (field.name.endsWith("WindowHours") ? 168 : field.name === "editorialTimeoutMs" ? 240000 : 100000) : undefined} step={isNumericField ? 1 : undefined} autoComplete="off" className="w-full rounded-md border bg-background px-3 py-2 text-sm" placeholder={String(field.value ?? "Nhập giá trị mới")} value={drafts[id] ?? (editableCurrent ? currentValue : "")} onChange={event => editableCurrent ? setDraft(event.target.value) : setDrafts(old => ({ ...old, [id]: event.target.value }))} />}
+              </select>{modelListError && <p role="status" className="text-xs text-amber-700">{modelListError}</p>}{!modelListError && availableModels.length === 0 && <p className="text-xs text-muted-foreground">Chưa có model phù hợp. Kiểm tra khóa OpenAI đang dùng rồi tải lại trang.</p>}</> : <input id={id} disabled={busy !== null || pending !== null} type={isNumericField ? "number" : "text"} min={isNumericField ? (field.name === "windowHours" || field.name.endsWith("WindowHours") ? 1 : 0) : undefined} max={isNumericField ? (field.name === "windowHours" || field.name.endsWith("WindowHours") ? 168 : field.name === "editorialTimeoutMs" ? 240000 : 100000) : undefined} step={isNumericField ? 1 : undefined} autoComplete="off" className="w-full rounded-md border bg-background px-3 py-2 text-sm" placeholder={String(field.value ?? "Nhập giá trị mới")} value={drafts[id] ?? (editableCurrent ? currentValue : "")} onChange={event => editableCurrent ? setDraft(event.target.value) : setDrafts(old => ({ ...old, [id]: event.target.value }))} />}
           </div>;
         })}</div>
         {group.service !== "CLOUDINARY" && group.service !== "STADIA" && <div className="mt-5 flex flex-wrap gap-3">
           <button type="button" className="rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50" disabled={!data.readOnly.vaultConfigured || busy !== null || (pending !== null && pending.service !== group.service)} onClick={() => void save(group.service)}>{busy === group.service ? "Đang lưu…" : pending?.service === group.service ? "Thử lại cùng yêu cầu" : "Lưu thay đổi"}</button>
-          {group.fields.some(field => field.source === "ENV" && field.configured && !secrets.has(field.name)) && (
+          {group.service !== "AI_LIMITS" && group.fields.some(field => field.source === "ENV" && field.configured && !secrets.has(field.name)) && (
             <button type="button" className="rounded-md border px-4 py-2 text-sm font-medium disabled:opacity-50" disabled={!data.readOnly.vaultConfigured || busy !== null || pending !== null} onClick={() => void save(group.service, "current")}>
               Lưu cấu hình đang dùng
             </button>

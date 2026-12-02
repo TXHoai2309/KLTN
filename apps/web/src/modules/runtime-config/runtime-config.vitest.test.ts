@@ -179,35 +179,62 @@ describe("Admin runtime configuration vault", () => {
     expect(JSON.stringify(fixture.audits)).not.toContain("key-fixture");
   });
 
-  it("persists AI_LIMITS defaults, bounds, audit history and scope isolation", async () => {
+  it("persists simplified 4-field AI_LIMITS defaults, audit history, scope isolation, and legacy row compatibility", async () => {
     vi.stubEnv("RUNTIME_CONFIG_ENCRYPTION_KEY", key);
     vi.stubEnv("VERCEL_ENV", "");
     expect(await aiLimitsSettings()).toEqual({
       enabled: true,
+      windowHours: 5,
       guestMaxMessages: 100,
-      guestWindowHours: 5,
-      guestNetworkMaxMessages: 200,
       travelerMaxMessages: 300,
-      travelerWindowHours: 5,
-      adminMaxMessages: 0,
-      adminWindowHours: 5,
-      globalDailyMaxMessages: 10_000,
-      burstPerMinute: 8,
     });
+
+    // Legacy 10-field encrypted row migrates cleanly on read without failing closed
+    fixture.rows.set("LOCAL:AI_LIMITS", {
+      scope: "LOCAL",
+      service: "AI_LIMITS",
+      payload: encryptConfig(
+        {
+          enabled: true,
+          guestMaxMessages: 40,
+          guestWindowHours: 12,
+          guestNetworkMaxMessages: 80,
+          travelerMaxMessages: 120,
+          travelerWindowHours: 12,
+          adminMaxMessages: 0,
+          adminWindowHours: 5,
+          globalDailyMaxMessages: 10_000,
+          burstPerMinute: 8,
+        },
+        "LOCAL",
+        "AI_LIMITS",
+      ),
+      version: 1,
+      updatedAt: new Date(),
+    });
+    expect(await aiLimitsSettings()).toEqual({
+      enabled: true,
+      windowHours: 12,
+      guestMaxMessages: 40,
+      travelerMaxMessages: 120,
+    });
+
     const updated = await updateConfiguration("admin-1", "ai-limits-1", {
       service: "AI_LIMITS",
-      changes: { enabled: false, guestMaxMessages: 20, travelerMaxMessages: 80, adminMaxMessages: 50 },
+      changes: { enabled: false, windowHours: 6, guestMaxMessages: 20, travelerMaxMessages: 80 },
     });
-    expect(updated).toMatchObject({ status: "SUCCESS", data: { service: "AI_LIMITS", version: 1 } });
-    expect(await aiLimitsSettings()).toMatchObject({
+    expect(updated).toMatchObject({ status: "SUCCESS", data: { service: "AI_LIMITS", version: 2 } });
+    expect(await aiLimitsSettings()).toEqual({
       enabled: false,
+      windowHours: 6,
       guestMaxMessages: 20,
       travelerMaxMessages: 80,
-      adminMaxMessages: 50,
     });
-    expect(JSON.stringify(fixture.audits)).toContain("adminMaxMessages,enabled,guestMaxMessages,travelerMaxMessages");
+    expect(JSON.stringify(fixture.audits)).toContain("enabled,guestMaxMessages,travelerMaxMessages,windowHours");
     const overview = await configurationOverview();
-    expect(overview.services.find(group => group.service === "AI_LIMITS")?.fields).toContainEqual({
+    const aiLimitsFields = overview.services.find(group => group.service === "AI_LIMITS")?.fields ?? [];
+    expect(aiLimitsFields.map(field => field.name)).toEqual(["enabled", "windowHours", "guestMaxMessages", "travelerMaxMessages"]);
+    expect(aiLimitsFields).toContainEqual({
       name: "travelerMaxMessages",
       configured: true,
       source: "CMS",

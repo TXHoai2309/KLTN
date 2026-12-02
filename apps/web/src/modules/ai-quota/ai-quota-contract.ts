@@ -17,10 +17,8 @@ export type AiQuotaEndpoint = (typeof AI_QUOTA_ENDPOINTS)[number];
 export type AiQuotaRole = "GUEST" | "TRAVELER" | "ADMIN";
 
 export type AiQuotaReason =
-  | "BURST_LIMIT"
   | "ROLE_WINDOW_LIMIT"
-  | "GUEST_NETWORK_LIMIT"
-  | "GLOBAL_DAILY_LIMIT";
+  | "GUEST_NETWORK_LIMIT";
 
 export type AiQuotaSnapshot = {
   enforced: boolean;
@@ -44,8 +42,6 @@ export type AiQuotaUsage24h = {
   total: number;
   guest: number;
   traveler: number;
-  admin: number;
-  globalDailyLimit: number;
   enabled: boolean;
   unavailable?: boolean;
 };
@@ -102,13 +98,7 @@ export function formatVietnamResetClock(iso: string, now = new Date()): string {
 }
 
 export function formatAiQuotaBlockedMessage(details: AiQuotaBlockDetails, now = new Date()): string {
-  if (details.reason === "BURST_LIMIT") {
-    return `Bạn đang gửi yêu cầu quá nhanh. Hãy đợi khoảng ${Math.max(1, details.retryAfterSeconds)} giây rồi thử lại.`;
-  }
   const clock = formatVietnamResetClock(details.resetAt, now);
-  if (details.reason === "GLOBAL_DAILY_LIMIT") {
-    return `Hệ thống trợ lý AI đã chạm trần lượt dùng trong 24 giờ qua. Bạn vui lòng thử lại lúc ${clock}.`;
-  }
   if (details.reason === "GUEST_NETWORK_LIMIT") {
     return `Mạng của bạn đã dùng hết hạn mức hỏi AI trong ${details.windowHours} giờ qua. Bạn có thể hỏi tiếp lúc ${clock} — hoặc đăng nhập để tiếp tục với hạn mức tài khoản riêng.`;
   }
@@ -165,7 +155,7 @@ export function readAiQuotaHeaders(headers: Headers): AiQuotaSnapshot | null {
   };
 }
 
-const VALID_REASONS = new Set<string>(["BURST_LIMIT", "ROLE_WINDOW_LIMIT", "GUEST_NETWORK_LIMIT", "GLOBAL_DAILY_LIMIT"]);
+const VALID_REASONS = new Set<string>(["ROLE_WINDOW_LIMIT", "GUEST_NETWORK_LIMIT"]);
 
 export function extractAiQuotaBlockDetails(details: unknown): AiQuotaBlockDetails | null {
   if (!details || typeof details !== "object") return null;

@@ -15,7 +15,7 @@ vi.mock("@/modules/runtime-config/runtime-config-service", () => ({
 vi.mock("@/modules/ai-quota/ai-quota-runtime", () => ({
   getRuntimeAiQuotaUsage24h: async () => {
     fixture.quotaReads++;
-    return { total: 42, guest: 12, traveler: 30, admin: 0, globalDailyLimit: 10_000, enabled: true };
+    return { total: 42, guest: 12, traveler: 30, enabled: true };
   },
 }));
 import { GET, PATCH } from "./route";
@@ -55,7 +55,7 @@ describe("Admin settings HTTP boundary", () => {
     expect(adminRead.status).toBe(200);
     const json = await adminRead.json() as { success: boolean; data: { aiQuotaUsage24h: { total: number; guest: number; traveler: number } } };
     expect(json.success).toBe(true);
-    expect(json.data.aiQuotaUsage24h).toMatchObject({ total: 42, guest: 12, traveler: 30, globalDailyLimit: 10_000, enabled: true });
+    expect(json.data.aiQuotaUsage24h).toMatchObject({ total: 42, guest: 12, traveler: 30, enabled: true });
     expect(fixture.quotaReads).toBe(1);
 
     fixture.role = "TRAVELER";

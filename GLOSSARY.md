@@ -412,17 +412,13 @@ _Avoid_: Booking, scheduled visit, saved trip.
 ## AI usage quota and governance
 
 **AI message quota (hạn mức tin nhắn AI)**:
-Giới hạn số lượt gọi AI hợp lệ mà một người dùng (`Khách vãng lai`, `Khách đã đăng ký` hoặc `Quản trị viên`) được phép dùng trong một khung thời gian trượt, do Quản trị viên cấu hình trực tiếp trong Cấu hình hệ thống.
-_Avoid_: Giới hạn độ dài ký tự, bộ đếm tạm thời, hạn mức riêng từng đoạn chat.
+Giới hạn số lượt gọi AI hợp lệ mà mỗi người dùng (`Khách vãng lai` hoặc `Khách đã đăng ký`) được phép dùng trong một khung thời gian trượt dùng chung, do Quản trị viên cấu hình trong Cấu hình hệ thống; `Quản trị viên` luôn miễn giới hạn và hệ thống không áp trần tổng toàn hệ thống.
+_Avoid_: Giới hạn độ dài ký tự, bộ đếm tạm thời, hạn mức riêng từng đoạn chat, trần tổng toàn hệ thống.
 
 **AI quota window (khung thời gian hạn mức AI)**:
-Khoảng thời gian trượt tính lùi từ thời điểm gửi yêu cầu (mặc định 5 giờ) dùng để cộng dồn toàn bộ lượt gọi AI hợp lệ trên mọi cuộc trò chuyện và công cụ AI thuộc cùng một người dùng.
-_Avoid_: Khung cố định theo giờ tròn, bộ đếm reset khi tạo đoạn chat mới.
+Một khoảng thời gian trượt dùng chung tính lùi từ thời điểm gửi yêu cầu (mặc định 5 giờ) áp cho mọi vai trò bị giới hạn, dùng để cộng dồn toàn bộ lượt gọi AI hợp lệ trên mọi cuộc trò chuyện và công cụ AI thuộc cùng một người dùng.
+_Avoid_: Khung cố định theo giờ tròn, khung giờ tách riêng từng vai trò, bộ đếm reset khi tạo đoạn chat mới.
 
 **Guest network cap (trần mạng khách vãng lai)**:
-Hạn mức phụ tính theo địa chỉ mạng của khách chưa đăng nhập nhằm ngăn việc xóa cookie hoặc mở tab ẩn danh để né hạn mức cá nhân, đồng thời vẫn cho phép nhiều khách hợp lệ dùng chung một mạng Wi-Fi.
-_Avoid_: Khóa IP vĩnh viễn, chặn cookie.
-
-**Global AI daily ceiling (trần tổng AI toàn hệ thống)**:
-Số lượt gọi AI hợp lệ tối đa toàn bộ hệ thống cho phép tiêu thụ trong 24 giờ gần nhất (cộng dồn mọi khách vãng lai và khách đã đăng ký) để kiểm soát tổng chi phí vận hành AI.
-_Avoid_: Hạn mức cá nhân, giới hạn từng phiên.
+Hạn mức phụ tự động bằng `2×` hạn mức cá nhân của khách vãng lai, tính theo địa chỉ mạng của khách chưa đăng nhập nhằm ngăn việc xóa cookie hoặc mở tab ẩn danh để né hạn mức cá nhân, đồng thời vẫn cho phép nhiều khách hợp lệ dùng chung một mạng Wi-Fi.
+_Avoid_: Khóa IP vĩnh viễn, chặn cookie, ô cấu hình tách rời hạn mức khách vãng lai.

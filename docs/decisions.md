@@ -1613,7 +1613,7 @@ Production testing surfaced seven tightly coupled flaws:
 
 ## ADR-68 — CMS-managed role-based AI message quota across user-facing AI routes (2026-12-02)
 
-- **Status:** Accepted by the owner (`Q1–Q14` grill, 2026-12-02). Spec: [cms-ai-message-quota-spec.md](specs/cms-ai-message-quota-spec.md). Supersedes the hardcoded `100_000_000` Q&A ask ceilings in `qa-runtime.ts` / `qa-abuse.ts` and replaces the in-memory-only per-instance rate cap as the primary multi-hour quota authority for user-facing AI calls.
+- **Status:** Accepted by the owner (`Q1–Q14` grill, 2026-12-02; simplified in `Q1–Q8` follow-up grill on 2026-12-02 to a 4-field per-user CMS card). Spec: [cms-ai-message-quota-spec.md](specs/cms-ai-message-quota-spec.md). Supersedes the hardcoded `100_000_000` Q&A ask ceilings in `qa-runtime.ts` / `qa-abuse.ts` and replaces the in-memory-only per-instance rate cap as the primary multi-hour quota authority for user-facing AI calls.
 - **Date:** 2026-12-02
 
 ### Context
@@ -1628,14 +1628,13 @@ Previously, AI message limits were fragmented and not controllable per role from
 
 1. **Dedicated `AI_LIMITS` section inside Admin System Settings (`/admin/settings`):**
    - Extend `runtimeServiceSchema` with `AI_LIMITS` stored in the existing encrypted `runtime_config` table (scoped per `LOCAL` / `PREVIEW` / `PRODUCTION`) and audited in `runtime_config_audit`.
-   - Fields and owner-approved defaults (`0` means unlimited; hours bounded to `1..168`; counts bounded to `0..100_000`):
-     - `enabled`: `true` (master on/off toggle; disabling immediately bypasses sliding-window quotas for demos/testing).
-     - `guestMaxMessages`: `100`, `guestWindowHours`: `5`, `guestNetworkMaxMessages`: `200` (applies over `guestWindowHours`).
-     - `travelerMaxMessages`: `300`, `travelerWindowHours`: `5`.
-     - `adminMaxMessages`: `0` (unlimited by default), `adminWindowHours`: `5`.
-     - `globalDailyMaxMessages`: `10_000` (rolling 24-hour ceiling across `GUEST` + `TRAVELER`, excluding `ADMIN` when `adminMaxMessages === 0`).
-     - `burstPerMinute`: `8` (rolling 60-second anti-spam cap for `GUEST` and `TRAVELER`, excluding `ADMIN` when `adminMaxMessages === 0`).
-   - `/admin/settings` renders a compact read-only 24-hour usage summary (*"24 giờ qua toàn hệ thống đã dùng X / Y lượt — Guest: A, Traveler: B"*) inside the `AI_LIMITS` card; no per-user manual reset UI is added.
+   - Simplified to **4 per-user fields** (2026-12-02 owner follow-up `Q1–Q8`; `0` means unlimited; hours bounded to `1..168`; counts bounded to `0..100_000`):
+     - `enabled`: `true` (master on/off toggle; disabling immediately bypasses quotas for demos/testing).
+     - `windowHours`: `5` (single shared rolling window in hours applied to both `GUEST` and `TRAVELER`).
+     - `guestMaxMessages`: `100` (per Guest session `guestId`; Guest network anti-evasion cap is derived automatically as `2 × guestMaxMessages`, or disabled when `0`).
+     - `travelerMaxMessages`: `300` (per signed-in `TRAVELER` `userId` across all 6 covered AI routes).
+   - `ADMIN` is always exempt (unlimited, no CMS field). Global 24-hour ceiling (`globalDailyMaxMessages`) and 60-second burst cap (`burstPerMinute`) were removed by the owner so limits remain strictly per-user and easy to manage; legacy stored keys in existing encrypted `runtime_config` rows are tolerated and migrated cleanly on read.
+   - `/admin/settings` renders a compact 1-line 24-hour usage summary (*"24 giờ qua đã dùng X lượt (Khách vãng lai: A · Khách đã đăng ký: B)"*) inside the `AI_LIMITS` card without technical jargon, per-field default subtitles, or the legacy env-migration button.
    - Changes take effect immediately on the next request (raising a cap unblocks capped users immediately; lowering a cap blocks subsequent turns immediately).
 
 2. **Unified scope across all 6 user-facing OpenAI routes (shared per-identity pool, never per-conversation):**
@@ -1648,7 +1647,7 @@ Previously, AI message limits were fragmented and not controllable per role from
 
 3. **Durable PostgreSQL sliding-window ledger (`ai_message_quota_event`) with fair reservation/refund:**
    - Add an additive Prisma table `ai_message_quota_event` storing bounded quota events (`id`, `principalKind`, `principalId`, `networkId`, `role`, `endpoint`, `requestKey`, `status` = `RESERVED | COMMITTED | RELEASED`, `createdAt`, `expiresAt`).
-   - Admission runs atomically under a PostgreSQL transaction advisory lock: checks idempotent `requestKey` replay (never double-charges), checks burst (`60 s`), per-identity sliding window (`windowHours`), Guest network cap (`networkId` over `guestWindowHours`), and global 24-hour ceiling; inserts `RESERVED` before invoking OpenAI, marks `COMMITTED` on normal completion, and marks `RELEASED` (refunded) if the request fails due to server/provider `5xx` or timeout so users do not lose turns on infrastructure errors.
+   - Admission runs atomically under a PostgreSQL transaction advisory lock (per-principal, plus per-network for Guests): checks idempotent `requestKey` replay (never double-charges), per-identity sliding window (`windowHours`), and Guest network cap (`2 × guestMaxMessages` on `networkId` over `windowHours`); inserts `RESERVED` before invoking OpenAI, marks `COMMITTED` on normal completion, and marks `RELEASED` (refunded) if the request fails due to server/provider `5xx` or timeout so users do not lose turns on infrastructure errors.
    - Client validation errors (`400`/`401`/`403`/`429`) and queued messages merged into a single request never consume extra turns.
    - On `PREVIEW` and `PRODUCTION` (Vercel), Guest `networkId` derives strictly from `x-vercel-forwarded-for` (IPv6 `/64` normalized, HMAC-SHA256 hashed); on `LOCAL`, missing `localNetworkId` falls back safely to `"local-dev"` instead of returning `503`.
    - Database failures during quota verification fail closed (`503`); missing `AI_LIMITS` config rows fall back to the safe defaults above.

@@ -19,8 +19,8 @@ type Tx = Prisma.TransactionClient;
 
 const STALE_RESERVED_MS = 6 * 60 * 1000;
 const RETENTION_MIN_DAYS = 7;
-const BURST_WINDOW_MS = 60 * 1000;
-const GLOBAL_DAILY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const USAGE_24H_WINDOW_MS = 24 * 60 * 60 * 1000;
+const GUEST_NETWORK_MULTIPLIER = 2;
 const LOCAL_FALLBACK_NETWORK_IDENTITY = "local-dev";
 const LOCAL_FALLBACK_HMAC_SECRET = "local-dev-ai-quota-hmac-key-v1-000000";
 
@@ -96,9 +96,9 @@ async function queryWindow(
 }
 
 function roleCeiling(settings: AiLimitsSettings, role: AiQuotaRole): { max: number; windowHours: number } {
-  if (role === "GUEST") return { max: settings.guestMaxMessages, windowHours: settings.guestWindowHours };
-  if (role === "ADMIN") return { max: settings.adminMaxMessages, windowHours: settings.adminWindowHours };
-  return { max: settings.travelerMaxMessages, windowHours: settings.travelerWindowHours };
+  if (role === "GUEST") return { max: settings.guestMaxMessages, windowHours: settings.windowHours };
+  if (role === "ADMIN") return { max: 0, windowHours: settings.windowHours };
+  return { max: settings.travelerMaxMessages, windowHours: settings.windowHours };
 }
 
 function buildBlockedError(
@@ -194,18 +194,7 @@ export function createAiQuotaGuard(deps: {
         throw unavailable();
       }
 
-      if (!settings.enabled) {
-        return {
-          eventId: null,
-          replayed: false,
-          snapshot: UNLIMITED_AI_QUOTA_SNAPSHOT,
-          commit: async () => {},
-          release: async () => {},
-        };
-      }
-
-      // ADR-68 Q2: Admin with adminMaxMessages === 0 is completely exempt.
-      if (input.role === "ADMIN" && settings.adminMaxMessages === 0) {
+      if (!settings.enabled || input.role === "ADMIN") {
         return {
           eventId: null,
           replayed: false,
@@ -216,28 +205,34 @@ export function createAiQuotaGuard(deps: {
       }
 
       const isGuest = input.role === "GUEST";
+      const { max: roleMax, windowHours } = roleCeiling(settings, input.role);
+      if (roleMax === 0) {
+        return {
+          eventId: null,
+          replayed: false,
+          snapshot: UNLIMITED_AI_QUOTA_SNAPSHOT,
+          commit: async () => {},
+          release: async () => {},
+        };
+      }
+
+      const networkMax = isGuest ? roleMax * GUEST_NETWORK_MULTIPLIER : 0;
       const networkId = isGuest ? (input.networkId ?? null) : null;
-      if (isGuest && settings.guestNetworkMaxMessages > 0 && (!networkId || !/^[a-f0-9]{64}$/u.test(networkId))) {
+      if (isGuest && networkMax > 0 && (!networkId || !/^[a-f0-9]{64}$/u.test(networkId))) {
         throw unavailable();
       }
 
       const normalizedKey = input.requestKey?.trim() ? input.requestKey.trim().slice(0, 200) : null;
-      const { max: roleMax, windowHours } = roleCeiling(settings, input.role);
       const windowMs = windowHours * 3600 * 1000;
-      const networkMax = isGuest ? settings.guestNetworkMaxMessages : 0;
 
       try {
         const result = await deps.db.$transaction(async tx => {
-          // Serialize admission atomically so concurrent requests cannot race past ceilings.
-          if (settings.globalDailyMaxMessages > 0 && input.role !== "ADMIN") {
-            await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended('ai-quota-global-v1', 0))::text AS locked`);
-          } else {
-            const principalLock = `ai-quota-principal:${input.principalKind}:${input.principalId}`;
-            await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${principalLock}, 0))::text AS locked`);
-            if (isGuest && networkId && networkMax > 0) {
-              const netLock = `ai-quota-network:${networkId}`;
-              await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${netLock}, 0))::text AS locked`);
-            }
+          // Serialize admission atomically per principal (+ Guest network) so concurrent requests cannot race past ceilings.
+          const principalLock = `ai-quota-principal:${input.principalKind}:${input.principalId}`;
+          await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${principalLock}, 0))::text AS locked`);
+          if (isGuest && networkId && networkMax > 0) {
+            const netLock = `ai-quota-network:${networkId}`;
+            await tx.$queryRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${netLock}, 0))::text AS locked`);
           }
 
           const now = deps.now?.() ?? (await tx.$queryRaw<Array<{ now: Date }>>(Prisma.sql`SELECT clock_timestamp() AS now`))[0]!.now;
@@ -252,8 +247,6 @@ export function createAiQuotaGuard(deps: {
           );
 
           const windowStart = new Date(now.getTime() - windowMs);
-          const burstStart = new Date(now.getTime() - BURST_WINDOW_MS);
-          const dailyStart = new Date(now.getTime() - GLOBAL_DAILY_WINDOW_MS);
 
           // Check idempotent replay first: never double-charge identical request keys.
           let existingRow: { id: string; status: string } | null = null;
@@ -265,9 +258,10 @@ export function createAiQuotaGuard(deps: {
           }
 
           if (existingRow && (existingRow.status === "RESERVED" || existingRow.status === "COMMITTED")) {
-            const roleStats = roleMax > 0
-              ? await queryWindow(tx, Prisma.sql`"principalKind" = ${input.principalKind} AND "principalId" = ${input.principalId} AND status IN ('RESERVED', 'COMMITTED') AND "createdAt" > ${windowStart}`)
-              : { used: 0, oldest: null };
+            const roleStats = await queryWindow(
+              tx,
+              Prisma.sql`"principalKind" = ${input.principalKind} AND "principalId" = ${input.principalId} AND status IN ('RESERVED', 'COMMITTED') AND "createdAt" > ${windowStart}`,
+            );
             const netStats = networkMax > 0 && networkId
               ? await queryWindow(tx, Prisma.sql`role = 'GUEST' AND "networkId" = ${networkId} AND status IN ('RESERVED', 'COMMITTED') AND "createdAt" > ${windowStart}`)
               : { used: 0, oldest: null };
@@ -287,29 +281,16 @@ export function createAiQuotaGuard(deps: {
             };
           }
 
-          // 1. Short-term anti-spam burst cap (60s)
-          if (settings.burstPerMinute > 0) {
-            const burstStats = await queryWindow(
-              tx,
-              Prisma.sql`"principalKind" = ${input.principalKind} AND "principalId" = ${input.principalId} AND status IN ('RESERVED', 'COMMITTED') AND "createdAt" > ${burstStart}`,
-            );
-            if (burstStats.used >= settings.burstPerMinute) {
-              throw buildBlockedError("BURST_LIMIT", settings.burstPerMinute, windowHours, BURST_WINDOW_MS, burstStats.oldest, now, isGuest);
-            }
-          }
-
-          // 2. Per-identity rolling window cap
-          const roleStats = roleMax > 0
-            ? await queryWindow(
-                tx,
-                Prisma.sql`"principalKind" = ${input.principalKind} AND "principalId" = ${input.principalId} AND status IN ('RESERVED', 'COMMITTED') AND "createdAt" > ${windowStart}`,
-              )
-            : { used: 0, oldest: null };
-          if (roleMax > 0 && roleStats.used >= roleMax) {
+          // 1. Per-identity rolling window cap
+          const roleStats = await queryWindow(
+            tx,
+            Prisma.sql`"principalKind" = ${input.principalKind} AND "principalId" = ${input.principalId} AND status IN ('RESERVED', 'COMMITTED') AND "createdAt" > ${windowStart}`,
+          );
+          if (roleStats.used >= roleMax) {
             throw buildBlockedError("ROLE_WINDOW_LIMIT", roleMax, windowHours, windowMs, roleStats.oldest, now, isGuest);
           }
 
-          // 3. Guest network anti-evasion cap (stops cookie clearing / Incognito)
+          // 2. Guest network anti-evasion cap (automatic 2x guestMaxMessages; stops cookie clearing / Incognito)
           const netStats = networkMax > 0 && networkId
             ? await queryWindow(
                 tx,
@@ -320,18 +301,7 @@ export function createAiQuotaGuard(deps: {
             throw buildBlockedError("GUEST_NETWORK_LIMIT", networkMax, windowHours, windowMs, netStats.oldest, now, true);
           }
 
-          // 4. Global 24-hour ceiling (GUEST + TRAVELER; excludes ADMIN)
-          if (input.role !== "ADMIN" && settings.globalDailyMaxMessages > 0) {
-            const globalStats = await queryWindow(
-              tx,
-              Prisma.sql`role IN ('GUEST', 'TRAVELER') AND status IN ('RESERVED', 'COMMITTED') AND "createdAt" > ${dailyStart}`,
-            );
-            if (globalStats.used >= settings.globalDailyMaxMessages) {
-              throw buildBlockedError("GLOBAL_DAILY_LIMIT", settings.globalDailyMaxMessages, 24, GLOBAL_DAILY_WINDOW_MS, globalStats.oldest, now, isGuest);
-            }
-          }
-
-          // 5. Reserve slot durably
+          // 3. Reserve slot durably
           const retentionMs = Math.max(RETENTION_MIN_DAYS * 24 * 3600 * 1000, (windowHours + 24) * 3600 * 1000);
           const expiresAt = new Date(now.getTime() + retentionMs);
           let eventId: string;
@@ -382,26 +352,22 @@ export function createAiQuotaGuard(deps: {
     async usage24h(): Promise<AiQuotaUsage24h> {
       const settings = await deps.settings();
       const now = deps.now?.() ?? new Date();
-      const dailyStart = new Date(now.getTime() - GLOBAL_DAILY_WINDOW_MS);
+      const dailyStart = new Date(now.getTime() - USAGE_24H_WINDOW_MS);
       try {
         const rows = await deps.db.$queryRaw<Array<{ role: string; count: bigint | number }>>(
           Prisma.sql`SELECT role, COUNT(*)::bigint AS count FROM "ai_message_quota_event" WHERE status IN ('RESERVED', 'COMMITTED') AND "createdAt" > ${dailyStart} GROUP BY role`,
         );
         let guest = 0;
         let traveler = 0;
-        let admin = 0;
         for (const row of rows) {
           const n = Number(row.count ?? 0);
           if (row.role === "GUEST") guest += n;
           else if (row.role === "TRAVELER") traveler += n;
-          else if (row.role === "ADMIN") admin += n;
         }
         return {
           total: guest + traveler,
           guest,
           traveler,
-          admin,
-          globalDailyLimit: settings.globalDailyMaxMessages,
           enabled: settings.enabled,
         };
       } catch (error) {
@@ -413,8 +379,6 @@ export function createAiQuotaGuard(deps: {
             total: 0,
             guest: 0,
             traveler: 0,
-            admin: 0,
-            globalDailyLimit: settings.globalDailyMaxMessages,
             enabled: settings.enabled,
             unavailable: true,
           };

@@ -277,30 +277,24 @@ function authAs(userId: string, role: "TRAVELER" | "ADMIN" = "TRAVELER"): Author
 afterEach(() => vi.restoreAllMocks());
 
 describe("AI_LIMITS runtime config schema & bounds (ADR-68)", () => {
-  it("enforces owner-approved defaults and rejects out-of-range or unknown fields", () => {
+  it("enforces simplified 4-field defaults and rejects out-of-range or unknown fields", () => {
     expect(DEFAULT_AI_LIMITS_SETTINGS).toEqual({
       enabled: true,
+      windowHours: 5,
       guestMaxMessages: 100,
-      guestWindowHours: 5,
-      guestNetworkMaxMessages: 200,
       travelerMaxMessages: 300,
-      travelerWindowHours: 5,
-      adminMaxMessages: 0,
-      adminWindowHours: 5,
-      globalDailyMaxMessages: 10_000,
-      burstPerMinute: 8,
     });
     expect(aiLimitsSettingsSchema.parse(DEFAULT_AI_LIMITS_SETTINGS)).toEqual(DEFAULT_AI_LIMITS_SETTINGS);
 
     expect(aiLimitsSettingsSchema.safeParse({ ...DEFAULT_AI_LIMITS_SETTINGS, guestMaxMessages: -1 }).success).toBe(false);
     expect(aiLimitsSettingsSchema.safeParse({ ...DEFAULT_AI_LIMITS_SETTINGS, travelerMaxMessages: 100_001 }).success).toBe(false);
-    expect(aiLimitsSettingsSchema.safeParse({ ...DEFAULT_AI_LIMITS_SETTINGS, guestWindowHours: 0 }).success).toBe(false);
-    expect(aiLimitsSettingsSchema.safeParse({ ...DEFAULT_AI_LIMITS_SETTINGS, travelerWindowHours: 169 }).success).toBe(false);
-    expect(aiLimitsSettingsSchema.safeParse({ ...DEFAULT_AI_LIMITS_SETTINGS, burstPerMinute: 2.5 }).success).toBe(false);
+    expect(aiLimitsSettingsSchema.safeParse({ ...DEFAULT_AI_LIMITS_SETTINGS, windowHours: 0 }).success).toBe(false);
+    expect(aiLimitsSettingsSchema.safeParse({ ...DEFAULT_AI_LIMITS_SETTINGS, windowHours: 169 }).success).toBe(false);
+    expect(aiLimitsSettingsSchema.safeParse({ ...DEFAULT_AI_LIMITS_SETTINGS, windowHours: 2.5 }).success).toBe(false);
     expect(aiLimitsSettingsSchema.safeParse({ ...DEFAULT_AI_LIMITS_SETTINGS, unknownField: 1 }).success).toBe(false);
 
-    expect(updateSchema.safeParse({ service: "AI_LIMITS", changes: { enabled: false, travelerMaxMessages: 50, travelerWindowHours: 24 } }).success).toBe(true);
-    expect(updateSchema.safeParse({ service: "AI_LIMITS", changes: { guestWindowHours: 200 } }).success).toBe(false);
+    expect(updateSchema.safeParse({ service: "AI_LIMITS", changes: { enabled: false, travelerMaxMessages: 50, windowHours: 24 } }).success).toBe(true);
+    expect(updateSchema.safeParse({ service: "AI_LIMITS", changes: { windowHours: 200 } }).success).toBe(false);
   });
 });
 
@@ -328,8 +322,6 @@ describe("AI quota client-safe contract & formatting", () => {
     expect(formatAiQuotaBlockedMessage(base, now)).toContain("đăng nhập");
     expect(formatAiQuotaBlockedMessage({ ...base, isGuest: false, limit: 300 }, now)).toContain("300/300");
     expect(formatAiQuotaBlockedMessage({ ...base, reason: "GUEST_NETWORK_LIMIT" }, now)).toContain("Mạng của bạn");
-    expect(formatAiQuotaBlockedMessage({ ...base, reason: "GLOBAL_DAILY_LIMIT" }, now)).toContain("24 giờ");
-    expect(formatAiQuotaBlockedMessage({ ...base, reason: "BURST_LIMIT", retryAfterSeconds: 17 }, now)).toContain("17 giây");
 
     expect(formatAiQuotaLowRemainingMessage(UNLIMITED_AI_QUOTA_SNAPSHOT, false)).toBeNull();
     expect(formatAiQuotaLowRemainingMessage({ enforced: true, limit: 100, remaining: 3, windowHours: 5, resetAt: null }, true)).toBeNull();
@@ -372,7 +364,7 @@ describe("AI quota client-safe contract & formatting", () => {
 
 describe("Durable AI quota guard (createAiQuotaGuard & resolveAiQuotaNetworkId)", () => {
   it("enforces sliding window expiry down to the exact second", async () => {
-    const h = makeGuard({ travelerMaxMessages: 2, travelerWindowHours: 1, burstPerMinute: 0 });
+    const h = makeGuard({ travelerMaxMessages: 2, windowHours: 1 });
     const r1 = await h.guard.reserve({ principalKind: "USER", principalId: "u1", role: "TRAVELER", endpoint: "ai_chat", requestKey: "k1" });
     await r1.commit();
     expect(r1.snapshot).toMatchObject({ enforced: true, limit: 2, remaining: 1, windowHours: 1 });
@@ -410,36 +402,27 @@ describe("Durable AI quota guard (createAiQuotaGuard & resolveAiQuotaNetworkId)"
     expect(r3.snapshot.resetAt).toBe("2026-12-02T04:01:00.000Z");
   });
 
-  it("enforces 60-second anti-spam burst cap and unblocks cleanly once 60s passes", async () => {
-    const h = makeGuard({ burstPerMinute: 2, travelerMaxMessages: 300 });
-    await (await h.guard.reserve({ principalKind: "USER", principalId: "u1", role: "TRAVELER", endpoint: "ai_chat", requestKey: "b1" })).commit();
-    h.advanceMs(10_000);
-    await (await h.guard.reserve({ principalKind: "USER", principalId: "u1", role: "TRAVELER", endpoint: "ai_chat", requestKey: "b2" })).commit();
-    h.advanceMs(10_000);
-
+  it("allows rapid consecutive turns up to the per-user window limit (no 60s burst cap and no global daily cap)", async () => {
+    const h = makeGuard({ travelerMaxMessages: 12, windowHours: 5 });
+    for (let i = 0; i < 12; i += 1) {
+      const r = await h.guard.reserve({ principalKind: "USER", principalId: "u1", role: "TRAVELER", endpoint: "ai_chat", requestKey: `fast-${i}` });
+      await r.commit();
+    }
+    // 13th turn hits per-user window limit; another traveler is unaffected (no global system cap)
     await expect(
-      h.guard.reserve({ principalKind: "USER", principalId: "u1", role: "TRAVELER", endpoint: "ai_chat", requestKey: "b3" }),
-    ).rejects.toMatchObject({
-      code: "RATE_LIMITED",
-      status: 429,
-      details: {
-        retryAfterSeconds: 40,
-        quota: { reason: "BURST_LIMIT", limit: 2, remaining: 0 },
-      },
-    });
+      h.guard.reserve({ principalKind: "USER", principalId: "u1", role: "TRAVELER", endpoint: "ai_chat", requestKey: "fast-over" }),
+    ).rejects.toMatchObject({ status: 429, details: { quota: { reason: "ROLE_WINDOW_LIMIT", limit: 12 } } });
 
-    h.advanceMs(40_000);
-    const r3 = await h.guard.reserve({ principalKind: "USER", principalId: "u1", role: "TRAVELER", endpoint: "ai_chat", requestKey: "b3" });
-    await r3.commit();
-    expect(r3.snapshot.enforced).toBe(true);
+    const otherUser = await h.guard.reserve({ principalKind: "USER", principalId: "u2", role: "TRAVELER", endpoint: "ai_chat", requestKey: "u2-1" });
+    await otherUser.commit();
+    expect(otherUser.snapshot).toMatchObject({ limit: 12, remaining: 11 });
   });
 
-  it("pairs Guest cookie quota with 2x networkId cap to block cookie-clearing / Incognito evasion", async () => {
-    const h = makeGuard({ guestMaxMessages: 2, guestNetworkMaxMessages: 3, guestWindowHours: 5, burstPerMinute: 0 });
+  it("automatically derives Guest 2x networkId cap from guestMaxMessages to block cookie-clearing / Incognito evasion", async () => {
+    const h = makeGuard({ guestMaxMessages: 2, windowHours: 5 });
+    // Cookie 1 uses 2/2 turns -> blocked by personal limit
     await (await h.guard.reserve({ principalKind: "GUEST", principalId: "guest-cookie-1", role: "GUEST", endpoint: "ai_ask", networkId: NET_A, requestKey: "g1" })).commit();
     await (await h.guard.reserve({ principalKind: "GUEST", principalId: "guest-cookie-1", role: "GUEST", endpoint: "ai_ask", networkId: NET_A, requestKey: "g2" })).commit();
-
-    // Cookie 1 hits personal limit
     await expect(
       h.guard.reserve({ principalKind: "GUEST", principalId: "guest-cookie-1", role: "GUEST", endpoint: "ai_ask", networkId: NET_A, requestKey: "g3" }),
     ).rejects.toMatchObject({
@@ -447,26 +430,28 @@ describe("Durable AI quota guard (createAiQuotaGuard & resolveAiQuotaNetworkId)"
       details: { quota: { reason: "ROLE_WINDOW_LIMIT", limit: 2, isGuest: true } },
     });
 
-    // User clears cookie / opens Incognito on the same Wi-Fi (NET_A) -> gets 1 remaining network slot, then blocked by network cap
-    const incognito1 = await h.guard.reserve({ principalKind: "GUEST", principalId: "guest-cookie-2", role: "GUEST", endpoint: "ai_ask", networkId: NET_A, requestKey: "g4" });
-    await incognito1.commit();
-    expect(incognito1.snapshot).toMatchObject({ limit: 3, remaining: 0 });
+    // Cookie 2 on SAME Wi-Fi (NET_A) uses 2 more turns -> network total reaches 4 (automatic 2x2)
+    await (await h.guard.reserve({ principalKind: "GUEST", principalId: "guest-cookie-2", role: "GUEST", endpoint: "ai_ask", networkId: NET_A, requestKey: "g4" })).commit();
+    const fourth = await h.guard.reserve({ principalKind: "GUEST", principalId: "guest-cookie-2", role: "GUEST", endpoint: "ai_ask", networkId: NET_A, requestKey: "g5" });
+    await fourth.commit();
+    expect(fourth.snapshot.remaining).toBe(0);
 
+    // Cookie 3 on SAME Wi-Fi (NET_A) is immediately blocked by automatic 2x GUEST_NETWORK_LIMIT (4)
     await expect(
-      h.guard.reserve({ principalKind: "GUEST", principalId: "guest-cookie-2", role: "GUEST", endpoint: "ai_ask", networkId: NET_A, requestKey: "g5" }),
+      h.guard.reserve({ principalKind: "GUEST", principalId: "guest-cookie-3", role: "GUEST", endpoint: "ai_ask", networkId: NET_A, requestKey: "g6" }),
     ).rejects.toMatchObject({
       status: 429,
-      details: { quota: { reason: "GUEST_NETWORK_LIMIT", limit: 3, isGuest: true } },
+      details: { quota: { reason: "GUEST_NETWORK_LIMIT", limit: 4, isGuest: true } },
     });
 
     // Guest on another network (NET_B) is unaffected
-    const otherNet = await h.guard.reserve({ principalKind: "GUEST", principalId: "guest-cookie-3", role: "GUEST", endpoint: "ai_ask", networkId: NET_B, requestKey: "g6" });
+    const otherNet = await h.guard.reserve({ principalKind: "GUEST", principalId: "guest-cookie-4", role: "GUEST", endpoint: "ai_ask", networkId: NET_B, requestKey: "g7" });
     await otherNet.commit();
     expect(otherNet.snapshot.remaining).toBe(1);
   });
 
   it("shares one TRAVELER quota pool across all 6 covered endpoints", async () => {
-    const h = makeGuard({ travelerMaxMessages: 6, burstPerMinute: 0 });
+    const h = makeGuard({ travelerMaxMessages: 6 });
     for (let i = 0; i < AI_QUOTA_ENDPOINTS.length; i += 1) {
       const res = await h.guard.reserve({
         principalKind: "USER",
@@ -493,50 +478,29 @@ describe("Durable AI quota guard (createAiQuotaGuard & resolveAiQuotaNetworkId)"
     });
   });
 
-  it("exempts ADMIN by default (adminMaxMessages=0) and enforces optional Admin cap when > 0", async () => {
-    const h = makeGuard({ adminMaxMessages: 0, globalDailyMaxMessages: 1, burstPerMinute: 1 });
-    // Fill global ceiling with a traveler
+  it("always exempts ADMIN and treats 0 as unlimited for Guest/Traveler", async () => {
+    const h = makeGuard({ guestMaxMessages: 0, travelerMaxMessages: 1 });
     await (await h.guard.reserve({ principalKind: "USER", principalId: "u1", role: "TRAVELER", endpoint: "ai_chat", requestKey: "t1" })).commit();
 
-    // Exempt Admin bypasses burst, role window, and global cap without inserting rows
+    // ADMIN always bypasses without inserting rows
     for (let i = 0; i < 3; i += 1) {
       const adminRes = await h.guard.reserve({ principalKind: "USER", principalId: "admin-1", role: "ADMIN", endpoint: "ai_chat", requestKey: `a-${i}` });
       await adminRes.commit();
       expect(adminRes.snapshot).toEqual(UNLIMITED_AI_QUOTA_SNAPSHOT);
       expect(adminRes.eventId).toBeNull();
     }
+
+    // Guest with guestMaxMessages = 0 is also unlimited (disables automatic 2x network cap too)
+    const guestUnlimited = await h.guard.reserve({ principalKind: "GUEST", principalId: "g-free", role: "GUEST", endpoint: "ai_ask", networkId: null, requestKey: "g-0" });
+    expect(guestUnlimited.snapshot).toEqual(UNLIMITED_AI_QUOTA_SNAPSHOT);
     expect(h.rows).toHaveLength(1);
 
-    // Admin sets explicit Admin cap = 2
-    h.setSettings({ adminMaxMessages: 2, burstPerMinute: 0 });
-    await (await h.guard.reserve({ principalKind: "USER", principalId: "admin-1", role: "ADMIN", endpoint: "ai_chat", requestKey: "ac-1" })).commit();
-    await (await h.guard.reserve({ principalKind: "USER", principalId: "admin-1", role: "ADMIN", endpoint: "ai_chat", requestKey: "ac-2" })).commit();
-    await expect(
-      h.guard.reserve({ principalKind: "USER", principalId: "admin-1", role: "ADMIN", endpoint: "ai_chat", requestKey: "ac-3" }),
-    ).rejects.toMatchObject({
-      status: 429,
-      details: { quota: { reason: "ROLE_WINDOW_LIMIT", limit: 2 } },
-    });
-
     const stats = await h.guard.usage24h();
-    expect(stats).toMatchObject({ total: 1, guest: 0, traveler: 1, admin: 2, globalDailyLimit: 1, enabled: true });
-  });
-
-  it("enforces globalDailyMaxMessages across GUEST + TRAVELER", async () => {
-    const h = makeGuard({ globalDailyMaxMessages: 2, burstPerMinute: 0 });
-    await (await h.guard.reserve({ principalKind: "GUEST", principalId: "g1", role: "GUEST", endpoint: "ai_ask", networkId: NET_A, requestKey: "g1" })).commit();
-    await (await h.guard.reserve({ principalKind: "USER", principalId: "u1", role: "TRAVELER", endpoint: "ai_chat", requestKey: "u1" })).commit();
-
-    await expect(
-      h.guard.reserve({ principalKind: "USER", principalId: "u2", role: "TRAVELER", endpoint: "ai_chat", requestKey: "u2" }),
-    ).rejects.toMatchObject({
-      status: 429,
-      details: { quota: { reason: "GLOBAL_DAILY_LIMIT", limit: 2, windowHours: 24 } },
-    });
+    expect(stats).toEqual({ total: 1, guest: 0, traveler: 1, enabled: true });
   });
 
   it("never double-charges idempotent replays and refunds turns released on 5xx/timeout", async () => {
-    const h = makeGuard({ travelerMaxMessages: 2, burstPerMinute: 0 });
+    const h = makeGuard({ travelerMaxMessages: 2 });
     const first = await h.guard.reserve({ principalKind: "USER", principalId: "u1", role: "TRAVELER", endpoint: "ai_chat", requestKey: "same-key" });
     await first.commit();
     const replay = await h.guard.reserve({ principalKind: "USER", principalId: "u1", role: "TRAVELER", endpoint: "ai_chat", requestKey: "same-key" });
@@ -558,7 +522,7 @@ describe("Durable AI quota guard (createAiQuotaGuard & resolveAiQuotaNetworkId)"
   });
 
   it("releases stale RESERVED leases older than 6 minutes automatically", async () => {
-    const h = makeGuard({ travelerMaxMessages: 1, burstPerMinute: 0 });
+    const h = makeGuard({ travelerMaxMessages: 1 });
     // Crashed lambda leaves a RESERVED slot without committing or releasing
     await h.guard.reserve({ principalKind: "USER", principalId: "u1", role: "TRAVELER", endpoint: "ai_chat", requestKey: "crashed" });
     h.advanceMs(6 * 60 * 1000 + 1_000);
@@ -569,7 +533,7 @@ describe("Durable AI quota guard (createAiQuotaGuard & resolveAiQuotaNetworkId)"
   });
 
   it("gives a capped Guest a fresh independent quota after signing in as TRAVELER", async () => {
-    const h = makeGuard({ guestMaxMessages: 1, travelerMaxMessages: 3, burstPerMinute: 0 });
+    const h = makeGuard({ guestMaxMessages: 1, travelerMaxMessages: 3 });
     await (await h.guard.reserve({ principalKind: "GUEST", principalId: "guest-1", role: "GUEST", endpoint: "ai_ask", networkId: NET_A, requestKey: "g1" })).commit();
     await expect(
       h.guard.reserve({ principalKind: "GUEST", principalId: "guest-1", role: "GUEST", endpoint: "ai_ask", networkId: NET_A, requestKey: "g2" }),
@@ -581,7 +545,7 @@ describe("Durable AI quota guard (createAiQuotaGuard & resolveAiQuotaNetworkId)"
   });
 
   it("applies Admin CMS config changes immediately on the next request", async () => {
-    const h = makeGuard({ travelerMaxMessages: 1, burstPerMinute: 0 });
+    const h = makeGuard({ travelerMaxMessages: 1 });
     await (await h.guard.reserve({ principalKind: "USER", principalId: "u1", role: "TRAVELER", endpoint: "ai_chat", requestKey: "c1" })).commit();
     await expect(
       h.guard.reserve({ principalKind: "USER", principalId: "u1", role: "TRAVELER", endpoint: "ai_chat", requestKey: "c2" }),
@@ -608,11 +572,11 @@ describe("Durable AI quota guard (createAiQuotaGuard & resolveAiQuotaNetworkId)"
       broken.guard.reserve({ principalKind: "USER", principalId: "u1", role: "TRAVELER", endpoint: "ai_chat" }),
     ).rejects.toMatchObject({ code: "AI_QUOTA_UNAVAILABLE", status: 503 });
 
-    expect(await broken.guard.usage24h()).toMatchObject({
+    expect(await broken.guard.usage24h()).toEqual({
       total: 0,
       guest: 0,
       traveler: 0,
-      admin: 0,
+      enabled: true,
       unavailable: true,
     });
   });
@@ -638,7 +602,7 @@ describe("Durable AI quota guard (createAiQuotaGuard & resolveAiQuotaNetworkId)"
 
 describe("HTTP handler integration across all 6 covered AI routes", () => {
   it("POST /api/ai/chat attaches quota headers on 200, refunds on error, and returns 429 + Retry-After when capped", async () => {
-    const h = makeGuard({ travelerMaxMessages: 1, burstPerMinute: 0 });
+    const h = makeGuard({ travelerMaxMessages: 1 });
     const usage = { inputTokens: { total: 3, noCache: 3, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 3, text: 3, reasoning: 0 } };
     const okModel = new MockLanguageModelV4({
       doStream: async () => ({
@@ -713,7 +677,7 @@ describe("HTTP handler integration across all 6 covered AI routes", () => {
   });
 
   it("POST /api/ai/ask enforces Guest quota, refunds on provider throw, and returns 429 with Vietnam clock", async () => {
-    const h = makeGuard({ guestMaxMessages: 1, burstPerMinute: 0 });
+    const h = makeGuard({ guestMaxMessages: 1 });
     const completed: QaCompletedTurn = {
       conversationId: "conv1",
       turnId: "turn1",
@@ -769,7 +733,7 @@ describe("HTTP handler integration across all 6 covered AI routes", () => {
   });
 
   it("POST /api/ai/planning charges TURN/LOCATION, skips START, and blocks when capped", async () => {
-    const h = makeGuard({ travelerMaxMessages: 1, burstPerMinute: 0 });
+    const h = makeGuard({ travelerMaxMessages: 1 });
     const makeReq = (body: unknown, key: string) =>
       new Request("https://app.test/api/ai/planning", {
         method: "POST",
@@ -800,7 +764,7 @@ describe("HTTP handler integration across all 6 covered AI routes", () => {
   });
 
   it("POST /api/trips/[id]/edits/ai, /in-trip/replan, and /trip-requirements/analyze share quota and return 429 with Retry-After", async () => {
-    const h = makeGuard({ travelerMaxMessages: 1, burstPerMinute: 0 });
+    const h = makeGuard({ travelerMaxMessages: 1 });
     const authorization = authAs("u-shared");
 
     // 1. Spend the sole turn on /api/trip-requirements/analyze
@@ -1082,5 +1046,8 @@ describe("Frontend quota header & 429 UX preservation across surfaces", () => {
     expect(tripsageUi).toContain('data-testid="ai-quota-low-remaining"');
     expect(settingsUi).toContain('AI_LIMITS: "Giới hạn tin nhắn AI"');
     expect(settingsUi).toContain('data-testid="ai-quota-usage-24h"');
+    expect(settingsUi).not.toContain("PostgreSQL");
+    expect(settingsUi).not.toContain("Trần tổng toàn hệ thống");
+    expect(settingsUi).not.toContain("Chống gửi dồn");
   });
 });
