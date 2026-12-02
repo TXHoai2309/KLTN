@@ -1700,3 +1700,25 @@ body:has(.trip-shell) .global-assistant-launcher {
   cursor: not-allowed;
   transform: none;
 }
+
+/* 2026-12-02: inline "Ngân sách dự kiến" row (not a picker). */
+.trip-shell .trip-config-budget { cursor: default; }
+.trip-shell .trip-config-budget .trip-config-row-text { width: 100%; }
+.trip-shell .trip-config-budget-input {
+  width: 100%;
+  min-width: 0;
+  margin-top: 4px;
+  padding: 6px 0;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  color: #103325;
+  outline: none;
+}
+.trip-shell .trip-config-budget-input::placeholder { font-weight: 500; color: #6b7f76; }
+.trip-shell .trip-config-budget-input:focus-visible { border-bottom-color: #2f6b4f; }
+.trip-shell .trip-config-budget[data-error="true"] .trip-config-budget-input { border-bottom-color: #b91c1c; }
+.dark .trip-shell .trip-config-budget-input { color: #ffffff; }

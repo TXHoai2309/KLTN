@@ -10,6 +10,8 @@ export type TripCreationDraft = {
   journey: TripJourney | null;
   planner: ConfirmedTripRequirement | null;
   activeTab: TripCreationStep;
+  /** 2026-12-02: the "Ngân sách dự kiến" text as typed (validated on submit); empty when none. */
+  budget?: string;
   updatedAt: number;
 };
 
@@ -50,6 +52,7 @@ export function readTripCreationDraft(
         ? { ...parsed.planner, requirement: { ...parsed.planner.requirement, mobilityConstraints: null } }
         : null,
       activeTab,
+      budget: typeof parsed.budget === "string" ? parsed.budget.slice(0, 40) : "",
       updatedAt: parsed.updatedAt,
     };
   } catch {
@@ -78,6 +81,7 @@ export function writeTripCreationDraft(
       journey: draft.journey,
       planner: draft.planner,
       activeTab: draft.activeTab,
+      ...(draft.budget ? { budget: draft.budget } : {}),
       updatedAt: now,
     };
     store.setItem(tripCreationDraftKey(userId), JSON.stringify(payload));

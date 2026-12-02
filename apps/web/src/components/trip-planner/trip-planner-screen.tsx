@@ -43,6 +43,7 @@ export function TripPlannerScreen({
   onSaveStateChange,
   onUpdateStartDate,
   embedded = false,
+  budgetVnd = null,
 }: {
   proposal: PlannerResult;
   busy?: boolean;
@@ -52,6 +53,8 @@ export function TripPlannerScreen({
   onSaveStateChange?: (state: SaveState) => void;
   onUpdateStartDate?: (newDate: string) => void;
   embedded?: boolean;
+  /** The budget the traveler gave on the form (whole group, VND), compared with the cost estimate. */
+  budgetVnd?: number | null;
 }) {
   const [dayNumber, setDayNumber] = useState(1);
   const [selectedDestinationId, setSelectedDestinationId] = useState<string | null>(
@@ -229,6 +232,7 @@ export function TripPlannerScreen({
         onUpdateStartDate={onUpdateStartDate}
         onBack={onBack}
         onRegenerate={onRegenerate}
+        budgetVnd={budgetVnd}
       />
 
       <p className="planner-selection-status sr-only" role="status" aria-live="polite">
@@ -279,12 +283,14 @@ export default function TripPlannerFlow({
   onSaveStateChange,
   onUpdateStartDate,
   embedded = false,
+  budgetVnd = null,
 }: {
   confirmed: ConfirmedTripRequirement;
   onBack: () => void;
   onSaveStateChange?: (state: SaveState) => void;
   onUpdateStartDate?: (newDate: string) => void;
   embedded?: boolean;
+  budgetVnd?: number | null;
 }) {
   const router = useRouter();
   const [currentRequirement, setCurrentRequirement] = useState(confirmed.requirement);
@@ -388,6 +394,7 @@ export default function TripPlannerFlow({
             )
           }
           embedded={embedded}
+          budgetVnd={budgetVnd}
         />
         {error && (
           <PlannerErrorState

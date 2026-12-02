@@ -103,14 +103,47 @@ describe("đợt B: máy bay/tàu ra Hà Nội rồi thuê xe tự lái lên Hà
     const planned = await planningRequirement(requirement(rental("TRAIN_COACH", { departureMinute: 300, travelerClocks: ["DEPARTURE"] }), "CAR"), noRoutes);
     expect(planned.requirement.journey).toMatchObject({ origin: hubOrigin("HA_NOI"), departureMinute: 300, travelerClocks: ["DEPARTURE"], wayToHaGiang: "OWN_VEHICLE" });
   });
-  it("estimates only the flight or train to Hà Nội and back, never a coach", async () => {
+  it("estimates the trip to the rental point in Hà Nội: to the airport or station, the flight or train, then to Mỹ Đình", async () => {
     const service = createPlannerService({ repository: { candidates: async () => candidates, recheck: async () => true }, routes, now: () => referenceTime, id: () => "proposal-rent" });
     const flight = await service.propose("owner", "way-rent-flight", { startDate: "2027-01-03", durationDays: 3, transport: "CAR", journey: rental("FLIGHT_COACH") });
     expect(flight.requirement.journey?.origin).toEqual(hubOrigin("HA_NOI"));
-    expect(flight.accessLeg?.outbound.map(segment => segment.mode)).toEqual(["FLIGHT"]);
-    expect(flight.accessLeg?.return.map(segment => segment.mode)).toEqual(["FLIGHT"]);
+    expect(flight.accessLeg?.outbound.map(segment => segment.mode)).toEqual(["SHUTTLE", "FLIGHT", "SHUTTLE"]);
+    expect(flight.accessLeg?.outbound[0]).toMatchObject({ from: DA_NANG.label, to: "Sân bay Đà Nẵng (DAD)" });
+    expect(flight.accessLeg?.outbound.at(-1)?.to).toBe(hubOrigin("HA_NOI").label);
+    expect(flight.accessLeg?.return.map(segment => segment.mode)).toEqual(["SHUTTLE", "FLIGHT", "SHUTTLE"]);
     const train = await service.propose("owner", "way-rent-train", { startDate: "2027-01-03", durationDays: 3, transport: "MOTORCYCLE", journey: rental("TRAIN_COACH") });
-    expect(train.accessLeg?.outbound.map(segment => segment.mode)).toEqual(["TRAIN"]);
-    expect(train.accessLeg?.hubName).toBe(hubOrigin("HA_NOI").label);
+    expect(train.accessLeg?.outbound.map(segment => segment.mode)).toEqual(["SHUTTLE", "TRAIN", "SHUTTLE"]);
+    expect(train.accessLeg?.outbound[1]).toMatchObject({ from: "Ga Đà Nẵng", to: "Ga Hà Nội" });
+  });
+});
+
+describe("far origins reach Hà Giang through Hà Nội (2026-12-02)", () => {
+  const routes: RouteProvider = {
+    async route(pair) { return { fromDestinationId: pair.from.id, toDestinationId: pair.to.id, status: "VERIFIED", reason: null, durationSeconds: 1800, distanceMeters: 15_000, provider: "GOOGLE_MAPS" }; },
+    async coordinateRoute() { return { status: "VERIFIED", reason: null, durationSeconds: 6 * 3600, distanceMeters: 300_000, provider: "GOOGLE_MAPS" }; },
+  };
+  const service = () => createPlannerService({ repository: { candidates: async () => candidates, recheck: async () => true }, routes, now: () => referenceTime, id: () => "proposal-far" });
+  const far = (way: "COACH" | "FLIGHT_COACH" | "TRAIN_COACH") => ({ startDate: "2027-01-03", durationDays: 3, transport: "MOTORCYCLE" as const, companions: { type: "SOLO" as const, groupSize: 1 }, journey: { origin: DA_NANG, departureMinute: null, returnDepartureMinute: null, wayToHaGiang: way } });
+
+  it("takes a coach to Hà Nội, then the night coach to TP Hà Giang, never one 24-hour coach", async () => {
+    const leg = (await service().propose("owner", "far-coach-01", far("COACH"))).accessLeg!;
+    expect(leg.outbound.map(segment => segment.mode)).toEqual(["SHUTTLE", "SLEEPER_BUS", "SLEEPER_BUS"]);
+    expect(leg.outbound[1]).toMatchObject({ to: "Hà Nội" });
+    expect(leg.outbound[2]).toMatchObject({ from: hubOrigin("HA_NOI").label, departTime: "21:00" });
+    expect(leg.return.map(segment => segment.mode)).toEqual(["SLEEPER_BUS", "SLEEPER_BUS", "SHUTTLE"]);
+    expect(leg.return.at(-1)?.to).toBe(DA_NANG.label);
+    expect(leg.travelers).toBe(1);
+  });
+  it("goes to the airport or station first, then to Mỹ Đình for the night coach", async () => {
+    const flight = (await service().propose("owner", "far-flight-1", far("FLIGHT_COACH"))).accessLeg!;
+    expect(flight.outbound.map(segment => segment.mode)).toEqual(["SHUTTLE", "FLIGHT", "SHUTTLE", "SLEEPER_BUS"]);
+    expect(flight.outbound[1]).toMatchObject({ from: "Sân bay Đà Nẵng (DAD)", to: "Sân bay Hà Nội (HAN)", originAirport: "DAD" });
+    const train = (await service().propose("owner", "far-train-01", far("TRAIN_COACH"))).accessLeg!;
+    expect(train.outbound.map(segment => segment.mode)).toEqual(["SHUTTLE", "TRAIN", "SHUTTLE", "SLEEPER_BUS"]);
+    expect(train.outbound[0]).toMatchObject({ from: DA_NANG.label, to: "Ga Đà Nẵng" });
+  });
+  it("keeps the direct night coach for a traveler near Hà Nội", async () => {
+    const leg = (await service().propose("owner", "near-coach-1", { ...far("COACH"), journey: { ...far("COACH").journey, origin: HA_NOI } })).accessLeg!;
+    expect(leg.outbound.map(segment => segment.mode)).toEqual(["SLEEPER_BUS"]);
   });
 });

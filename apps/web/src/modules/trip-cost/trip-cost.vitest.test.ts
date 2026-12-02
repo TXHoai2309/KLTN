@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { haGiangCityHubOrigin } from "../trip-origin/trip-origin-contract";
 import { hubOrigin } from "../tripsage-chat/trip-hubs";
-import { compareBudget, tripCostRequestSchema, type TripCostRequest } from "./trip-cost-contract";
+import { compareBudget, parseBudgetVnd, tripCostRequestSchema, type TripCostRequest } from "./trip-cost-contract";
 import { estimateTripCost, type CostDeps } from "./trip-cost";
 
 const NOW = new Date("2026-12-02T06:00:00.000Z");
@@ -40,7 +40,6 @@ const plan = { days: [
 describe("estimateTripCost on an itinerary", () => {
   it("prices each day and item from its source, and sums only what is priced", async () => {
     const estimate = await estimateTripCost(request({ plan }), deps());
-    expect(estimate.mode).toBe("PLAN");
     expect(estimate.travelers).toBe(4);
     const fuel1 = estimate.items.find(item => item.id === "fuel-1")!;
     // 320 km × 2.5 L/100 km × 20.000đ × 2 motorbikes
@@ -111,23 +110,6 @@ describe("vehicle rental follows the way to Hà Giang", () => {
   });
 });
 
-describe("estimateTripCost on the form (no itinerary yet)", () => {
-  it("gives a low–high range without Google Hotels, and says what waits for the itinerary", async () => {
-    const hotelNightly = vi.fn();
-    const estimate = await estimateTripCost(request({ journey: { origin: HOME, departureMinute: null, returnDepartureMinute: null, wayToHaGiang: "OWN_VEHICLE" } }), deps({ hotelNightly }));
-    expect(hotelNightly).not.toHaveBeenCalled();
-    expect(estimate.mode).toBe("FORM");
-    expect(estimate.range!.lowVnd).toBeLessThan(estimate.range!.highVnd);
-    expect(estimate.items.find(item => item.id === "fuel-access")!.amountVnd).toBeGreaterThan(0);
-    expect(estimate.missing).toEqual(expect.arrayContaining([expect.stringContaining("Xăng đi lại trong Hà Giang"), expect.stringContaining("Vé tham quan")]));
-  });
-  it("estimates the coach to Hà Giang from the approved price table", async () => {
-    const estimate = await estimateTripCost(request({ journey: { origin: HOME, departureMinute: null, returnDepartureMinute: null, wayToHaGiang: "COACH" } }), deps());
-    expect(estimate.vehicle).toBe("RENT_HA_GIANG");
-    expect(estimate.items.some(item => item.id.startsWith("access-") && item.amountVnd === 4 * 325_000)).toBe(true);
-  });
-});
-
 describe("cheaper options and budget", () => {
   it("offers one step down in lodging and meals, with the saving and the trade-off", async () => {
     const estimate = await estimateTripCost(request({ plan, lodgingTier: "HOTEL", mealTier: "COMFORT" }), deps());
@@ -140,9 +122,25 @@ describe("cheaper options and budget", () => {
     expect((await estimateTripCost(request({ plan, lodgingTier: "DORM", mealTier: "BUDGET" }), deps())).savings).toEqual([]);
   });
   it("never concludes 'within budget' while items are missing", () => {
-    expect(compareBudget({ totalVnd: 1_000_000, range: null, missing: ["Vé"] }, 2_000_000)).toEqual({ status: "UNKNOWN", overByVnd: null });
-    expect(compareBudget({ totalVnd: 3_000_000, range: null, missing: ["Vé"] }, 2_000_000)).toEqual({ status: "OVER", overByVnd: 1_000_000 });
-    expect(compareBudget({ totalVnd: 1_000_000, range: null, missing: [] }, 2_000_000)).toEqual({ status: "WITHIN", overByVnd: 0 });
-    expect(compareBudget({ totalVnd: 1_000_000, range: null, missing: [] }, null)).toBeNull();
+    expect(compareBudget({ totalVnd: 1_000_000, missing: ["Vé"] }, 2_000_000)).toEqual({ status: "UNKNOWN", overByVnd: null });
+    expect(compareBudget({ totalVnd: 3_000_000, missing: ["Vé"] }, 2_000_000)).toEqual({ status: "OVER", overByVnd: 1_000_000 });
+    expect(compareBudget({ totalVnd: 1_000_000, missing: [] }, 2_000_000)).toEqual({ status: "WITHIN", overByVnd: 0 });
+    expect(compareBudget({ totalVnd: 1_000_000, missing: [] }, null)).toBeNull();
+  });
+});
+
+describe("parseBudgetVnd (form budget, whole group)", () => {
+  it("reads plain numbers with separators and millions", () => {
+    expect(parseBudgetVnd("")).toEqual({ ok: true, value: null });
+    expect(parseBudgetVnd("5.000.000")).toEqual({ ok: true, value: 5_000_000 });
+    expect(parseBudgetVnd("5 000 000đ")).toEqual({ ok: true, value: 5_000_000 });
+    expect(parseBudgetVnd("5tr")).toEqual({ ok: true, value: 5_000_000 });
+    expect(parseBudgetVnd("5,5 triệu")).toEqual({ ok: true, value: 5_500_000 });
+  });
+  it("rejects text, too little and too much, without guessing", () => {
+    expect(parseBudgetVnd("khoảng 5 triệu")).toMatchObject({ ok: false });
+    expect(parseBudgetVnd("-5000000")).toMatchObject({ ok: false });
+    expect(parseBudgetVnd("50000")).toMatchObject({ ok: false, message: expect.stringContaining("tối thiểu") });
+    expect(parseBudgetVnd("2000000000")).toMatchObject({ ok: false, message: expect.stringContaining("tối đa") });
   });
 });

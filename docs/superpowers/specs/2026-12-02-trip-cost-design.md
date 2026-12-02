@@ -46,3 +46,8 @@ Mọi khoản ghi `source`, `fetchedAt` (lúc lấy, hoặc ngày của bảng g
 
 ## Không làm
 Đổi phương tiện để tiết kiệm (cần xếp lại lịch); lưu chi phí vào DB; tra giá chặng tiếp cận cho chuyến đã lưu (không lưu nơi ở).
+
+## Cập nhật 2026-12-02 (sau khi chủ dự án xem giao diện)
+- Bỏ khung khoảng giá trên form (và chế độ "form" ở máy chủ). Form có ô **Ngân sách dự kiến (cả nhóm)**, không bắt buộc; nhận "5.000.000", "5tr", "5,5 triệu";
+  từ 100.000đ đến 1.000.000.000đ; sai thì chặn bấm tạo lịch và báo lỗi. Hợp lệ thì chuyển sang bảng chi phí của planner để so sánh.
+- Số người mặc định 1 khi chưa chọn người đồng hành (khớp thẻ chặng tiếp cận).

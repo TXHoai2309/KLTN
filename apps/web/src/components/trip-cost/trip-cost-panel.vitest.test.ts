@@ -4,10 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { TripCostEstimate } from "@/modules/trip-cost/trip-cost-contract";
 import { costPlanDays, requestTripCost } from "@/modules/trip-cost/trip-cost-client";
-import { TripCostRangeView, TripCostView } from "./trip-cost-panel";
+import { TripCostView } from "./trip-cost-panel";
 
 const estimate: TripCostEstimate = {
-  mode: "PLAN", travelers: 2, vehicle: "RENT_HA_GIANG", lodgingTier: "HOTEL", mealTier: "STANDARD", range: null, computedAt: "2026-12-02T07:30:00.000Z",
+  travelers: 2, vehicle: "RENT_HA_GIANG", lodgingTier: "HOTEL", mealTier: "STANDARD", computedAt: "2026-12-02T07:30:00.000Z",
   items: [
     { id: "fuel-1", day: 1, category: "transport", label: "Xăng Ngày 1", amountVnd: 120_000, basis: "120 km", source: "Petrolimex vùng 2", fetchedAt: "2026-11-26" },
     { id: "lodging-1", day: 1, category: "lodging", label: "Lưu trú đêm 1", amountVnd: null, basis: "Chưa tra được giá phòng", source: "Google Hotels qua SerpAPI", fetchedAt: null, referenceVnd: 750_000 },
@@ -42,12 +42,6 @@ describe("TripCostView", () => {
     expect(view(5_000_000)).toContain("Chưa kết luận");
     expect(view(100_000)).toContain("Vượt ngân sách");
   });
-  it("shows the form range", () => {
-    const html = renderToStaticMarkup(createElement(TripCostRangeView, { estimate: { ...estimate, mode: "FORM", range: { lowVnd: 2_000_000, highVnd: 5_500_000 } }, status: "ready" }));
-    expect(html).toContain("2.000.000");
-    expect(html).toContain("5.500.000");
-    expect(html).toContain("Lưu trú đêm 1 (Ngày 1)");
-  });
 });
 
 describe("cost client helpers", () => {
@@ -59,7 +53,7 @@ describe("cost client helpers", () => {
     expect(costPlanDays([{ dayIndex: 1, visits: [] }], null)[0]!.distanceKm).toBeNull();
   });
   it("returns a message instead of throwing when the server fails, and caches a success", async () => {
-    const request = { requirement: { startDate: "2030-01-01", durationDays: 2, transport: "CAR" as const } };
+    const request = { requirement: { startDate: "2030-01-01", durationDays: 2, transport: "CAR" as const }, plan: { days: [{ day: 1, distanceKm: 10, destinationIds: [] }] } };
     expect(await requestTripCost(request, undefined, vi.fn(async () => { throw new Error("offline"); }) as unknown as typeof fetch)).toMatchObject({ ok: false });
     const fetcher = vi.fn(async () => new Response(JSON.stringify({ success: true, data: estimate }), { status: 200 }));
     await requestTripCost(request, undefined, fetcher as unknown as typeof fetch);

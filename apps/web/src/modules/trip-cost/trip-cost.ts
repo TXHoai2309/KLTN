@@ -1,6 +1,5 @@
-import { haGiangCityHubOrigin, isHubTransferWay, type OriginSelection } from "../trip-origin/trip-origin-contract";
-import { estimatedAccessLeg, rentsInHaNoi } from "../trip-planner/planner-access";
-import { estimatedRoadKm } from "../trip-planner/planner-geography";
+import { isHubTransferWay } from "../trip-origin/trip-origin-contract";
+import { rentsInHaNoi } from "../trip-planner/planner-access";
 import type { TripRequirementInput } from "../trip-requirement/trip-requirement-contract";
 import { APPROVED_PRICE_REFERENCE_DATE, type AccessLegPart } from "../tripsage-chat/tripsage-access-leg";
 import {
@@ -14,7 +13,7 @@ import {
   type LodgingTier,
   type MealTier,
 } from "../tripsage-chat/tripsage-cost";
-import { hubAt, hubOrigin } from "../tripsage-chat/trip-hubs";
+import { hubAt } from "../tripsage-chat/trip-hubs";
 import type { CostItem, CostSaving, CostVehicle, ParsedTripCostRequest, TripCostEstimate } from "./trip-cost-contract";
 
 export type CostFuelPrice = { vndPerLiter: number; fuelName: string; asOf: string; source: string };
@@ -35,8 +34,6 @@ export type CostDeps = {
 const REFERENCE = `Bảng giá tham khảo KLTN (${PRICE_REFERENCE.updatedAt.split("-").reverse().join("/")})`;
 const TICKETS = "Giá vé do quản trị nhập (Destination)";
 const HOTELS = "Google Hotels qua SerpAPI";
-/** Same road-winding factor the planner benchmark is calibrated with (Hà Nội → Hà Giang ≈ 300 km). */
-const FORM_ROAD_WINDING = 1.5;
 const LOOKUP_TIMEOUT_MS = 6_000;
 
 const SAVING_TRADE_OFFS: Record<string, string> = {
@@ -95,13 +92,13 @@ function referenceLodging(tier: LodgingTier, travelers: number) {
   return { amount: units * rate.unitPrice, basis: `${units} ${rate.perRoom ? "phòng" : "người"} × ${formatVnd(rate.unitPrice)}`, units, rate };
 }
 
-function accessItems(leg: AccessLegPart | null, travelers: number, lastDay: number, perTrip: boolean): CostItem[] {
+function accessItems(leg: AccessLegPart | null, travelers: number, lastDay: number): CostItem[] {
   if (!leg) return [];
   const items = (direction: "out" | "back", segments: AccessLegPart["outbound"]) => segments.map((segment, index): CostItem => {
     const missing = segment.priceSource === "MISSING" || segment.priceVndPerPerson <= 0;
     return {
       id: `access-${direction}-${index}`,
-      day: perTrip ? null : direction === "out" ? 1 : lastDay,
+      day: direction === "out" ? 1 : lastDay,
       category: "transport",
       label: `${direction === "out" ? "Đi" : "Về"}: ${segment.from} → ${segment.to}`,
       amountVnd: missing ? null : segment.priceVndPerPerson * travelers,
@@ -174,37 +171,6 @@ export async function estimateTripCost(request: ParsedTripCostRequest, deps: Cos
   const computedAt = deps.now().toISOString();
   const fuelPromise = withTimeout(signal => deps.fuel(signal), timeout);
 
-  if (!request.plan) {
-    // Form: whole-trip items; lodging and meals from the reference table as a low–high range, no hotel lookups.
-    const fuel = await fuelPromise;
-    const driveFrom: OriginSelection | null = vehicle === "OWN" ? (requirement.journey?.origin?.confirmed ? requirement.journey.origin : null)
-      : vehicle === "RENT_HA_NOI" ? hubOrigin("HA_NOI") : null;
-    const lodging = referenceLodging(lodgingTier, travelers);
-    const items: CostItem[] = [];
-    if (nights > 0) items.push({ id: "lodging-trip", day: null, category: "lodging", label: lodging.rate.label, amountVnd: nights * lodging.amount, basis: `${nights} đêm × ${lodging.basis}`, source: REFERENCE, fetchedAt: referenceDate });
-    items.push(...sharedItems(vehicle, requirement, travelers, null, mealTier, days, nights, referenceDate));
-    if (driveFrom) {
-      const km = Math.round(estimatedRoadKm(driveFrom, haGiangCityHubOrigin(), FORM_ROAD_WINDING) * 2);
-      const item = fuelItem("fuel-access", null, `Xăng đi và về từ ${vehicle === "RENT_HA_NOI" ? "Hà Nội" : "nơi xuất phát"}`, km, requirement.transport, travelers, fuel);
-      items.push({ ...item, basis: `${item.basis} (km ước tính theo đường chim bay × ${FORM_ROAD_WINDING})` });
-    }
-    items.push(...accessItems(estimatedAccessLeg(requirement, travelers), travelers, days, true));
-    items.push({ id: "fuel-local", day: null, category: "transport", label: "Xăng đi lại trong Hà Giang", amountVnd: null, basis: "Tính khi có lịch trình", source: "—", fetchedAt: null });
-    items.push({ id: "tickets-trip", day: null, category: "activities", label: "Vé tham quan", amountVnd: null, basis: "Tính khi có lịch trình", source: "—", fetchedAt: null });
-    const priced = (lodgingChoice: LodgingTier, mealChoice: MealTier) => {
-      const changed = new Map<string, number>([
-        ["lodging-trip", nights * referenceLodging(lodgingChoice, travelers).amount],
-        ["food-trip", days * travelers * SERVER_COST_RATES.meal[mealChoice].perPersonPerDay],
-      ]);
-      return items.reduce((sum, item) => sum + (changed.get(item.id) ?? item.amountVnd ?? 0), 0);
-    };
-    return finish({
-      mode: "FORM", travelers, vehicle, lodgingTier, mealTier, items,
-      range: { lowVnd: priced("DORM", "BUDGET"), highVnd: priced("HOTEL", "COMFORT") },
-      savings: [], computedAt,
-    });
-  }
-
   const plan = request.plan;
   const ids = [...new Set(plan.days.flatMap(day => day.destinationIds))];
   const places = new Map((await deps.destinations(ids)).map(place => [place.id, place]));
@@ -258,6 +224,6 @@ export async function estimateTripCost(request: ParsedTripCostRequest, deps: Cos
       }
     }
   }
-  items.push(...accessItems(plan.accessLeg, travelers, days, false));
-  return finish({ mode: "PLAN", travelers, vehicle, lodgingTier, mealTier, items, range: null, savings: savingsFor(lodgingTier, mealTier, travelers, nights, days), computedAt });
+  items.push(...accessItems(plan.accessLeg, travelers, days));
+  return finish({ travelers, vehicle, lodgingTier, mealTier, items, savings: savingsFor(lodgingTier, mealTier, travelers, nights, days), computedAt });
 }

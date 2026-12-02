@@ -46,6 +46,10 @@ export type TripSentenceBuilderProps = {
   journey?: TripJourney | null;
   onJourneyChange?: (journey: TripJourney) => void;
 
+  /** 2026-12-02: optional budget for the whole group, as typed; checked on submit and compared with the planner cost. */
+  budget?: string;
+  onBudgetChange?: (budget: string) => void;
+
   onOpenPersonalization?: () => void;
   onOpenAIModal?: () => void;
   onSubmit: () => void;
@@ -80,6 +84,8 @@ export default function TripSentenceBuilder({
   onPaceChange,
   journey,
   onJourneyChange,
+  budget = "",
+  onBudgetChange,
   onSubmit,
   pending,
   errors = {},
@@ -324,12 +330,37 @@ export default function TripSentenceBuilder({
 
         <div className="trip-config-divider" />
 
+        {/* ── 6. Ngân sách dự kiến (không bắt buộc) ── */}
+        <div className="trip-config-item">
+          <div className="trip-config-row trip-config-budget" data-error={Boolean(errors.budget)}>
+            <div className="trip-config-row-text">
+              <label htmlFor="trip-budget-input" className="trip-config-row-label">NGÂN SÁCH DỰ KIẾN (CẢ NHÓM)</label>
+              <input
+                id="trip-budget-input"
+                className="trip-config-budget-input"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={40}
+                placeholder="Không bắt buộc, ví dụ 5.000.000 hoặc 5tr"
+                value={budget}
+                aria-invalid={Boolean(errors.budget)}
+                aria-describedby={errors.budget ? "trip-budget-error" : undefined}
+                onChange={(event) => onBudgetChange?.(event.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="trip-config-divider" />
+
         {/* Validation Errors */}
-        {(errors.durationDays || errors.transport || errors.startDate || feedback) && (
+        {(errors.durationDays || errors.transport || errors.startDate || errors.budget || feedback) && (
           <div className="trip-sentence-errors" role="alert">
             {errors.durationDays && <p className="trip-error-item">{errors.durationDays}</p>}
             {errors.transport && <p className="trip-error-item">{errors.transport}</p>}
             {errors.startDate && <p className="trip-error-item">{errors.startDate}</p>}
+            {errors.budget && <p id="trip-budget-error" className="trip-error-item">{errors.budget}</p>}
             {feedback && <p className="trip-error-item">{feedback}</p>}
           </div>
         )}

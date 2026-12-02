@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { buildTripAssistantRequest, planningRoute, retainTripAssistantRequest, type PlanningMode } from "@/modules/trip-requirement/trip-assistant-handoff";
 import { ArrowLeft } from "lucide-react";
@@ -56,8 +56,7 @@ import type {
 } from "@/modules/trip-requirement/trip-requirement-contract";
 
 import TripSentenceBuilder from "./trip-sentence-builder";
-import { TripCostRange } from "@/components/trip-cost/trip-cost-panel";
-import { tripRequirementInputSchema } from "@/modules/trip-requirement/trip-requirement-contract";
+import { parseBudgetVnd } from "@/modules/trip-cost/trip-cost-contract";
 import NaturalLanguageInput, {
   type NaturalLanguageInputStatus,
 } from "./natural-language-input";
@@ -112,12 +111,11 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
   const router = useRouter();
   const [fields, setFields] = useState<TripRequirementFormFields>(INITIAL_FIELDS);
   const [journey, setJourney] = useState<TripJourney | null>(null);
-  // Bước 3: a cost range for the answers so far, once they form a valid requirement (date, length, way, group size).
-  const costCandidate = JSON.stringify({ ...buildPayload(fields), ...(journey ? { journey } : {}) });
-  const costRequest = useMemo(() => {
-    const parsed = tripRequirementInputSchema.safeParse(JSON.parse(costCandidate));
-    return parsed.success ? { requirement: parsed.data } : null;
-  }, [costCandidate]);
+  // 2026-12-02: optional group budget, checked on submit and handed to the planner cost panel.
+  const [budget, setBudget] = useState("");
+  const parsedBudget = parseBudgetVnd(budget);
+  const budgetVnd = parsedBudget.ok ? parsedBudget.value : null;
+  const withBudgetError = (clientErrors: FieldErrors): FieldErrors => (parsedBudget.ok ? clientErrors : { ...clientErrors, budget: parsedBudget.message });
   const [errors, setErrors] = useState<FieldErrors>({});
   const [feedback, setFeedback] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -141,6 +139,7 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
     if (saved) {
       setFields(saved.fields);
       setJourney(saved.journey);
+      setBudget(saved.budget ?? "");
       // A saved planner only exists after "Tự xếp lịch" or the fallback, so it is restored even when the assistant is on.
       if (saved.planner) {
         setPlanner(saved.planner);
@@ -162,19 +161,20 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
       clearTripCreationDraft(userId);
       return;
     }
-    const dirty = hasTripRequirementChanges(fields, INITIAL_FIELDS) || journey !== null || planner !== null;
+    const dirty = hasTripRequirementChanges(fields, INITIAL_FIELDS) || journey !== null || planner !== null || budget !== "";
     if (dirty) {
-      writeTripCreationDraft(userId, { fields, journey, planner, activeTab });
+      writeTripCreationDraft(userId, { fields, journey, planner, activeTab, budget });
     } else {
       clearTripCreationDraft(userId);
     }
-  }, [draftHydrated, userId, fields, journey, planner, activeTab, saveState]);
+  }, [draftHydrated, userId, fields, journey, planner, activeTab, saveState, budget]);
 
   function handleResetDraft() {
     if (saveLock.current) return;
     clearTripCreationDraft(userId);
     setFields(INITIAL_FIELDS);
     setJourney(null);
+    setBudget("");
     setReview(null);
     setPlanner(null);
     setErrors({});
@@ -337,7 +337,7 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
 
   function handleInitiateSubmit() {
     if (saveLock.current) return;
-    const clientErrors = validateRequiredFields(fields, new Date());
+    const clientErrors = withBudgetError(validateRequiredFields(fields, new Date()));
     if (Object.keys(clientErrors).length > 0) {
       setErrors(clientErrors);
       setFeedback(null);
@@ -353,10 +353,10 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
     if (saveLock.current) return;
     // Kept in a ref so a confirmation made later in the review dialog follows the same choice.
     planningModeRef.current = mode;
-    const clientErrors = validateRequiredFields(fields, new Date());
+    const clientErrors = withBudgetError(validateRequiredFields(fields, new Date()));
     if (Object.keys(clientErrors).length > 0) {
       setErrors(clientErrors);
-      setConfirmError(clientErrors.startDate ?? "Vui lòng kiểm tra lại thông tin chuyến đi.");
+      setConfirmError(clientErrors.startDate ?? clientErrors.budget ?? "Vui lòng kiểm tra lại thông tin chuyến đi.");
       return;
     }
     if (!claimSubmission(submissionLock)) return;
@@ -547,13 +547,17 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
             onPaceChange={(p) => updateField("pace", p)}
             journey={journey}
             onJourneyChange={setJourney}
+            budget={budget}
+            onBudgetChange={(value) => {
+              setBudget(value);
+              if (errors.budget) setErrors(({ budget: _cleared, ...rest }) => rest);
+            }}
             onOpenAIModal={() => setAiModalOpen(true)}
             onSubmit={handleInitiateSubmit}
             pending={pending}
             errors={errors}
             feedback={feedback}
           />
-          <TripCostRange request={costRequest} />
 
           <TripConfirmationDialog
             isOpen={confirmDialogOpen}
@@ -644,6 +648,7 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
             <TripPlannerFlow
               embedded
               confirmed={planner}
+              budgetVnd={budgetVnd}
               onSaveStateChange={handleSaveStateChange}
               onUpdateStartDate={(newDate) => {
                 setFields((prev) => ({ ...prev, startDate: newDate }));

@@ -95,7 +95,7 @@ export function TripCostView(props: TripCostViewProps) {
             {MEAL_TIERS.map(tier => <option key={tier} value={tier}>{SERVER_COST_RATES.meal[tier].label}</option>)}
           </select>
         </label>
-        <label>Ngân sách (đ, không bắt buộc)
+        <label>Ngân sách cả nhóm (đ, không bắt buộc)
           <input type="number" min={0} step={100000} value={props.budgetVnd ?? ""} onChange={event => props.onBudget(event.target.value === "" ? null : Math.max(0, Number(event.target.value)))} />
         </label>
       </div>
@@ -148,12 +148,13 @@ export function TripCostView(props: TripCostViewProps) {
 }
 
 /** Planner and saved-trip editor: the request without the tier/travelers/budget choices, which live here. */
-export function TripCostPanel({ base, debounceMs = 400 }: { base: Omit<TripCostRequest, "lodgingTier" | "mealTier"> | null; debounceMs?: number }) {
+export function TripCostPanel({ base, debounceMs = 400, initialBudgetVnd = null }: { base: Omit<TripCostRequest, "lodgingTier" | "mealTier"> | null; debounceMs?: number; initialBudgetVnd?: number | null }) {
   const [lodgingTier, setLodgingTier] = useState<LodgingTier>("HOMESTAY");
   const [mealTier, setMealTier] = useState<MealTier>("STANDARD");
   const [travelers, setTravelers] = useState<number | null>(null);
-  const [budgetVnd, setBudgetVnd] = useState<number | null>(null);
-  const groupSize = travelers ?? base?.requirement.companions?.groupSize ?? 2;
+  const [budgetVnd, setBudgetVnd] = useState<number | null>(initialBudgetVnd);
+  // Same default as the access leg and the cost module: one traveler until companions are chosen.
+  const groupSize = travelers ?? base?.requirement.companions?.groupSize ?? 1;
   const request = base ? { ...base, requirement: { ...base.requirement, companions: companionsFor(groupSize) }, lodgingTier, mealTier } : null;
   const state = useTripCost(request, debounceMs);
   return (
@@ -164,26 +165,4 @@ export function TripCostPanel({ base, debounceMs = 400 }: { base: Omit<TripCostR
       onApply={apply => { if (apply.lodgingTier) setLodgingTier(apply.lodgingTier); if (apply.mealTier) setMealTier(apply.mealTier); }}
     />
   );
-}
-
-export function TripCostRangeView({ estimate, status, message }: { estimate: TripCostEstimate | null; status: Status; message?: string | null }) {
-  if (!estimate?.range) return status === "error" && message ? <p className="trip-cost-range" role="status">{message}</p> : null;
-  return (
-    <div className="trip-cost-range" role="status" aria-busy={status === "loading"}>
-      <p>
-        <strong>Chi phí dự kiến:</strong> khoảng {vnd(estimate.range.lowVnd)} – {vnd(estimate.range.highVnd)} cho {estimate.travelers} người
-        <span className="trip-cost-badge">ước tính</span>{status === "loading" ? " · đang tính lại…" : ""}
-      </p>
-      <p className="trip-cost-item-basis">
-        Thấp: ở tập thể, ăn tiết kiệm; cao: khách sạn, ăn thoải mái. Theo bảng giá tham khảo và giá xăng Petrolimex.
-        {estimate.missing.length > 0 ? ` Chưa gồm: ${estimate.missing.join("; ")}.` : ""}
-      </p>
-    </div>
-  );
-}
-
-/** `/trips/new`: the range for the form's current answers, refreshed 600 ms after the last change. */
-export function TripCostRange({ request }: { request: TripCostRequest | null }) {
-  const state = useTripCost(request, 600);
-  return request ? <TripCostRangeView estimate={state.estimate} status={state.status} message={state.message} /> : null;
 }

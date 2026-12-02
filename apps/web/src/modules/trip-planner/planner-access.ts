@@ -1,5 +1,5 @@
 import { driveWithRest } from "../trip-origin/rest-policy";
-import { buildCoachReturnAndAccessLeg, computeCoachHubDepartMinute, estimateTrainToHaNoi, routeCoachRoadFromOrigin } from "../trip-origin/system-scheduled-journey";
+import { buildCoachReturnAndAccessLeg, computeCoachHubDepartMinute, routeCoachRoadFromOrigin } from "../trip-origin/system-scheduled-journey";
 import {
   haGiangCityHubOrigin,
   haNoiDefaultOrigin,
@@ -9,9 +9,10 @@ import {
   type WayToHaGiang,
 } from "../trip-origin/trip-origin-contract";
 import type { TripRequirementInput } from "../trip-requirement/trip-requirement-contract";
-import { buildAccessLeg, type AccessLegInput, type AccessLegPart } from "../tripsage-chat/tripsage-access-leg";
+import type { AccessLegPart } from "../tripsage-chat/tripsage-access-leg";
 import { hubOrigin } from "../tripsage-chat/trip-hubs";
-import { distanceToHaNoiKm, findEligibleDepartureAirport } from "../tripsage-chat/vietnam-airports";
+import { isFarOriginFromHaNoi } from "../tripsage-chat/vietnam-airports";
+import { onwardCoachOf, viaHaNoiAccessLeg } from "./planner-far-access";
 import type { PlannerResult } from "./planner-contract";
 import { PLANNING_WINDOW } from "./planner-engine";
 import { estimateSeconds } from "./planner-geography";
@@ -72,56 +73,37 @@ export async function planningRequirement(requirement: TripRequirementInput, pro
 
 /** The estimated coach (and flight/train to Hà Nội) around a hub-based plan; null for own vehicle or without an origin. */
 export async function accessLegFor(result: Pick<PlannerResult, "requirement" | "journeyPlan">, planning: PlanningJourney, provider: RouteProvider, timeoutMs?: number): Promise<AccessLegPart | null> {
-  if (planning.rentInHaNoi && planning.homeOrigin) return rentalAccessLeg(planning.homeOrigin, planning.way === "FLIGHT_COACH" ? "FLIGHT" : "TRAIN", result.requirement.companions?.groupSize ?? 1);
-  if (!planning.homeOrigin || !planning.way || !isHubTransferWay(planning.way) || !result.requirement.startDate) return null;
-  const multiModal = planning.way === "FLIGHT_COACH" || planning.way === "TRAIN_COACH";
-  const road = await routeCoachRoadFromOrigin({ origin: multiModal ? haNoiDefaultOrigin() : planning.homeOrigin, provider, ...(timeoutMs ? { timeoutMs } : {}) });
+  const home = planning.homeOrigin, way = planning.way;
+  if (!home || !way || !isHubTransferWay(way) || !result.requirement.startDate) return null;
+  const viaHaNoi = Boolean(planning.rentInHaNoi) || way !== "COACH" || isFarOriginFromHaNoi(home);
+  const road = planning.rentInHaNoi ? null : await routeCoachRoadFromOrigin({ origin: viaHaNoi ? haNoiDefaultOrigin() : home, provider, ...(timeoutMs ? { timeoutMs } : {}) });
   const returnLeg = result.journeyPlan?.legs.find(leg => leg.kind === "RETURN");
-  const { accessLeg } = buildCoachReturnAndAccessLeg({
-    homeOrigin: planning.homeOrigin,
-    startDate: result.requirement.startDate,
-    sightseeingDays: result.requirement.durationDays,
-    arrivalAtHubMinute: returnLeg?.route.status === "VERIFIED" ? returnLeg.endMinute : null,
-    wayToHaGiang: planning.way,
-    ...(multiModal
-      // No flight lookup in the deterministic form: the builder uses its estimated flight duration.
-      ? { haNoiToHgRoad: road }
-      : { roadDistanceKm: road.distanceKm, roadDurationMinutes: road.durationMinutes }),
+  return accessLegOf({
+    home, way, rentInHaNoi: Boolean(planning.rentInHaNoi), startDate: result.requirement.startDate, days: result.requirement.durationDays,
+    travelers: result.requirement.companions?.groupSize ?? 1,
+    arrivalAtHubMinute: returnLeg?.route.status === "VERIFIED" ? returnLeg.endMinute : null, road,
   });
-  return accessLeg;
 }
 
 /**
- * Đợt B: the flight or train between home and Hà Nội around a drive on a vehicle rented in Hà Nội. Estimated duration;
- * the price comes from the approved table or is "chưa có giá" (`buildAccessLeg`), never invented. The traveler should
- * reach Hà Nội the evening before the 06:00 drive, so no clock is suggested here.
+ * One builder for the planner and the form estimate. A traveler near Hà Nội takes the night coach from home; a far one
+ * (or any flight/train way) goes through Hà Nội (`viaHaNoiAccessLeg`), and a vehicle rented in Hà Nội ends the leg there.
  */
-function rentalAccessLeg(home: OriginSelection, mode: "FLIGHT" | "TRAIN", travelers: number): AccessLegPart {
-  let there: AccessLegInput["outbound"][number], back: AccessLegInput["outbound"][number];
-  if (mode === "TRAIN") {
-    const train = estimateTrainToHaNoi(home);
-    there = { mode, from: home.label, to: "Ga Hà Nội", durationMinutes: train.durationMinutes, priceVndPerPerson: 0, distanceKm: train.distanceKm };
-    back = { ...there, from: "Ga Hà Nội", to: home.label };
-  } else {
-    const geo = findEligibleDepartureAirport(home);
-    const code = (geo.eligible ? geo.airport : geo.nearestAirport).code;
-    // Same estimated flight duration as the flight + coach way (no live flight lookup in the deterministic form).
-    const durationMinutes = Math.max(70, Math.min(150, Math.round((distanceToHaNoiKm(home) / 700) * 60 + 35)));
-    there = { mode, from: `${home.label} (${code})`, to: "Sân bay Nội Bài (HAN)", durationMinutes, priceVndPerPerson: 0, originAirport: code, destinationAirport: "HAN" };
-    back = { ...there, from: there.to, to: there.from, originAirport: "HAN", destinationAirport: code };
-  }
-  return buildAccessLeg({ hubId: "HA_NOI", outbound: [there], return: [back] }, home.label, travelers);
-}
-
-/**
- * Bước 3 (form cost range): the estimated access leg straight from the form, without any routing call; null for a drive
- * from home or without an origin/date. Same builders as the planner, so the form and the plan agree.
- */
-export function estimatedAccessLeg(requirement: TripRequirementInput, travelers: number): AccessLegPart | null {
-  const journey = requirement.journey;
-  const home = journey?.origin?.confirmed ? journey.origin : null;
-  const way = journey?.wayToHaGiang;
-  if (!home || !way || !isHubTransferWay(way) || !requirement.startDate) return null;
-  if (rentsInHaNoi(journey)) return rentalAccessLeg(home, way === "FLIGHT_COACH" ? "FLIGHT" : "TRAIN", travelers);
-  return buildCoachReturnAndAccessLeg({ homeOrigin: home, startDate: requirement.startDate, sightseeingDays: requirement.durationDays, arrivalAtHubMinute: null, wayToHaGiang: way, travelers }).accessLeg;
+function accessLegOf(input: {
+  home: OriginSelection; way: Exclude<WayToHaGiang, "OWN_VEHICLE">; rentInHaNoi: boolean; startDate: string; days: number; travelers: number;
+  arrivalAtHubMinute: number | null; road: { distanceKm: number | null; durationMinutes: number } | null;
+}): AccessLegPart {
+  const mode = input.way === "FLIGHT_COACH" ? "FLIGHT" : input.way === "TRAIN_COACH" ? "TRAIN" : "SLEEPER_BUS";
+  if (input.rentInHaNoi && mode !== "SLEEPER_BUS") return viaHaNoiAccessLeg({ home: input.home, mode, travelers: input.travelers, onward: null });
+  const viaHaNoi = mode !== "SLEEPER_BUS" || isFarOriginFromHaNoi(input.home);
+  const { accessLeg } = buildCoachReturnAndAccessLeg({
+    homeOrigin: input.home, startDate: input.startDate, sightseeingDays: input.days, arrivalAtHubMinute: input.arrivalAtHubMinute, travelers: input.travelers,
+    // Through Hà Nội the builder only supplies the night coach Hà Nội ⇄ TP Hà Giang and its return clock.
+    wayToHaGiang: viaHaNoi ? "TRAIN_COACH" : "COACH",
+    ...(viaHaNoi
+      ? (input.road ? { haNoiToHgRoad: input.road } : {})
+      : (input.road ? { roadDistanceKm: input.road.distanceKm, roadDurationMinutes: input.road.durationMinutes } : {})),
+  });
+  if (!viaHaNoi) return accessLeg;
+  return viaHaNoiAccessLeg({ home: input.home, mode, travelers: input.travelers, onward: onwardCoachOf(accessLeg), lateReturnAdvisory: accessLeg.lateReturnAdvisory ?? null });
 }

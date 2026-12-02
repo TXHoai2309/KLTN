@@ -42,6 +42,7 @@ export function TripConfirmationSection({
   onBack,
   onRegenerate,
   disabled = false,
+  budgetVnd = null,
 }: {
   result: PlannerResult;
   onSaved: (tripId: string) => void;
@@ -51,6 +52,7 @@ export function TripConfirmationSection({
   onBack?: () => void;
   onRegenerate?: () => void;
   disabled?: boolean;
+  budgetVnd?: number | null;
 }) {
   const plan = useMemo(() => {
     const checked = toSaveProposal(result);
@@ -227,7 +229,7 @@ export function TripConfirmationSection({
             </label>
           </div>
         )}
-        <TripCostPanel base={costBase} />
+        <TripCostPanel base={costBase} initialBudgetVnd={budgetVnd} />
       </div>
     )}
     <footer className="planner-sticky-bar" aria-label="Thao tác lưu và điều chỉnh lịch trình">
