@@ -29,11 +29,14 @@ export type ValidationFinding = {
   fromVisitId?: string;
   toVisitId?: string;
   visitIds?: [string, string];
+  /** Day-level findings (e.g. daily driving hours) name their day so the editor can show them under it. */
+  dayIndex?: number;
 };
 export type ValidationAdvisory = {
   reasonCode: string;
   message: string;
   affectedVisitId?: string;
+  dayIndex?: number;
 };
 export type TripValidation = {
   timeReference: string;
@@ -61,12 +64,14 @@ export const validationFindingSchema = z.object({
   fromVisitId: z.string().optional(),
   toVisitId: z.string().optional(),
   visitIds: z.tuple([z.string(), z.string()]).optional(),
+  dayIndex: z.number().int().min(1).optional(),
 }).strict() satisfies z.ZodType<ValidationFinding>;
 
 export const validationAdvisorySchema = z.object({
   reasonCode: z.string(),
   message: z.string(),
   affectedVisitId: z.string().optional(),
+  dayIndex: z.number().int().min(1).optional(),
 }).strict() satisfies z.ZodType<ValidationAdvisory>;
 
 const validationGroupResultSchema = z.object({

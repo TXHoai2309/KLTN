@@ -9,12 +9,15 @@ import { isTripSaveNavigationLocked, type SaveState } from "@/modules/trip-save/
 import { uncheckedItemLabel, type UncheckedItem } from "@/modules/trip-save/unchecked-checks";
 import type { TripValidation } from "@/modules/trip-validation/trip-validation";
 import { TripValidationPanel } from "@/modules/trip-validation/trip-validation-panel";
+import type { TripProposal } from "@/modules/trip-validation/trip-proposal-contract";
+import type { DraftPreviewLeg } from "@/modules/trip-save/trip-save-contract";
+import { PlannerDraftEditor } from "./planner-draft-editor";
 import { vietnamDateOf } from "@/modules/trip-requirement/trip-requirement-readiness";
 import { formatVietnameseDate } from "@/lib/date-only";
 
 type PreviewState =
   | { signature: string; kind: "loading" }
-  | { signature: string; kind: "ready"; validation: TripValidation }
+  | { signature: string; kind: "ready"; validation: TripValidation; legs: DraftPreviewLeg[] }
   | { signature: string; kind: "error"; message: string };
 
 const NO_UNCHECKED: UncheckedItem[] = [];
@@ -52,8 +55,17 @@ export function TripConfirmationSection({
     if (checked) return { proposal: checked, unchecked: NO_UNCHECKED };
     return toUncheckedSavePlan(result);
   }, [result]);
-  const proposal = plan?.proposal ?? null;
-  const unchecked = plan?.unchecked ?? NO_UNCHECKED;
+  // The traveler's edited copy, when they changed something; Save and the Validator then use it instead of the planner's.
+  const [draft, setDraft] = useState<TripProposal | null>(null);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => { setDraft(null); setEditing(false); }, [result]);
+  const proposal = draft ?? plan?.proposal ?? null;
+  const unchecked = useMemo(() => {
+    const items = plan?.unchecked ?? NO_UNCHECKED;
+    if (!draft || !items.length) return items;
+    const kept = new Set(draft.days.flatMap(day => day.visits.map(visit => visit.destinationId)));
+    return items.filter(item => kept.has(item.placeId));
+  }, [plan, draft]);
   const signature = JSON.stringify(proposal);
   const [acknowledged, setAcknowledged] = useState(false);
   // A new key whenever the proposal or the confirmed list changes; a retry of the same attempt reuses it.
@@ -73,16 +85,19 @@ export function TripConfirmationSection({
     const controller = new AbortController();
     setPreview({ signature, kind: "loading" });
     setAcknowledged(false);
-    void requestTripValidation(proposal, controller.signal).then((response) => {
-      if (controller.signal.aborted) return;
-      setPreview(
-        response.ok
-          ? { signature, kind: "ready", validation: response.validation }
-          : { signature, kind: "error", message: response.message },
-      );
-    });
-    return () => controller.abort();
-  }, [proposal, signature, attempt]);
+    // Debounce while the traveler is typing in the editor; the planner's own proposal is checked at once.
+    const timer = setTimeout(() => {
+      void requestTripValidation(proposal, controller.signal).then((response) => {
+        if (controller.signal.aborted) return;
+        setPreview(
+          response.ok
+            ? { signature, kind: "ready", validation: response.validation, legs: response.legs }
+            : { signature, kind: "error", message: response.message },
+        );
+      });
+    }, draft ? 400 : 0);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [proposal, signature, attempt, draft]);
 
   // Click outside to close date popover
   useEffect(() => {
@@ -154,6 +169,29 @@ export function TripConfirmationSection({
 
   return (
     <>
+    {plan?.proposal && (
+      <div className="planner-validation-block">
+        {editing ? (
+          <>
+            {draft && <p className="planner-draft-note" role="note">Lịch phía trên là phương án gốc. Bản bạn đang sửa ở đây là bản sẽ được kiểm tra và lưu.</p>}
+            <PlannerDraftEditor
+              key={JSON.stringify(plan.proposal)}
+              base={plan.proposal}
+              validation={isValidationReady ? preview.validation : null}
+              legs={isValidationReady ? preview.legs : []}
+              checking={!isValidationReady}
+              placeNames={placeNames}
+              onChange={setDraft}
+              disabled={disabled || isLocked}
+            />
+          </>
+        ) : (
+          <button type="button" className="planner-btn-secondary planner-draft-open" onClick={() => setEditing(true)} disabled={disabled || isLocked}>
+            Chỉnh sửa lịch trước khi lưu
+          </button>
+        )}
+      </div>
+    )}
     {isValidationReady && (
       <div className="planner-validation-block">
         <TripValidationPanel validation={preview.validation} hideAction placeNames={placeNames} />

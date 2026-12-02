@@ -39,6 +39,11 @@ describe("drivingLimitChecks", () => {
     const result = drivingLimitChecks("MOTORCYCLE", [leg(1, 420, verified(60)), leg(1, null, missing)]);
     expect(result.findings).toEqual([expect.objectContaining({ reasonCode: "DRIVING_HOURS_UNKNOWN", status: "INSUFFICIENT_DATA" })]);
   });
+  it("names the day of a day-level finding so it can be shown under that day", () => {
+    const result = drivingLimitChecks("MOTORCYCLE", [leg(2, 420, verified(540)), leg(3, 420, verified(420))]);
+    expect(result.findings[0]).toMatchObject({ reasonCode: "DAILY_DRIVING_LIMIT", dayIndex: 2 });
+    expect(result.advisories[0]).toMatchObject({ reasonCode: "DAILY_DRIVING_LONG", dayIndex: 3 });
+  });
   it("counts each day separately", () => {
     const result = drivingLimitChecks("MOTORCYCLE", [leg(1, 420, verified(300)), leg(2, 420, verified(300))]);
     expect(result.findings).toEqual([]);

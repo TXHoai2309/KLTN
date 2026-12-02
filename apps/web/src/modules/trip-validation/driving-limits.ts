@@ -34,13 +34,13 @@ export function drivingLimitChecks(transport: TripRequirementInput["transport"],
     const known = dayLegs.reduce((sum, leg) => sum + (leg.route.durationSeconds ?? 0), 0);
     const unknown = dayLegs.some(leg => leg.route.durationSeconds === null);
     if (known > limit.block * 3600) {
-      findings.push({ group: "travelTime", status: "VIOLATION", reasonCode: "DAILY_DRIVING_LIMIT",
+      findings.push({ group: "travelTime", status: "VIOLATION", reasonCode: "DAILY_DRIVING_LIMIT", dayIndex: day,
         message: `Ngày ${day} lái ${vehicle} khoảng ${hoursText(known)}, vượt giới hạn ${limit.block} giờ mỗi ngày. Hãy thêm ngày, bớt điểm hoặc chuyển điểm sang ngày khác.` });
     } else if (unknown) {
-      findings.push({ group: "travelTime", status: "INSUFFICIENT_DATA", reasonCode: "DRIVING_HOURS_UNKNOWN",
+      findings.push({ group: "travelTime", status: "INSUFFICIENT_DATA", reasonCode: "DRIVING_HOURS_UNKNOWN", dayIndex: day,
         message: `Ngày ${day} có chặng chưa có thời gian di chuyển nên chưa kiểm tra được tổng giờ lái.` });
     } else if (known > limit.advise * 3600) {
-      advisories.push({ reasonCode: "DAILY_DRIVING_LONG",
+      advisories.push({ reasonCode: "DAILY_DRIVING_LONG", dayIndex: day,
         message: `Ngày ${day} lái ${vehicle} khoảng ${hoursText(known)}, quá mức nên đi là ${limit.advise} giờ. Cân nhắc bớt điểm hoặc thêm ngày.` });
     }
 
@@ -49,8 +49,8 @@ export function drivingLimitChecks(transport: TripRequirementInput["transport"],
       const end = leg.startMinute + leg.route.durationSeconds / 60;
       if (leg.startMinute >= NIGHT_END_MINUTE && end <= NIGHT_START_MINUTE) continue;
       const message = `Ngày ${day}: chặng ${clock(leg.startMinute)}–${clock(end)} có lái ${vehicle} trong khung 22:00–05:00. Hãy khởi hành sau 05:00 hoặc kết thúc trước 22:00.`;
-      if (limit.nightBlocks) findings.push({ group: "travelTime", status: "VIOLATION", reasonCode: "NIGHT_DRIVING", message, ...endpoints(leg) });
-      else advisories.push({ reasonCode: "NIGHT_DRIVING", message, ...(leg.to.kind === "ATTRACTION" ? { affectedVisitId: leg.to.destinationId } : {}) });
+      if (limit.nightBlocks) findings.push({ group: "travelTime", status: "VIOLATION", reasonCode: "NIGHT_DRIVING", message, dayIndex: day, ...endpoints(leg) });
+      else advisories.push({ reasonCode: "NIGHT_DRIVING", message, dayIndex: day, ...(leg.to.kind === "ATTRACTION" ? { affectedVisitId: leg.to.destinationId } : {}) });
     }
   }
   return { findings, advisories };

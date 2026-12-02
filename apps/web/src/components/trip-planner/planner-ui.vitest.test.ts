@@ -15,7 +15,7 @@ let ready: PlannerResult;
 const noop = () => {};
 beforeAll(async () => {
   const bundle = await build({ entryPoints: [fileURLToPath(new URL("./trip-planner-screen.tsx", import.meta.url))], bundle: true, write: false,
-    format: "cjs", platform: "node", jsx: "automatic", external: ["react", "react/*"], loader: { ".css": "empty" }, logLevel: "silent" });
+    format: "cjs", platform: "node", jsx: "automatic", external: ["react", "react/*"], loader: { ".css": "empty", ".module.css": "empty" }, logLevel: "silent" });
   const module = { exports: {} };
   new Function("require", "module", "exports", bundle.outputFiles[0]!.text)(createRequire(import.meta.url), module, module.exports);
   components = module.exports;

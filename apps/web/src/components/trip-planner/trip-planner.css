@@ -2074,3 +2074,45 @@
   margin: 0;
   padding-left: 20px;
 }
+
+/* Manual editing before Save. */
+.planner-draft-open { justify-self: start; }
+.planner-draft-note { margin: 0; font-size: 0.875rem; color: var(--muted-foreground); }
+.planner-draft { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+.planner-draft-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.planner-draft-head h2 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+.planner-draft-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.planner-draft-tools button, .planner-draft-actions button, .planner-draft-add {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border: 1px solid var(--border);
+  border-radius: 8px; background: transparent; font-size: 0.8125rem; cursor: pointer;
+}
+.planner-draft-tools button:disabled, .planner-draft-actions button:disabled, .planner-draft-add:disabled { opacity: 0.5; cursor: not-allowed; }
+.planner-draft-summary, .planner-draft-error { margin: 0; font-size: 0.875rem; }
+.planner-draft-error { color: var(--destructive); }
+.planner-draft-fix { display: grid; gap: 6px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px; font-size: 0.875rem; }
+.planner-draft-fix ul, .planner-draft-day ol, .planner-draft-issues { margin: 0; padding-left: 18px; }
+.planner-draft-day { display: grid; gap: 8px; }
+.planner-draft-day h3 { margin: 0; font-size: 0.95rem; font-weight: 600; }
+.planner-draft-day ol { display: grid; gap: 8px; list-style: decimal; }
+.planner-draft-visit { padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; }
+.planner-draft-visit.has-error { border-color: var(--destructive); }
+.planner-draft-leg { margin: 0 0 4px; font-size: 0.8125rem; color: var(--muted-foreground); }
+.planner-draft-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 0.875rem; }
+.planner-draft-row label, .planner-draft-clock { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8125rem; }
+.planner-draft-row input, .planner-draft-clock input, .planner-draft-actions select {
+  padding: 2px 6px; border: 1px solid var(--border); border-radius: 6px; background: transparent; font-size: 0.8125rem;
+}
+.planner-draft-row input[type="number"] { width: 72px; }
+.planner-draft-actions { display: inline-flex; gap: 4px; margin-left: auto; }
+.planner-draft-issues { margin-top: 6px; font-size: 0.8125rem; }
+.planner-draft-issues .is-violation { color: var(--destructive); }
+.planner-draft-hint { color: var(--foreground); }
+.planner-draft-add { justify-self: start; }
+.planner-validation-block, .planner-draft, .planner-draft-day, .planner-draft-visit { box-sizing: border-box; min-width: 0; max-width: 100%; }
+.planner-validation-block { width: 100%; }
+.planner-draft { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .planner-validation-block { padding: 0 12px 120px; }
+  .planner-draft { padding: 12px; }
+  .planner-draft-actions { margin-left: 0; }
+}
