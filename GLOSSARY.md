@@ -409,6 +409,40 @@ _Avoid_: Fake destination stop, hotel or lodging booking.
 Một vé máy bay, chỗ ở, quán ăn hoặc bảng chi phí mà người dùng ghim từ trợ lý sang chuyến đi đã lưu. Là ảnh chụp có ngày của dữ liệu tham khảo, không phải đặt chỗ và không phải lượt tham quan. Bạn đồng hành chỉ thấy chỗ ở, quán ăn và phần lưu trú, ăn uống của chi phí.
 _Avoid_: Booking, scheduled visit, saved trip.
 
+## In-trip safety, notifications, and live group support
+
+**User notification (thông báo người dùng)**:
+Một thông báo trong ứng dụng hiển thị tại trung tâm thông báo của tài khoản về các sự kiện quan trọng liên quan đến chuyến đi, nhóm đồng hành hoặc cảnh báo tuyến đường (không bao gồm từng tin nhắn trò chuyện thông thường).
+_Avoid_: Group chat message, email alert, push notification.
+
+**Road safety alert (cảnh báo tuyến đường)**:
+Một thông báo cộng đồng gắn với một tọa độ hoặc điểm đến cụ thể tại Hà Giang về tình trạng đường đi hay điểm tham quan (sạt lở, sương mù dày, sửa đường, đóng cửa đột xuất, mưa lớn hoặc mục khác). Cảnh báo hoạt động cho tới khi được đánh dấu đã giải quyết, chỉ mang tính lưu ý và không thay đổi kết quả kiểm tra tính hợp lệ của lịch trình.
+_Avoid_: Validation violation, weather forecast, merged GPS cluster.
+
+**Alert resolution (đánh dấu đã giải quyết)**:
+Hành động xác nhận một cảnh báo tuyến đường không còn hiệu lực. Tác giả đánh dấu sẽ đóng cảnh báo ngay; cộng đồng cần đủ ngưỡng nhiều người khác nhau cùng xác nhận để đóng.
+_Avoid_: Auto-expiry, admin pre-approval, deletion.
+
+**Group live location (vị trí trực tiếp nhóm)**:
+Vị trí hiện tại duy nhất mà chủ chuyến hoặc thành viên đang hoạt động chủ động chia sẻ cho nhóm đồng hành trong một thời hạn đã chọn (1 giờ, hết hôm nay hoặc đến hết chuyến đi). Vị trí này không lưu lịch sử di chuyển và tự chấm dứt khi hết hạn, tự tắt, rời nhóm hoặc chuyến đi kết thúc.
+_Avoid_: Background GPS tracking, location history, trip origin.
+
+**Straggler alert (cảnh báo tụt đoàn)**:
+Cảnh báo cho nhóm đồng hành khi khoảng cách giữa các thành viên đang chia sẻ vị trí còn mới vượt quá ngưỡng an toàn của đoàn.
+_Avoid_: Route deviation, offline member error.
+
+**Rally point (điểm hẹn tập kết)**:
+Một mốc tọa độ tập kết tạm thời do chủ chuyến hoặc thành viên đang hoạt động ghim cho cả nhóm trong lúc di chuyển, kèm ghi chú hoặc giờ hẹn. Mỗi nhóm chỉ có tối đa một điểm hẹn đang mở tại một thời điểm và nó không phải lượt tham quan trong lịch trình đã lưu.
+_Avoid_: Scheduled visit, trip hub, saved destination.
+
+**SOS beacon (tín hiệu cần hỗ trợ)**:
+Tín hiệu khẩn cấp gắn tọa độ do một thành viên trong nhóm đồng hành phát ra khi gặp sự cố trên đường để báo động ưu tiên cao cho cả nhóm và hỗ trợ dẫn đường cứu hộ.
+_Avoid_: Road safety alert, general chat message, emergency dispatch service.
+
+**Group chat media (ảnh và tin nhắn thoại nhóm)**:
+Ảnh tĩnh hoặc tin nhắn thoại ngắn được gửi trong cuộc trò chuyện nhóm chuyến. Tương tự tin nhắn chữ, nhóm vẫn có thể tiếp tục gửi ảnh và tin nhắn thoại sau khi chuyến đi hoàn thành, và chỉ bị khóa khi chuyến đồng hành bị hủy hoặc thành viên không còn trong nhóm.
+_Avoid_: Public gallery, voice call, live audio room.
+
 ## AI usage quota and governance
 
 **AI message quota (hạn mức tin nhắn AI)**:

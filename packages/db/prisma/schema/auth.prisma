@@ -42,6 +42,14 @@ model User {
   actionsDone   AdminAuditEvent[] @relation("ActorAdmin")
   runtimeConfigs RuntimeConfig[] @relation("RuntimeConfigEditor")
   runtimeConfigAudits RuntimeConfigAudit[] @relation("RuntimeConfigActor")
+  notifications UserNotification[]
+  roadSafetyAlertsAuthored RoadSafetyAlert[] @relation("RoadSafetyAlertAuthor")
+  roadSafetyAlertsResolved RoadSafetyAlert[] @relation("RoadSafetyAlertResolver")
+  roadSafetyAlertsRescueContacted RoadSafetyAlert[] @relation("RoadSafetyAlertRescueContacter")
+  roadSafetyAlertVotes RoadSafetyAlertVote[]
+  companionMemberLocations TripCompanionMemberLocation[]
+  companionBeaconsCreated TripCompanionBeacon[] @relation("CompanionBeaconCreator")
+  companionBeaconsResolved TripCompanionBeacon[] @relation("CompanionBeaconResolver")
 
   @@unique([email])
   @@index([role, status])

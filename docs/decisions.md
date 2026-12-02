@@ -1611,6 +1611,65 @@ Production testing surfaced seven tightly coupled flaws:
 - SerpApi airport route verification on `/trips/suggested/[slug]` uses a bounded server-side cache keyed by `(originAirport, date)` so changing group size or vehicle does not re-query SerpApi.
 - Existing tests asserting separate `Ngày đi / Ngày về` tabs, `00:00` zero-filled clock behavior, or 2-option-only `WayToHaGiang` must be updated alongside new regression tests.
 
+## ADR-67 — In-trip safety alerts, notification center, opt-in group live location, beacons, and group chat media (2026-12-02)
+
+- **Status:** Accepted at design level by the owner (`Q1–Q19` grill, 2026-12-02). Spec: [in-trip-safety-notifications-and-live-group-spec.md](specs/in-trip-safety-notifications-and-live-group-spec.md). Amends `ADR-23` / `product-spec.md` Travel Companions chat (text-only exclusion) and grants a scoped opt-in exception to the no-persisted-GPS rule for active companion groups only. Implementation pending coding authorization.
+- **Date:** 2026-12-02
+
+### Context
+
+The system already supports in-trip AI replanning for a solo owner (`/trips/[id]/in-trip`) and companion group itinerary reads + text-only chat (`/trip-companions/[id]/group`), but lacks:
+1. A unified in-app **Notification Center** so travelers learn immediately about itinerary edits, companion group events, upcoming departures, SOS alerts, rally points, and affected road hazards without manually polling every page.
+2. Community **Road safety alerts** for Hà Giang mountain passes and stops that match active/upcoming trips automatically and surface nearby rescue/repair/medical points.
+3. Live **in-trip group coordination** (opt-in live location sharing with straggler detection, temporary rally points, and one-tap SOS beacons) plus **unrestricted image & voice messages** throughout group chat using the existing Cloudinary integration.
+
+### Decision
+
+1. **Self-operating community `Road safety alert` (8 categories, no Admin pre-moderation, no auto-TTL, no GPS merging):**
+   - Any signed-in account (`TRAVELER` or `ADMIN` equally, no role-separated creation flow) may create a `Road safety alert` directly across **8 categories**: `LANDSLIDE` (sạt lở đất đá), `ACCIDENT` (tai nạn / sự cố chắn đường), `FOG` (sương mù dày), `ROADWORK` (sửa đường / thi công / tắc đường), `WEATHER_HAZARD` (mưa lớn / ngập / trơn trượt), `CLOSED` (đóng cửa / cấm đường tạm thời), `CONGESTION` (ùn tắc / quá tải cục bộ), and `OTHER` (khác — user-provided short title), with optional single-image attachment and rate limiting (`3 alerts / hour / account`).
+   - Alerts remain `ACTIVE` until explicitly marked resolved (**Alert resolution**): the author resolves immediately on toggle; other signed-in users resolve an alert once at least `2` distinct users mark it resolved; users may also confirm *"Still active"* to refresh its last-confirmed timestamp. Admin retains only an exception post-moderation *"Hide violation"* action for abuse/spam, not a pre-approval queue.
+   - Each report keeps its exact GPS coordinates as an independent record (never merging two distinct GPS points into one); grouping/filtering by alert category happens at the presentation/query layer.
+   - Active alerts display publicly (without leaking reporter emails/private fields), offer a one-tap *"Find nearby repair / medical / rescue"* lookup backed by the existing nearby-service seam, and automatically match `UPCOMING` (within `7` days) and `ONGOING` trips by matching `destinationId` or `<= 5 km` Haversine radius to emit advisory banners and notifications. Like weather (`ADR-36`), alerts are strictly advisory and never change Constraint Validator results or block saving.
+
+2. **Scoped opt-in `Group live location` (latest-point only, zero history):**
+   - Active members and the `Trip host` of a non-canceled, non-completed companion group (`UPCOMING` or `ONGOING`, regardless of `recruitmentOpen` or `WITHDRAWN` listing visibility) may opt in to share their current location with three duration presets: `1 hour`, `End of today (23:59 Asia/Ho_Chi_Minh)` *(default)*, or `End of trip`, plus immediate manual stop.
+   - Persistence stores at most **one latest coordinate row per `(publicationId, userId)`** (upsert overwrites the prior coordinate; no GPS history table or log is kept). Coordinates are deleted immediately on manual stop, expiry, member `LEFT`/`BANNED`, trip `COMPLETED`, or companion cancellation. Single-user in-trip AI location (`US-35`) retains its existing non-persisted rule.
+   - Freshness tiers (`< 5 min` active, `5–30 min` aging, `> 30 min` stale) are shown honestly. `Straggler alert` checks pairwise Haversine distance only among active sharers with fresh signals (`< 15 min`), triggering above `5 km` with a `15 min` notification cooldown.
+
+3. **Group `Rally point` & `SOS beacon`:**
+   - Any active member or `Trip host` of an `UPCOMING`/`ONGOING` non-canceled group may pin a `Rally point` (at most `1 ACTIVE` per group; creating a new one automatically closes the previous active rally point; closable by its author or `Trip host`) or raise an `SOS beacon` (at most `1 ACTIVE` per member, optional 1 image, closable by its author or `Trip host`, emitting high-priority notifications, a prominent red group banner/chat notice, Google Maps directions link, and nearby service lookup).
+   - Completing a trip (`COMPLETED`) or canceling the companion trip (`canceledAt != null`) automatically clears live locations and resolves active beacons.
+
+4. **Cloudinary `Group chat media` (free-flowing images + voice throughout chat, retained across `COMPLETED`):**
+   - Extend `Trip group conversation` beyond text-only so hosts and active members can freely send **images** (`1–4` images per message, `JPG/PNG/WebP`, `<= 4 MB` per uploaded file or client-compressed / signed Cloudinary upload respecting serverless request limits) and **browser-recorded voice notes** (`<= 120 s` / `2 min`, `<= 4 MB`, Cloudinary `resource_type: "video"` supporting `audio/webm` and `audio/mp4`) at any time across the conversation (independent of incidents or SOS).
+   - Preserving `product-spec.md`'s rule that *"Completion permits chat indefinitely"*, `COMPLETED` trips lock only GPS sharing, `Rally point`, and `SOS beacon` while **keeping text, image, and voice chat open**; only companion cancellation (`canceledAt != null`) or losing membership (`LEFT`/`BANNED`) locks chat and media uploads.
+
+5. **In-app `Notification Center` (Header dropdown, high-signal events only):**
+   - Header bell dropdown shows unread count and recent notifications (`30`-day window, mark-all-read, pagination) with `dedupeKey` deduplication and tab-visible polling.
+   - High-signal events only (itinerary updates, member join/leave/removal, `SOS`, `Rally point`, `Straggler alert`, matched `Road safety alert`, `24 h` upcoming trip reminder with Day 1 weather summary when available). Regular text/media chat messages do not trigger bell notifications and continue using the existing companion unread badge.
+
+### Alternatives
+
+- **Require Admin pre-approval and fixed TTL expiry for road alerts:** rejected by the owner; mountain hazards change rapidly, self-operating community resolution via an explicit *"Resolved"* toggle is simpler and more responsive, and Admin retains only abuse takedown.
+- **Limit road alerts to 6 generic types without accident/congestion or rescue links:** rejected by the owner; accidents and congestion are core mountain-pass hazards that naturally pair with nearby repair/medical lookups.
+- **Merge nearby road alerts within `<= 2 km` into one GPS pin:** rejected by the owner; two hazards separated by 1–2 km on a mountain pass are distinct physical risks and must retain their exact GPS locations, grouping only by category in the UI.
+- **Restrict image/voice sending to incident flows or lock group chat once `COMPLETED`:** rejected by the owner; travelers use images and voice notes freely throughout trip coordination and post-trip photo sharing, matching the existing completion-chat invariant.
+- **Send a bell notification for every group chat message:** rejected by the owner to prevent notification fatigue; existing companion unread counts remain the signal for routine chat.
+
+### Consequences
+
+- Requires additive Prisma migrations for `UserNotification`, `RoadSafetyAlert` (+ resolution/confirmation votes), `TripCompanionMemberLocation`, `TripCompanionBeacon`, and media attachment records/fields on `TripCompanionMessage`.
+- Existing `US-35` non-persisted-GPS audit tests remain valid for solo in-trip AI; new tests enforce latest-only storage and automatic deletion for `TripCompanionMemberLocation`.
+- Group media uploads reuse the server-side Cloudinary provider (extended for `resource_type: "video"` audio clips and respecting Vercel's `4.5 MB` serverless body ceiling) and follow the shared `SUCCESS` / `FAILED` / `UNKNOWN` idempotent write contract where applicable.
+- Delivery is split into two phases within one unified spec: Phase 1 (Notification Center + Self-operating Road Safety Alerts) and Phase 2 (Group Live Location + Rally Point & SOS + Cloudinary Image/Voice Group Chat).
+
+### Implementation & UX Refinements (2026-12-03, approved via `/grill-with-docs` Q1–Q4)
+
+- **Mandatory scene proof photos on Road Safety Alerts:** `POST /api/safety-alerts` requires a verified Cloudinary `imageUrl` (`KLTN/safety-alerts`) and `POST /api/safety-alerts/[id]/vote` with `kind: "RESOLVED"` requires `resolvedImageUrl` (persisted on `RoadSafetyAlert.resolvedImageUrl`, cleared on `REOPEN`); rate cap raised to `30/hour` (with `ADMIN` exempted) while preserving the injectable sliding-window check.
+- **Media-only group chat messages:** Dropped legacy Postgres check `trip_companion_message_text_check` so voice notes and captionless photos save cleanly with empty text (`20261202194500_companion_chat_allow_media_only_text`).
+- **Host 1-click entry into companion group:** On `/trips`, any trip with an active `publicationId` (both `HOST` and `MEMBER`) opens `/trip-companions/[publicationId]/group` directly on card click; `HOST` retains 1-click access to `Quản lý tuyển`, `Chỉnh sửa lịch gốc`, `Trợ lý trong chuyến`, and `Chi tiết chuyến gốc` in the group header and `/trips` overflow menu, while `/trips/[id]` swaps `Tìm bạn đồng hành` for `Vào nhóm đồng hành` once published.
+- **Slim editorial group workspace, pinned chat viewport & high-contrast voice waveform:** Replaced the tall companion hero billboard (breadcrumbs, ambient glow, SVG waves, 4 boxed KPI tiles) and redundant chat sub-header with a single-band editorial header + underline tabs aligned with `docs/design/traveler-ui-system.md`. The `Trò chuyện nhóm` tab locks to `100dvh - var(--header-height)` with a single internal scroll region and bottom-pinned composer. Voice notes render an interactive seekable 22-bar waveform with inverted high-contrast styling on own bubbles across light and dark modes.
+
 ## ADR-68 — CMS-managed role-based AI message quota across user-facing AI routes (2026-12-02)
 
 - **Status:** Accepted by the owner (`Q1–Q14` grill, 2026-12-02; simplified in `Q1–Q8` follow-up grill on 2026-12-02 to a 4-field per-user CMS card). Spec: [cms-ai-message-quota-spec.md](specs/cms-ai-message-quota-spec.md). Supersedes the hardcoded `100_000_000` Q&A ask ceilings in `qa-runtime.ts` / `qa-abuse.ts` and replaces the in-memory-only per-instance rate cap as the primary multi-hour quota authority for user-facing AI calls.

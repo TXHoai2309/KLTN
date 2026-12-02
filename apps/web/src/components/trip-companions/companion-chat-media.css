@@ -1,0 +1,370 @@
+.cchat-completed-info {
+  background: var(--tv-accent-tint);
+  color: var(--tv-accent);
+  font-size: 12.5px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--tv-line);
+}
+
+.cchat-photo-grid {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 6px;
+  max-width: 280px;
+}
+
+.cchat-photo-grid.count-1 {
+  grid-template-columns: 1fr;
+}
+
+.cchat-photo-grid.count-2,
+.cchat-photo-grid.count-3,
+.cchat-photo-grid.count-4 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.cchat-photo-item {
+  border: none;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 8px;
+  overflow: hidden;
+  display: block;
+}
+
+.cchat-photo-grid.count-3 .cchat-photo-item:first-child {
+  grid-column: span 2;
+}
+
+.cchat-photo-item img {
+  width: 100%;
+  height: 112px;
+  object-fit: cover;
+  display: block;
+}
+
+.cchat-photo-grid.count-1 .cchat-photo-item img {
+  height: auto;
+  max-height: 240px;
+}
+
+.cchat-photo-grid.count-3 .cchat-photo-item:first-child img {
+  height: 140px;
+}
+
+.cchat-voice-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 224px;
+  max-width: 280px;
+  padding: 2px 0;
+}
+
+.cchat-voice-play-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: none;
+  background: var(--tv-accent);
+  color: var(--tv-on-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.cchat-voice-play-btn:hover {
+  transform: scale(1.05);
+}
+
+.cchat-voice-play-btn:active {
+  transform: scale(0.96);
+}
+
+.cchat-voice-play-icon {
+  margin-left: 2px;
+}
+
+.cchat-voice-player.is-playing .cchat-voice-play-btn {
+  outline: 3px solid color-mix(in srgb, var(--tv-accent) 26%, transparent);
+}
+
+.cchat-voice-waveform {
+  flex: 1;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 2.5px;
+  cursor: pointer;
+  padding: 2px 0;
+  min-width: 112px;
+}
+
+.cchat-voice-waveform:focus-visible {
+  outline: 2px solid var(--tv-focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.cchat-voice-bar {
+  flex: 1;
+  min-width: 2.5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tv-ink-3) 48%, transparent);
+  transition: background-color 120ms ease, transform 140ms ease;
+}
+
+.cchat-voice-bar.is-played {
+  background: var(--tv-accent);
+}
+
+.cchat-voice-bar.is-head {
+  background: var(--tv-accent);
+  transform: scaleY(1.16);
+}
+
+.cchat-voice-time {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tv-ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  min-width: 30px;
+  text-align: right;
+}
+
+/* Inverted high-contrast voice controls inside own (green) chat bubble — Light mode */
+.companion-chat-msg-own .cchat-voice-play-btn {
+  background: var(--tv-on-accent);
+  color: var(--tv-accent);
+}
+
+.companion-chat-msg-own .cchat-voice-player.is-playing .cchat-voice-play-btn {
+  outline: 3px solid color-mix(in srgb, var(--tv-on-accent) 32%, transparent);
+}
+
+.companion-chat-msg-own .cchat-voice-bar {
+  background: color-mix(in srgb, var(--tv-on-accent) 38%, transparent);
+}
+
+.companion-chat-msg-own .cchat-voice-bar.is-played,
+.companion-chat-msg-own .cchat-voice-bar.is-head {
+  background: var(--tv-on-accent);
+}
+
+.companion-chat-msg-own .cchat-voice-time {
+  color: var(--tv-on-accent);
+}
+
+/* Dark mode own bubble uses --tv-accent-tint background + --tv-ink / --tv-accent foreground */
+.dark .companion-chat-msg-own .cchat-voice-play-btn {
+  background: var(--tv-accent);
+  color: var(--tv-on-accent);
+}
+
+.dark .companion-chat-msg-own .cchat-voice-player.is-playing .cchat-voice-play-btn {
+  outline: 3px solid color-mix(in srgb, var(--tv-accent) 30%, transparent);
+}
+
+.dark .companion-chat-msg-own .cchat-voice-bar {
+  background: color-mix(in srgb, var(--tv-ink) 32%, transparent);
+}
+
+.dark .companion-chat-msg-own .cchat-voice-bar.is-played,
+.dark .companion-chat-msg-own .cchat-voice-bar.is-head {
+  background: var(--tv-accent);
+}
+
+.dark .companion-chat-msg-own .cchat-voice-time {
+  color: var(--tv-ink);
+}
+
+.cchat-rec-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--tv-danger);
+  animation: cchat-rec-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes cchat-rec-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.42;
+    transform: scale(0.84);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cchat-rec-dot {
+    animation: none;
+  }
+}
+
+/* Composer previews & voice recorder */
+.cchat-preview-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--tv-sunken);
+}
+
+.cchat-prev-thumb {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--tv-line);
+  flex-shrink: 0;
+}
+
+.cchat-prev-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cchat-prev-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: none;
+  background: rgb(23 35 29 / 0.78);
+  color: var(--tv-on-accent);
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.cchat-media-tool-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--tv-radius-control, 8px);
+  border: 1px solid var(--tv-line);
+  background: var(--tv-surface);
+  color: var(--tv-ink-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.cchat-media-tool-btn:hover:not(:disabled) {
+  background: var(--tv-accent-tint);
+  color: var(--tv-accent);
+  border-color: var(--tv-accent);
+}
+
+.cchat-media-tool-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cchat-rec-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 10px;
+  margin-bottom: 8px;
+  background: color-mix(in srgb, var(--tv-danger) 8%, var(--tv-surface));
+  border: 1px solid color-mix(in srgb, var(--tv-danger) 35%, var(--tv-line));
+}
+
+.cchat-rec-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 10px;
+  margin-bottom: 8px;
+  background: var(--tv-sunken);
+  border: 1px solid var(--tv-line);
+}
+
+/* Rich System cards in chat */
+.cchat-sys-sos {
+  width: 100%;
+  max-width: 560px;
+  background: color-mix(in srgb, var(--tv-danger) 8%, var(--tv-surface));
+  border: 1px solid color-mix(in srgb, var(--tv-danger) 35%, var(--tv-line));
+  border-left: 3px solid var(--tv-danger);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cchat-sys-rally {
+  width: 100%;
+  max-width: 560px;
+  background: var(--tv-warn-bg);
+  border: 1px solid color-mix(in srgb, var(--tv-warn-ink) 32%, transparent);
+  border-left: 4px solid var(--tv-warn-ink);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cchat-sys-road {
+  width: 100%;
+  max-width: 560px;
+  background: var(--tv-warn-bg);
+  border: 1px solid color-mix(in srgb, var(--tv-warn-ink) 28%, transparent);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cchat-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgb(12 18 15 / 0.86);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.cchat-lightbox img {
+  max-width: 90vw;
+  max-height: 84svh;
+  border-radius: 10px;
+}
+
+.cchat-lightbox-ctrl {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  gap: 8px;
+}

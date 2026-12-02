@@ -3,10 +3,32 @@ import type { ExploreReturnHref } from "../destination/destination-detail-naviga
 import { destinationDetailHref, haGiangViewport, normalizeMapCoordinate, toMapCoordinate, type MapCoordinate, type MapDestination, type RouteGeometry } from "./map-model";
 import { cleanCategoryDisplayLabel } from "../../lib/traveler-display-clean";
 
-export function mountMapLibre(host: HTMLDivElement, library: typeof MapLibre, points: readonly MapDestination[], style: string, returnTo: ExploreReturnHref | undefined, onReady: () => void, onFailure: (error?: unknown) => void, extras: { routeGeometry?: RouteGeometry; onMap?: (map: MapLibre.Map | null) => void; disablePopup?: boolean } = {}) {
+export function mountMapLibre(host: HTMLDivElement, library: typeof MapLibre, points: readonly MapDestination[], style: string, returnTo: ExploreReturnHref | undefined, onReady: () => void, onFailure: (error?: unknown) => void, extras: { routeGeometry?: RouteGeometry; onMap?: (map: (MapLibre.Map & { setSelectedId?: (id: string | null) => void }) | null) => void; disablePopup?: boolean; selectedId?: string | null; onSelect?: (id: string) => void } = {}) {
   const map = new library.Map({ container: host, style, center: toMapCoordinate(haGiangViewport.center), zoom: haGiangViewport.zoom, maxZoom: 15, cooperativeGestures: true, attributionControl: { compact: true } });
   const markers: MapLibre.Marker[] = []; const popups: MapLibre.Popup[] = [];
+  const markerMap = new Map<string, { element: HTMLButtonElement; point: MapDestination }>();
+  const clickCleanups: (() => void)[] = [];
+  let currentSelectedId: string | null = extras.selectedId ?? null;
   let disposed = false;
+  const applySelection = (nextId: string | null, pan: boolean) => {
+    currentSelectedId = nextId;
+    for (const [id, entry] of markerMap) {
+      const selected = Boolean(nextId && id === nextId);
+      entry.element.classList?.toggle("is-selected", selected);
+      entry.element.setAttribute?.("aria-pressed", String(selected));
+      if (entry.element.style) entry.element.style.zIndex = selected ? "10" : "";
+    }
+    if (pan && nextId) {
+      const target = markerMap.get(nextId);
+      if (target) map.easeTo?.({ center: toMapCoordinate(target.point), duration: 260 });
+    }
+  };
+  const mapWithController = Object.assign(map, {
+    setSelectedId(nextId: string | null) {
+      if (disposed) return;
+      applySelection(nextId, Boolean(nextId && nextId !== currentSelectedId));
+    },
+  });
   const addRoute = () => {
     if (disposed || !extras.routeGeometry || map.getSource("destination-route")) return;
     map.addSource("destination-route", { type: "geojson", data: { type: "Feature", properties: {}, geometry: extras.routeGeometry } });
@@ -22,15 +44,24 @@ export function mountMapLibre(host: HTMLDivElement, library: typeof MapLibre, po
       }
     } catch { /* Kiểu bản đồ chưa sẵn sàng hoặc không có lớp chữ: bỏ qua, bản đồ vẫn dùng bình thường. */ }
   };
-  const dispose = () => { if (disposed) return; disposed = true; extras.onMap?.(null); markers.forEach(item => item.remove()); popups.forEach(item => item.remove()); map.off("load", onReady); map.off("error", onFailure); map.off("style.load", addRoute); map.off("style.load", localizeLabels); map.remove(); };
+  const dispose = () => { if (disposed) return; disposed = true; extras.onMap?.(null); clickCleanups.splice(0).forEach(fn => fn()); markers.forEach(item => item.remove()); popups.forEach(item => item.remove()); map.off("load", onReady); map.off("error", onFailure); map.off("style.load", addRoute); map.off("style.load", localizeLabels); map.remove(); };
   try {
     map.on("load", onReady); map.on("error", onFailure); map.on("style.load", localizeLabels);
     if (extras.routeGeometry) map.on("style.load", addRoute);
-    extras.onMap?.(map);
+    extras.onMap?.(mapWithController);
     map.addControl(new library.NavigationControl({ showCompass: false }), "top-right");
     points.forEach(point => {
       const element = document.createElement("button"); element.type = "button"; element.className = "destination-map-marker"; element.setAttribute("aria-label", `Xem ${point.name}`); element.setAttribute("data-destination-id", point.id); element.textContent = "●";
       if (extras.disablePopup) { const nameLabel = document.createElement("span"); nameLabel.className = "destination-map-marker-label"; nameLabel.textContent = point.name; nameLabel.setAttribute("aria-hidden", "true"); element.append(nameLabel); } // chỉ bản đồ trang chủ hiện tên cạnh điểm
+      markerMap.set(point.id, { element, point });
+      if (extras.onSelect) {
+        const handleClick = () => {
+          applySelection(point.id, false);
+          extras.onSelect?.(point.id);
+        };
+        element.addEventListener("click", handleClick);
+        clickCleanups.push(() => element.removeEventListener("click", handleClick));
+      }
       const markerInstance = new library.Marker({ element }).setLngLat(toMapCoordinate(point));
       if (!extras.disablePopup) {
         const card = document.createElement("div"); card.className = "destination-map-popup";
@@ -51,6 +82,7 @@ export function mountMapLibre(host: HTMLDivElement, library: typeof MapLibre, po
       const marker = markerInstance.addTo(map);
       markers.push(marker);
     });
+    applySelection(currentSelectedId, false);
     if (points.length === 1) map.jumpTo({ center: toMapCoordinate(points[0]!), zoom: 12 });
     else if (points.length > 1) { const bounds = new library.LngLatBounds(); points.forEach(point => bounds.extend(toMapCoordinate(point))); map.fitBounds(bounds, { padding: 48, maxZoom: 12, duration: 0 }); }
     return dispose;

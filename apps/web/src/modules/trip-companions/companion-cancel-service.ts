@@ -12,8 +12,19 @@ export async function cancelCompanion(headers: Headers, rawId: string, input: un
     const row = await lockCompanion(tx, id, actor.userId, headers, deps);
     if (row.trip.userId !== actor.userId) throw groupUnavailable();
     if (!row.canceledAt) {
-      const updated = await tx.tripCompanionPublication.update({ where: { id }, data: { canceledAt: (deps.now ?? (() => new Date()))(), recruitmentOpen: false, managementRevision: { increment: 1 }, messageSequence: { increment: 1 } }, select: { messageSequence: true } });
+      const now = (deps.now ?? (() => new Date()))();
+      const updated = await tx.tripCompanionPublication.update({ where: { id }, data: { canceledAt: now, recruitmentOpen: false, managementRevision: { increment: 1 }, messageSequence: { increment: 1 } }, select: { messageSequence: true } });
       await tx.tripCompanionMessage.create({ data: { publicationId: id, sequence: updated.messageSequence, kind: "SYSTEM", authorId: null, text: "Chủ chuyến đã hủy chuyến đồng hành. Nhóm giữ lịch trình và lịch sử trao đổi để đọc lại.", notice: { type: "COMPANION_CANCELED" } } });
+      // ADR-67: Clear live locations and resolve active beacons upon cancellation.
+      if (tx.tripCompanionMemberLocation?.deleteMany) {
+        await tx.tripCompanionMemberLocation.deleteMany({ where: { publicationId: id } });
+      }
+      if (tx.tripCompanionBeacon?.updateMany) {
+        await tx.tripCompanionBeacon.updateMany({
+          where: { publicationId: id, status: "ACTIVE" },
+          data: { status: "RESOLVED", resolvedAt: now, resolvedByUserId: actor.userId },
+        });
+      }
     }
     return companionGroupMutationSchema.parse({ publicationId: id });
   } });

@@ -7,6 +7,7 @@ import { companionGroupMutationSchema } from "./companion-group-contract";
 import { companionId, confirmed, groupInclude, groupUnavailable, lockCompanion, requireGroup } from "./companion-group-service";
 import { companionMembersSchema } from "./companion-members-contract";
 import type { CompanionDependencies } from "./companion-service";
+import { emitUserNotifications } from "../notifications/notification-service";
 
 const identity = (user: { id: string; name: string; image: string | null }) => ({ userId: user.id, displayName: user.name, avatarUrl: publicHttpsUrl.safeParse(user.image).success ? user.image : null });
 export async function getCompanionMembers(headers: Headers, id: string, deps: CompanionDependencies) {
@@ -31,7 +32,27 @@ export async function banCompanionMember(headers: Headers, rawId: string, rawTar
     const where = { publicationId_userId: { publicationId: id, userId: targetId } };
     const member = await tx.tripCompanionMembership.findUnique({ where });
     if (!member) throw new AppError("COMPANION_MEMBER_NOT_FOUND", "Không tìm thấy quan hệ thành viên.", 404);
-    if (member.state !== "BANNED") await tx.tripCompanionMembership.update({ where, data: { state: "BANNED" } });
+    if (member.state !== "BANNED") {
+      await tx.tripCompanionMembership.update({ where, data: { state: "BANNED" } });
+      // ADR-67: Clear removed member's live location and active SOS.
+      if (tx.tripCompanionMemberLocation?.deleteMany) {
+        await tx.tripCompanionMemberLocation.deleteMany({ where: { publicationId: id, userId: targetId } });
+      }
+      if (tx.tripCompanionBeacon?.updateMany) {
+        await tx.tripCompanionBeacon.updateMany({
+          where: { publicationId: id, createdByUserId: targetId, kind: "SOS", status: "ACTIVE" },
+          data: { status: "RESOLVED", resolvedAt: (deps.now ?? (() => new Date()))(), resolvedByUserId: actor.userId },
+        });
+      }
+      await emitUserNotifications(tx, [{
+        userId: targetId,
+        type: "COMPANION_MEMBER_REMOVED",
+        title: "Bạn đã bị gỡ khỏi nhóm đồng hành",
+        body: `Chủ chuyến đã gỡ bạn khỏi nhóm "${row.title}".`,
+        href: "/trip-companions",
+        dedupeKey: `removed:${id}:${targetId}`,
+      }]);
+    }
     return companionGroupMutationSchema.parse({ publicationId: id });
   } });
 }

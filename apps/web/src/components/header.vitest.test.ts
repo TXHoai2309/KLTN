@@ -6,6 +6,7 @@ const route = vi.hoisted(() => ({ pathname: "/" }));
 vi.mock("next/navigation", () => ({ usePathname: () => route.pathname }));
 vi.mock("./mode-toggle", () => ({ ModeToggle: () => null }));
 vi.mock("./user-menu", () => ({ default: () => null }));
+vi.mock("./notifications/notification-bell", () => ({ NotificationBell: () => null }));
 vi.mock("./header.css", () => ({}));
 
 import Header from "./header";
