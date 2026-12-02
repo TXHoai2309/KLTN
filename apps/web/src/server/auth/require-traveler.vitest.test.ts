@@ -16,7 +16,7 @@ function fixture(sessionRole?: string) {
 describe("RBAC V2 trusted Traveler capability", () => {
   it.each(["ADMIN", "TRAVELER", "ROOT", undefined])("persisted role authorizes independently of session role %s with one user lookup", async sessionRole => {
     const f = fixture(sessionRole);
-    expect(await requireTraveler(new Headers({ "x-user-id": "victim", "x-role": "ROOT" }), f.deps)).toEqual({ userId: "admin-a" });
+    expect(await requireTraveler(new Headers({ "x-user-id": "victim", "x-role": "ROOT" }), f.deps)).toEqual({ userId: "admin-a", role: "ADMIN" });
     expect(f.findUnique).toHaveBeenCalledExactlyOnceWith({ where: { id: "admin-a" }, select: { id: true, role: true, status: true } });
   });
 
@@ -25,7 +25,7 @@ describe("RBAC V2 trusted Traveler capability", () => {
     expect(await requireActor(new Headers(), f.deps, "admin")).toHaveProperty("role", "ADMIN");
     f.setUser({ id: "admin-a", role: "TRAVELER" });
     await expect(requireActor(new Headers(), f.deps, "admin")).rejects.toMatchObject({ status: 403 });
-    expect(await requireTraveler(new Headers(), f.deps)).toEqual({ userId: "admin-a" });
+    expect(await requireTraveler(new Headers(), f.deps)).toEqual({ userId: "admin-a", role: "TRAVELER" });
     f.setUser({ id: "admin-a", role: "ADMIN" });
     expect(await requireActor(new Headers(), f.deps, "admin")).toHaveProperty("role", "ADMIN");
     f.setUser({ id: "admin-a", role: "ROOT" });

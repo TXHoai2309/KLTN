@@ -1,10 +1,12 @@
 import { createOpenAiStructuredClient } from "@/modules/preference-extraction/openai-structured-client";
 import { replanResponse } from "@/modules/in-trip/replan-http";
+import { aiQuotaRuntimeGuard } from "@/modules/ai-quota/ai-quota-runtime";
 import { authorizationDependencies } from "@/server/authorization/server";
 import { db } from "@/services";
 
 const dependencies = {
   authorization: authorizationDependencies,
+  quota: aiQuotaRuntimeGuard(),
   service: {
     database: db,
     llm: createOpenAiStructuredClient(),

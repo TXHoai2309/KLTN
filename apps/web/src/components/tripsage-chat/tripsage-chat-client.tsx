@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { createIdempotencyKey } from "@/lib/mutation-client";
 import { cleanPlaceDisplayName } from "@/lib/traveler-display-clean";
 import type { QaContext } from "@/modules/ai/qa-contract";
+import { formatAiQuotaLowRemainingMessage, type AiQuotaSnapshot } from "@/modules/ai-quota/ai-quota-contract";
 import { conversationMetaPartSchema, extractSuggestRepliesDirectives } from "@/modules/tripsage-chat/assistant-conversation-contract";
 import { accessLegPartSchema, isCurrentAccessLeg, reconcileAccessPins, resolveTravelDaysContext } from "@/modules/tripsage-chat/tripsage-access-leg";
 import { resolveBudgetSavingsChips } from "@/modules/tripsage-chat/tripsage-cost";
@@ -173,6 +174,7 @@ export function TripsageChatClient({
   const [legacyReadOnly, setLegacyReadOnly] = useState<ConversationDetailResult | null>(null);
   const [loadingConversation, setLoadingConversation] = useState(false);
   const [historyNotice, setHistoryNotice] = useState<string | null>(null);
+  const [quotaSnapshot, setQuotaSnapshot] = useState<AiQuotaSnapshot | null>(null);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isDesktopViewport, setIsDesktopViewport] = useState(false);
@@ -217,6 +219,9 @@ export function TripsageChatClient({
           setActiveConversationId(prev => prev ?? id);
           syncUrl(id);
         }
+      },
+      onQuota: snapshot => {
+        setQuotaSnapshot(snapshot);
       },
     }),
     prepareSendMessagesRequest: ({ messages }) => ({ body: buildTripsageChatBody({ messages, ...bodyRef.current }) }),
@@ -1535,16 +1540,35 @@ export function TripsageChatClient({
                     )}
                   </div>
                 </div>
-                {(draft.length > MAX_LENGTH * 0.8 || composerLength.showCounter) && (
-                  <div className="assistant-composer-footer">
-                    <span
-                      className={`assistant-char-counter${composerLength.overLimit ? " is-over-limit" : ""}`}
-                      role={composerLength.overLimit ? "alert" : undefined}
-                    >
-                      {composerLength.displayCount}/{MAX_LENGTH} ký tự
-                    </span>
-                  </div>
-                )}
+                {(() => {
+                  const quotaHint = notice?.kind !== "RATE_LIMITED" && quotaSnapshot
+                    ? formatAiQuotaLowRemainingMessage(quotaSnapshot, false)
+                    : null;
+                  const showCharCounter = draft.length > MAX_LENGTH * 0.8 || composerLength.showCounter;
+                  if (!quotaHint && !showCharCounter) return null;
+                  return (
+                    <div className="assistant-composer-footer">
+                      {quotaHint && (
+                        <span
+                          className="assistant-quota-hint"
+                          data-testid="ai-quota-low-remaining"
+                          role="status"
+                          aria-live="polite"
+                        >
+                          {quotaHint}
+                        </span>
+                      )}
+                      {showCharCounter && (
+                        <span
+                          className={`assistant-char-counter${composerLength.overLimit ? " is-over-limit" : ""}`}
+                          role={composerLength.overLimit ? "alert" : undefined}
+                        >
+                          {composerLength.displayCount}/{MAX_LENGTH} ký tự
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
               </form>
               <footer className="assistant-trust-footer">
                 <div className="assistant-trust-item"><ShieldCheck aria-hidden="true" /><span>Thông tin thực tế cần có nguồn</span></div>

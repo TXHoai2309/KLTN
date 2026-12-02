@@ -16,7 +16,7 @@ import {
 import { Skeleton } from "@KLTN/ui/components/skeleton";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { BookOpen, ChevronDown, FileText, Heart, LogOut, MapPin, Settings, Signpost, User, Users } from "lucide-react";
+import { BookOpen, ChevronDown, Database, FileText, Heart, LogOut, MapPin, Settings, Signpost, User, Users } from "lucide-react";
 
 import { authClient } from "@/lib/auth-client";
 import { claimSubmission, releaseSubmission } from "@/lib/auth-submission-guard";
@@ -176,6 +176,10 @@ export default function UserMenu() {
               <DropdownMenuItem className="cursor-pointer rounded-lg px-2.5 py-2 text-xs font-medium" render={<Link href={"/admin/assistant-traces" as import("next").Route} />}>
                 <FileText className="size-3.5 text-muted-foreground mr-2" />
                 <span>Nhật ký trợ lý AI</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem className="cursor-pointer rounded-lg px-2.5 py-2 text-xs font-medium" render={<Link href={"/admin/crawler" as import("next").Route} />}>
+                <Database className="size-3.5 text-muted-foreground mr-2" />
+                <span>Thu thập dữ liệu (Crawler)</span>
               </DropdownMenuItem>
             </>
           )}

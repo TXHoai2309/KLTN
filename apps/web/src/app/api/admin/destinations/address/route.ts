@@ -4,7 +4,9 @@ import { handleApiError } from "@/server/http/error-handler";
 import { AppError } from "@/server/http/app-error";
 import { destinationDependencies } from "@/modules/destination/destination-server";
 import { privateDestinationResponse } from "@/modules/destination/destination-http";
-import { addressKitAdapter } from "@/modules/destination/addresskit";
+import { createStaticCommuneLookup } from "@/modules/destination/addresskit";
+import { getServerCrawlerStore } from "@/modules/crawler/crawler-server";
+const staticAddressLookup = createStaticCommuneLookup({ store: () => getServerCrawlerStore() });
 export async function GET(request: Request) {
   try {
     await requireActor(request.headers, destinationDependencies, "admin");
@@ -20,7 +22,7 @@ export async function GET(request: Request) {
         400,
       );
     return privateDestinationResponse(
-      apiSuccess(await addressKitAdapter.search(query.get("q") ?? "")),
+      apiSuccess(await staticAddressLookup.search(query.get("q") ?? "")),
     );
   } catch (error) {
     return privateDestinationResponse(handleApiError(error));

@@ -1,0 +1,92 @@
+model CrawlJob {
+  id                  String    @id
+  target              String    @db.VarChar(24)
+  trigger             String    @db.VarChar(16)
+  requestedById       String?   @db.VarChar(128)
+  idempotencyKey      String?   @unique @db.VarChar(200)
+  status              String    @db.VarChar(16)
+  leaseExpiresAt      DateTime  @db.Timestamptz(3)
+  sourcesTotal        Int       @default(0)
+  sourcesOk           Int       @default(0)
+  sourcesBlocked      Int       @default(0)
+  sourcesError        Int       @default(0)
+  carriedForwardCount Int       @default(0)
+  itemCount           Int       @default(0)
+  diffSummary         Json?
+  sourceAudit         Json?
+  summaryLog          String    @default("") @db.Text
+  failureReason       String?   @db.VarChar(500)
+  startedAt           DateTime  @default(now()) @db.Timestamptz(3)
+  completedAt         DateTime? @db.Timestamptz(3)
+
+  snapshots CrawledCatalogSnapshot[]
+
+  @@index([target, status, leaseExpiresAt])
+  @@index([status, leaseExpiresAt])
+  @@index([startedAt(sort: Desc)])
+  @@map("crawl_job")
+}
+
+model CrawledCatalogSnapshot {
+  id          String    @id
+  kind        String    @db.VarChar(24)
+  version     Int
+  isActive    Boolean   @default(false)
+  payload     Json
+  contentHash String    @db.Char(64)
+  sourceCount Int
+  itemCount   Int
+  jobId       String?
+  job         CrawlJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  crawledAt   DateTime  @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@unique([kind, version])
+  @@index([kind, isActive])
+  @@index([kind, createdAt(sort: Desc)])
+  @@map("crawled_catalog_snapshot")
+}
+
+model CrawlerSourceRule {
+  sourceKey   String   @id @db.VarChar(128)
+  kind        String   @db.VarChar(24)
+  url         String   @db.VarChar(1000)
+  label       String   @db.VarChar(200)
+  enabled     Boolean  @default(true)
+  updatedById String?  @db.VarChar(128)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([kind, enabled])
+  @@map("crawler_source_rule")
+}
+
+model CrawlerItemExclusion {
+  id           String   @id
+  kind         String   @db.VarChar(24)
+  itemKey      String   @db.VarChar(200)
+  itemLabel    String   @db.VarChar(200)
+  reason       String?  @db.VarChar(400)
+  excludedById String?  @db.VarChar(128)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  @@unique([kind, itemKey])
+  @@index([kind, createdAt(sort: Desc)])
+  @@map("crawler_item_exclusion")
+}
+
+model FlightMonthFareCache {
+  id              String   @id
+  originCode      String   @db.Char(3)
+  destinationCode String   @db.Char(3)
+  yearMonth       String   @db.Char(7)
+  daysJson        Json
+  sourceUrl       String   @db.VarChar(500)
+  fetchedAt       DateTime @db.Timestamptz(3)
+  expiresAt       DateTime @db.Timestamptz(3)
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([originCode, destinationCode, yearMonth])
+  @@index([expiresAt])
+  @@map("flight_month_fare_cache")
+}

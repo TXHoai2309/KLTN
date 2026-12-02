@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { FileText, Maximize2, Minus, PanelLeft, PanelLeftOpen, Plus, RotateCcw, Send, ShieldCheck, Sparkles } from "lucide-react";
 import type { QaContext, QaConversationSummary, QaDestinationChoice } from "../../modules/ai/qa-contract";
+import { formatAiQuotaLowRemainingMessage } from "../../modules/ai-quota/ai-quota-contract";
 import { AssistantAnswer, PROMPT_SUGGESTIONS } from "./assistant-answer";
 import { buildWeatherChoiceFollowUp } from "./assistant-weather-card";
 import { AssistantController, hasUnresolvedAttempt, shouldSendOnEnter, type AssistantState } from "./assistant-controller";
@@ -111,6 +112,7 @@ export function AssistantV2GuestChat({ available = true, onMinimize, onOpenFullP
   const pending = state.pending;
   const busy = pending?.phase === "sending";
   const disabled = !available || loadingSaved || (!!pending && pending.phase !== "failed");
+  const quotaHint = !pending?.quotaBlock && state.quota ? formatAiQuotaLowRemainingMessage(state.quota, guest) : null;
   function sendMessageText(text: string) {
     if (disabled || !text.trim()) return;
     if (!guest || state.context.type === "DESTINATION") { controller.setDraft(text); controller.submit(); return; }
@@ -190,10 +192,18 @@ export function AssistantV2GuestChat({ available = true, onMinimize, onOpenFullP
       </div>)}
       {pending && <AssistantPendingTurn question={pending.attempt.payload.question} sending={busy}/>}
     </div>
-    {pending && pending.phase !== "sending" && <div role="alert">
+    {pending && pending.phase !== "sending" && <div role="alert" className={pending.quotaBlock ? "assistant-quota-blocked" : undefined} data-quota-blocked={pending.quotaBlock ? pending.quotaBlock.reason : undefined}>
       {pending.phase === "failed" && ["AI_UNAVAILABLE", "AI_INVALID_RESPONSE"].includes(pending.code ?? "") && <p><strong>Trợ lý AI tạm thời không khả dụng</strong></p>}
       <p>{pending.message}</p>
-      {pending.phase === "failed"
+      {pending.phase === "failed" && pending.quotaBlock ? (
+        <div className="assistant-quota-blocked-actions">
+          {(guest || pending.quotaBlock.isGuest) && (
+            <Link className="assistant-planning-login" href="/login?returnTo=%2Fassistant">Đăng nhập để tiếp tục</Link>
+          )}
+          <button type="button" disabled={!available} onClick={() => controller.retry()}>Thử lại</button>
+          <button type="button" onClick={() => controller.editFailed()}>Sửa câu hỏi</button>
+        </div>
+      ) : pending.phase === "failed"
         ? <><button type="button" disabled={!available} onClick={() => controller.retry()}>Thử lại</button><button type="button" onClick={() => controller.editFailed()}>Sửa câu hỏi</button></>
         : <button type="button" disabled={!available} onClick={() => controller.retry()}>Kiểm tra lại cùng yêu cầu</button>}
     </div>}
@@ -209,7 +219,10 @@ export function AssistantV2GuestChat({ available = true, onMinimize, onOpenFullP
           <button type="submit" disabled={disabled || !state.draft.trim()} aria-busy={busy}><Send aria-hidden="true"/><span>Gửi</span></button>
         </div>
       </div>
-      <div className="assistant-composer-footer"><span className="assistant-char-counter">{state.draft.normalize("NFC").trim().length}/1000 ký tự</span></div>
+      <div className="assistant-composer-footer">
+        {quotaHint && <span className="assistant-quota-hint" data-testid="ai-quota-low-remaining" role="status" aria-live="polite">{quotaHint}</span>}
+        <span className="assistant-char-counter">{state.draft.normalize("NFC").trim().length}/1000 ký tự</span>
+      </div>
     </form>
     {mode === "page" && <footer className="assistant-trust-footer">
       <div className="assistant-trust-item"><ShieldCheck aria-hidden="true"/><span>Thông tin thực tế cần có nguồn</span></div>

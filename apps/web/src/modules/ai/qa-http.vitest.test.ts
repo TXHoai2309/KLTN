@@ -80,7 +80,7 @@ describe("QA HTTP contract and identity boundary", () => {
   it("logged-in principal wins over guest cookie, bootstrap clears guest without migration",async()=>{
     const db={$queryRaw:vi.fn(),$executeRaw:vi.fn()} as unknown as Database;
     const resolve=createQaPrincipalResolver({database:db,secure:true,auth:{database:{user:{findUnique:async()=>({id:"user",role:"ADMIN"})}} as never,resolveSession:async()=>({user:{id:"user"}})}});
-    expect(await resolve.resolve(new Headers({cookie:`kltn_qa_guest=${"a".repeat(64)}`}))).toEqual({kind:"USER",id:"user"});
+    expect(await resolve.resolve(new Headers({cookie:`kltn_qa_guest=${"a".repeat(64)}`}))).toEqual({kind:"USER",id:"user",role:"ADMIN"});
     expect((await resolve.bootstrap(new Headers())).setCookie).toContain("Max-Age=0");expect(db.$queryRaw).not.toHaveBeenCalled();expect(db.$executeRaw).not.toHaveBeenCalled();
   });
   it("allows only same-token revocation reconciliation after the identity was revoked",async()=>{

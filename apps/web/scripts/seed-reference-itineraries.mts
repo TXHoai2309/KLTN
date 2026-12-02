@@ -25,7 +25,7 @@ import { createRequire } from "node:module";
 const nodeModule = createRequire(import.meta.url)("node:module") as { _resolveFilename: (request: string, ...rest: unknown[]) => string };
 const resolveFilename = nodeModule._resolveFilename;
 nodeModule._resolveFilename = (request, ...rest) => request === "server-only" ? createRequire(import.meta.url).resolve("./server-only-stub.cjs") : resolveFilename(request, ...rest);
-const { createGoogleRoutesProvider, createStadiaRoutesProvider } = await import("../src/modules/trip-planner/planner-routes");
+const { createGoogleRoutesProvider, createStadiaRoutesProvider, memoizeRouteProvider } = await import("../src/modules/trip-planner/planner-routes");
 const { daySummaries, planIssues, planReferenceItinerary } = await import("../src/modules/reference-itinerary/reference-itinerary-plan");
 
 const WRITE = process.argv.includes("--write") || process.argv.includes("--publish");
@@ -179,12 +179,14 @@ async function main() {
     const rows = await db.destination.findMany({ where: { deletedAt: null }, select: { id: true, name: true, visibility: true } });
     const byName = new Map(rows.map(row => [row.name, row]));
     const google = process.argv.includes("--routes=google");
-    const routes = google ? createGoogleRoutesProvider({ apiKey: () => process.env.GOOGLE_MAPS_API_KEY }) : createStadiaRoutesProvider();
+    const routes = memoizeRouteProvider(
+      google ? createGoogleRoutesProvider({ apiKey: () => process.env.GOOGLE_MAPS_API_KEY }) : createStadiaRoutesProvider(),
+    );
     const plan = {
       candidates: (ids: readonly string[]) => retrievePlannerCandidates(db as never, ids),
       routes,
       travelLookup: (transport: "MOTORCYCLE" | "CAR", list: readonly { id: string; latitude: number; longitude: number; revision?: string }[]) =>
-        google ? Promise.resolve(null) : loadDestinationTravelTimeLookup(db as never, list, transport),
+        loadDestinationTravelTimeLookup(db as never, list, transport, google ? "GOOGLE_MAPS" : "STADIA_MAPS"),
     };
     const only = process.argv.find(arg => arg.startsWith("--only="))?.slice(7);
     const summary: { slug: string; passes: boolean; written: boolean; published: boolean; issues: string[] }[] = [];

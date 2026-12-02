@@ -52,6 +52,7 @@ export const suggestionSchema = z.object({
     placeId: z.string().min(1).max(300).optional(),
     name: z.string().min(1).max(80),
     distanceKm: z.number().min(0).max(50),
+    openingHours: z.string().trim().min(1).max(120).optional(),
   }).strict().optional(),
 }).strict();
 export const suggestionsPartSchema = z.object({ suggestions: z.array(suggestionSchema).min(1).max(16) }).strict();

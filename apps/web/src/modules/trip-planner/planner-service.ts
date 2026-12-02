@@ -3,7 +3,7 @@ import { AppError } from "@/server/http/app-error";
 import { assertTripRequirementClear } from "../trip-requirement/trip-clarification-server";
 import { plannerResultSchema, type PlannerResult } from "./planner-contract";
 import { applyGroupSizeDurationScale, plannerRoutePairs, schedulePlannerDays, selectPlannerDays } from "./planner-engine";
-import { createMemoizedRouteProvider, resolvePlannerRoutes, type RouteProvider } from "./planner-routes";
+import { memoizeRouteProvider, resolvePlannerRoutes, type RouteProvider } from "./planner-routes";
 import { validatePlannerDays } from "./planner-validator";
 import { balancePlannerDays } from "./planner-day-balance";
 import { arrangeTripRoute } from "./planner-route";
@@ -66,7 +66,7 @@ export function createPlannerService(deps: {
         const candidates = applyGroupSizeDurationScale(rawCandidates, requirement.companions?.groupSize);
         // ADR-55/D1: the picked places are ordered as a loop, fitted to days using cached DB travel times when available.
         const cachedTravel = deps.travelLookup ? await deps.travelLookup(requirement.transport, candidates).catch(() => null) : null;
-        const memoizedRoutes = createMemoizedRouteProvider(deps.routes);
+        const routeProvider = memoizeRouteProvider(deps.routes);
         const arranged = await arrangeTripRoute({
           requirement,
           days: selectPlannerDays(requirement, candidates),
@@ -83,9 +83,9 @@ export function createPlannerService(deps: {
         logOptimizationTrace("form", arranged.trace);
         const selectedDays = arranged.days;
         const pairs = plannerRoutePairs(selectedDays, requirement.transport);
-        const journey = requirement.journey ? await planJourneyFittingStops(requirement, selectedDays, memoizedRoutes, deps.routeTimeoutMs) : null;
+        const journey = requirement.journey ? await planJourneyFittingStops(requirement, selectedDays, routeProvider, deps.routeTimeoutMs) : null;
         let selected = journey?.selected ?? selectedDays.flat();
-        const routes = journey ? new Map() : await resolvePlannerRoutes(pairs, memoizedRoutes, deps.routeTimeoutMs);
+        const routes = journey ? new Map() : await resolvePlannerRoutes(pairs, routeProvider, deps.routeTimeoutMs);
         const balancedDays = balancePlannerDays(requirement, selectedDays, routes);
         let days = journey?.days ?? schedulePlannerDays(requirement, balancedDays, routes);
         let { checks, stopStatuses } = validatePlannerDays(requirement, days, selected, journey?.travelOnlyDays);
@@ -102,7 +102,7 @@ export function createPlannerService(deps: {
               const neededPairs = plannerRoutePairs(candidateDays, requirement.transport);
               const missingPairs = neededPairs.filter(p => !legCache.has(`${p.from.id}->${p.to.id}`));
               if (missingPairs.length) {
-                for (const leg of (await resolvePlannerRoutes(missingPairs, memoizedRoutes, deps.routeTimeoutMs)).values()) {
+                for (const leg of (await resolvePlannerRoutes(missingPairs, routeProvider, deps.routeTimeoutMs)).values()) {
                   legCache.set(`${leg.fromDestinationId}->${leg.toDestinationId}`, leg);
                 }
               }
@@ -141,7 +141,7 @@ export function createPlannerService(deps: {
             requirement,
             baselineJourney: journey,
             selectedByDay,
-            provider: memoizedRoutes,
+            provider: routeProvider,
             timeoutMs: deps.routeTimeoutMs,
             allowBoundaryRepartition: true,
             preferFullDays: true,

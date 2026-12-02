@@ -6,6 +6,7 @@ import {
 import { createTripEditRouteProvider } from "@/modules/trip-edit/trip-edit-routes";
 import { tripsagePlacesRuntime } from "@/modules/tripsage-chat/tripsage-chat-runtime";
 import { applicationSettings } from "@/modules/runtime-config/runtime-config-service";
+import { aiQuotaRuntimeGuard } from "@/modules/ai-quota/ai-quota-runtime";
 import { authorizationDependencies } from "@/server/authorization/server";
 import { db } from "@/services";
 
@@ -20,6 +21,7 @@ const dependencies = {
     agent: () => resolveTripAssistantModel(),
   },
   agentEnabled: async () => (await applicationSettings()).tripAssistantAgentEnabled,
+  quota: aiQuotaRuntimeGuard(),
   now: () => new Date(),
 };
 

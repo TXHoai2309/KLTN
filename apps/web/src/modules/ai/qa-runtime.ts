@@ -9,7 +9,9 @@ import { createQaRetriever } from "./qa-retrieval";
 import { createQaGenerator } from "./qa-generation";
 import { createQaService } from "./qa-service";
 import { createQaHttpHandlers, qaHttpError } from "./qa-http";
-import { createQaAbuseGuard, createQaNetworkResolver } from "./qa-abuse";
+import { createQaAbuseGuard } from "./qa-abuse";
+import { resolveAiQuotaNetworkId } from "../ai-quota/ai-quota-service";
+import { aiQuotaRuntimeGuard } from "../ai-quota/ai-quota-runtime";
 import { isConfiguredQaRuntimeEnabled } from "./qa-runtime-gate";
 import { createQaDiagnostics } from "./qa-diagnostics";
 import { resolveQaContext } from "./qa-destination-context";
@@ -21,7 +23,13 @@ export async function qaRuntimeForRequest() {
   const legacySourceIds = settings.legacySourceFilter
     ? new Set(settings.publicSourceIds.split(",").map(value => value.trim()).filter(Boolean))
     : undefined;
-  const networkId = createQaNetworkResolver({ secret: () => process.env.QA_NETWORK_HMAC_SECRET, vercel: () => process.env.VERCEL === "1", localIdentity: () => process.env.NODE_ENV === "development" ? settings.localNetworkId || undefined : undefined });
+  const networkId = (headers: Headers) =>
+    resolveAiQuotaNetworkId({
+      headers,
+      secret: process.env.QA_NETWORK_HMAC_SECRET,
+      vercel: process.env.VERCEL === "1",
+      localNetworkId: process.env.NODE_ENV === "development" ? settings.localNetworkId || undefined : undefined,
+    });
   const principal = createQaPrincipalResolver({ database: db, auth: authorizationDependencies, secure: process.env.NODE_ENV !== "development", abuse, networkId });
   const service = createQaService({
     store: createQaConversationStore(db, { abuse: abuse.hooks, publicSourceIds: legacySourceIds, maxPerTenMinutes: 100_000_000, maxPerDay: 100_000_000 }),
@@ -39,7 +47,7 @@ const diagnostics = createQaDiagnostics({ nodeEnv: process.env.NODE_ENV, vercelE
 export async function withQaHttp(handle: (handlers: ReturnType<typeof createQaHttpHandlers>) => Promise<Response>) {
   try {
     const { enabled, principal, service } = await qaRuntimeForRequest();
-    return await handle(createQaHttpHandlers({ diagnostics, enabled: () => enabled, resolve: principal.resolve, ...service }));
+    return await handle(createQaHttpHandlers({ diagnostics, enabled: () => enabled, resolve: principal.resolve, quota: aiQuotaRuntimeGuard(), ...service }));
   } catch (error) {
     return qaHttpError(error);
   }

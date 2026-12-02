@@ -4,12 +4,62 @@ import {
   addressSearchText,
   type Commune,
 } from "./address-contract";
+import {
+  STATIC_PROVINCE_08_COMMUNES,
+  STATIC_PROVINCE_08_SNAPSHOT,
+  adminUnitsSnapshotSchema,
+} from "./tuyen-quang-communes.generated";
+import { readActiveCatalog } from "../crawler/crawler-cache";
+import type { CrawlerStore } from "../crawler/crawler-store";
 export {
   communeSchema,
   addressSearchText,
   formatDestinationAddress,
   type Commune,
 } from "./address-contract";
+
+/**
+ * Local Zero-API province 08 commune lookup (ADR-69 Ticket 02):
+ * Reads instantaneously from an active `ADMIN_UNITS` DB snapshot when present,
+ * falling back directly to the bundled 124-commune static snapshot with 0 external HTTP calls.
+ */
+export function createStaticCommuneLookup(options?: {
+  store?: (() => CrawlerStore | null) | CrawlerStore | null;
+  now?: () => Date;
+}) {
+  return {
+    async search(query: string) {
+      let communes: readonly Commune[] = STATIC_PROVINCE_08_COMMUNES;
+      try {
+        const resolvedStore =
+          typeof options?.store === "function" ? options.store() : (options?.store ?? null);
+        if (resolvedStore) {
+          const active = await readActiveCatalog({
+            kind: "ADMIN_UNITS",
+            store: resolvedStore,
+            schema: adminUnitsSnapshotSchema,
+            fallback: {
+              data: STATIC_PROVINCE_08_SNAPSHOT,
+              crawledAt: STATIC_PROVINCE_08_SNAPSHOT.capturedAt,
+            },
+            now: options?.now,
+          });
+          communes = active.data.communes;
+        }
+      } catch {
+        communes = STATIC_PROVINCE_08_COMMUNES;
+      }
+      const term = addressSearchText(query);
+      return {
+        available: true,
+        communes: communes
+          .filter((c) => addressSearchText(c.name).includes(term))
+          .sort((a, b) => a.name.localeCompare(b.name, "vi")),
+        reason: null,
+      };
+    },
+  };
+}
 export function createAddressKitAdapter(
   transport: typeof fetch = fetch,
   now = () => Date.now(),
@@ -105,4 +155,4 @@ export function createAddressKitAdapter(
     },
   };
 }
-export const addressKitAdapter = createAddressKitAdapter();
+export const addressKitAdapter = createStaticCommuneLookup();

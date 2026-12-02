@@ -1,5 +1,12 @@
 import "server-only";
 import { z } from "zod";
+import { readActiveCatalog } from "../crawler/crawler-cache";
+import { formatVietnamDateDdMmYyyy } from "../crawler/crawler-contract";
+import type { CrawlerStore } from "../crawler/crawler-store";
+import {
+  STATIC_FUEL_CATALOG,
+  crawledFuelCatalogSchema,
+} from "../crawler/fuel-contract";
 
 /**
  * Retail petrol price for the cost estimate (ADR-46). Reads the public price table Petrolimex publishes through its portal
@@ -12,7 +19,13 @@ import { z } from "zod";
 export const PETROLIMEX_PRICE_URL =
   "https://portals.petrolimex.com.vn/~apis/portals/cms.item/search?x-request=eyJGaWx0ZXJCeSI6eyJBbmQiOlt7IlN5c3RlbUlEIjp7IkVxdWFscyI6IjY3ODNkYzEyNzFmZjQ0OWU5NWI3NGE5NTIwOTY0MTY5In19LHsiUmVwb3NpdG9yeUlEIjp7IkVxdWFscyI6ImE5NTQ1MWUyM2I0NzRmZTU4ODZiZmI3Y2Y4NDNmNTNjIn19LHsiUmVwb3NpdG9yeUVudGl0eUlEIjp7IkVxdWFscyI6IjM4MDEzNzhmZTFlMDQ1YjFhZmExMGRlN2M1Nzc2MTI0In19LHsiU3RhdHVzIjp7IkVxdWFscyI6IlB1Ymxpc2hlZCJ9fV19LCJTb3J0QnkiOnsiTGFzdE1vZGlmaWVkIjoiRGVzY2VuZGluZyJ9LCJQYWdpbmF0aW9uIjp7IlRvdGFsUmVjb3JkcyI6LTEsIlRvdGFsUGFnZXMiOjAsIlBhZ2VTaXplIjowLCJQYWdlTnVtYmVyIjowfX0";
 
-export type FuelPrice = { vndPerLiter: number; fuelName: string; asOf: string; source: "Petrolimex vùng 2" };
+export type FuelPrice = {
+  vndPerLiter: number;
+  fuelName: string;
+  asOf: string;
+  source: "Petrolimex vùng 2" | string;
+  isStale?: boolean;
+};
 export type FuelPriceLookup = (signal?: AbortSignal) => Promise<FuelPrice | null>;
 
 const TTL_MS = 6 * 60 * 60 * 1000;
@@ -79,5 +92,50 @@ export function createPetrolimexFuelPrice(options: { fetcher?: typeof fetch; now
     if (fresh) { cached = { at: now(), price: fresh }; return fresh; }
     // shortcut: a stale price is kept up to two days when the source is down; upgrade to a stored price if this proves flaky.
     return cached && now() - cached.at < STALE_MAX_MS ? cached.price : null;
+  };
+}
+
+/**
+ * Zero-API runtime fuel price lookup (ADR-69 Ticket 03):
+ * Reads Zone 2 petrol price directly from the active `FUEL` DB `Catalog snapshot`
+ * (falling back to the bundled static snapshot), making 0 outbound HTTP requests during chat.
+ */
+export function createSnapshotFuelPriceLookup(options: {
+  store?: (() => CrawlerStore | null) | CrawlerStore | null;
+  now?: () => Date;
+} = {}): FuelPriceLookup {
+  return async () => {
+    const resolvedStore =
+      typeof options.store === "function" ? options.store() : (options.store ?? null);
+    const active = await readActiveCatalog({
+      kind: "FUEL",
+      store: resolvedStore,
+      schema: crawledFuelCatalogSchema,
+      fallback: {
+        data: STATIC_FUEL_CATALOG,
+        crawledAt: STATIC_FUEL_CATALOG.generatedAt,
+      },
+      now: options.now,
+    });
+
+    const visibleItems = active.data.items.filter(
+      item => item.isPetrol && !active.excludedKeys.has(item.itemKey),
+    );
+    for (const pattern of PREFERRED) {
+      const hit = visibleItems.find(item => pattern.test(item.fuelName));
+      if (hit) {
+        const staleSuffix = active.staleness.isStale
+          ? ` (cập nhật ${formatVietnamDateDdMmYyyy(active.crawledAt)} — có thể đã thay đổi)`
+          : "";
+        return {
+          vndPerLiter: hit.zone2VndPerLiter,
+          fuelName: hit.fuelName,
+          asOf: hit.asOf,
+          source: `${hit.sourceLabel}${staleSuffix}`,
+          isStale: active.staleness.isStale,
+        };
+      }
+    }
+    return null;
   };
 }

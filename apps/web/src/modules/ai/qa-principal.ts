@@ -34,7 +34,7 @@ export function createQaPrincipalResolver(deps: Dependencies) {
     const actor = await deps.auth.database.user.findUnique({ where: { id: session.user.id }, select: { id: true, role: true, status: true } });
     if (actor?.status === "LOCKED") throw new AppError("UNAUTHENTICATED", "Vui lòng xác thực lại.", 401);
     if (!actor || !["TRAVELER", "ADMIN"].includes(actor.role)) throw new AppError("UNAUTHENTICATED", "Vui lòng xác thực lại.", 401);
-    return { kind: "USER", id: actor.id };
+    return { kind: "USER", id: actor.id, role: actor.role as "TRAVELER" | "ADMIN" };
   }
   async function guest(headers: Headers): Promise<QaPrincipal | null> {
     const token = guestToken(headers);
@@ -43,7 +43,7 @@ export function createQaPrincipalResolver(deps: Dependencies) {
     const rows = await deps.database.$queryRaw<Array<{ id: string }>>(Prisma.sql`
       SELECT "id" FROM "qa_guest_identity" WHERE "id"=${id} AND "revokedAt" IS NULL AND "expiresAt">CURRENT_TIMESTAMP
     `);
-    return rows.length === 1 ? { kind: "GUEST", id } : null;
+    return rows.length === 1 ? { kind: "GUEST", id, role: "GUEST" } : null;
   }
   return {
     async resolve(headers: Headers): Promise<QaPrincipal> {
@@ -78,7 +78,7 @@ export function createQaPrincipalResolver(deps: Dependencies) {
       `);
       if (deps.abuse) await deps.abuse.bootstrap(networkId!, create);
       else await create(deps.database);
-      return { principal: { kind: "GUEST", id, ...(networkId ? { networkId } : {}) }, setCookie: guestCookie(token, deps.secure) };
+      return { principal: { kind: "GUEST", id, role: "GUEST", ...(networkId ? { networkId } : {}) }, setCookie: guestCookie(token, deps.secure) };
     },
   };
 }

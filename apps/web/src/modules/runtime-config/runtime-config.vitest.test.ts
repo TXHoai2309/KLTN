@@ -38,7 +38,7 @@ vi.mock("@/services", () => {
 });
 
 import { decryptConfig, encryptConfig } from "./runtime-config-crypto";
-import { configurationOverview, effectiveConfig, mapSettings, qaSettings, runtimeScope, updateConfiguration } from "./runtime-config-service";
+import { aiLimitsSettings, configurationOverview, effectiveConfig, mapSettings, qaSettings, runtimeScope, updateConfiguration } from "./runtime-config-service";
 
 const key = "11".repeat(32);
 afterEach(() => { fixture.rows.clear(); fixture.ids.clear(); fixture.audits.length = 0; fixture.role = "ADMIN"; vi.unstubAllEnvs(); });
@@ -160,10 +160,13 @@ describe("Admin runtime configuration vault", () => {
     vi.stubEnv("QA_PREVIEW_RUNTIME_ENABLED", "true");
     await updateConfiguration("admin-1", "maps", { service: "MAPS", changes: { provider: "GOOGLE", googleMapId: "admin-map-id" } });
     await updateConfiguration("admin-1", "qa", { service: "QA", changes: { enabled: false, cleanupEnabled: true } });
-    expect(await mapSettings()).toEqual({ provider: "GOOGLE", googleMapId: "admin-map-id" });
+    expect(await mapSettings()).toEqual({ provider: "GOOGLE", routingProvider: "AUTO", googleMapId: "admin-map-id" });
     expect(await qaSettings()).toMatchObject({ enabled: false, cleanupEnabled: true });
+    await updateConfiguration("admin-1", "maps-routing", { service: "MAPS", changes: { routingProvider: "STADIA" } });
+    expect(await mapSettings()).toEqual({ provider: "GOOGLE", routingProvider: "STADIA", googleMapId: "admin-map-id" });
     vi.stubEnv("VERCEL_ENV", "preview");
     expect((await mapSettings()).provider).toBe("STADIA");
+    expect((await mapSettings()).routingProvider).toBe("AUTO");
     expect(await qaSettings()).toMatchObject({ enabled: true, cleanupEnabled: false });
   });
 
@@ -177,5 +180,70 @@ describe("Admin runtime configuration vault", () => {
     expect(await updateConfiguration("admin-1", "move-key", { service: "OPENAI", changes: {}, useEnvironmentCredentials: true })).toMatchObject({ status: "SUCCESS" });
     expect(await effectiveConfig("OPENAI")).toMatchObject({ apiKey: "env-key-fixture", qaModel: "gpt-6-luna" });
     expect(JSON.stringify(fixture.audits)).not.toContain("key-fixture");
+  });
+
+  it("persists simplified 4-field AI_LIMITS defaults, audit history, scope isolation, and legacy row compatibility", async () => {
+    vi.stubEnv("RUNTIME_CONFIG_ENCRYPTION_KEY", key);
+    vi.stubEnv("VERCEL_ENV", "");
+    expect(await aiLimitsSettings()).toEqual({
+      enabled: true,
+      windowHours: 5,
+      guestMaxMessages: 100,
+      travelerMaxMessages: 300,
+    });
+
+    // Legacy 10-field encrypted row migrates cleanly on read without failing closed
+    fixture.rows.set("LOCAL:AI_LIMITS", {
+      scope: "LOCAL",
+      service: "AI_LIMITS",
+      payload: encryptConfig(
+        {
+          enabled: true,
+          guestMaxMessages: 40,
+          guestWindowHours: 12,
+          guestNetworkMaxMessages: 80,
+          travelerMaxMessages: 120,
+          travelerWindowHours: 12,
+          adminMaxMessages: 0,
+          adminWindowHours: 5,
+          globalDailyMaxMessages: 10_000,
+          burstPerMinute: 8,
+        },
+        "LOCAL",
+        "AI_LIMITS",
+      ),
+      version: 1,
+      updatedAt: new Date(),
+    });
+    expect(await aiLimitsSettings()).toEqual({
+      enabled: true,
+      windowHours: 12,
+      guestMaxMessages: 40,
+      travelerMaxMessages: 120,
+    });
+
+    const updated = await updateConfiguration("admin-1", "ai-limits-1", {
+      service: "AI_LIMITS",
+      changes: { enabled: false, windowHours: 6, guestMaxMessages: 20, travelerMaxMessages: 80 },
+    });
+    expect(updated).toMatchObject({ status: "SUCCESS", data: { service: "AI_LIMITS", version: 2 } });
+    expect(await aiLimitsSettings()).toEqual({
+      enabled: false,
+      windowHours: 6,
+      guestMaxMessages: 20,
+      travelerMaxMessages: 80,
+    });
+    expect(JSON.stringify(fixture.audits)).toContain("enabled,guestMaxMessages,travelerMaxMessages,windowHours");
+    const overview = await configurationOverview();
+    const aiLimitsFields = overview.services.find(group => group.service === "AI_LIMITS")?.fields ?? [];
+    expect(aiLimitsFields.map(field => field.name)).toEqual(["enabled", "windowHours", "guestMaxMessages", "travelerMaxMessages"]);
+    expect(aiLimitsFields).toContainEqual({
+      name: "travelerMaxMessages",
+      configured: true,
+      source: "CMS",
+      value: 80,
+    });
+    vi.stubEnv("VERCEL_ENV", "preview");
+    expect((await aiLimitsSettings()).travelerMaxMessages).toBe(300);
   });
 });

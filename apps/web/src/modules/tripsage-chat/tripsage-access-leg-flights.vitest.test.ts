@@ -132,7 +132,7 @@ describe("Ticket 05: access-leg mode question, live flight price injection, and 
     expect(systemPrompt).toContain("Xe khách giường nằm Hà Nội ⇄ TP Hà Giang");
   });
 
-  it("keeps 0 flight requests when traveler chooses train or declines flying, marking unlisted train MISSING and approved bus ESTIMATE", async () => {
+  it("keeps 0 flight requests when traveler chooses train or declines flying, pricing crawled rail & approved bus as ESTIMATE and unlisted rail as MISSING", async () => {
     const flightLookup = vi.fn<FlightLookup>();
     const { parts, model } = await runChat([
       { tool: "recordTripInfo", input: { flightDeclined: true } },
@@ -159,10 +159,23 @@ describe("Ticket 05: access-leg mode question, live flight price injection, and 
 
     const legPart = parts.find(p => p.type === "data-access-leg")?.data as AccessLegPart | undefined;
     expect(legPart).toBeTruthy();
-    expect(legPart!.outbound[0]).toMatchObject({ mode: "TRAIN", priceVndPerPerson: 0, priceSource: "MISSING" });
+    // Đà Nẵng ⇄ Hà Nội rail is backed by crawled Zero-API TRANSIT snapshot -> ESTIMATE within crawled fare bounds.
+    expect(legPart!.outbound[0]).toMatchObject({ mode: "TRAIN", priceVndPerPerson: 750_000, priceSource: "ESTIMATE" });
     expect(legPart!.outbound[1]).toMatchObject({ mode: "SLEEPER_BUS", priceVndPerPerson: 325_000, priceSource: "ESTIMATE" });
     expect(legPart!.return[0]).toMatchObject({ mode: "SLEEPER_BUS", priceVndPerPerson: 325_000, priceSource: "ESTIMATE" });
-    expect(legPart!.return[1]).toMatchObject({ mode: "TRAIN", priceVndPerPerson: 0, priceSource: "MISSING" });
+    expect(legPart!.return[1]).toMatchObject({ mode: "TRAIN", priceVndPerPerson: 750_000, priceSource: "ESTIMATE" });
+
+    // Unlisted rail corridor outside crawled TRANSIT snapshot MUST still deterministically resolve to MISSING.
+    const unlistedRail = buildAccessLeg(
+      {
+        hubId: "HA_GIANG_CITY",
+        outbound: [{ mode: "TRAIN", from: "Nha Trang", to: "Hà Nội", durationMinutes: 1400, priceVndPerPerson: 950_000 }],
+        return: [{ mode: "TRAIN", from: "Hà Nội", to: "Nha Trang", durationMinutes: 1400, priceVndPerPerson: 950_000 }],
+      },
+      "Nha Trang",
+      2,
+    );
+    expect(unlistedRail.outbound[0]).toMatchObject({ mode: "TRAIN", priceVndPerPerson: 0, priceSource: "MISSING" });
   });
 
   it("overrides FLIGHT segment prices with cheapest SerpApi price / travelers and GOOGLE_FLIGHTS source while keeping SLEEPER_BUS as ESTIMATE", async () => {

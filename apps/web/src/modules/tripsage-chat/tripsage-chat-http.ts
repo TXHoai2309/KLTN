@@ -5,6 +5,8 @@ import { apiFailure, apiMutationResult } from "../../server/http/api-response";
 import { AppError } from "../../server/http/app-error";
 import { readBoundedJsonBody } from "../../server/http/read-json-body";
 import { createPlanningAdmission } from "../assistant-planning/planning-admission";
+import { applyAiQuotaHeaders } from "../ai-quota/ai-quota-contract";
+import type { AiQuotaGuard, AiQuotaReservation } from "../ai-quota/ai-quota-service";
 import { isTripsageChatEnabled } from "./tripsage-chat-flag";
 import { enabledTripsageFeatures } from "./tripsage-features";
 import type { FuelPriceLookup } from "./tripsage-fuel-price";
@@ -50,9 +52,21 @@ export type TripsageChatHttpDependencies = {
   env?: Record<string, string | undefined>;
   settings?: () => Promise<ApplicationSettings>;
   admit?: ReturnType<typeof createPlanningAdmission>;
+  /** Durable PostgreSQL AI message quota guard (ADR-68); wired in production route.ts. */
+  quota?: AiQuotaGuard;
 } & Pick<TripsageToolContext, "flights" | "hotels">;
 const defaultAdmit = createPlanningAdmission();
 const SAFETY_RELEASE_MS = 310_000;
+let activeQuotaStreams = 0;
+const MAX_CONCURRENT_QUOTA_STREAMS = 12;
+
+async function admitConcurrencyOnly<T>(_userId: string, work: () => Promise<T>): Promise<T> {
+  if (activeQuotaStreams >= MAX_CONCURRENT_QUOTA_STREAMS) {
+    throw new AppError("RATE_LIMITED", "Hệ thống đang xử lý nhiều yêu cầu cùng lúc. Hãy đợi một chút rồi thử lại.", 429, { retryAfterSeconds: 5 });
+  }
+  activeQuotaStreams += 1;
+  try { return await work(); } finally { activeQuotaStreams -= 1; }
+}
 
 const unavailablePlanning: TripsagePlanningDeps = {
   candidates: async () => { throw new AppError("PLANNING_UNAVAILABLE", "Dữ liệu điểm đến chưa sẵn sàng.", 503); },
@@ -91,9 +105,20 @@ export async function tripsageChatResponse(request: Request, deps: TripsageChatH
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
     const timer = setTimeout(release, SAFETY_RELEASE_MS); timer.unref?.();
+    const admitFn = deps.admit ?? (deps.quota ? admitConcurrencyOnly : defaultAdmit);
     const response = await new Promise<Response>((resolve, reject) => {
-      (deps.admit ?? defaultAdmit)(actor.userId, async () => {
+      admitFn(actor.userId, async () => {
+        let quotaReservation: AiQuotaReservation | null = null;
         try {
+          if (deps.quota) {
+            quotaReservation = await deps.quota.reserve({
+              principalKind: "USER",
+              principalId: actor.userId,
+              role: actor.role === "ADMIN" ? "ADMIN" : "TRAVELER",
+              endpoint: "ai_chat",
+              requestKey: clientMessageId || null,
+            });
+          }
           let conversation: { conversationId: string; title: string } | undefined;
           if (conversationStore) {
             const savedUser = await conversationStore.recordUserMessage({
@@ -103,6 +128,7 @@ export async function tripsageChatResponse(request: Request, deps: TripsageChatH
               text: latestUser.text,
             });
             if (savedUser.status !== "SUCCESS") {
+              await quotaReservation?.release();
               release();
               resolve(apiMutationResult(savedUser));
               return;
@@ -111,6 +137,12 @@ export async function tripsageChatResponse(request: Request, deps: TripsageChatH
           }
           const planningDeps = deps.planning?.() ?? unavailablePlanning;
           const planning = deps.now ? { ...planningDeps, now: deps.now } : planningDeps;
+          const settleStream = (outcome?: { failed?: boolean }) => {
+            if (quotaReservation) {
+              void (outcome?.failed ? quotaReservation.release() : quotaReservation.commit());
+            }
+            release();
+          };
           const streamResponse = streamTripsageChat({
             model: await deps.model(), messages, journey, tripInfo, currentItinerary, suggestions, accessLeg, priorCost, features,
             originCandidates,
@@ -128,7 +160,7 @@ export async function tripsageChatResponse(request: Request, deps: TripsageChatH
                 })
               : undefined,
             planning, originSearch: deps.originSearch?.(), places: deps.places?.(), fuelPrice: deps.fuelPrice?.(), web: deps.web?.(), knowledge: deps.knowledge?.(),
-            flights: deps.flights, hotels: deps.hotels, priorHotelLookups, priorFlightLookups, limits: deps.limits, signal: request.signal, onSettled: release,
+            flights: deps.flights, hotels: deps.hotels, priorHotelLookups, priorFlightLookups, limits: deps.limits, signal: request.signal, onSettled: settleStream,
             memory: features.has("memory") ? { actor, source: latestUser, resolve: deps.memory } : undefined,
             info: deps.weather || deps.tripRead
               ? {
@@ -145,16 +177,17 @@ export async function tripsageChatResponse(request: Request, deps: TripsageChatH
               : undefined,
           });
           if (conversation) streamResponse.headers.set("X-Assistant-Conversation-Id", conversation.conversationId);
+          applyAiQuotaHeaders(streamResponse.headers, quotaReservation?.snapshot);
           resolve(streamResponse);
         }
-        catch (error) { reject(error); release(); }
+        catch (error) { await quotaReservation?.release(); reject(error); release(); }
         await held;
       }).catch(reject).finally(() => clearTimeout(timer));
     });
     return noStore(response);
   } catch (error) {
     if (error instanceof AppError) {
-      const response = noStore(apiFailure(error.code, error.message, error.status));
+      const response = noStore(apiFailure(error.code, error.message, error.status, error.status === 429 ? error.details : undefined));
       const wait = (error.details as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds;
       if (error.status === 429 && typeof wait === "number" && Number.isInteger(wait) && wait >= 1) response.headers.set("Retry-After", String(wait));
       return response;

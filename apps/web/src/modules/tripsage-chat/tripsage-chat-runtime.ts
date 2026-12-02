@@ -6,7 +6,12 @@ import { retrievePlannerCandidates } from "../trip-planner/planner-candidates";
 import { loadDestinationTravelTimeLookup } from "../trip-planner/destination-travel-cache";
 import { createPostGisNearbyLookup } from "../destination/destination-spatial";
 import { createRuntimeRouting } from "../map/runtime-routing";
-import { createPetrolimexFuelPrice, type FuelPriceLookup } from "./tripsage-fuel-price";
+import { createSnapshotFuelPriceLookup, type FuelPriceLookup } from "./tripsage-fuel-price";
+import { getServerCrawlerStore } from "../crawler/crawler-server";
+import { createCrawledFlightLookup } from "../crawler/flights-lookup";
+import { createCrawledHotelLookup } from "../crawler/lodging-lookup";
+import { createCrawledPlacesSearch } from "../crawler/crawled-places-lookup";
+import { createPoliteWebLookup } from "../crawler/polite-web-lookup";
 import { createGooglePlacesSearch, type PlacesSearch } from "./tripsage-places";
 import { createFirecrawlWeb, type WebLookup } from "./tripsage-web";
 import { createSerpApiFlightLookup, type FlightLookup } from "./tripsage-serpapi-flights";
@@ -47,20 +52,33 @@ export function tripsagePlanningRuntime(): TripsagePlanningDeps {
   };
 }
 
-/** Places search with the server-only Google key; the key is read per call and never leaves this module. */
+/** Zero-API crawled DINING/LODGING places search primary; Google Places strictly optional fallback for unknown landmarks & 115 medical emergencies (ADR-69). */
+const sharedGooglePlacesFallback = createGooglePlacesSearch({ apiKey: () => ENV.GOOGLE_MAPS_API_KEY });
+const sharedCrawledPlaces = createCrawledPlacesSearch({
+  store: () => getServerCrawlerStore(),
+  fallbackGooglePlaces: () => (ENV.GOOGLE_MAPS_API_KEY?.trim() ? sharedGooglePlacesFallback : undefined),
+});
+
 export function tripsagePlacesRuntime(): PlacesSearch {
-  return createGooglePlacesSearch({ apiKey: () => ENV.GOOGLE_MAPS_API_KEY });
+  return sharedCrawledPlaces;
 }
 
-/** One shared lookup per server instance so its six-hour cache is shared by every request. */
-const sharedFuelPrice = createPetrolimexFuelPrice();
+/** DB-snapshot fuel price lookup (ADR-69 Ticket 03): zero live external HTTP requests during chat. */
+const sharedFuelPrice = createSnapshotFuelPriceLookup({ store: () => getServerCrawlerStore() });
 export function tripsageFuelPriceRuntime(): FuelPriceLookup {
   return sharedFuelPrice;
 }
 
-/** Firecrawl web search and page extraction with the server-only key, read per call; it never leaves this module. */
+/** Zero-Firecrawl PoliteFetcher scrape + local snapshot/RAG search primary; Firecrawl kept strictly optional when key is set (ADR-69 Ticket 07). */
+const sharedFirecrawlOverride = createFirecrawlWeb({ apiKey: () => ENV.FIRECRAWL_API_KEY });
+const sharedPoliteWeb = createPoliteWebLookup({
+  store: () => getServerCrawlerStore(),
+  localKnowledge: () => tripsageKnowledgeRuntime(),
+  fallbackFirecrawlSearch: () => (ENV.FIRECRAWL_API_KEY?.trim() ? sharedFirecrawlOverride : undefined),
+});
+
 export function tripsageWebRuntime(): WebLookup {
-  return createFirecrawlWeb({ apiKey: () => ENV.FIRECRAWL_API_KEY });
+  return sharedPoliteWeb;
 }
 
 /** Reviewed RAG documents through the public Q&A retriever (same eligibility rules); only titles, scores, and excerpt text leave it. */
@@ -81,14 +99,28 @@ export function tripsageSerpApiRuntime(): SerpApiClient | undefined {
   });
 }
 
-export function tripsageFlightRuntime(): FlightLookup | undefined {
-  const client = tripsageSerpApiRuntime();
-  return client ? createSerpApiFlightLookup(client) : undefined;
+const sharedFlightLookup = createCrawledFlightLookup({
+  store: () => getServerCrawlerStore(),
+  fallbackSerpApi: () => {
+    const client = tripsageSerpApiRuntime();
+    return client ? createSerpApiFlightLookup(client) : undefined;
+  },
+});
+
+export function tripsageFlightRuntime(): FlightLookup {
+  return sharedFlightLookup;
 }
 
-export function tripsageHotelRuntime(): HotelLookup | undefined {
-  const client = tripsageSerpApiRuntime();
-  return client ? createSerpApiHotelLookup(client) : undefined;
+const sharedHotelLookup = createCrawledHotelLookup({
+  store: () => getServerCrawlerStore(),
+  fallbackSerpApi: () => {
+    const client = tripsageSerpApiRuntime();
+    return client ? createSerpApiHotelLookup(client) : undefined;
+  },
+});
+
+export function tripsageHotelRuntime(): HotelLookup {
+  return sharedHotelLookup;
 }
 
 /** Owner-scoped saved-trip reads for the chat's listMyTrips / getMyTrip tools. */

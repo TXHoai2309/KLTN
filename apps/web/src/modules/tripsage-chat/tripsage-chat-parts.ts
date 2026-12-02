@@ -34,6 +34,49 @@ export const budgetPartSchema = z.strictObject({
   ({ withinCap, overBy }) => withinCap === null ? overBy === null : withinCap ? overBy === 0 : overBy !== null && overBy > 0,
 );
 
+const crawledAirlineFarePartSchema = z.strictObject({
+  airline: shortName,
+  oneWayVnd: z.number().int().min(100_000).max(50_000_000).nullable(),
+  roundTripVnd: z.number().int().min(200_000).max(100_000_000).nullable(),
+});
+
+const crawledDailyFloorPartSchema = z.strictObject({
+  dayOfMonth: z.number().int().min(1).max(31),
+  date: date.optional(),
+  baseFareVnd: z.number().int().min(50_000).max(20_000_000),
+  airline: z.string().min(1).max(80).nullable().optional(),
+});
+
+const crawledSelectedDateFloorPartSchema = z.strictObject({
+  date,
+  baseFareVnd: z.number().int().min(50_000).max(20_000_000),
+  airline: z.string().min(1).max(80).nullable().optional(),
+  flightNumber: z.string().min(2).max(24).nullable().optional(),
+  monthMinVnd: z.number().int().min(50_000).max(20_000_000).nullable().optional(),
+  monthMaxVnd: z.number().int().min(50_000).max(20_000_000).nullable().optional(),
+  source: z.enum(["PRE_CRAWLED", "ON_DEMAND_CACHED", "ON_DEMAND_LIVE"]).optional(),
+  taxesIncluded: z.literal(false),
+});
+
+const crawledFlightFareTableSchema = z.strictObject({
+  originAirport: airport,
+  destinationAirport: airport,
+  originCity: shortName,
+  durationMinutes: z.number().int().min(20).max(1_000).nullable().optional(),
+  durationText: z.string().min(1).max(80).nullable().optional(),
+  dailyFrequency: z.string().min(1).max(120).nullable().optional(),
+  earliestDepartWindow: z.string().min(1).max(32).nullable().optional(),
+  latestDepartWindow: z.string().min(1).max(32).nullable().optional(),
+  airlines: z.array(crawledAirlineFarePartSchema).min(1).max(12),
+  dailyFloorsExclTax: z.array(crawledDailyFloorPartSchema).max(31).optional(),
+  selectedDepartDateFloor: crawledSelectedDateFloorPartSchema.nullable().optional(),
+  selectedReturnDateFloor: crawledSelectedDateFloorPartSchema.nullable().optional(),
+  preCrawledMonths: z.array(z.string().regex(/^\d{4}-\d{2}$/u)).max(12).optional(),
+  lowestAllInTotalVnd: z.number().int().min(100_000).max(500_000_000).nullable(),
+  crawledAt: z.string().min(1).max(32),
+  isStale: z.boolean(),
+});
+
 export const flightsPartSchema = z.strictObject({
   offers: z.array(z.strictObject({
     price,
@@ -49,7 +92,9 @@ export const flightsPartSchema = z.strictObject({
         flight: z.string().min(2).max(12).regex(/^[A-Z0-9]{2,3}\d{1,5}[A-Z]?$/u),
       })).min(1).max(8),
     }).refine(({ connections, segments }) => connections === segments.length - 1)).min(1).max(2),
-  })).min(1).max(5),
+  })).max(5),
+  fareTable: crawledFlightFareTableSchema.optional(),
+  sourceMode: z.enum(["CRAWLED", "SERPAPI"]).optional(),
   roundTrip: z.boolean().optional(),
   originAirport: airport.optional(),
   departureDate: date.optional(),
@@ -61,7 +106,7 @@ export const flightsPartSchema = z.strictObject({
     max: z.string().max(32).regex(/^\d+(?:\.\d+)?$/u),
     currency: z.string().length(3).regex(/^[A-Z]{3}$/u),
   }).nullable().optional(),
-});
+}).refine(({ offers, fareTable }) => offers.length > 0 || (fareTable?.airlines.length ?? 0) > 0);
 
 const hotelPrice = z.strictObject({
   total: z.string().max(32).regex(/^\d+(?:\.\d+)?$/u),
@@ -75,6 +120,10 @@ export const hotelsPartSchema = z.strictObject({
   destinationId: z.string().min(1).max(128).optional(),
   kind: z.enum(LODGING_KINDS).optional(),
   adults: z.number().int().min(1).max(20).optional(),
+  crawledAt: z.string().min(1).max(32).optional(),
+  isStale: z.boolean().optional(),
+  radiusExpandedToKm: z.number().int().min(10).max(50).nullable().optional(),
+  sourceMode: z.enum(["CRAWLED", "SERPAPI"]).optional(),
   hotels: z.array(z.strictObject({
     name: shortName,
     distanceKm: z.number().min(0).max(20_050).nullable(),
@@ -84,6 +133,9 @@ export const hotelsPartSchema = z.strictObject({
     price: hotelPrice.nullable(),
     checkInDate: date,
     checkOutDate: date,
+    phone: z.string().min(1).max(40).nullable().optional(),
+    address: z.string().min(1).max(200).nullable().optional(),
+    checkInOut: z.string().min(1).max(80).nullable().optional(),
   }).refine(hotel => hotel.checkOutDate > hotel.checkInDate)).min(1).max(8),
 }).refine(({ hotels }) => {
   const priced = hotels.filter(h => h.price !== null).length;

@@ -21,6 +21,7 @@ import {
   findEligibleDepartureAirport,
 } from "../tripsage-chat/vietnam-airports";
 import type { AirportAvailabilityResult } from "../tripsage-chat/airport-availability";
+import { findNearestRailStation } from "../transit-catalog/transit-catalog-service";
 import { driveWithRest, type RestMode } from "./rest-policy";
 import { planJourney } from "./journey-planner";
 import type { JourneyRoute } from "./journey-route-contract";
@@ -290,12 +291,33 @@ export function chosenReturnCoach(departMinute: number): ReturnCoachSelection {
   };
 }
 
-function estimateTrainToHaNoi(homeOrigin: OriginSelection): { durationMinutes: number; distanceKm: number } {
+function estimateTrainToHaNoi(homeOrigin: OriginSelection): {
+  durationMinutes: number;
+  distanceKm: number;
+  stationLabel: string;
+} {
+  const railMatch = findNearestRailStation({
+    label: homeOrigin.label,
+    latitude: homeOrigin.latitude,
+    longitude: homeOrigin.longitude,
+  });
+  if (railMatch?.corridorToHaNoi) {
+    const corridor = railMatch.corridorToHaNoi;
+    const midpointMinutes = Math.round(((corridor.minDurationMinutes + corridor.maxDurationMinutes) / 2) / 15) * 15;
+    const stationLabel = sameAccessPlace(corridor.stationName, homeOrigin.label)
+      ? corridor.stationName
+      : `${homeOrigin.label} (${corridor.stationName})`;
+    return {
+      durationMinutes: midpointMinutes,
+      distanceKm: corridor.railDistanceKm,
+      stationLabel,
+    };
+  }
   const straightKm = Math.max(100, distanceToHaNoiKm(homeOrigin));
   const railDistanceKm = Math.round(straightKm * 1.32);
   // Vietnam North-South railway averages ~54 km/h including stops (SGN→HN ~32h, DAD→HN ~15-16h, VII→HN ~6h).
   const durationMinutes = Math.max(180, Math.min(2400, Math.round(((railDistanceKm / 54) * 60) / 30) * 30));
-  return { durationMinutes, distanceKm: railDistanceKm };
+  return { durationMinutes, distanceKm: railDistanceKm, stationLabel: homeOrigin.label };
 }
 
 /** Builds estimated coach / multi-modal AccessLeg + return schedule from TP Hà Giang hub arrival time. */
@@ -451,7 +473,7 @@ export function buildCoachReturnAndAccessLeg(input: {
         outbound: [
           {
             mode: "TRAIN",
-            from: input.homeOrigin.label,
+            from: train.stationLabel,
             to: "Ga Hà Nội",
             durationMinutes: train.durationMinutes,
             priceVndPerPerson: 0,
@@ -480,7 +502,7 @@ export function buildCoachReturnAndAccessLeg(input: {
           {
             mode: "TRAIN",
             from: "Ga Hà Nội",
-            to: input.homeOrigin.label,
+            to: train.stationLabel,
             durationMinutes: train.durationMinutes,
             priceVndPerPerson: 0,
             distanceKm: train.distanceKm,

@@ -1,3 +1,4 @@
+import { readAiQuotaHeaders } from "../../modules/ai-quota/ai-quota-contract";
 import type { AssistantAttempt, AssistantTransport, AssistantTransportResult } from "./assistant-controller";
 
 /** No demo fallback. Body and key are immutable snapshots from the controller. */
@@ -50,7 +51,8 @@ export class AssistantHttpTransport implements AssistantTransport {
         }
         text += decoder.decode();
       } finally { reader.releaseLock(); }
-      return { kind: "response", httpStatus: response.status, body: JSON.parse(text) as unknown };
+      const quota = response.ok ? readAiQuotaHeaders(response.headers) : null;
+      return { kind: "response", httpStatus: response.status, body: JSON.parse(text) as unknown, ...(quota ? { quota } : {}) };
     } catch { return { kind: "networkAmbiguity" }; }
   }
 }

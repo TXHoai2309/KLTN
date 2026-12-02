@@ -46,9 +46,10 @@ const norm = (value: string) => value.normalize("NFC").toLocaleLowerCase("vi").r
 /** Formats place metadata without duplicating the suggestion title (e.g. "Homestay A · cách khoảng 0.3 km"). */
 export function formatSuggestionPlaceMeta(title: string, place: NonNullable<TimelineSuggestion["place"]>): string {
   const sameOrIncluded = norm(title) === norm(place.name) || norm(title).includes(norm(place.name));
+  const hoursSuffix = place.openingHours ? ` · ${place.openingHours}` : "";
   return sameOrIncluded
-    ? ` · cách khoảng ${place.distanceKm} km`
-    : ` · ${place.name}, cách khoảng ${place.distanceKm} km`;
+    ? ` · cách khoảng ${place.distanceKm} km${hoursSuffix}`
+    : ` · ${place.name}, cách khoảng ${place.distanceKm} km${hoursSuffix}`;
 }
 
 /** Builds a Place preview target from a timeline VISIT item only when valid coordinates or placeId exist. */
@@ -282,7 +283,10 @@ export function TripsageTimelineView({
                                 return (
                                   <li key={suggestion.place!.placeId ?? suggestion.title}>
                                     <span className="tripsage-nearby-name">{suggestion.title}</span>
-                                    <span className="tripsage-suggestion-meta"> · {suggestion.place!.distanceKm} km</span>
+                                    <span className="tripsage-suggestion-meta">
+                                      {" "}· {suggestion.place!.distanceKm} km
+                                      {suggestion.place!.openingHours ? ` · ${suggestion.place!.openingHours}` : ""}
+                                    </span>
                                     {target && (
                                       <button type="button" className="tripsage-preview-btn" data-icon-only="true" aria-label={`Xem nhanh ${target.name}`} title={`Xem nhanh ${target.name}`} onClick={event => setPreview({ target, trigger: event.currentTarget })}>
                                         <Eye size={16} aria-hidden="true" />
@@ -313,7 +317,10 @@ export function TripsageTimelineView({
                             return (
                               <li key={suggestion.place!.placeId ?? suggestion.title}>
                                 <span className="tripsage-nearby-name">{suggestion.title}</span>
-                                <span className="tripsage-suggestion-meta"> · {suggestion.place!.distanceKm} km</span>
+                                <span className="tripsage-suggestion-meta">
+                                  {" "}· {suggestion.place!.distanceKm} km
+                                  {suggestion.place!.openingHours ? ` · ${suggestion.place!.openingHours}` : ""}
+                                </span>
                                 {target && (
                                   <button type="button" className="tripsage-preview-btn" data-icon-only="true" aria-label={`Xem nhanh ${target.name}`} title={`Xem nhanh ${target.name}`} onClick={event => setPreview({ target, trigger: event.currentTarget })}>
                                     <Eye size={16} aria-hidden="true" />

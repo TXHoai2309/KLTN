@@ -7,12 +7,17 @@ import {
 
 export function handleApiError(error: unknown) {
   if (error instanceof AppError) {
-    return apiFailure(
+    const response = apiFailure(
       error.code,
       error.message,
       error.status,
       error.details,
     );
+    const wait = (error.details as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds;
+    if (error.status === 429 && typeof wait === "number" && Number.isInteger(wait) && wait >= 1) {
+      response.headers.set("Retry-After", String(wait));
+    }
+    return response;
   }
 
   console.error("Unhandled API error:", error);

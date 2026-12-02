@@ -22,6 +22,8 @@ import {
 import { aiChatHistorySchema } from "./ai-workspace-plan";
 import { editCandidateSchema } from "./edit-candidate";
 import { inTripLocationSchema } from "../in-trip/in-trip-location";
+import { applyAiQuotaHeaders } from "../ai-quota/ai-quota-contract";
+import type { AiQuotaGuard, AiQuotaReservation } from "../ai-quota/ai-quota-service";
 
 export const MAX_AI_EDIT_BODY_BYTES = 64 * 1024;
 
@@ -48,6 +50,7 @@ export type AiEditHttpDependencies = {
   authorization: AuthorizationDependencies;
   service: AiEditServiceDependencies;
   agentEnabled?: () => Promise<boolean>;
+  quota?: AiQuotaGuard;
   now: () => Date;
   /** Test-only instrumentation; production dependencies do not set it. */
   onBodyRead?: () => void;
@@ -164,8 +167,39 @@ export async function aiEditResponse(
     const service = dependencies.agentEnabled && !await dependencies.agentEnabled()
       ? { ...dependencies.service, agent: undefined }
       : dependencies.service;
+    let reservation: AiQuotaReservation | null = null;
+    if (dependencies.quota) {
+      reservation = await dependencies.quota.reserve({
+        principalKind: "USER",
+        principalId: actor.userId,
+        role: actor.role === "ADMIN" ? "ADMIN" : "TRAVELER",
+        endpoint: "trip_edit_ai",
+        requestKey: request.headers.get("Idempotency-Key"),
+      });
+    }
     if (wantsEventStream(request)) {
-      return await streamAiEditProposal(
+      try {
+        const streamRes = await streamAiEditProposal(
+          tripId,
+          actor.userId,
+          parsed.data,
+          service,
+          dependencies.now(),
+          request.signal,
+          outcome => {
+            if (reservation) void (outcome.failed ? reservation.release() : reservation.commit());
+          },
+        );
+        applyAiQuotaHeaders(streamRes.headers, reservation?.snapshot);
+        return streamRes;
+      } catch (streamError) {
+        await reservation?.release();
+        throw streamError;
+      }
+    }
+
+    try {
+      const result = await createAiEditProposal(
         tripId,
         actor.userId,
         parsed.data,
@@ -173,17 +207,14 @@ export async function aiEditResponse(
         dependencies.now(),
         request.signal,
       );
+      await reservation?.commit();
+      const response = privateResponse(apiSuccess(result));
+      applyAiQuotaHeaders(response.headers, reservation?.snapshot);
+      return response;
+    } catch (proposalError) {
+      await reservation?.release();
+      throw proposalError;
     }
-
-    const result = await createAiEditProposal(
-      tripId,
-      actor.userId,
-      parsed.data,
-      service,
-      dependencies.now(),
-      request.signal,
-    );
-    return privateResponse(apiSuccess(result));
   } catch (error) {
     return privateResponse(handleApiError(publicError(error)));
   }

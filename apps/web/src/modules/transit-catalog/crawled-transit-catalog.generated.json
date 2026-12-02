@@ -1,0 +1,2723 @@
+{
+  "schemaVersion": "1.0",
+  "generatedAt": "2026-12-02T04:52:18.797Z",
+  "crawlerUserAgent": "KLTN-HaGiang-TransitCrawler/1.0 (+academic-thesis; polite-rate-limited)",
+  "provinces": [
+    {
+      "provinceId": "ha-noi",
+      "provinceName": "Hà Nội",
+      "districts": [
+        {
+          "name": "Ba Đình",
+          "foldedName": "ba dinh"
+        },
+        {
+          "name": "Ba Vì",
+          "foldedName": "ba vi"
+        },
+        {
+          "name": "Bắc Từ Liêm",
+          "foldedName": "bac tu liem"
+        },
+        {
+          "name": "Cầu Giấy",
+          "foldedName": "cau giay"
+        },
+        {
+          "name": "Chương Mỹ",
+          "foldedName": "chuong my"
+        },
+        {
+          "name": "Đan Phượng",
+          "foldedName": "dan phuong"
+        },
+        {
+          "name": "Đông Anh",
+          "foldedName": "dong anh"
+        },
+        {
+          "name": "Đống Đa",
+          "foldedName": "dong da"
+        },
+        {
+          "name": "Gia Lâm",
+          "foldedName": "gia lam"
+        },
+        {
+          "name": "Hà Đông",
+          "foldedName": "ha dong"
+        },
+        {
+          "name": "Hai Bà Trưng",
+          "foldedName": "hai ba trung"
+        },
+        {
+          "name": "Hoài Đức",
+          "foldedName": "hoai duc"
+        },
+        {
+          "name": "Hoàn Kiếm",
+          "foldedName": "hoan kiem"
+        },
+        {
+          "name": "Hoàng Mai",
+          "foldedName": "hoang mai"
+        },
+        {
+          "name": "Long Biên",
+          "foldedName": "long bien"
+        },
+        {
+          "name": "Mê Linh",
+          "foldedName": "me linh"
+        },
+        {
+          "name": "Mỹ Đức",
+          "foldedName": "my duc"
+        },
+        {
+          "name": "Nam Từ Liêm",
+          "foldedName": "nam tu liem"
+        },
+        {
+          "name": "Phú Xuyên",
+          "foldedName": "phu xuyen"
+        },
+        {
+          "name": "Phúc Thọ",
+          "foldedName": "phuc tho"
+        },
+        {
+          "name": "Quốc Oai",
+          "foldedName": "quoc oai"
+        },
+        {
+          "name": "Sóc Sơn",
+          "foldedName": "soc son"
+        },
+        {
+          "name": "Sơn Tây",
+          "foldedName": "son tay"
+        },
+        {
+          "name": "Tây Hồ",
+          "foldedName": "tay ho"
+        },
+        {
+          "name": "Thạch Thất",
+          "foldedName": "thach that"
+        },
+        {
+          "name": "Thanh Oai",
+          "foldedName": "thanh oai"
+        },
+        {
+          "name": "Thanh Trì",
+          "foldedName": "thanh tri"
+        },
+        {
+          "name": "Thanh Xuân",
+          "foldedName": "thanh xuan"
+        },
+        {
+          "name": "Thường Tín",
+          "foldedName": "thuong tin"
+        },
+        {
+          "name": "Ứng Hòa",
+          "foldedName": "ung hoa"
+        }
+      ],
+      "source": {
+        "url": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_%C4%91%C6%A1n_v%E1%BB%8B_h%C3%A0nh_ch%C3%ADnh_c%E1%BA%A5p_huy%E1%BB%87n_c%E1%BB%A7a_Vi%E1%BB%87t_Nam",
+        "title": "Danh sách đơn vị hành chính cấp huyện của Việt Nam – Wikipedia tiếng Việt",
+        "fetchedAt": "2026-12-02T04:19:48.199Z",
+        "contentHash": "4d1e407f8f960b4e7af726b675669901d1a397ba08e58ab671f32911d7a46bd9",
+        "license": "CC BY-SA 4.0 (Wikipedia tiếng Việt)",
+        "evidenceQuote": "Hà Nội: 30 đơn vị cấp quận/huyện (Ba Đình, Ba Vì, Bắc Từ Liêm, Cầu Giấy, Chương Mỹ, Đan Phượng…)."
+      }
+    },
+    {
+      "provinceId": "hai-phong",
+      "provinceName": "Hải Phòng",
+      "districts": [
+        {
+          "name": "An Dương",
+          "foldedName": "an duong"
+        },
+        {
+          "name": "An Lão",
+          "foldedName": "an lao"
+        },
+        {
+          "name": "Bạch Long Vĩ",
+          "foldedName": "bach long vi"
+        },
+        {
+          "name": "Cát Hải",
+          "foldedName": "cat hai"
+        },
+        {
+          "name": "Dương Kinh",
+          "foldedName": "duong kinh"
+        },
+        {
+          "name": "Đồ Sơn",
+          "foldedName": "do son"
+        },
+        {
+          "name": "Hải An",
+          "foldedName": "hai an"
+        },
+        {
+          "name": "Hồng Bàng",
+          "foldedName": "hong bang"
+        },
+        {
+          "name": "Kiến An",
+          "foldedName": "kien an"
+        },
+        {
+          "name": "Kiến Thụy",
+          "foldedName": "kien thuy"
+        },
+        {
+          "name": "Lê Chân",
+          "foldedName": "le chan"
+        },
+        {
+          "name": "Ngô Quyền",
+          "foldedName": "ngo quyen"
+        },
+        {
+          "name": "Thủy Nguyên",
+          "foldedName": "thuy nguyen"
+        },
+        {
+          "name": "Tiên Lãng",
+          "foldedName": "tien lang"
+        },
+        {
+          "name": "Vĩnh Bảo",
+          "foldedName": "vinh bao"
+        }
+      ],
+      "source": {
+        "url": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_%C4%91%C6%A1n_v%E1%BB%8B_h%C3%A0nh_ch%C3%ADnh_c%E1%BA%A5p_huy%E1%BB%87n_c%E1%BB%A7a_Vi%E1%BB%87t_Nam",
+        "title": "Danh sách đơn vị hành chính cấp huyện của Việt Nam – Wikipedia tiếng Việt",
+        "fetchedAt": "2026-12-02T04:19:48.199Z",
+        "contentHash": "4d1e407f8f960b4e7af726b675669901d1a397ba08e58ab671f32911d7a46bd9",
+        "license": "CC BY-SA 4.0 (Wikipedia tiếng Việt)",
+        "evidenceQuote": "Hải Phòng: 15 đơn vị cấp quận/huyện (An Dương, An Lão, Bạch Long Vĩ, Cát Hải, Dương Kinh, Đồ Sơn…)."
+      }
+    },
+    {
+      "provinceId": "thai-binh",
+      "provinceName": "Thái Bình",
+      "districts": [
+        {
+          "name": "Đông Hưng",
+          "foldedName": "dong hung"
+        },
+        {
+          "name": "Hưng Hà",
+          "foldedName": "hung ha"
+        },
+        {
+          "name": "Kiến Xương",
+          "foldedName": "kien xuong"
+        },
+        {
+          "name": "Quỳnh Phụ",
+          "foldedName": "quynh phu"
+        },
+        {
+          "name": "Thái Bình",
+          "foldedName": "thai binh"
+        },
+        {
+          "name": "Thái Thụy",
+          "foldedName": "thai thuy"
+        },
+        {
+          "name": "Tiền Hải",
+          "foldedName": "tien hai"
+        },
+        {
+          "name": "Vũ Thư",
+          "foldedName": "vu thu"
+        }
+      ],
+      "source": {
+        "url": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_%C4%91%C6%A1n_v%E1%BB%8B_h%C3%A0nh_ch%C3%ADnh_c%E1%BA%A5p_huy%E1%BB%87n_c%E1%BB%A7a_Vi%E1%BB%87t_Nam",
+        "title": "Danh sách đơn vị hành chính cấp huyện của Việt Nam – Wikipedia tiếng Việt",
+        "fetchedAt": "2026-12-02T04:19:48.199Z",
+        "contentHash": "4d1e407f8f960b4e7af726b675669901d1a397ba08e58ab671f32911d7a46bd9",
+        "license": "CC BY-SA 4.0 (Wikipedia tiếng Việt)",
+        "evidenceQuote": "Thái Bình: 8 đơn vị cấp quận/huyện (Đông Hưng, Hưng Hà, Kiến Xương, Quỳnh Phụ, Thái Bình, Thái Thụy…)."
+      }
+    },
+    {
+      "provinceId": "nghe-an",
+      "provinceName": "Nghệ An",
+      "districts": [
+        {
+          "name": "Anh Sơn",
+          "foldedName": "anh son"
+        },
+        {
+          "name": "Con Cuông",
+          "foldedName": "con cuong"
+        },
+        {
+          "name": "Diễn Châu",
+          "foldedName": "dien chau"
+        },
+        {
+          "name": "Đô Lương",
+          "foldedName": "do luong"
+        },
+        {
+          "name": "Hoàng Mai",
+          "foldedName": "hoang mai"
+        },
+        {
+          "name": "Hưng Nguyên",
+          "foldedName": "hung nguyen"
+        },
+        {
+          "name": "Kỳ Sơn",
+          "foldedName": "ky son"
+        },
+        {
+          "name": "Nam Đàn",
+          "foldedName": "nam dan"
+        },
+        {
+          "name": "Nghi Lộc",
+          "foldedName": "nghi loc"
+        },
+        {
+          "name": "Nghĩa Đàn",
+          "foldedName": "nghia dan"
+        },
+        {
+          "name": "Quế Phong",
+          "foldedName": "que phong"
+        },
+        {
+          "name": "Quỳ Châu",
+          "foldedName": "quy chau"
+        },
+        {
+          "name": "Quỳ Hợp",
+          "foldedName": "quy hop"
+        },
+        {
+          "name": "Quỳnh Lưu",
+          "foldedName": "quynh luu"
+        },
+        {
+          "name": "Tân Kỳ",
+          "foldedName": "tan ky"
+        },
+        {
+          "name": "Thái Hòa",
+          "foldedName": "thai hoa"
+        },
+        {
+          "name": "Thanh Chương",
+          "foldedName": "thanh chuong"
+        },
+        {
+          "name": "Tương Dương",
+          "foldedName": "tuong duong"
+        },
+        {
+          "name": "Vinh",
+          "foldedName": "vinh"
+        },
+        {
+          "name": "Yên Thành",
+          "foldedName": "yen thanh"
+        }
+      ],
+      "source": {
+        "url": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_%C4%91%C6%A1n_v%E1%BB%8B_h%C3%A0nh_ch%C3%ADnh_c%E1%BA%A5p_huy%E1%BB%87n_c%E1%BB%A7a_Vi%E1%BB%87t_Nam",
+        "title": "Danh sách đơn vị hành chính cấp huyện của Việt Nam – Wikipedia tiếng Việt",
+        "fetchedAt": "2026-12-02T04:19:48.199Z",
+        "contentHash": "4d1e407f8f960b4e7af726b675669901d1a397ba08e58ab671f32911d7a46bd9",
+        "license": "CC BY-SA 4.0 (Wikipedia tiếng Việt)",
+        "evidenceQuote": "Nghệ An: 20 đơn vị cấp quận/huyện (Anh Sơn, Con Cuông, Diễn Châu, Đô Lương, Hoàng Mai, Hưng Nguyên…)."
+      }
+    },
+    {
+      "provinceId": "da-nang",
+      "provinceName": "Đà Nẵng",
+      "districts": [
+        {
+          "name": "Cẩm Lệ",
+          "foldedName": "cam le"
+        },
+        {
+          "name": "Hải Châu",
+          "foldedName": "hai chau"
+        },
+        {
+          "name": "Hòa Vang",
+          "foldedName": "hoa vang"
+        },
+        {
+          "name": "Hoàng Sa",
+          "foldedName": "hoang sa"
+        },
+        {
+          "name": "Liên Chiểu",
+          "foldedName": "lien chieu"
+        },
+        {
+          "name": "Ngũ Hành Sơn",
+          "foldedName": "ngu hanh son"
+        },
+        {
+          "name": "Sơn Trà",
+          "foldedName": "son tra"
+        },
+        {
+          "name": "Thanh Khê",
+          "foldedName": "thanh khe"
+        }
+      ],
+      "source": {
+        "url": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_%C4%91%C6%A1n_v%E1%BB%8B_h%C3%A0nh_ch%C3%ADnh_c%E1%BA%A5p_huy%E1%BB%87n_c%E1%BB%A7a_Vi%E1%BB%87t_Nam",
+        "title": "Danh sách đơn vị hành chính cấp huyện của Việt Nam – Wikipedia tiếng Việt",
+        "fetchedAt": "2026-12-02T04:19:48.199Z",
+        "contentHash": "4d1e407f8f960b4e7af726b675669901d1a397ba08e58ab671f32911d7a46bd9",
+        "license": "CC BY-SA 4.0 (Wikipedia tiếng Việt)",
+        "evidenceQuote": "Đà Nẵng: 8 đơn vị cấp quận/huyện (Cẩm Lệ, Hải Châu, Hòa Vang, Hoàng Sa, Liên Chiểu, Ngũ Hành Sơn…)."
+      }
+    },
+    {
+      "provinceId": "ho-chi-minh",
+      "provinceName": "TP. Hồ Chí Minh",
+      "districts": [
+        {
+          "name": "Bình Chánh",
+          "foldedName": "binh chanh"
+        },
+        {
+          "name": "Bình Tân",
+          "foldedName": "binh tan"
+        },
+        {
+          "name": "Bình Thạnh",
+          "foldedName": "binh thanh"
+        },
+        {
+          "name": "Cần Giờ",
+          "foldedName": "can gio"
+        },
+        {
+          "name": "Củ Chi",
+          "foldedName": "cu chi"
+        },
+        {
+          "name": "Gò Vấp",
+          "foldedName": "go vap"
+        },
+        {
+          "name": "Hóc Môn",
+          "foldedName": "hoc mon"
+        },
+        {
+          "name": "Nhà Bè",
+          "foldedName": "nha be"
+        },
+        {
+          "name": "Phú Nhuận",
+          "foldedName": "phu nhuan"
+        },
+        {
+          "name": "Quận 1",
+          "foldedName": "quan 1"
+        },
+        {
+          "name": "Quận 10",
+          "foldedName": "quan 10"
+        },
+        {
+          "name": "Quận 11",
+          "foldedName": "quan 11"
+        },
+        {
+          "name": "Quận 12",
+          "foldedName": "quan 12"
+        },
+        {
+          "name": "Quận 3",
+          "foldedName": "quan 3"
+        },
+        {
+          "name": "Quận 4",
+          "foldedName": "quan 4"
+        },
+        {
+          "name": "Quận 5",
+          "foldedName": "quan 5"
+        },
+        {
+          "name": "Quận 6",
+          "foldedName": "quan 6"
+        },
+        {
+          "name": "Quận 7",
+          "foldedName": "quan 7"
+        },
+        {
+          "name": "Quận 8",
+          "foldedName": "quan 8"
+        },
+        {
+          "name": "Tân Bình",
+          "foldedName": "tan binh"
+        },
+        {
+          "name": "Tân Phú",
+          "foldedName": "tan phu"
+        },
+        {
+          "name": "Thủ Đức",
+          "foldedName": "thu duc"
+        }
+      ],
+      "source": {
+        "url": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_%C4%91%C6%A1n_v%E1%BB%8B_h%C3%A0nh_ch%C3%ADnh_c%E1%BA%A5p_huy%E1%BB%87n_c%E1%BB%A7a_Vi%E1%BB%87t_Nam",
+        "title": "Danh sách đơn vị hành chính cấp huyện của Việt Nam – Wikipedia tiếng Việt",
+        "fetchedAt": "2026-12-02T04:19:48.199Z",
+        "contentHash": "4d1e407f8f960b4e7af726b675669901d1a397ba08e58ab671f32911d7a46bd9",
+        "license": "CC BY-SA 4.0 (Wikipedia tiếng Việt)",
+        "evidenceQuote": "TP. Hồ Chí Minh: 22 đơn vị cấp quận/huyện (Bình Chánh, Bình Tân, Bình Thạnh, Cần Giờ, Củ Chi, Gò Vấp…)."
+      }
+    }
+  ],
+  "coachCorridors": [
+    {
+      "provinceId": "ha-noi",
+      "provinceName": "Hà Nội",
+      "toHub": "TP Hà Giang",
+      "directService": true,
+      "distanceKm": 320,
+      "minVnd": 250000,
+      "maxVnd": 450000,
+      "typicalDurationMinutes": 374,
+      "departureClocksOutbound": [
+        "05:50",
+        "06:00",
+        "07:00",
+        "08:00",
+        "08:15",
+        "09:00",
+        "10:00",
+        "10:30",
+        "11:00",
+        "12:00",
+        "12:30",
+        "13:00",
+        "15:00",
+        "16:00",
+        "16:30",
+        "17:00",
+        "17:30",
+        "18:00",
+        "19:00",
+        "19:30",
+        "20:00",
+        "21:00",
+        "22:00"
+      ],
+      "departureClocksReturn": [
+        "06:00",
+        "07:00",
+        "08:00",
+        "09:00",
+        "10:00",
+        "10:30",
+        "11:00",
+        "12:30",
+        "13:00",
+        "13:30",
+        "14:00",
+        "15:00",
+        "16:00",
+        "17:00",
+        "17:30",
+        "18:00",
+        "19:00",
+        "21:00",
+        "22:00"
+      ],
+      "vehicleTypes": [
+        "Giường nằm",
+        "Cabin VIP",
+        "Limousine"
+      ],
+      "operators": [
+        {
+          "name": "Nhà xe Bằng Phấn",
+          "outboundClocks": [
+            "07:00",
+            "09:00",
+            "11:00",
+            "13:00",
+            "21:00",
+            "22:00"
+          ],
+          "returnClocks": [
+            "11:00",
+            "14:00",
+            "16:00",
+            "21:00",
+            "22:00"
+          ],
+          "vehicleTypes": [
+            "Giường nằm",
+            "Cabin VIP",
+            "Limousine"
+          ],
+          "minVnd": 250000,
+          "maxVnd": 350000,
+          "pickupSummary": "BX Mỹ Đình, Gia Lâm, Giáp Bát, Yên Nghĩa, Sân bay Nội Bài",
+          "hotline": "0917.898.898",
+          "sourceUrl": "https://xekhachhanoihagiang.vn/tuyen-xe/ha-noi-ha-giang"
+        },
+        {
+          "name": "Nhà xe Quang Nghị",
+          "outboundClocks": [
+            "07:00",
+            "08:00",
+            "09:00",
+            "10:00",
+            "12:30",
+            "16:00",
+            "20:00",
+            "21:00",
+            "22:00"
+          ],
+          "returnClocks": [
+            "06:00",
+            "09:00",
+            "10:00",
+            "12:30",
+            "13:30",
+            "16:00",
+            "17:30",
+            "18:00",
+            "19:00",
+            "21:00",
+            "22:00"
+          ],
+          "vehicleTypes": [
+            "Cabin VIP",
+            "Limousine",
+            "Giường nằm"
+          ],
+          "minVnd": 350000,
+          "maxVnd": 350000,
+          "pickupSummary": "BX Mỹ Đình và các điểm hẹn dọc lộ trình",
+          "hotline": "0949.744.733",
+          "sourceUrl": "https://xekhachhanoihagiang.vn/tuyen-xe/ha-noi-ha-giang"
+        },
+        {
+          "name": "Nhà xe Quang Tuyến",
+          "outboundClocks": [
+            "05:50",
+            "08:15",
+            "10:30",
+            "17:30",
+            "21:00",
+            "22:00"
+          ],
+          "returnClocks": [],
+          "vehicleTypes": [
+            "Giường nằm",
+            "Cabin VIP",
+            "Limousine"
+          ],
+          "minVnd": 300000,
+          "maxVnd": 350000,
+          "pickupSummary": "BX Mỹ Đình và các điểm đón theo lộ trình",
+          "hotline": "0588.235.235",
+          "sourceUrl": "https://xekhachhanoihagiang.vn/tuyen-xe/ha-noi-ha-giang"
+        },
+        {
+          "name": "Nhà xe Quang Đạo",
+          "outboundClocks": [
+            "07:00",
+            "09:00",
+            "16:30",
+            "19:30",
+            "22:00"
+          ],
+          "returnClocks": [
+            "07:00",
+            "11:00",
+            "19:00",
+            "21:00"
+          ],
+          "vehicleTypes": [],
+          "minVnd": 350000,
+          "maxVnd": 350000,
+          "pickupSummary": "BX Mỹ Đình, Gia Lâm, Giáp Bát, Yên Nghĩa, Sân bay Nội Bài",
+          "hotline": "0916.930.111",
+          "sourceUrl": "https://xekhachhanoihagiang.vn/tuyen-xe/ha-noi-ha-giang"
+        },
+        {
+          "name": "Nhà xe Ngọc Sơn",
+          "outboundClocks": [
+            "12:00",
+            "18:00",
+            "21:00",
+            "22:00"
+          ],
+          "returnClocks": [
+            "13:00",
+            "15:00",
+            "17:00",
+            "21:00"
+          ],
+          "vehicleTypes": [],
+          "minVnd": 350000,
+          "maxVnd": 350000,
+          "pickupSummary": "BX Mỹ Đình, Gia Lâm, Giáp Bát, Yên Nghĩa, Sân bay Nội Bài",
+          "hotline": "0916.930.111",
+          "sourceUrl": "https://xekhachhanoihagiang.vn/tuyen-xe/ha-noi-ha-giang"
+        },
+        {
+          "name": "Nhà xe Cầu Mè",
+          "outboundClocks": [
+            "07:00",
+            "09:00",
+            "19:00",
+            "21:00"
+          ],
+          "returnClocks": [
+            "09:00",
+            "19:00",
+            "21:00"
+          ],
+          "vehicleTypes": [],
+          "minVnd": 350000,
+          "maxVnd": 350000,
+          "pickupSummary": "BX Mỹ Đình, Gia Lâm, Giáp Bát, Yên Nghĩa, Sân bay Nội Bài",
+          "hotline": "0916.930.111",
+          "sourceUrl": "https://xekhachhanoihagiang.vn/tuyen-xe/ha-noi-ha-giang"
+        },
+        {
+          "name": "Nhà xe Quang Giang",
+          "outboundClocks": [
+            "06:00",
+            "10:30",
+            "17:00",
+            "19:00",
+            "22:00"
+          ],
+          "returnClocks": [
+            "08:00",
+            "10:30",
+            "17:00",
+            "18:00",
+            "22:00"
+          ],
+          "vehicleTypes": [],
+          "minVnd": 350000,
+          "maxVnd": 350000,
+          "pickupSummary": "BX Mỹ Đình, Gia Lâm, Giáp Bát, Yên Nghĩa, Sân bay Nội Bài",
+          "hotline": "0916.930.111",
+          "sourceUrl": "https://xekhachhanoihagiang.vn/tuyen-xe/ha-noi-ha-giang"
+        },
+        {
+          "name": "Nhà xe Mạnh Quân",
+          "outboundClocks": [],
+          "returnClocks": [],
+          "vehicleTypes": [
+            "Cabin VIP",
+            "Limousine",
+            "Giường nằm"
+          ],
+          "minVnd": null,
+          "maxVnd": null,
+          "pickupSummary": null,
+          "hotline": "0965.282.588",
+          "sourceUrl": "https://xemanhquan.vn/"
+        },
+        {
+          "name": "Nhà xe Ngọc Cường",
+          "outboundClocks": [
+            "06:00",
+            "07:00",
+            "15:00",
+            "16:00"
+          ],
+          "returnClocks": [],
+          "vehicleTypes": [
+            "Limousine",
+            "Cabin VIP",
+            "Giường nằm"
+          ],
+          "minVnd": 350000,
+          "maxVnd": 350000,
+          "pickupSummary": null,
+          "hotline": "0857.442.266",
+          "sourceUrl": "https://xedihagiang.vn/xe-limousine-ha-noi-ha-giang-ngoc-cuong/"
+        },
+        {
+          "name": "Nhà xe Thắng Linh",
+          "outboundClocks": [],
+          "returnClocks": [],
+          "vehicleTypes": [
+            "Giường nằm",
+            "Limousine",
+            "Cabin VIP"
+          ],
+          "minVnd": 275000,
+          "maxVnd": 350000,
+          "pickupSummary": null,
+          "hotline": "0916.930.111",
+          "sourceUrl": "https://xekhachhanoihagiang.vn/nha-xe/thang-linh"
+        },
+        {
+          "name": "Nhà xe Minh Cương",
+          "outboundClocks": [
+            "06:00",
+            "16:00",
+            "19:00"
+          ],
+          "returnClocks": [],
+          "vehicleTypes": [
+            "Giường nằm",
+            "Cabin VIP",
+            "Limousine"
+          ],
+          "minVnd": 300000,
+          "maxVnd": 450000,
+          "pickupSummary": null,
+          "hotline": "0916.930.111",
+          "sourceUrl": "https://xekhachhanoihagiang.vn/nha-xe/minh-cuong"
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://xekhachhanoihagiang.vn/tuyen-xe/ha-noi-ha-giang",
+          "title": "Xe Khách Hà Nội Hà Giang: Lịch Chạy, Giá Vé & Đặt Chỗ 24/7",
+          "fetchedAt": "2026-12-02T04:44:30.156Z",
+          "contentHash": "06b494ee84d54e46245f0485a45f07e3646de239acad7683163e162ea41457f9",
+          "evidenceQuote": "Nhà xe Bằng Phấn: 07:00, 09:00, 11:00, 13:00 · 350.000–350.000đ ; Nhà xe Quang Nghị: 07:00, 08:00, 09:00, 10:00 · 350.000–350.000đ"
+        },
+        {
+          "url": "https://xebangphan.vn/ve-xe-ha-noi-ha-giang",
+          "title": "[Cập Nhật] Bảng Giá Vé & Review Xe Hà Nội Hà Giang Chi Tiết",
+          "fetchedAt": "2026-12-02T04:44:34.928Z",
+          "contentHash": "0d7f6e94adfade2c6bb6912c5072002532b5a62c6d3745fa9eb3fc8c72f53420",
+          "evidenceQuote": "Nhà xe Bằng Phấn: bảng giá 250.000–350.000đ"
+        },
+        {
+          "url": "https://xequangnghihagiang.vn/xe-ha-noi-ha-giang",
+          "title": "Xe Hà Nội - Hà Giang - Nhà xe Quang Nghị",
+          "fetchedAt": "2026-12-02T04:44:36.620Z",
+          "contentHash": "adac08dfa0f75d881447d2d404a8a3d56f64602c59c404f16dd13e82c0d75a13",
+          "evidenceQuote": "Đặt vé xe Quang Nghị tuyến Hà Nội - Hà Giang và Hà Giang - Hà Nội. Xem lịch chạy hai chiều, giá vé từ 350.000đ, các dòng xe Limousine, cabin giường phòng và điểm đón trả trước khi  ; *Giá niêm yết từ 350.000đ/vé cho mỗi chiều trên website chính thức là giá khởi điểm của tuyến, không phải cam kết mức"
+        },
+        {
+          "url": "https://xemanhquan.vn/",
+          "title": "Mạnh Quân Limousine - Limousine cabin tuyến Hà Nội - Hà Giang",
+          "fetchedAt": "2026-12-02T04:44:38.077Z",
+          "contentHash": "1bc4c8d4668e8d750653c7cc7458e0032c10cb1bb31d5523b012f2675a615d43",
+          "evidenceQuote": "Mạnh Quân Limousine - Limousine cabin tuyến Hà Nội - Hà Giang: lịch chạy & nhà xe công khai"
+        },
+        {
+          "url": "https://xedihagiang.vn/xe-limousine-ha-noi-ha-giang-ngoc-cuong/",
+          "title": "Xe Limousine Hà Nội Hà Giang Ngọc Cường - Dịch Vụ Đặt Đi Hà Giang",
+          "fetchedAt": "2026-12-02T04:44:39.431Z",
+          "contentHash": "e9d2f9e3bd31df61be74da48ded21ea37cfa715205df3e9ff224e2209558711f",
+          "evidenceQuote": "Giá Vé: 350k / ghế / lượt"
+        },
+        {
+          "url": "https://vexehagiang.vn/xe-quang-tuyen.html",
+          "title": "Xe Quang Tuyến - xe giường nằm 44 chỗ, Limousine giường nằm 24 chỗ và Limousine 32 Giường Vip",
+          "fetchedAt": "2026-12-02T04:44:40.705Z",
+          "contentHash": "0fc4f1459f3b592141e8554fdd4ac1ad9c7f486ab3da6043ef15bc9f5a06265e",
+          "evidenceQuote": "Giá: Cabin đôi: 550k/1 đôi – Cabin đơn: 350k/1 đơn. ; Giá: 700k/1 đôi – cabin đơn: 350k/1 đơn"
+        },
+        {
+          "url": "https://xekhachhanoihagiang.vn/nha-xe/thang-linh",
+          "title": "Nhà Xe Thắng Linh Hà Giang: Lịch Chạy, Giá Vé Và Số Đặt Vé",
+          "fetchedAt": "2026-12-02T04:44:42.068Z",
+          "contentHash": "6f8901ad134bee9c8e9ee21e6cb98d3a84d1995e9e97e58d034a922a38a439c8",
+          "evidenceQuote": "Nhà xe Thắng Linh là đơn vị vận tải hành khách uy tín chuyên khai thác tuyến đường kết nối các khu công nghiệp lớn tại Bắc Giang, Bắc Ninh và thủ đô Hà Nội đi thẳng lên thành phố H ; 4.1. Dòng xe giường nằm tiêu chuẩn giá tốt 300.000đ"
+        },
+        {
+          "url": "https://xekhachhanoihagiang.vn/nha-xe/minh-cuong",
+          "title": "Nhà xe Minh Cương - Lịch trình, giá vé & đánh giá",
+          "fetchedAt": "2026-12-02T04:44:43.656Z",
+          "contentHash": "7cb9fee6859d5cefa167efdbfe75a4882f95504a464ffcb079e24dd1c4208baa",
+          "evidenceQuote": "Nhà xe Minh Cương: bảng giá 300.000–350.000đ ; Nhà xe Minh Cương: bảng giá 300.000–450.000đ"
+        }
+      ],
+      "crawledAt": "2026-12-02T04:52:18.797Z"
+    },
+    {
+      "provinceId": "hai-phong",
+      "provinceName": "Hải Phòng",
+      "toHub": "TP Hà Giang",
+      "directService": true,
+      "distanceKm": 420,
+      "minVnd": 300000,
+      "maxVnd": 450000,
+      "typicalDurationMinutes": 493,
+      "departureClocksOutbound": [
+        "06:15",
+        "18:00",
+        "19:00"
+      ],
+      "departureClocksReturn": [
+        "18:30",
+        "19:30"
+      ],
+      "vehicleTypes": [
+        "Giường nằm",
+        "Cabin VIP",
+        "Limousine"
+      ],
+      "operators": [
+        {
+          "name": "Nhà xe Kết Đoàn",
+          "outboundClocks": [
+            "06:15",
+            "18:00"
+          ],
+          "returnClocks": [],
+          "vehicleTypes": [
+            "Giường nằm",
+            "Cabin VIP"
+          ],
+          "minVnd": 300000,
+          "maxVnd": 450000,
+          "pickupSummary": "342 Đường Bùi Viện",
+          "hotline": "0988.911.777",
+          "sourceUrl": "https://ketdoanbus.com/hai-phong-di-ha-giang"
+        },
+        {
+          "name": "Nhà xe Bằng Phấn",
+          "outboundClocks": [
+            "18:00",
+            "19:00"
+          ],
+          "returnClocks": [
+            "18:30",
+            "19:30"
+          ],
+          "vehicleTypes": [
+            "Giường nằm",
+            "Cabin VIP"
+          ],
+          "minVnd": 400000,
+          "maxVnd": 450000,
+          "pickupSummary": "Bến xe Cầu Rào, Bến xe Vĩnh Niệm.",
+          "hotline": "0917.898.898",
+          "sourceUrl": "https://xebangphan.vn/xe-bang-phan-ha-giang-hai-phong"
+        },
+        {
+          "name": "Nhà xe Quang Nghị",
+          "outboundClocks": [],
+          "returnClocks": [],
+          "vehicleTypes": [
+            "Giường nằm",
+            "Cabin VIP"
+          ],
+          "minVnd": 400000,
+          "maxVnd": 450000,
+          "pickupSummary": null,
+          "hotline": "0949.744.733",
+          "sourceUrl": "https://xekhachhanoihagiang.vn/tuyen-xe/hai-phong-ha-giang"
+        },
+        {
+          "name": "Nhà xe Quang Tuyến",
+          "outboundClocks": [],
+          "returnClocks": [],
+          "vehicleTypes": [
+            "Giường nằm",
+            "Cabin VIP"
+          ],
+          "minVnd": 400000,
+          "maxVnd": 450000,
+          "pickupSummary": null,
+          "hotline": "0588.235.235",
+          "sourceUrl": "https://xekhachhanoihagiang.vn/tuyen-xe/hai-phong-ha-giang"
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://ketdoanbus.com/hai-phong-di-ha-giang",
+          "title": "Xe Kết Đoàn Hải Phòng Hà Giang",
+          "fetchedAt": "2026-12-02T04:44:44.422Z",
+          "contentHash": "c82eb520286a38e05bfd6201e250304e70b79751af60359f1f65e1335fc42701",
+          "evidenceQuote": "Nhà xe Kết Đoàn: 06:15 · 300.000–300.000đ ; Nhà xe Kết Đoàn: 18:00 · 300.000–300.000đ"
+        },
+        {
+          "url": "https://xebangphan.vn/xe-bang-phan-ha-giang-hai-phong",
+          "title": "Xe Bằng Phấn Hà Giang Hải Phòng: Lịch Trình & Giá Vé Mới Nhất 2026",
+          "fetchedAt": "2026-12-02T04:19:57.535Z",
+          "contentHash": "c50aa3ee6d5180e842e71d712cf0f09d30530ac807cc21cec5b88f57fbf1d23e",
+          "evidenceQuote": "Nhà xe Bằng Phấn: xuất bến 18:00, 19:00, đón tại Bến xe Cầu Rào, Bến xe Vĩnh Niệm."
+        },
+        {
+          "url": "https://xekhachhanoihagiang.vn/tuyen-xe/hai-phong-ha-giang",
+          "title": "Xe Khách Tuyến Hải Phòng - Hà Giang | Đón Trả Tận Nơi - Đặt Vé Ngay",
+          "fetchedAt": "2026-12-02T04:44:46.185Z",
+          "contentHash": "1ff833170ba252fef4d4bba968db9b6b52e3b367ddc922727e36bbd4957e8785",
+          "evidenceQuote": "Giá vé xe giường nằm thông thường: Mức giá dao động khoảng 400.000 VNĐ cho một lượt hành khách. ; Giá vé cabin đơn cao cấp (dành cho 1 người lớn): Giá vé khoảng 450.000 VNĐ, cung cấp không gian cá nhân rộng rãi hơn hẳn so với giường nằm thường."
+        }
+      ],
+      "crawledAt": "2026-12-02T04:52:18.797Z"
+    },
+    {
+      "provinceId": "thai-binh",
+      "provinceName": "Thái Bình",
+      "toHub": "TP Hà Giang",
+      "directService": true,
+      "distanceKm": 400,
+      "minVnd": 350000,
+      "maxVnd": 350000,
+      "typicalDurationMinutes": 480,
+      "departureClocksOutbound": [
+        "06:00",
+        "17:00"
+      ],
+      "departureClocksReturn": [
+        "07:00",
+        "19:00"
+      ],
+      "vehicleTypes": [
+        "Giường nằm",
+        "Cabin VIP"
+      ],
+      "operators": [
+        {
+          "name": "Nhà xe Quang Nghị",
+          "outboundClocks": [
+            "06:00",
+            "17:00"
+          ],
+          "returnClocks": [
+            "07:00",
+            "19:00"
+          ],
+          "vehicleTypes": [
+            "Giường nằm",
+            "Cabin VIP"
+          ],
+          "minVnd": 350000,
+          "maxVnd": 350000,
+          "pickupSummary": null,
+          "hotline": "0949.744.733",
+          "sourceUrl": "https://xekhachhanoihagiang.vn/tuyen-xe/thai-binh-ha-giang"
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://xekhachhanoihagiang.vn/tuyen-xe/thai-binh-ha-giang",
+          "title": "Xe Khách Thái Bình Hà Giang: Lịch Chạy Ngày Đêm, Giá Vé",
+          "fetchedAt": "2026-12-02T04:44:47.541Z",
+          "contentHash": "dc5f7daf6ce690d19a1e09bc8aa23cfa53c4edbaf89d18d9467ed8d1eeaff2ec",
+          "evidenceQuote": "Nhà xe Quang Nghị: 06:00 · 350.000–350.000đ ; Nhà xe Quang Nghị: 17:00 · 350.000–350.000đ"
+        }
+      ],
+      "crawledAt": "2026-12-02T04:52:18.797Z"
+    },
+    {
+      "provinceId": "nghe-an",
+      "provinceName": "Nghệ An",
+      "toHub": "TP Hà Giang",
+      "directService": true,
+      "distanceKm": 650,
+      "minVnd": 500000,
+      "maxVnd": 600000,
+      "typicalDurationMinutes": 780,
+      "departureClocksOutbound": [
+        "16:00"
+      ],
+      "departureClocksReturn": [
+        "18:00",
+        "19:00"
+      ],
+      "vehicleTypes": [
+        "Giường nằm",
+        "Cabin VIP"
+      ],
+      "operators": [
+        {
+          "name": "Nhà xe Cường Hà",
+          "outboundClocks": [
+            "16:00"
+          ],
+          "returnClocks": [
+            "19:00"
+          ],
+          "vehicleTypes": [
+            "Giường nằm",
+            "Cabin VIP"
+          ],
+          "minVnd": 500000,
+          "maxVnd": 600000,
+          "pickupSummary": "TP. Vinh, Diễn Châu, Cầu Giát, Hoàng Mai - Bến xe TP. Hà Giang",
+          "hotline": "0916.930.111",
+          "sourceUrl": "https://xekhachhanoihagiang.vn/tuyen-xe/nghe-an-ha-giang"
+        },
+        {
+          "name": "Nhà xe Quang Nghị",
+          "outboundClocks": [
+            "16:00"
+          ],
+          "returnClocks": [
+            "18:00"
+          ],
+          "vehicleTypes": [
+            "Giường nằm",
+            "Cabin VIP"
+          ],
+          "minVnd": 500000,
+          "maxVnd": 600000,
+          "pickupSummary": "TP. Vinh, Dọc Quốc lộ 1A Nghệ An - Bến xe TP. Hà Giang",
+          "hotline": "0949.744.733",
+          "sourceUrl": "https://xekhachhanoihagiang.vn/tuyen-xe/nghe-an-ha-giang"
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://xekhachhanoihagiang.vn/tuyen-xe/nghe-an-ha-giang",
+          "title": "Xe Khách Nghệ An Hà Giang: Lịch Chạy Từ Vinh, Giá Vé Cabin",
+          "fetchedAt": "2026-12-02T04:44:48.878Z",
+          "contentHash": "5423a91f5af00eacf59351f6d9ad3a2b0584e00289de8a40a8eae837885ede45",
+          "evidenceQuote": "Nhà xe Cường Hà: 16:00 · 500.000–600.000đ ; Nhà xe Quang Nghị: 16:00 · 500.000–600.000đ"
+        }
+      ],
+      "crawledAt": "2026-12-02T04:52:18.797Z"
+    }
+  ],
+  "railStations": [
+    {
+      "name": "Ga Hà Nội",
+      "kmFromHaNoi": 0,
+      "address": "Ga A: Số 120, đường Lê Duẩn , phường Văn Miếu – Quốc Tử Giám , thành phố Hà Nội Ga B: Số 1, phố Trần Quý Cáp , phường Văn Miếu – Quốc Tử Giám, Hà Nội",
+      "provinceHint": "Hà Nội",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Giáp Bát",
+      "kmFromHaNoi": 5.18,
+      "address": "Số 366, đường Giải Phóng , phường Định Công , Hà Nội",
+      "provinceHint": "Hà Nội",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Văn Điển",
+      "kmFromHaNoi": 8.93,
+      "address": "xã Đại Thanh , Hà Nội",
+      "provinceHint": "Hà Nội",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Thường Tín",
+      "kmFromHaNoi": 17.4,
+      "address": "xã Thường Tín , Hà Nội",
+      "provinceHint": "Hà Nội",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Chợ Tía",
+      "kmFromHaNoi": 25.5,
+      "address": "xã Phú Xuyên , Hà Nội",
+      "provinceHint": "Hà Nội",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Phú Xuyên",
+      "kmFromHaNoi": 33.34,
+      "address": "Xã Phú Xuyên, Hà Nội",
+      "provinceHint": "Hà Nội",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Đồng Văn",
+      "kmFromHaNoi": 44.67,
+      "address": "Phường Đồng Văn , tỉnh Ninh Bình",
+      "provinceHint": "Ninh Bình",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Phủ Lý",
+      "kmFromHaNoi": 55.86,
+      "address": "Phường Phủ Lý , Ninh Bình",
+      "provinceHint": "Ninh Bình",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Bình Lục",
+      "kmFromHaNoi": 66.54,
+      "address": "Xã Bình Mỹ , Ninh Bình",
+      "provinceHint": "Ninh Bình",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Cầu Họ",
+      "kmFromHaNoi": 72.91,
+      "address": "Phường Mỹ Lộc , Ninh Bình",
+      "provinceHint": "Ninh Bình",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Đặng Xá",
+      "kmFromHaNoi": 81,
+      "address": "Phường Mỹ Lộc, Ninh Bình",
+      "provinceHint": "Ninh Bình",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Nam Định",
+      "kmFromHaNoi": 86.76,
+      "address": "Số 1, đường Trần Đăng Ninh, phường Nam Định , Ninh Bình",
+      "provinceHint": "Ninh Bình",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Trình Xuyên",
+      "kmFromHaNoi": 93.32,
+      "address": "Phường Trường Thi , Ninh Bình",
+      "provinceHint": "Ninh Bình",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Núi Gôi",
+      "kmFromHaNoi": 100.8,
+      "address": "Xã Vụ Bản , Ninh Bình",
+      "provinceHint": "Ninh Bình",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Cát Đằng",
+      "kmFromHaNoi": 107.62,
+      "address": "Xã Vạn Thắng , Ninh Bình",
+      "provinceHint": "Ninh Bình",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Ninh Bình",
+      "kmFromHaNoi": 115.78,
+      "address": "Đường Ngô Gia Tự, phường Hoa Lư , Ninh Bình",
+      "provinceHint": "Ninh Bình",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Cầu Yên",
+      "kmFromHaNoi": 120.35,
+      "address": "Phường Nam Hoa Lư , Ninh Bình",
+      "provinceHint": "Ninh Bình",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Ghềnh",
+      "kmFromHaNoi": 125.04,
+      "address": "Phường Yên Thắng , Ninh Bình",
+      "provinceHint": "Ninh Bình",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Đồng Giao",
+      "kmFromHaNoi": 133.74,
+      "address": "phường Trung Sơn , Ninh Bình",
+      "provinceHint": "Ninh Bình",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Bỉm Sơn",
+      "kmFromHaNoi": 141.5,
+      "address": "Đường Bà Triệu, phường Quang Trung , tỉnh Thanh Hóa",
+      "provinceHint": "Thanh Hóa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Đò Lèn",
+      "kmFromHaNoi": 152.3,
+      "address": "Xã Hà Trung , Thanh Hóa",
+      "provinceHint": "Thanh Hóa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Nghĩa Trang",
+      "kmFromHaNoi": 161,
+      "address": "Quốc lộ 1, xã Hoằng Phú , Thanh Hóa",
+      "provinceHint": "Thanh Hóa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Thanh Hóa",
+      "kmFromHaNoi": 175.23,
+      "address": "Số 08/19, đường Dương Đình Nghệ, phường Hạc Thành , Thanh Hóa",
+      "provinceHint": "Thanh Hóa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Yên Thái",
+      "kmFromHaNoi": 187.47,
+      "address": "Xã Trung Chính , Thanh Hóa",
+      "provinceHint": "Thanh Hóa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Minh Khôi",
+      "kmFromHaNoi": 196.9,
+      "address": "Xã Nông Cống , Thanh Hóa",
+      "provinceHint": "Thanh Hóa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Thị Long",
+      "kmFromHaNoi": 207,
+      "address": "Xã Tượng Lĩnh , Thanh Hóa",
+      "provinceHint": "Thanh Hóa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Văn Trai",
+      "kmFromHaNoi": 219,
+      "address": "phường Tĩnh Gia , Thanh Hóa",
+      "provinceHint": "Thanh Hóa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Khoa Trường",
+      "kmFromHaNoi": 228.95,
+      "address": "Phường Trúc Lâm , Thanh Hóa",
+      "provinceHint": "Thanh Hóa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Trường Lâm",
+      "kmFromHaNoi": 237.79,
+      "address": "Xã Trường Lâm , Thanh Hóa",
+      "provinceHint": "Thanh Hóa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hoàng Mai",
+      "kmFromHaNoi": 245.44,
+      "address": "phường Hoàng Mai , tỉnh Nghệ An",
+      "provinceHint": "Nghệ An",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Cầu Giát",
+      "kmFromHaNoi": 260.96,
+      "address": "Xã Quỳnh Sơn , Nghệ An",
+      "provinceHint": "Nghệ An",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Yên Lý",
+      "kmFromHaNoi": 271.6,
+      "address": "Xã Hùng Châu , Nghệ An",
+      "provinceHint": "Nghệ An",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Chợ Sy",
+      "kmFromHaNoi": 279,
+      "address": "Xã Đức Châu , Nghệ An",
+      "provinceHint": "Nghệ An",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Mỹ Lý",
+      "kmFromHaNoi": 291.61,
+      "address": "Xã An Châu , Nghệ An",
+      "provinceHint": "Nghệ An",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Nghi Long",
+      "kmFromHaNoi": 303.3,
+      "address": "Xã Trung Lộc , Nghệ An",
+      "provinceHint": "Nghệ An",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Quán Hành",
+      "kmFromHaNoi": 308.21,
+      "address": "Xã Nghi Lộc , Nghệ An",
+      "provinceHint": "Nghệ An",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Vinh",
+      "kmFromHaNoi": 319.02,
+      "address": "Số 1, đường Lê Ninh, phường Vinh Hưng , Nghệ An",
+      "provinceHint": "Nghệ An",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Yên Xuân",
+      "kmFromHaNoi": 329.95,
+      "address": "Xã Hưng Nguyên Nam , Nghệ An",
+      "provinceHint": "Nghệ An",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Yên Trung",
+      "kmFromHaNoi": 340.13,
+      "address": "xã Đức Thọ , tỉnh Hà Tĩnh",
+      "provinceHint": "Hà Tĩnh",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Đức Lạc",
+      "kmFromHaNoi": 344.75,
+      "address": "Xã Đức Thọ, Hà Tĩnh",
+      "provinceHint": "Hà Tĩnh",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Yên Duệ",
+      "kmFromHaNoi": 351.5,
+      "address": "Xã Thượng Đức , Hà Tĩnh",
+      "provinceHint": "Hà Tĩnh",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hòa Duyệt",
+      "kmFromHaNoi": 358,
+      "address": "Liên Hòa, xã Thượng Đức, Hà Tĩnh",
+      "provinceHint": "Hà Tĩnh",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Thanh Luyện",
+      "kmFromHaNoi": 369.62,
+      "address": "Xã Hà Linh , Hà Tĩnh",
+      "provinceHint": "Hà Tĩnh",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Chu Lễ",
+      "kmFromHaNoi": 380.62,
+      "address": "Thôn 1, xã Hương Phố , Hà Tĩnh",
+      "provinceHint": "Hà Tĩnh",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hương Phố",
+      "kmFromHaNoi": 386.18,
+      "address": "Xã Hương Khê , Hà Tĩnh",
+      "provinceHint": "Hà Tĩnh",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Phúc Trạch",
+      "kmFromHaNoi": 396.18,
+      "address": "Xã Phúc Trạch , Hà Tĩnh",
+      "provinceHint": "Hà Tĩnh",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga La Khê",
+      "kmFromHaNoi": 404.35,
+      "address": "Xã Tuyên Sơn , tỉnh Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Tân Ấp",
+      "kmFromHaNoi": 408.67,
+      "address": "Xã Tuyên Sơn, Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Đồng Chuối",
+      "kmFromHaNoi": 414.93,
+      "address": "Xã Tuyên Sơn, Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Kim Lũ",
+      "kmFromHaNoi": 425.95,
+      "address": "Xã Đồng Lê , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Đồng Lê",
+      "kmFromHaNoi": 436.33,
+      "address": "Xã Đồng Lê, Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Ngọc Lâm",
+      "kmFromHaNoi": 449.57,
+      "address": "Xã Tuyên Phú , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Lạc Sơn",
+      "kmFromHaNoi": 458.55,
+      "address": "Lạc Sơn, xã Tuyên Hóa , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Lệ Sơn",
+      "kmFromHaNoi": 467.1,
+      "address": "Xã Tuyên Hóa, Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Minh Lệ",
+      "kmFromHaNoi": 481.81,
+      "address": "Xã Nam Gianh , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Ngân Sơn",
+      "kmFromHaNoi": 488.82,
+      "address": "Thôn Phú Kinh, xã Bắc Trạch , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Phong Nha",
+      "kmFromHaNoi": 498.7,
+      "address": "Thôn Dinh Lễ, xã Bố Trạch , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hoàn Lão",
+      "kmFromHaNoi": 507.6,
+      "address": "Xã Hoàn Lão , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Phúc Tự",
+      "kmFromHaNoi": 510.7,
+      "address": "Thôn Phúc Tự Đông, xã Hoàn Lão, Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Đồng Hới",
+      "kmFromHaNoi": 521.8,
+      "address": "Tiểu khu 4, phường Đồng Hới , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Lệ Kỳ",
+      "kmFromHaNoi": 529.04,
+      "address": "Xã Quảng Ninh , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Long Đại",
+      "kmFromHaNoi": 539.15,
+      "address": "Xã Trường Ninh , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Mỹ Đức",
+      "kmFromHaNoi": 550.89,
+      "address": "Thôn Mỹ Đức, xã Lệ Ninh , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Phú Hòa",
+      "kmFromHaNoi": 558.47,
+      "address": "Xã Trường Phú , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Mỹ Trạch",
+      "kmFromHaNoi": 565.07,
+      "address": "Thôn Mỹ Trạch, xã Tân Mỹ , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Thượng Lâm",
+      "kmFromHaNoi": 572.16,
+      "address": "Xã Tân Mỹ, Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Sa Lung",
+      "kmFromHaNoi": 587.68,
+      "address": "xã Vĩnh Linh , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Tiên An",
+      "kmFromHaNoi": 598.87,
+      "address": "Thôn Tiên An, xã Vĩnh Thủy , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hà Thanh",
+      "kmFromHaNoi": 609.64,
+      "address": "Xã Gio Linh , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Đông Hà",
+      "kmFromHaNoi": 622.18,
+      "address": "Số 2, đường Lê Thánh Tôn, phường Nam Đông Hà , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Quảng Trị",
+      "kmFromHaNoi": 633.9,
+      "address": "Phường Quảng Trị , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Diên Sanh",
+      "kmFromHaNoi": 642.66,
+      "address": "Xã Diên Sanh , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Mỹ Chánh",
+      "kmFromHaNoi": 651.67,
+      "address": "Thôn Mỹ Chánh, xã Nam Hải Lăng , Quảng Trị",
+      "provinceHint": "Quảng Trị",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Phò Trạch",
+      "kmFromHaNoi": 659.76,
+      "address": "Phường Phong Điền , thành phố Huế",
+      "provinceHint": "Huế",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hiền Sỹ",
+      "kmFromHaNoi": 669.76,
+      "address": "Phường Phong Thái , Huế",
+      "provinceHint": "Huế",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Văn Xá",
+      "kmFromHaNoi": 678.14,
+      "address": "Phường Hương Trà , Huế",
+      "provinceHint": "Huế",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Huế",
+      "kmFromHaNoi": 688.32,
+      "address": "Số 2, đường Bùi Thị Xuân, phường Thuận Hóa , Huế",
+      "provinceHint": "Huế",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hương Thủy",
+      "kmFromHaNoi": 698.7,
+      "address": "Khối 1, phường Phú Bài , Huế",
+      "provinceHint": "Huế",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Truồi",
+      "kmFromHaNoi": 715.28,
+      "address": "Thôn Đông An, xã Lộc An , Huế",
+      "provinceHint": "Huế",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Cầu Hai",
+      "kmFromHaNoi": 729.4,
+      "address": "Xã Phú Lộc , Huế",
+      "provinceHint": "Huế",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Thừa Lưu",
+      "kmFromHaNoi": 741.62,
+      "address": "Xã Chân Mây – Lăng Cô , Huế",
+      "provinceHint": "Huế",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Lăng Cô",
+      "kmFromHaNoi": 755.41,
+      "address": "Xã Chân Mây – Lăng Cô, Huế",
+      "provinceHint": "Huế",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hải Vân Bắc",
+      "kmFromHaNoi": 760.68,
+      "address": "Xã Chân Mây – Lăng Cô, Huế",
+      "provinceHint": "Huế",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hải Vân",
+      "kmFromHaNoi": 766.79,
+      "address": "Đèo Hải Vân , Xã Chân Mây – Lăng Cô, Huế",
+      "provinceHint": "Huế",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hải Vân Nam",
+      "kmFromHaNoi": 771.55,
+      "address": "Số 370, đường Nguyễn Văn Cừ, phường Hải Vân , thành phố Đà Nẵng",
+      "provinceHint": "Đà Nẵng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Kim Liên",
+      "kmFromHaNoi": 776.88,
+      "address": "236/8, đường Nguyễn Văn Cừ, phường Hải Vân, Đà Nẵng",
+      "provinceHint": "Đà Nẵng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Đà Nẵng",
+      "kmFromHaNoi": 791.4,
+      "address": "Số 791, đường Hải Phòng, phường Thanh Khê , Đà Nẵng",
+      "provinceHint": "Đà Nẵng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Thanh Khê",
+      "kmFromHaNoi": 792.7,
+      "address": "Số 783, đường Trần Cao Vân, phường Thanh Khê, Đà Nẵng",
+      "provinceHint": "Đà Nẵng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Lệ Trạch",
+      "kmFromHaNoi": 804.11,
+      "address": "Phường Hòa Xuân , Đà Nẵng",
+      "provinceHint": "Đà Nẵng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Nông Sơn",
+      "kmFromHaNoi": 813.63,
+      "address": "La Hòa, xã Điện Bàn Tây , Đà Nẵng",
+      "provinceHint": "Đà Nẵng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Trà Kiệu",
+      "kmFromHaNoi": 824.77,
+      "address": "xã Duy Xuyên , Đà Nẵng",
+      "provinceHint": "Đà Nẵng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Phú Cang",
+      "kmFromHaNoi": 841.74,
+      "address": "Thôn Quý Phước, xã Thăng Bình , Đà Nẵng",
+      "provinceHint": "Đà Nẵng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Tam Thành",
+      "kmFromHaNoi": 854.95,
+      "address": "Xã Tây Hồ , Đà Nẵng",
+      "provinceHint": "Đà Nẵng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga An Mỹ",
+      "kmFromHaNoi": 857.1,
+      "address": "Xã Tây Hồ, Đà Nẵng",
+      "provinceHint": "Đà Nẵng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Tam Kỳ",
+      "kmFromHaNoi": 864.67,
+      "address": "Số 002, đường Nguyễn Hoàng, phường Tam Kỳ , Đà Nẵng",
+      "provinceHint": "Đà Nẵng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Diêm Phổ",
+      "kmFromHaNoi": 879.45,
+      "address": "Xã Tam Anh , Đà Nẵng",
+      "provinceHint": "Đà Nẵng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Núi Thành",
+      "kmFromHaNoi": 890.42,
+      "address": "xã Núi Thành , Đà Nẵng",
+      "provinceHint": "Đà Nẵng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Trì Bình",
+      "kmFromHaNoi": 901.05,
+      "address": "Xã Bình Sơn , tỉnh Quảng Ngãi",
+      "provinceHint": "Quảng Ngãi",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Bình Sơn",
+      "kmFromHaNoi": 909.05,
+      "address": "Thôn Long Vinh, xã Bình Sơn, Quảng Ngãi",
+      "provinceHint": "Quảng Ngãi",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Đại Lộc",
+      "kmFromHaNoi": 919.52,
+      "address": "Xã Thọ Phong , Quảng Ngãi",
+      "provinceHint": "Quảng Ngãi",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Quảng Ngãi",
+      "kmFromHaNoi": 927.93,
+      "address": "Số 01, đường Nguyễn Chánh, phường Nghĩa Lộ , Quảng Ngãi",
+      "provinceHint": "Quảng Ngãi",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hòa Vinh Tây",
+      "kmFromHaNoi": 940.42,
+      "address": "Xã Đình Cương , Quảng Ngãi",
+      "provinceHint": "Quảng Ngãi",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Mộ Đức",
+      "kmFromHaNoi": 948.9,
+      "address": "Xã Mộ Đức , Quảng Ngãi",
+      "provinceHint": "Quảng Ngãi",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Thạch Trụ",
+      "kmFromHaNoi": 958.7,
+      "address": "Hiệp An, xã Nguyễn Nghiêm , Quảng Ngãi",
+      "provinceHint": "Quảng Ngãi",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Đức Phổ",
+      "kmFromHaNoi": 967.68,
+      "address": "Phường Đức Phổ , Quảng Ngãi",
+      "provinceHint": "Quảng Ngãi",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Thủy Thạch",
+      "kmFromHaNoi": 977.1,
+      "address": "Nga Mân, xã Khánh Cường , Quảng Ngãi",
+      "provinceHint": "Quảng Ngãi",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Sa Huỳnh",
+      "kmFromHaNoi": 990.82,
+      "address": "La Vân, phường Sa Huỳnh , Quảng Ngãi",
+      "provinceHint": "Quảng Ngãi",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Tam Quan",
+      "kmFromHaNoi": 1004.27,
+      "address": "Số 321, Quốc lộ 1 , phường Tam Quan , tỉnh Gia Lai",
+      "provinceHint": "Gia Lai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Bồng Sơn",
+      "kmFromHaNoi": 1017.1,
+      "address": "Quốc lộ 1, khu phố 1, phường Bồng Sơn , Gia Lai",
+      "provinceHint": "Gia Lai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Vạn Phú",
+      "kmFromHaNoi": 1032.75,
+      "address": "Thôn Vạn Phú, xã Phù Mỹ Bắc , Gia Lai",
+      "provinceHint": "Gia Lai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Phù Mỹ",
+      "kmFromHaNoi": 1049.36,
+      "address": "Thôn An Lạc Đông, xã Phù Mỹ , Gia Lai",
+      "provinceHint": "Gia Lai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Khánh Phước",
+      "kmFromHaNoi": 1060.29,
+      "address": "Quốc lộ 1, xã Hòa Hội , Gia Lai",
+      "provinceHint": "Gia Lai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Phù Cát",
+      "kmFromHaNoi": 1070.86,
+      "address": "Đường Phan Bội Châu, xã Phù Cát , Gia Lai",
+      "provinceHint": "Gia Lai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Bình Định",
+      "kmFromHaNoi": 1084.61,
+      "address": "Đường Quang Trung, phường Bình Định , Gia Lai",
+      "provinceHint": "Gia Lai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Diêu Trì",
+      "kmFromHaNoi": 1095.54,
+      "address": "Số 108, đường Nguyễn Văn Trỗi, xã Tuy Phước , Gia Lai",
+      "provinceHint": "Gia Lai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Tân Vinh",
+      "kmFromHaNoi": 1110.8,
+      "address": "Thôn Tân Vinh, xã Canh Vinh , Gia Lai",
+      "provinceHint": "Gia Lai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Vân Canh",
+      "kmFromHaNoi": 1123.39,
+      "address": "Thôn Thịnh Văn 2, xã Vân Canh , Gia Lai",
+      "provinceHint": "Gia Lai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Phước Lãnh",
+      "kmFromHaNoi": 1139.39,
+      "address": "Thôn Lãnh Vân, xã Xuân Lãnh , tỉnh Đắk Lắk",
+      "provinceHint": "Đắk Lắk",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga La Hai",
+      "kmFromHaNoi": 1154.37,
+      "address": "xã Đồng Xuân , Đắk Lắk",
+      "provinceHint": "Đắk Lắk",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Xuân Sơn Nam",
+      "kmFromHaNoi": 1162.2,
+      "address": "Xã Đồng Xuân, Đắk Lắk",
+      "provinceHint": "Đắk Lắk",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Chí Thạnh",
+      "kmFromHaNoi": 1170.39,
+      "address": "Thôn Chí Thạnh, xã Tuy An Bắc , Đắk Lắk",
+      "provinceHint": "Đắk Lắk",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hòa Đa",
+      "kmFromHaNoi": 1183.9,
+      "address": "Thôn Hòa Đa, xã Tuy An Nam , Đắk Lắk",
+      "provinceHint": "Đắk Lắk",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Tuy Hòa",
+      "kmFromHaNoi": 1197.52,
+      "address": "Số 149, đường Lê Trung Kiên, phường Tuy Hòa , Đắk Lắk",
+      "provinceHint": "Đắk Lắk",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Đông Tác",
+      "kmFromHaNoi": 1202.05,
+      "address": "Đường 3 tháng 2, phường Phú Yên , Đắk Lắk",
+      "provinceHint": "Đắk Lắk",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Phú Hiệp",
+      "kmFromHaNoi": 1210.83,
+      "address": "Khu phố Phú Hiệp, phường Hòa Hiệp , Đắk Lắk",
+      "provinceHint": "Đắk Lắk",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hảo Sơn",
+      "kmFromHaNoi": 1220.14,
+      "address": "Thôn Hảo Sơn, xã Hòa Xuân , Đắk Lắk",
+      "provinceHint": "Đắk Lắk",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Đại Lãnh",
+      "kmFromHaNoi": 1232.2,
+      "address": "Xóm 2, thôn Đông Nam, xã Đại Lãnh , tỉnh Khánh Hòa",
+      "provinceHint": "Khánh Hòa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Tu Bông",
+      "kmFromHaNoi": 1241.9,
+      "address": "Thôn Long Hòa, xã Tu Bông , Khánh Hòa",
+      "provinceHint": "Khánh Hòa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Giã",
+      "kmFromHaNoi": 1254.05,
+      "address": "xã Vạn Ninh , Khánh Hòa",
+      "provinceHint": "Khánh Hòa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hòa Huỳnh",
+      "kmFromHaNoi": 1269.5,
+      "address": "Xã Bắc Ninh Hòa , Khánh Hòa",
+      "provinceHint": "Khánh Hòa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Ninh Hòa",
+      "kmFromHaNoi": 1280.56,
+      "address": "Tổ dân phố 3, phường Ninh Hòa , Khánh Hòa",
+      "provinceHint": "Khánh Hòa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Phong Thạnh",
+      "kmFromHaNoi": 1287.3,
+      "address": "Thôn Phong Thạnh, xã Nam Ninh Hòa , Khánh Hòa",
+      "provinceHint": "Khánh Hòa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Lương Sơn",
+      "kmFromHaNoi": 1302.98,
+      "address": "Phường Bắc Nha Trang , Khánh Hòa",
+      "provinceHint": "Khánh Hòa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Nha Trang",
+      "kmFromHaNoi": 1314.93,
+      "address": "17 Thái Nguyên, phường Nha Trang , Khánh Hòa",
+      "provinceHint": "Khánh Hòa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Cây Cầy",
+      "kmFromHaNoi": 1329.05,
+      "address": "Xã Suối Hiệp , Khánh Hòa",
+      "provinceHint": "Khánh Hòa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hòa Tân",
+      "kmFromHaNoi": 1340.54,
+      "address": "Xã Suối Dầu , Khánh Hòa",
+      "provinceHint": "Khánh Hòa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Suối Cát",
+      "kmFromHaNoi": 1351.35,
+      "address": "Xã Cam Hiệp , Khánh Hòa",
+      "provinceHint": "Khánh Hòa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Ngã Ba",
+      "kmFromHaNoi": 1363.78,
+      "address": "Phường Ba Ngòi , Khánh Hòa",
+      "provinceHint": "Khánh Hòa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Cam Thịnh Đông",
+      "kmFromHaNoi": 1371.84,
+      "address": "Xã Nam Cam Ranh , Khánh Hòa",
+      "provinceHint": "Khánh Hòa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Kà Rôm",
+      "kmFromHaNoi": 1381.93,
+      "address": "Xã Công Hải , Khánh Hòa",
+      "provinceHint": "Khánh Hòa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Phước Nhơn",
+      "kmFromHaNoi": 1398.06,
+      "address": "Xã Xuân Hải , Khánh Hòa",
+      "provinceHint": "Khánh Hòa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Tháp Chàm",
+      "kmFromHaNoi": 1407.63,
+      "address": "Đường Minh Mạng, phường Đô Vinh , Khánh Hòa",
+      "provinceHint": "Khánh Hòa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hòa Trinh",
+      "kmFromHaNoi": 1419.5,
+      "address": "Ấp Văn Lâm, xã Thuận Nam , Khánh Hòa",
+      "provinceHint": "Khánh Hòa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Cà Ná",
+      "kmFromHaNoi": 1436.31,
+      "address": "Xã Cà Ná , Khánh Hòa",
+      "provinceHint": "Khánh Hòa",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Vĩnh Tân",
+      "kmFromHaNoi": 1446.01,
+      "address": "Xã Vĩnh Hảo , tỉnh Lâm Đồng",
+      "provinceHint": "Lâm Đồng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Vĩnh Hảo",
+      "kmFromHaNoi": 1454.92,
+      "address": "Xã Vĩnh Hảo, Lâm Đồng",
+      "provinceHint": "Lâm Đồng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Sông Lòng Sông",
+      "kmFromHaNoi": 1465.54,
+      "address": "Xã Tuy Phong , Lâm Đồng",
+      "provinceHint": "Lâm Đồng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Phong Phú",
+      "kmFromHaNoi": 1473.23,
+      "address": "Xã Tuy Phong, Lâm Đồng",
+      "provinceHint": "Lâm Đồng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Sông Mao",
+      "kmFromHaNoi": 1484.49,
+      "address": "Xã Hải Ninh , Lâm Đồng",
+      "provinceHint": "Lâm Đồng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Châu Hanh",
+      "kmFromHaNoi": 1493.69,
+      "address": "Xã Hồng Thái , Lâm Đồng",
+      "provinceHint": "Lâm Đồng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Sông Lũy",
+      "kmFromHaNoi": 1506.1,
+      "address": "Xã Sông Lũy , Lâm Đồng",
+      "provinceHint": "Lâm Đồng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Long Thạnh",
+      "kmFromHaNoi": 1522.62,
+      "address": "Xã Hồng Sơn , Lâm Đồng",
+      "provinceHint": "Lâm Đồng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Ma Lâm",
+      "kmFromHaNoi": 1532.85,
+      "address": "Xã Hàm Thuận , Lâm Đồng",
+      "provinceHint": "Lâm Đồng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hàm Liêm",
+      "kmFromHaNoi": 1541.55,
+      "address": "Xã Hàm Liêm , Lâm Đồng",
+      "provinceHint": "Lâm Đồng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Bình Thuận",
+      "kmFromHaNoi": 1551.15,
+      "address": "Xã Hàm Kiệm , Lâm Đồng",
+      "provinceHint": "Lâm Đồng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hàm Cường Tây",
+      "kmFromHaNoi": 1559.11,
+      "address": "Xã Hàm Kiệm, Lâm Đồng",
+      "provinceHint": "Lâm Đồng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Suối Vận",
+      "kmFromHaNoi": 1567.72,
+      "address": "Xã Hàm Kiệm, Lâm Đồng",
+      "provinceHint": "Lâm Đồng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Sông Phan",
+      "kmFromHaNoi": 1582.86,
+      "address": "Xã Tân Lập , Lâm Đồng",
+      "provinceHint": "Lâm Đồng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Sông Dinh",
+      "kmFromHaNoi": 1595.93,
+      "address": "Xã Suối Kiết , Lâm Đồng",
+      "provinceHint": "Lâm Đồng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Suối Kiết",
+      "kmFromHaNoi": 1603.1,
+      "address": "Xã Suối Kiết, Lâm Đồng",
+      "provinceHint": "Lâm Đồng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Gia Huynh",
+      "kmFromHaNoi": 1613.51,
+      "address": "Xã Suối Kiết, Lâm Đồng",
+      "provinceHint": "Lâm Đồng",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Trản Táo",
+      "kmFromHaNoi": 1619.9,
+      "address": "Xã Xuân Hòa , thành phố Đồng Nai",
+      "provinceHint": "Đồng Nai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Gia Ray",
+      "kmFromHaNoi": 1630.87,
+      "address": "Phường Xuân Lộc , Đồng Nai",
+      "provinceHint": "Đồng Nai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Bảo Chánh",
+      "kmFromHaNoi": 1639.83,
+      "address": "Phường Xuân Lộc, Đồng Nai",
+      "provinceHint": "Đồng Nai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Long Khánh",
+      "kmFromHaNoi": 1649.36,
+      "address": "Số 23, đường Trần Phú, phường Long Khánh , Đồng Nai",
+      "provinceHint": "Đồng Nai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Dầu Giây",
+      "kmFromHaNoi": 1661.32,
+      "address": "Phường Dầu Giây , Đồng Nai",
+      "provinceHint": "Đồng Nai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Trung Hòa",
+      "kmFromHaNoi": 1669.75,
+      "address": "Xã Hưng Thịnh , Đồng Nai",
+      "provinceHint": "Đồng Nai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Trảng Bom",
+      "kmFromHaNoi": 1677.51,
+      "address": "Phường Trảng Bom , Đồng Nai",
+      "provinceHint": "Đồng Nai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Hố Nai",
+      "kmFromHaNoi": 1688.04,
+      "address": "Phường Hố Nai , Đồng Nai",
+      "provinceHint": "Đồng Nai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Biên Hòa",
+      "kmFromHaNoi": 1697.48,
+      "address": "Đường Hưng Đạo Vương, phường Trấn Biên , Đồng Nai",
+      "provinceHint": "Đồng Nai",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Dĩ An",
+      "kmFromHaNoi": 1706.71,
+      "address": "Đường Nguyễn An Ninh, phường Dĩ An , Thành phố Hồ Chí Minh",
+      "provinceHint": "Hồ Chí Minh",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Sóng Thần",
+      "kmFromHaNoi": 1710.56,
+      "address": "Đại lộ Độc Lập, phường Dĩ An, Thành phố Hồ Chí Minh",
+      "provinceHint": "Hồ Chí Minh",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Bình Triệu",
+      "kmFromHaNoi": 1718.34,
+      "address": "Kha Vạn Cân, phường Hiệp Bình , Thành phố Hồ Chí Minh",
+      "provinceHint": "Hồ Chí Minh",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Gò Vấp",
+      "kmFromHaNoi": 1722.13,
+      "address": "Số 1, đường Lê Lai, phường Hạnh Thông , Thành phố Hồ Chí Minh",
+      "provinceHint": "Hồ Chí Minh",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    },
+    {
+      "name": "Ga Sài Gòn",
+      "kmFromHaNoi": 1726.2,
+      "address": "Số 1 đường Nguyễn Thông, phường Nhiêu Lộc , Thành phố Hồ Chí Minh",
+      "provinceHint": "Hồ Chí Minh",
+      "sourceUrl": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t"
+    }
+  ],
+  "railCorridors": [
+    {
+      "provinceId": "nghe-an",
+      "stationName": "Ga Vinh",
+      "toStation": "Ga Hà Nội",
+      "railDistanceKm": 319,
+      "minDurationMinutes": 345,
+      "maxDurationMinutes": 460,
+      "seatMinVnd": 280000,
+      "seatMaxVnd": 380000,
+      "sleeperMinVnd": 450000,
+      "sleeperMaxVnd": 850000,
+      "minVnd": 280000,
+      "maxVnd": 850000,
+      "trainCodes": [
+        "SE1",
+        "SE3",
+        "SE5",
+        "SE7",
+        "SE9",
+        "SE19",
+        "NA1"
+      ],
+      "trains": [
+        {
+          "code": "SE1",
+          "departTime": "22:20",
+          "arriveTime": "04:15 (+1)",
+          "durationMinutes": 355
+        },
+        {
+          "code": "SE3",
+          "departTime": "19:25",
+          "arriveTime": "01:45 (+1)",
+          "durationMinutes": 380
+        },
+        {
+          "code": "SE7",
+          "departTime": "06:00",
+          "arriveTime": "12:25",
+          "durationMinutes": 385
+        },
+        {
+          "code": "SE5",
+          "departTime": "15:45",
+          "arriveTime": "22:18",
+          "durationMinutes": 393
+        },
+        {
+          "code": "SE9",
+          "departTime": "14:25",
+          "arriveTime": "21:10",
+          "durationMinutes": 405
+        },
+        {
+          "code": "NA1",
+          "departTime": "21:50",
+          "arriveTime": "05:30 (+1)",
+          "durationMinutes": 460
+        },
+        {
+          "code": "SE19",
+          "departTime": "20:10",
+          "arriveTime": "03:25 (+1)",
+          "durationMinutes": 435
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://vetau247.vn/tau-ha-noi-vinh",
+          "title": "TÀU HÀ NỘI VINH-Bảng Giá Vé – Lịch Chạy – Đặt Vé 2026",
+          "fetchedAt": "2026-12-02T04:44:49.675Z",
+          "contentHash": "6b91f6ee7d5572afb2ec5f77307f79bd929b6d0424a3e8205124bb897de52898",
+          "evidenceQuote": "Ga Vinh ⇄ Ga Hà Nội (~319 km): tàu SE1, SE3, SE5, SE7, SE9, SE19, 6–8 giờ, giá tham khảo 280.000–850.000đ."
+        }
+      ],
+      "crawledAt": "2026-12-02T04:44:49.675Z"
+    },
+    {
+      "provinceId": "da-nang",
+      "stationName": "Ga Đà Nẵng",
+      "toStation": "Ga Hà Nội",
+      "railDistanceKm": 791,
+      "minDurationMinutes": 900,
+      "maxDurationMinutes": 1020,
+      "seatMinVnd": 700000,
+      "seatMaxVnd": 950000,
+      "sleeperMinVnd": 950000,
+      "sleeperMaxVnd": 1850000,
+      "minVnd": 700000,
+      "maxVnd": 1850000,
+      "trainCodes": [
+        "SE1",
+        "SE3",
+        "SE5",
+        "SE7",
+        "SE9",
+        "SE19"
+      ],
+      "trains": [
+        {
+          "code": "SE1",
+          "departTime": "22:20",
+          "arriveTime": "13:25 (+1)",
+          "durationMinutes": 905
+        },
+        {
+          "code": "SE3",
+          "departTime": "19:25",
+          "arriveTime": "11:03 (+1)",
+          "durationMinutes": 938
+        },
+        {
+          "code": "SE19",
+          "departTime": "20:10",
+          "arriveTime": "11:31 (+1)",
+          "durationMinutes": 921
+        },
+        {
+          "code": "SE7",
+          "departTime": "06:00",
+          "arriveTime": "21:15",
+          "durationMinutes": 915
+        },
+        {
+          "code": "SE5",
+          "departTime": "08:50",
+          "arriveTime": "00:25 (+1)",
+          "durationMinutes": 935
+        },
+        {
+          "code": "SE9",
+          "departTime": "14:25",
+          "arriveTime": "06:27 (+1)",
+          "durationMinutes": 962
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://vetau247.vn/tau-ha-noi-da-nang",
+          "title": "Vé Tàu Hà Nội – Đà Nẵng: Giờ tàu, Giá vé & Kinh nghiệm 2026",
+          "fetchedAt": "2026-12-02T04:44:51.133Z",
+          "contentHash": "9df1787576b4f88ad6d48fca129576f19038d6bd5a11a48f4d4dce5461d3947c",
+          "evidenceQuote": "Ga Đà Nẵng ⇄ Ga Hà Nội (~791 km): tàu SE1, SE3, SE5, SE7, SE9, SE19, 15–17 giờ, giá tham khảo 700.000–1.850.000đ."
+        }
+      ],
+      "crawledAt": "2026-12-02T04:44:51.133Z"
+    },
+    {
+      "provinceId": "ho-chi-minh",
+      "stationName": "Ga Sài Gòn",
+      "toStation": "Ga Hà Nội",
+      "railDistanceKm": 1726,
+      "minDurationMinutes": 1860,
+      "maxDurationMinutes": 1990,
+      "seatMinVnd": 1350000,
+      "seatMaxVnd": 1580000,
+      "sleeperMinVnd": 1750000,
+      "sleeperMaxVnd": 3150000,
+      "minVnd": 1350000,
+      "maxVnd": 3150000,
+      "trainCodes": [
+        "SE2",
+        "SE4",
+        "SE6",
+        "SE8",
+        "SE10",
+        "SE12"
+      ],
+      "trains": [
+        {
+          "code": "SE2",
+          "departTime": "20:50",
+          "arriveTime": "04:05 (+2)",
+          "durationMinutes": 1875
+        },
+        {
+          "code": "SE4",
+          "departTime": "21:25",
+          "arriveTime": "04:58 (+2)",
+          "durationMinutes": 1893
+        },
+        {
+          "code": "SE8",
+          "departTime": "06:00",
+          "arriveTime": "14:45 (+1)",
+          "durationMinutes": 1965
+        },
+        {
+          "code": "SE6",
+          "departTime": "08:30",
+          "arriveTime": "17:25 (+1)",
+          "durationMinutes": 1975
+        },
+        {
+          "code": "SE10",
+          "departTime": "14:30",
+          "arriveTime": "23:15 (+1)",
+          "durationMinutes": 1965
+        },
+        {
+          "code": "SE12",
+          "departTime": "12:30",
+          "arriveTime": "21:40 (+1)",
+          "durationMinutes": 1990
+        }
+      ],
+      "sources": [
+        {
+          "url": "https://vetau247.vn/tau-sai-gon-ha-noi",
+          "title": "Tàu Sài Gòn-Hà Nội 2026 Lich Chạy, Giá Vé, Kinh Nghiệm Đặt",
+          "fetchedAt": "2026-12-02T04:44:52.729Z",
+          "contentHash": "95ea4cbee12bee3d4c673bf79226deb08edf0c9ca53a284d8db902ac9fe86597",
+          "evidenceQuote": "Ga Sài Gòn ⇄ Ga Hà Nội (~1726 km): tàu SE2, SE4, SE6, SE8, SE10, SE12, 31–33 giờ, giá tham khảo 1.350.000–3.150.000đ."
+        }
+      ],
+      "crawledAt": "2026-12-02T04:44:52.729Z"
+    }
+  ],
+  "crawlAudit": {
+    "totalSources": 18,
+    "okCount": 18,
+    "blockedCount": 0,
+    "errorCount": 0,
+    "entries": [
+      {
+        "url": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_%C4%91%C6%A1n_v%E1%BB%8B_h%C3%A0nh_ch%C3%ADnh_c%E1%BA%A5p_huy%E1%BB%87n_c%E1%BB%A7a_Vi%E1%BB%87t_Nam",
+        "adapter": "wikipedia-districts",
+        "status": "NOT_MODIFIED",
+        "httpStatus": 304,
+        "fetchedAt": "2026-12-02T04:19:48.199Z",
+        "contentHash": "4d1e407f8f960b4e7af726b675669901d1a397ba08e58ab671f32911d7a46bd9",
+        "detail": "Loaded from local crawl cache (--offline)"
+      },
+      {
+        "url": "https://vi.wikipedia.org/wiki/Danh_s%C3%A1ch_nh%C3%A0_ga_thu%E1%BB%99c_tuy%E1%BA%BFn_%C4%91%C6%B0%E1%BB%9Dng_s%E1%BA%AFt_Th%E1%BB%91ng_Nh%E1%BA%A5t",
+        "adapter": "wikipedia-rail",
+        "status": "NOT_MODIFIED",
+        "httpStatus": 304,
+        "fetchedAt": "2026-12-02T04:19:49.747Z",
+        "contentHash": "fcb2d25275f62c621ca7fc0ac864d3f9e068a991a91f9eda24a64d19d2539321",
+        "detail": "Loaded from local crawl cache (--offline)"
+      },
+      {
+        "url": "https://xekhachhanoihagiang.vn/tuyen-xe/ha-noi-ha-giang",
+        "adapter": "coach-route-html",
+        "status": "NOT_MODIFIED",
+        "httpStatus": 304,
+        "fetchedAt": "2026-12-02T04:44:30.156Z",
+        "contentHash": "06b494ee84d54e46245f0485a45f07e3646de239acad7683163e162ea41457f9",
+        "detail": "Loaded from local crawl cache (--offline)"
+      },
+      {
+        "url": "https://xebangphan.vn/ve-xe-ha-noi-ha-giang",
+        "adapter": "coach-route-html",
+        "status": "NOT_MODIFIED",
+        "httpStatus": 304,
+        "fetchedAt": "2026-12-02T04:44:34.928Z",
+        "contentHash": "0d7f6e94adfade2c6bb6912c5072002532b5a62c6d3745fa9eb3fc8c72f53420",
+        "detail": "Loaded from local crawl cache (--offline)"
+      },
+      {
+        "url": "https://xequangnghihagiang.vn/xe-ha-noi-ha-giang",
+        "adapter": "coach-route-html",
+        "status": "NOT_MODIFIED",
+        "httpStatus": 304,
+        "fetchedAt": "2026-12-02T04:44:36.620Z",
+        "contentHash": "adac08dfa0f75d881447d2d404a8a3d56f64602c59c404f16dd13e82c0d75a13",
+        "detail": "Loaded from local crawl cache (--offline)"
+      },
+      {
+        "url": "https://xemanhquan.vn/",
+        "adapter": "coach-route-html",
+        "status": "NOT_MODIFIED",
+        "httpStatus": 304,
+        "fetchedAt": "2026-12-02T04:44:38.077Z",
+        "contentHash": "1bc4c8d4668e8d750653c7cc7458e0032c10cb1bb31d5523b012f2675a615d43",
+        "detail": "Loaded from local crawl cache (--offline)"
+      },
+      {
+        "url": "https://xedihagiang.vn/xe-limousine-ha-noi-ha-giang-ngoc-cuong/",
+        "adapter": "coach-route-html",
+        "status": "NOT_MODIFIED",
+        "httpStatus": 304,
+        "fetchedAt": "2026-12-02T04:44:39.431Z",
+        "contentHash": "e9d2f9e3bd31df61be74da48ded21ea37cfa715205df3e9ff224e2209558711f",
+        "detail": "Loaded from local crawl cache (--offline)"
+      },
+      {
+        "url": "https://vexehagiang.vn/xe-quang-tuyen.html",
+        "adapter": "coach-route-html",
+        "status": "NOT_MODIFIED",
+        "httpStatus": 304,
+        "fetchedAt": "2026-12-02T04:44:40.705Z",
+        "contentHash": "0fc4f1459f3b592141e8554fdd4ac1ad9c7f486ab3da6043ef15bc9f5a06265e",
+        "detail": "Loaded from local crawl cache (--offline)"
+      },
+      {
+        "url": "https://xekhachhanoihagiang.vn/nha-xe/thang-linh",
+        "adapter": "coach-route-html",
+        "status": "NOT_MODIFIED",
+        "httpStatus": 304,
+        "fetchedAt": "2026-12-02T04:44:42.068Z",
+        "contentHash": "6f8901ad134bee9c8e9ee21e6cb98d3a84d1995e9e97e58d034a922a38a439c8",
+        "detail": "Loaded from local crawl cache (--offline)"
+      },
+      {
+        "url": "https://xekhachhanoihagiang.vn/nha-xe/minh-cuong",
+        "adapter": "coach-route-html",
+        "status": "NOT_MODIFIED",
+        "httpStatus": 304,
+        "fetchedAt": "2026-12-02T04:44:43.656Z",
+        "contentHash": "7cb9fee6859d5cefa167efdbfe75a4882f95504a464ffcb079e24dd1c4208baa",
+        "detail": "Loaded from local crawl cache (--offline)"
+      },
+      {
+        "url": "https://ketdoanbus.com/hai-phong-di-ha-giang",
+        "adapter": "coach-route-html",
+        "status": "NOT_MODIFIED",
+        "httpStatus": 304,
+        "fetchedAt": "2026-12-02T04:44:44.422Z",
+        "contentHash": "c82eb520286a38e05bfd6201e250304e70b79751af60359f1f65e1335fc42701",
+        "detail": "Loaded from local crawl cache (--offline)"
+      },
+      {
+        "url": "https://xebangphan.vn/xe-bang-phan-ha-giang-hai-phong",
+        "adapter": "coach-route-html",
+        "status": "NOT_MODIFIED",
+        "httpStatus": 304,
+        "fetchedAt": "2026-12-02T04:19:57.535Z",
+        "contentHash": "c50aa3ee6d5180e842e71d712cf0f09d30530ac807cc21cec5b88f57fbf1d23e",
+        "detail": "Loaded from local crawl cache (--offline)"
+      },
+      {
+        "url": "https://xekhachhanoihagiang.vn/tuyen-xe/hai-phong-ha-giang",
+        "adapter": "coach-route-html",
+        "status": "NOT_MODIFIED",
+        "httpStatus": 304,
+        "fetchedAt": "2026-12-02T04:44:46.185Z",
+        "contentHash": "1ff833170ba252fef4d4bba968db9b6b52e3b367ddc922727e36bbd4957e8785",
+        "detail": "Loaded from local crawl cache (--offline)"
+      },
+      {
+        "url": "https://xekhachhanoihagiang.vn/tuyen-xe/thai-binh-ha-giang",
+        "adapter": "coach-route-html",
+        "status": "NOT_MODIFIED",
+        "httpStatus": 304,
+        "fetchedAt": "2026-12-02T04:44:47.541Z",
+        "contentHash": "dc5f7daf6ce690d19a1e09bc8aa23cfa53c4edbaf89d18d9467ed8d1eeaff2ec",
+        "detail": "Loaded from local crawl cache (--offline)"
+      },
+      {
+        "url": "https://xekhachhanoihagiang.vn/tuyen-xe/nghe-an-ha-giang",
+        "adapter": "coach-route-html",
+        "status": "NOT_MODIFIED",
+        "httpStatus": 304,
+        "fetchedAt": "2026-12-02T04:44:48.878Z",
+        "contentHash": "5423a91f5af00eacf59351f6d9ad3a2b0584e00289de8a40a8eae837885ede45",
+        "detail": "Loaded from local crawl cache (--offline)"
+      },
+      {
+        "url": "https://vetau247.vn/tau-ha-noi-vinh",
+        "adapter": "rail-timetable-html",
+        "status": "NOT_MODIFIED",
+        "httpStatus": 304,
+        "fetchedAt": "2026-12-02T04:44:49.675Z",
+        "contentHash": "6b91f6ee7d5572afb2ec5f77307f79bd929b6d0424a3e8205124bb897de52898",
+        "detail": "Loaded from local crawl cache (--offline)"
+      },
+      {
+        "url": "https://vetau247.vn/tau-ha-noi-da-nang",
+        "adapter": "rail-timetable-html",
+        "status": "NOT_MODIFIED",
+        "httpStatus": 304,
+        "fetchedAt": "2026-12-02T04:44:51.133Z",
+        "contentHash": "9df1787576b4f88ad6d48fca129576f19038d6bd5a11a48f4d4dce5461d3947c",
+        "detail": "Loaded from local crawl cache (--offline)"
+      },
+      {
+        "url": "https://vetau247.vn/tau-sai-gon-ha-noi",
+        "adapter": "rail-timetable-html",
+        "status": "NOT_MODIFIED",
+        "httpStatus": 304,
+        "fetchedAt": "2026-12-02T04:44:52.729Z",
+        "contentHash": "95ea4cbee12bee3d4c673bf79226deb08edf0c9ca53a284d8db902ac9fe86597",
+        "detail": "Loaded from local crawl cache (--offline)"
+      }
+    ]
+  }
+}

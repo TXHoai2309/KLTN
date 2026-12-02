@@ -88,33 +88,90 @@ export async function resolvePlannerRoutes(pairs: readonly RoutePair[], provider
   return new Map(pairs.map((pair, index) => [pair.to.id, results[index]!]));
 }
 
+const MEMOIZED_PROVIDERS = new WeakSet<RouteProvider>();
+
+function formatCoord(value: number): string {
+  return Number.isFinite(value) ? value.toFixed(6) : String(value);
+}
+
+function coordinateCacheKey(
+  from: { latitude: number; longitude: number },
+  to: { latitude: number; longitude: number },
+  transport: TripTransport,
+): string {
+  return `${formatCoord(from.latitude)},${formatCoord(from.longitude)}>${formatCoord(to.latitude)},${formatCoord(to.longitude)}:${transport}`;
+}
+
+function raceWithAbort<T>(pending: Promise<T>, signal: AbortSignal, onAbort: () => T): Promise<T> {
+  if (signal.aborted) return Promise.resolve(onAbort());
+  let listener: (() => void) | undefined;
+  const aborted = new Promise<T>(resolve => {
+    listener = () => resolve(onAbort());
+    signal.addEventListener("abort", listener, { once: true });
+  });
+  return Promise.race([pending, aborted]).finally(() => {
+    if (listener) signal.removeEventListener("abort", listener);
+  });
+}
+
 /**
- * Request-scoped route memoizer (ADR-67): caches only `VERIFIED` legs within a single planning/repair turn
- * so multi-round repairs never re-fetch unchanged segments from Stadia/Google. Transient failures are never cached.
+ * Per-operation in-memory memoization for verified legs and coordinate routes (ADR-67 & ADR-70).
+ * Avoids repeating identical upstream routing calls across arrangement, overtime repair rounds, and weather passes.
+ * Non-VERIFIED results and rejected promises are never retained, so transient failures or timeouts can retry.
  */
-export function createMemoizedRouteProvider(provider: RouteProvider): RouteProvider {
-  const legCache = new Map<string, TravelLeg>();
-  const coordCache = new Map<string, JourneyRoute>();
-  return {
-    async route(pair, signal) {
-      const key = `${pair.from.id}>${pair.to.id}:${pair.transport}`;
-      const hit = legCache.get(key);
-      if (hit) return hit;
-      const result = await provider.route(pair, signal);
-      if (result.status === "VERIFIED") legCache.set(key, result);
-      return result;
+export function memoizeRouteProvider(provider: RouteProvider): RouteProvider {
+  if (MEMOIZED_PROVIDERS.has(provider)) return provider;
+  const routeCache = new Map<string, Promise<TravelLeg>>();
+  const coordCache = new Map<string, Promise<JourneyRoute>>();
+  const wrapped: RouteProvider = {
+    route(pair, signal) {
+      if (signal.aborted) return Promise.resolve(missingLeg(pair, "TIMEOUT"));
+      const key = `${pair.from.id}:${pair.to.id}:${coordinateCacheKey(pair.from, pair.to, pair.transport)}`;
+      const existing = routeCache.get(key);
+      if (existing) return raceWithAbort(existing, signal, () => missingLeg(pair, "TIMEOUT"));
+      const pending = Promise.resolve(provider.route(pair, signal)).then(
+        leg => {
+          if (leg.status !== "VERIFIED") routeCache.delete(key);
+          return leg;
+        },
+        error => {
+          routeCache.delete(key);
+          throw error;
+        },
+      );
+      routeCache.set(key, pending);
+      return pending;
     },
     ...(provider.coordinateRoute
       ? {
-          async coordinateRoute(pair, signal) {
-            const key = `${pair.from.latitude.toFixed(5)},${pair.from.longitude.toFixed(5)}>${pair.to.latitude.toFixed(5)},${pair.to.longitude.toFixed(5)}:${pair.transport}`;
-            const hit = coordCache.get(key);
-            if (hit) return hit;
-            const result = await provider.coordinateRoute!(pair, signal);
-            if (result.status === "VERIFIED") coordCache.set(key, result);
-            return result;
+          coordinateRoute(pair, signal) {
+            if (signal.aborted) {
+              return Promise.resolve({ status: "INSUFFICIENT_DATA", reason: "TIMEOUT", durationSeconds: null, distanceMeters: null, provider: null });
+            }
+            const key = coordinateCacheKey(pair.from, pair.to, pair.transport);
+            const existing = coordCache.get(key);
+            if (existing) {
+              return raceWithAbort(existing, signal, () => ({ status: "INSUFFICIENT_DATA", reason: "TIMEOUT", durationSeconds: null, distanceMeters: null, provider: null }));
+            }
+            const pending = Promise.resolve(provider.coordinateRoute!(pair, signal)).then(
+              route => {
+                if (route.status !== "VERIFIED") coordCache.delete(key);
+                return route;
+              },
+              error => {
+                coordCache.delete(key);
+                throw error;
+              },
+            );
+            coordCache.set(key, pending);
+            return pending;
           },
         }
       : {}),
   };
+  MEMOIZED_PROVIDERS.add(wrapped);
+  return wrapped;
 }
+
+/** Backwards-compatible alias kept for ADR-67 callers. */
+export const createMemoizedRouteProvider = memoizeRouteProvider;

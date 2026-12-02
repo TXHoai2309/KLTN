@@ -1647,9 +1647,134 @@ The existing planning pipeline orders stops purely by distance (2-opt/Or-opt), p
 - Keeps `plannerResultSchema`, `tripRequirementInputSchema`, Constraint Validator check groups, and Save re-validation contracts 100% backward-compatible.
 - Exposes an internal `optimizerMode` switch (`v1 | v2`) so Wave 2 (`HaGiang-TravelBench` ablation study per TravelPlanner `arXiv:2402.01622`) can benchmark `M0/M1/M2/M3` cleanly on the exact same codebase once live flows and UI are verified.
 
-## ADR-70 — Destination "loại hình" becomes the five trip-form interests, many per destination (2026-12-02)
+## ADR-68 — CMS-managed role-based AI message quota across user-facing AI routes (2026-12-02)
 
-ADR-68 and ADR-69 are taken on `origin/master`; this record uses the next free number.
+- **Status:** Accepted by the owner (`Q1–Q14` grill, 2026-12-02; simplified in `Q1–Q8` follow-up grill on 2026-12-02 to a 4-field per-user CMS card). Spec: [cms-ai-message-quota-spec.md](specs/cms-ai-message-quota-spec.md). Supersedes the hardcoded `100_000_000` Q&A ask ceilings in `qa-runtime.ts` / `qa-abuse.ts` and replaces the in-memory-only per-instance rate cap as the primary multi-hour quota authority for user-facing AI calls.
+- **Date:** 2026-12-02
+
+### Context
+
+Previously, AI message limits were fragmented and not controllable per role from Admin CMS:
+- `POST /api/ai/chat` used an in-memory per-instance `8 req / 60 s` limiter (`planning-admission.ts`), which resets on Vercel serverless cold starts and has no multi-hour ceiling.
+- `POST /api/ai/ask` (used by `GUEST` and Q&A flows) had durable PostgreSQL buckets (`qa_abuse_bucket`), but production hardcoded `100_000_000` ceilings so effectively no quota was enforced.
+- Three other user-facing OpenAI endpoints (`POST /api/trips/[id]/edits/ai`, `POST /api/trips/[id]/in-trip/replan`, `POST /api/trip-requirements/analyze`) and legacy `POST /api/ai/planning` were not governed by any unified user quota.
+- Administrators had no way in `/admin/settings` to tune per-role message caps, rolling window hours, or global daily spend ceilings without editing code and redeploying.
+
+### Decision
+
+1. **Dedicated `AI_LIMITS` section inside Admin System Settings (`/admin/settings`):**
+   - Extend `runtimeServiceSchema` with `AI_LIMITS` stored in the existing encrypted `runtime_config` table (scoped per `LOCAL` / `PREVIEW` / `PRODUCTION`) and audited in `runtime_config_audit`.
+   - Simplified to **4 per-user fields** (2026-12-02 owner follow-up `Q1–Q8`; `0` means unlimited; hours bounded to `1..168`; counts bounded to `0..100_000`):
+     - `enabled`: `true` (master on/off toggle; disabling immediately bypasses quotas for demos/testing).
+     - `windowHours`: `5` (single shared rolling window in hours applied to both `GUEST` and `TRAVELER`).
+     - `guestMaxMessages`: `100` (per Guest session `guestId`; Guest network anti-evasion cap is derived automatically as `2 × guestMaxMessages`, or disabled when `0`).
+     - `travelerMaxMessages`: `300` (per signed-in `TRAVELER` `userId` across all 6 covered AI routes).
+   - `ADMIN` is always exempt (unlimited, no CMS field). Global 24-hour ceiling (`globalDailyMaxMessages`) and 60-second burst cap (`burstPerMinute`) were removed by the owner so limits remain strictly per-user and easy to manage; legacy stored keys in existing encrypted `runtime_config` rows are tolerated and migrated cleanly on read.
+   - `/admin/settings` renders a compact 1-line 24-hour usage summary (*"24 giờ qua đã dùng X lượt (Khách vãng lai: A · Khách đã đăng ký: B)"*) inside the `AI_LIMITS` card without technical jargon, per-field default subtitles, or the legacy env-migration button.
+   - Changes take effect immediately on the next request (raising a cap unblocks capped users immediately; lowering a cap blocks subsequent turns immediately).
+
+2. **Unified scope across all 6 user-facing OpenAI routes (shared per-identity pool, never per-conversation):**
+   - Creating a new conversation, opening multiple tabs, or using the destination contextual assistant panel shares one quota pool per identity (`userId` for `TRAVELER`/`ADMIN`; `guestId` + hashed `networkId` for `GUEST`).
+   - Covered routes:
+     - `GUEST`: `POST /api/ai/ask` (planning requests remain client-gated to sign-in and do not consume quota).
+     - `TRAVELER` / `ADMIN`: `POST /api/ai/chat`, `POST /api/ai/ask`, `POST /api/ai/planning`, `POST /api/trips/[id]/edits/ai`, `POST /api/trips/[id]/in-trip/replan`, and `POST /api/trip-requirements/analyze`.
+   - Excluded: deterministic `POST /api/trip-proposals` (no OpenAI), companion group chat (no AI), and Admin CMS Editorial AI.
+   - When a `GUEST` signs in as a `TRAVELER`, the `TRAVELER` receives their full independent quota without carrying over prior Guest turns.
+
+3. **Durable PostgreSQL sliding-window ledger (`ai_message_quota_event`) with fair reservation/refund:**
+   - Add an additive Prisma table `ai_message_quota_event` storing bounded quota events (`id`, `principalKind`, `principalId`, `networkId`, `role`, `endpoint`, `requestKey`, `status` = `RESERVED | COMMITTED | RELEASED`, `createdAt`, `expiresAt`).
+   - Admission runs atomically under a PostgreSQL transaction advisory lock (per-principal, plus per-network for Guests): checks idempotent `requestKey` replay (never double-charges), per-identity sliding window (`windowHours`), and Guest network cap (`2 × guestMaxMessages` on `networkId` over `windowHours`); inserts `RESERVED` before invoking OpenAI, marks `COMMITTED` on normal completion, and marks `RELEASED` (refunded) if the request fails due to server/provider `5xx` or timeout so users do not lose turns on infrastructure errors.
+   - Client validation errors (`400`/`401`/`403`/`429`) and queued messages merged into a single request never consume extra turns.
+   - On `PREVIEW` and `PRODUCTION` (Vercel), Guest `networkId` derives strictly from `x-vercel-forwarded-for` (IPv6 `/64` normalized, HMAC-SHA256 hashed); on `LOCAL`, missing `localNetworkId` falls back safely to `"local-dev"` instead of returning `503`.
+   - Database failures during quota verification fail closed (`503`); missing `AI_LIMITS` config rows fall back to the safe defaults above.
+   - Old hardcoded `100_000_000` ask counters in `qa-conversation-store` and `qa-abuse` are superseded by this single quota ledger while keeping per-conversation active-turn leases and Guest `bootstrap` cookie-flood protection intact.
+
+4. **Non-intrusive UX with exact Vietnam reset clock:**
+   - APIs attach structured quota metadata (`limit`, `remaining`, `resetAt`, `windowHours`, `reason`) in `429` payloads and response headers (`X-AI-Quota-Limit`, `X-AI-Quota-Remaining`, `X-AI-Quota-Reset-At`, `X-AI-Quota-Window-Hours`) so the UI remains clean while plenty of turns remain, shows a gentle warning when `remaining <= 2`, and shows an exact `HH:MM` (`Asia/Ho_Chi_Minh`) unlock clock (+ a Sign-in CTA for `GUEST`) when capped.
+
+### Alternatives
+
+- **Reuse fixed-bucket `qa_abuse_bucket` only:** rejected because fixed calendar buckets allow `2×` burst across window boundaries and cannot cleanly refund individual `5xx` failures or compute exact per-turn rolling reset timestamps.
+- **Enforce only on `/api/ai/chat` and `/api/ai/ask`:** rejected by the owner so users cannot bypass chat quota by spamming `/api/trips/[id]/edits/ai`, `/api/trips/[id]/in-trip/replan`, or `/api/trip-requirements/analyze`.
+- **Keep `GUEST` counted by cookie only:** rejected because clearing cookies or using Incognito would reset the quota; pairing `guestId` with a `2×` `networkId` cap prevents evasion while tolerating shared Wi-Fi.
+- **In-memory limiter for multi-hour windows:** rejected because Vercel serverless instances do not share RAM across cold starts or concurrent lambdas.
+
+### Consequences
+
+- Requires one additive Prisma migration adding `ai_message_quota_event` with indexes on `(principalKind, principalId, status, createdAt)`, `(networkId, status, createdAt)`, `(role, status, createdAt)`, and `(expiresAt)`, plus unique replay scope `(principalKind, principalId, requestKey)` where `requestKey` is non-null.
+- Old events past `expiresAt` (`max(windowHours, 24h)` + retention buffer, capped at `7` days) are pruned opportunistically during admission and cleanup sweeps.
+- `Admin` role must be preserved cleanly from `requireActor` / `requireTraveler` into the quota checker so `ADMIN` bypasses limits by default while `TRAVELER` is governed by `travelerMaxMessages`.
+
+## ADR-69 — Zero-API Polite Crawler, Admin `/admin/crawler`, and Vercel + Neon catalog snapshots (2026-12-02)
+
+- **Status:** Accepted at design level by the owner (`Q1–Q11` grill, 2026-12-02); implementation pending explicit coding authorization (Transit crawler for 6 demo localities already implemented locally). Spec: [zero-api-crawler-and-admin-spec.md](specs/zero-api-crawler-and-admin-spec.md). Amends `ADR-36` (SerpApi / Firecrawl lookup defaults) and `ADR-42` (non-Google crawled timeline suggestions).
+- **Date:** 2026-12-02
+
+### Context
+
+The application accumulated 12 external service integrations, including paid scraping/search intermediaries (`SerpApi` for `google_hotels` and `google_flights`, `Firecrawl v2` for web search/scrape), per-itinerary Google Places lookups (up to 16 calls per itinerary for Hà Giang food/cafes/evening spots), an external commune lookup (`AddressKit` on `production.cas.so`), and an undocumented runtime `Petrolimex` fetch. Thesis reviewers flagged excessive reliance on third-party APIs. Meanwhile, the web app is deployed on Vercel (read-only serverless filesystem) backed by Neon PostgreSQL.
+
+### Decision
+
+1. **Two-tier external dependency boundary:**
+   - **Self-hosted Zero-API Polite Crawler (replacing 5–6 external integrations):** Collect domain travel data from explicitly allowed public HTML/JSON sources (`robots.txt` RFC 9309 enforced, polite `>= 1.2s` per-domain delay, deterministic Vietnamese parsers, zero CAPTCHA/WAF bypass, zero SerpApi/Firecrawl/LLM calls) across 5 domains: `TRANSIT` (6 demo localities: Hà Nội, Hải Phòng, Thái Bình, Nghệ An, Đà Nẵng, TP. Hồ Chí Minh), `LODGING` (10 Hà Giang clusters covering 34/34 real `VISIBLE` catalog destinations: TP Hà Giang/Thôn Tha/Cao Bồ, Quản Bạ/Nặm Đăm, Yên Minh, Sủng Là–Phố Bảng–Sà Phìn, Đồng Văn, Lũng Cú/Lô Lô Chải, Mèo Vạc/Pả Vi/Khâu Vai, Du Già, Hoàng Su Phì/Vinh Quang/Bản Phùng/Thông Nguyên, and Bắc Mê, with a `10 km → 15 km` fallback radius for remote mountain peaks), `FLIGHTS` (8 domestic airports to `HAN`: `SGN`, `DAD`, `VII`, `HUI`, `CXR`, `DLI`, `VCA`, `PQC`), `DINING` (food/cafes/night markets across the same 10 Hà Giang clusters), and `FUEL` (Petrolimex Zone 2 JSON + `webgia.com` backup). Bundle `AddressKit` province `08` communes (23 KB) as a local static snapshot with an optional Admin resync button.
+   - **Retained core infrastructure (5 services):** Keep OpenAI (LLM/embeddings), unified Routing & Maps (`Google Maps` or `Stadia` with `destination_travel_time` DB cache + 40/50 km/h mountain speed caps), Open-Meteo (free keyless weather), Cloudinary + Vercel Blob (storage), and Nominatim (cached open geocoding). Road distances between catalog destinations continue using the cached Routing API rather than self-hosted OSRM or straight-line estimates.
+
+2. **Primary Zero-API runtime defaults & graceful fallbacks:**
+   - Zero-API catalog becomes the primary default for `searchHotels`, `searchFlights`, itinerary `DINING`/`EVENING` suggestions (`tripsage-activities.ts`), `fuelPrice`, `fetchPage` (via `PoliteFetcher` + SSRF guard), and `AddressKit`.
+   - `hotels` and `flights` features default enabled in runtime settings (still overridable to `false` via Admin Settings / env). When `FIRECRAWL_API_KEY` is absent, `webSearch` searches active crawled snapshots plus reviewed RAG documents (never scraping Google Search). Google Places remains an optional fallback strictly for unknown out-of-catalog places and medical 115 emergency lookups; SerpApi remains optional if explicitly enabled.
+   - `FlightsCard` renders honest **per-airline reference fares** (one-way & round-trip) plus a monthly daily-floor table explicitly labeled *"chưa gồm thuế phí"*, preserving all quick-booking links (`Google Flights`, `Skyscanner`, `Traveloka`, airline sites) and never fabricating flight codes. `estimateCosts` / `planAccessLeg` injects only the lowest per-airline all-in reference fare, never the tax-excluded calendar floor.
+
+3. **Domain boundary for `Crawled reference item` (`GLOSSARY.md`):**
+   - Crawled homestays and dining venues may attach to timeline side suggestions (`LODGING`, `MEAL`, `EVENING`) and be saved as `Pinned item`, keeping the traveler-facing suggestion cards clean without per-item source-origin clutter (preserving the single timeline-level unchecked notice and *"Giá tham khảo, ứng dụng không đặt chỗ"*). They never enter `proposeItinerary` as a `Scheduled visit` and never alter `Constraint Validator` results.
+
+4. **Pure Vercel Fluid Compute + Neon PostgreSQL architecture (no separate VPS):**
+   - Add an independent Prisma schema `packages/db/prisma/schema/crawler.prisma` with `CrawlJob` (`crawl_job`), `CrawledCatalogSnapshot` (`crawled_catalog_snapshot`), and Admin source/item governance rules. Runtime reads the active Neon snapshot (short memory cache invalidated on publish) with automatic fallback to bundled `.generated.json` files.
+   - Admin `/admin/crawler` runs domain-parallel crawls directly on Vercel Fluid Compute (Node.js runtime, `maxDuration = 300s`, ~15–25s full run) and streams live logs via SSE (`ReadableStream`) without writing per-line logs to Neon.
+   - One daily Vercel Cron at `06:00 Asia/Ho_Chi_Minh` (`"0 23 * * *"` UTC, `CRON_SECRET`) refreshes `FLIGHTS + FUEL` daily and adds `TRANSIT + LODGING + DINING` every Sunday.
+
+5. **Safety, partial-failure carry-forward, staleness, and Admin governance:**
+   - **Auto-Publish with Carry-Forward:** If an individual source fails or is blocked, retain its last valid records from the previous active snapshot; atomically activate the new snapshot only if Zod validation passes and total item count meets `>= 60%` of the prior active snapshot, otherwise mark the job `FAILED` and preserve the active snapshot.
+   - **Staleness disclosure:** Always keep the latest clean snapshot visible (never blanking the UI during demos), show `DD/MM/YYYY` update date, and display a gentle staleness notice after `> 3 days` (`FLIGHTS`, `FUEL`) or `> 30 days` (`TRANSIT`, `LODGING`, `DINING`).
+   - **Admin `/admin/crawler` controls:** 5-tab Data Inspector (filtering, `sourceUrl ↗`, raw JSON, version switcher), Crawl History (per-URL status log + diff summary), 1-click Snapshot Rollback, per-source on/off toggle, and persistent per-item `Crawler exclusion` (no raw field CRUD to avoid crawl merge conflicts).
+   - **Concurrency & retention:** Exclusive `RUNNING` lock per target (`409 Conflict`, 6-minute lease timeout); prune automatically to keep at most `10` snapshots per domain (always retaining `isActive`) and `100` `crawl_job` rows.
+
+### Alternatives
+
+- **Run crawler & OSRM routing on a separate VPS with push/callback or DB polling:** rejected by the owner to avoid maintaining extra VPS/HTTPS/Tunnel infrastructure and Neon polling CU overhead when Vercel Fluid Compute (`300s`, Active CPU billing) runs ~30 URLs in ~20s for `< 0.02%` of Hobby monthly quota.
+- **Require manual Admin staging approval before publishing every crawl:** rejected so daily `06:00` flight/fuel refreshes publish automatically while carry-forward, `60%` floor checks, and 1-click Rollback protect against bad runs.
+- **Build full CRUD editing over crawled records or attach verbose source badges to every traveler card:** rejected to avoid crawl-overwrite conflicts and keep traveler suggestion UI uncluttered while retaining full source provenance in `/admin/crawler`.
+
+### Consequences
+
+- Requires one additive Prisma migration (`crawler.prisma`) and one cron entry in `vercel.json` (`CRON_SECRET` configured on Vercel).
+- Existing `Constraint Validator`, `APPROVED_ACCESS_ROUTE_PRICES` (ADR-52), and legacy SerpApi/Firecrawl/Places/AddressKit adapter unit tests remain intact while runtime wiring defaults to the Zero-API providers.
+- Cloud egress IPs from Vercel `sin1` may occasionally be filtered by small Vietnamese websites; `BLOCKED_BY_POLICY` handling plus per-source carry-forward prevents partial blocks from degrading live data.
+
+## ADR-70 — Independent Routing Provider (`MAPS.routingProvider`) & Per-Operation Route Memoization (2026-12-02)
+
+- **Status:** Accepted by the owner (2026-12-02). Narrowly extends the `MAPS` runtime-config contract without changing display map rendering, Constraint Validator rules, or database schema.
+- **Date:** 2026-12-02
+
+### Context
+
+Google Routes API classifies `travelMode: "TWO_WHEELER"` (used for `MOTORCYCLE` trips) under the `Routes: Compute Routes Enterprise` SKU (`6EBD-08E5-319A`, 1,000 free requests/month), causing paid overage (~€39.45 across 3,888 requests over 30 days) even when the owner only wants Google Maps for interactive map display. Separately, multi-pass itinerary planning (`proposeItinerary`, `repairOvertimeItinerary`, `scheduleSelection`, `planner-service`) repeatedly re-fetched identical verified road legs across arrangement, overtime repair rounds, and weather passes.
+
+### Decision
+
+1. **Separate `routingProvider` switch under `MAPS` in `/admin/settings`:** Add `routingProvider: "AUTO" | "GOOGLE" | "STADIA"` (default `"AUTO"` = follow `MAPS.provider`) to `mapSettingsSchema` (`runtime-config-contract.ts`) and `/admin/settings` (`settings-client.tsx`). Legacy encrypted `MAPS` rows missing `routingProvider` remain valid and default to `"AUTO"`.
+2. **Keep display maps & origin search on `MAPS.provider`, route calculation on `resolveRoutingProvider(settings)`:** `createRuntimeRouting()` and `reference-itinerary-server.ts` resolve server-side routing exclusively from `resolveRoutingProvider(settings)` (so Google Maps can remain active for UI maps while Stadia Maps handles road distance/duration/polylines via `STADIA_MAPS_API_KEY`). Module-level singletons (`reference-itinerary-server.ts`) refresh resolved routing settings on a 10-second TTL and partition `getReferenceSampleTimeline`'s cache key by active routing provider so Admin switches take effect immediately without restart. `createRuntimeRouting()` also memoizes `runtimeSetting("STADIA", "apiKey")` per resolution window instead of querying `runtime_config` once per leg.
+3. **Per-operation route memoization (`memoizeRouteProvider`):** Add `memoizeRouteProvider` in `planner-routes.ts` and wrap route providers per operation in `proposeItinerary`, `repairOvertimeItinerary`, `scheduleSelection`, `createPlannerService.propose`, and `seed-reference-itineraries.mts` (which also reads provider-matched `destination_travel_time` rows). Only `VERIFIED` results are retained in-memory for the lifetime of that operation; non-`VERIFIED` results and rejections are evicted so transient failures and timeouts can retry.
+
+### Consequences
+
+- Zero Prisma schema or migration changes; switching `routingProvider` between `STADIA`, `GOOGLE`, and `AUTO` takes effect at runtime in `/admin/settings` without redeployment.
+- Preserves existing `Constraint Validator` freshness on `saveTrip` and `applyEdit` (`US-32`), preserves `itinerary-map-model.ts` rendering of `STADIA_MAPS` geometries on Google Maps basemaps, and keeps `GOOGLE_MAPS` content blocked on Stadia basemaps.
+- Eliminates repeated upstream routing calls within a single planning/repair turn, reducing both Stadia credit consumption and latency.
+
+## ADR-71 — Destination "loại hình" becomes the five trip-form interests, many per destination (2026-12-02)
+
+Renumbered from branch-local ADR-70 to ADR-71 after merging `origin/master`'s ADR-70 (`MAPS.routingProvider`).
 
 ### Context
 
@@ -1668,7 +1793,9 @@ The owner removed "Chụp ảnh" (PHOTOGRAPHY) and "Ẩm thực" (FOOD) from the
 - The editorial layout heuristic checks villages before heritage; the timeline merges nature-only short stops into "Dừng chụp ảnh" in place of the retired "điểm ngắm cảnh" category.
 - The legacy non-V3 destination write path still accepts a free `category` and leaves `interests` empty.
 
-## ADR-71 — Structured visit timing for destinations: time-of-day windows and special calendar rules (2026-12-02)
+## ADR-72 — Structured visit timing for destinations: time-of-day windows and special calendar rules (2026-12-02)
+
+Renumbered from branch-local ADR-71 to ADR-72 after merging `origin/master`'s ADR-70 (`MAPS.routingProvider`).
 
 ### Context
 
