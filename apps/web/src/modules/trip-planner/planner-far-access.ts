@@ -107,7 +107,7 @@ export function viaHaNoiAccessLeg(input: {
     input.travelers,
     null,
     null,
-    { lateReturnAdvisory: input.lateReturnAdvisory ?? null },
+    { lateReturnAdvisory: input.lateReturnAdvisory ?? null, homePoint: input.home },
   );
 }
 

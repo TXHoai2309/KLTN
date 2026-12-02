@@ -3,6 +3,7 @@ import type { PlannerResult } from "../trip-planner/planner-contract";
 import { CRAWLED_TRANSIT_CATALOG } from "../transit-catalog/crawled-transit-catalog.generated";
 import { CRAWLED_FLIGHTS_CATALOG } from "../crawler/crawled-flights-catalog.generated";
 import { TRIP_HUBS } from "./trip-hubs";
+import { resolveTransitProvince } from "../transit-catalog/transit-catalog-service";
 
 /**
  * Client-safe access leg (ADR-42 §4, ticket 04): how a traveler from far away reaches a trip hub and gets home again.
@@ -438,7 +439,11 @@ export function buildAccessLeg(
   travelers: number,
   flightPriceOverride?: FlightPriceOverride | null,
   previousAccessLeg?: AccessLegPart | null,
-  options?: { lateReturnAdvisory?: string | null },
+  options?: {
+    lateReturnAdvisory?: string | null;
+    /** Coordinates of `homeCity`. A street label ("Ngõ 29 Phố Khương Hạ") names no city, so fares are looked up by its province. */
+    homePoint?: { latitude: number; longitude: number } | null;
+  },
 ): AccessLegPart {
   const hub = TRIP_HUBS.find(item => item.id === input.hubId)!;
   const overrideAdults =
@@ -492,11 +497,17 @@ export function buildAccessLeg(
     );
   };
 
+  // Fare lookups only: labels shown to the traveler stay as entered.
+  const homeFareCity = trimmedHome
+    ? resolveTransitProvince({ label: trimmedHome, latitude: options?.homePoint?.latitude ?? null, longitude: options?.homePoint?.longitude ?? null })?.provinceName ?? null
+    : null;
+  const fareplace = (place: string) => (homeFareCity && sameAccessPlace(place, trimmedHome) ? homeFareCity : place);
+
   const enrich = (
     segments: AccessLegInput["outbound"],
     flightVnd: number,
   ): AccessLegPart["outbound"] => segments.map(segment => {
-    const crawledTransit = lookupCrawledTransitSegmentReference(segment.mode, segment.from, segment.to);
+    const crawledTransit = lookupCrawledTransitSegmentReference(segment.mode, fareplace(segment.from), fareplace(segment.to));
     const resolvedDuration =
       segment.durationMinutes > 0
         ? segment.durationMinutes
@@ -527,7 +538,7 @@ export function buildAccessLeg(
       };
     }
     // Priority 2a: approved price reference for exact (mode, from, to); accept model's figure ONLY if inside [minVnd, maxVnd]
-    const approved = lookupApprovedAccessSegmentPrice(baseSegment.mode, baseSegment.from, baseSegment.to);
+    const approved = lookupApprovedAccessSegmentPrice(baseSegment.mode, fareplace(baseSegment.from), fareplace(baseSegment.to));
     if (approved) {
       const withinApprovedRange =
         baseSegment.priceVndPerPerson >= approved.minVnd && baseSegment.priceVndPerPerson <= approved.maxVnd;
@@ -547,6 +558,11 @@ export function buildAccessLeg(
         priceSource: "ESTIMATE" as const,
       };
     }
+    // Priority 2c: a rebuild (group size change) keeps the estimate the same segment already had.
+    const keptEstimate = previousAccessLeg && [...previousAccessLeg.outbound, ...previousAccessLeg.return].find(prev =>
+      prev.mode === baseSegment.mode && prev.priceSource === "ESTIMATE" && prev.priceVndPerPerson > 0
+      && sameAccessPlace(prev.from, baseSegment.from) && sameAccessPlace(prev.to, baseSegment.to));
+    if (keptEstimate) return { ...baseSegment, priceVndPerPerson: keptEstimate.priceVndPerPerson, priceSource: "ESTIMATE" as const };
     // Priority 3: no Google Flights lookup and no approved/crawled reference route -> deterministically MISSING (never invent a fare)
     return { ...baseSegment, priceVndPerPerson: 0, priceSource: "MISSING" as const };
   });

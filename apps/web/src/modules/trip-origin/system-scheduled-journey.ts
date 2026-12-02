@@ -451,7 +451,7 @@ export function buildCoachReturnAndAccessLeg(input: {
       travelers,
       flightOverride,
       null,
-      { lateReturnAdvisory: returnSelection.lateReturnAdvisory },
+      { lateReturnAdvisory: returnSelection.lateReturnAdvisory, homePoint: input.homeOrigin },
     );
     multiModal = {
       kind: "FLIGHT_COACH",
@@ -513,7 +513,7 @@ export function buildCoachReturnAndAccessLeg(input: {
       travelers,
       null,
       null,
-      { lateReturnAdvisory: returnSelection.lateReturnAdvisory },
+      { lateReturnAdvisory: returnSelection.lateReturnAdvisory, homePoint: input.homeOrigin },
     );
     multiModal = {
       kind: "TRAIN_COACH",
@@ -550,7 +550,7 @@ export function buildCoachReturnAndAccessLeg(input: {
       travelers,
       null,
       null,
-      { lateReturnAdvisory: returnSelection.lateReturnAdvisory },
+      { lateReturnAdvisory: returnSelection.lateReturnAdvisory, homePoint: input.homeOrigin },
     );
   }
 
