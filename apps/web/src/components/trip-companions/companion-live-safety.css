@@ -108,9 +108,19 @@
 
 .clive-rally-box {
   margin-top: 10px;
-  background: var(--tv-sunken);
+  background: var(--tv-warn-bg);
+  border: 1px solid color-mix(in srgb, var(--tv-warn-ink) 32%, transparent);
+  border-left: 4px solid var(--tv-warn-ink);
   border-radius: 10px;
   padding: 10px 12px;
+  cursor: pointer;
+  transition: box-shadow 140ms ease, border-color 140ms ease;
+}
+
+.clive-rally-box:hover,
+.clive-rally-box.is-selected {
+  border-color: var(--tv-warn-ink);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tv-warn-ink) 18%, transparent);
 }
 
 .clive-member-list {
@@ -123,8 +133,20 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 0;
+  padding: 8px 6px;
+  margin: 0 -6px;
+  border-radius: 8px;
   border-bottom: 1px solid var(--tv-sunken);
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.clive-member-row:hover {
+  background: var(--tv-sunken);
+}
+
+.clive-member-row.is-selected {
+  background: var(--tv-accent-tint);
 }
 
 .clive-member-row:last-child {
@@ -201,6 +223,111 @@
 .clive-map-wrap .destination-map-canvas {
   min-height: 500px;
   height: 500px;
+}
+
+.clive-map-wrap .destination-map-marker-label {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--tv-surface);
+  color: var(--tv-ink);
+  border: 1px solid var(--tv-line);
+  box-shadow: var(--tv-shadow-float);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.clive-map-wrap .destination-map-marker:hover .destination-map-marker-label,
+.clive-map-wrap .destination-map-marker.is-selected .destination-map-marker-label {
+  display: block;
+}
+
+/* Distinct luminous amber pin + always-visible pill for Rally Point */
+.clive-map-wrap .destination-map-marker[data-destination-id^="rally_"] {
+  background: var(--tv-warn-ink);
+  transform: scale(1.12);
+  box-shadow:
+    0 0 0 5px color-mix(in srgb, var(--tv-warn-ink) 32%, transparent),
+    0 4px 12px color-mix(in srgb, var(--tv-ink) 28%, transparent);
+  z-index: 8;
+}
+
+.clive-map-wrap .destination-map-marker[data-destination-id^="rally_"].is-selected {
+  background: var(--tv-warn-ink);
+  transform: scale(1.24);
+  box-shadow:
+    0 0 0 7px color-mix(in srgb, var(--tv-warn-ink) 38%, transparent),
+    0 4px 14px color-mix(in srgb, var(--tv-ink) 32%, transparent);
+  z-index: 11;
+}
+
+.clive-map-wrap .destination-map-marker[data-destination-id^="rally_"] .destination-map-marker-label {
+  display: block;
+  background: var(--tv-warn-bg);
+  color: var(--tv-warn-ink);
+  border-color: color-mix(in srgb, var(--tv-warn-ink) 45%, transparent);
+}
+
+/* Distinct vivid red pin + always-visible pill for SOS beacon */
+.clive-map-wrap .destination-map-marker[data-destination-id^="sos_"] {
+  background: var(--tv-danger);
+  transform: scale(1.2);
+  box-shadow:
+    0 0 0 6px color-mix(in srgb, var(--tv-danger) 32%, transparent),
+    0 4px 12px color-mix(in srgb, var(--tv-ink) 32%, transparent);
+  z-index: 12;
+}
+
+.clive-map-wrap .destination-map-marker[data-destination-id^="sos_"] .destination-map-marker-label {
+  display: block;
+  background: color-mix(in srgb, var(--tv-danger) 12%, var(--tv-surface));
+  color: var(--tv-danger);
+  border-color: color-mix(in srgb, var(--tv-danger) 45%, transparent);
+}
+
+.clive-map-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  border-top: 1px solid var(--tv-sunken);
+  background: var(--tv-surface);
+  font-size: 12px;
+  color: var(--tv-ink-2);
+}
+
+.clive-legend-items {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.clive-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.clive-dot-rally {
+  background: var(--tv-warn-ink);
+}
+
+.clive-dot-sos {
+  background: var(--tv-danger);
+}
+
+.clive-legend-hint {
+  color: var(--tv-ink-3);
 }
 
 .clive-straggler-bar {

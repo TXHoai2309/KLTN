@@ -28,6 +28,7 @@ import {
   safetyAlertVoteSchema,
   tripMatchedSafetyAlertsResponseSchema,
   type RoadSafetyAlertCategoryValue,
+  type TripSafetyAlertCardSummary,
 } from "./safety-alert-contract";
 
 export interface SafetyAlertDependencies {
@@ -35,6 +36,7 @@ export interface SafetyAlertDependencies {
   resolveSession: AuthorizationDependencies["resolveSession"];
   now?: () => Date;
   placesSearch?: PlacesSearch;
+  hourlyRateLimit?: number;
 }
 
 const alertSelect = {
@@ -54,6 +56,8 @@ const alertSelect = {
   resolveVoteCount: true,
   lastConfirmedAt: true,
   resolvedAt: true,
+  resolvedBy: { select: { id: true, name: true } },
+  resolvedImageUrl: true,
   rescueContactedAt: true,
   rescueContactedByUserId: true,
   rescueContactedBy: { select: { id: true, name: true } },
@@ -104,6 +108,8 @@ function projectAlert(
     resolveThreshold: SAFETY_ALERT_COMMUNITY_RESOLVE_THRESHOLD,
     lastConfirmedAt: row.lastConfirmedAt.toISOString(),
     resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
+    resolvedByLabel: row.resolvedAt ? (row.resolvedBy?.name?.trim() || "Cộng đồng") : null,
+    resolvedImageUrl: row.resolvedImageUrl ?? null,
     rescueContactedAt: row.rescueContactedAt ? row.rescueContactedAt.toISOString() : null,
     rescueContactedByLabel: row.rescueContactedAt ? (row.rescueContactedBy?.name?.trim() || "Cộng đồng") : null,
     rescueNote: row.rescueNote ?? null,
@@ -117,7 +123,7 @@ function projectAlert(
       viewer &&
       row.status === "ACTIVE" &&
       (
-        !row.rescueContactedAt ||
+        (!row.rescueContactedAt && !viewerVotes.has(`${row.id}:RESOLVED`)) ||
         row.rescueContactedByUserId === viewer.id ||
         row.authorId === viewer.id ||
         viewer.role === "ADMIN"
@@ -143,7 +149,7 @@ export async function listSafetyAlerts(
   const { category, status, limit } = parsed.data;
   const viewer = await resolveOptionalViewer(headers, deps);
 
-  const [rows, groupedActive] = await Promise.all([
+  const [rows, groupedActive, totalResolved] = await Promise.all([
     deps.database.roadSafetyAlert.findMany({
       where: { status, ...(category ? { category } : {}) },
       orderBy: [{ severity: "desc" }, { lastConfirmedAt: "desc" }, { createdAt: "desc" }],
@@ -154,6 +160,9 @@ export async function listSafetyAlerts(
       by: ["category"],
       where: { status: "ACTIVE" },
       _count: { _all: true },
+    }),
+    deps.database.roadSafetyAlert.count({
+      where: { status: "RESOLVED" },
     }),
   ]);
 
@@ -184,6 +193,7 @@ export async function listSafetyAlerts(
     items: projected,
     categoryCounts,
     totalActive,
+    totalResolved,
   });
 }
 
@@ -380,8 +390,8 @@ export async function createSafetyAlert(
     );
   }
   const input = parsed.data;
-  if (input.imageUrl && !isScopedCloudinaryUrl(input.imageUrl, "KLTN/safety-alerts")) {
-    throw new AppError("INVALID_SAFETY_ALERT_IMAGE", "Ảnh đính kèm phải được tải qua hệ thống.", 400);
+  if (!isScopedCloudinaryUrl(input.imageUrl, "KLTN/safety-alerts")) {
+    throw new AppError("INVALID_SAFETY_ALERT_IMAGE", "Ảnh hiện trường phải được tải qua hệ thống.", 400);
   }
 
   const now = (deps.now ?? (() => new Date()))();
@@ -393,16 +403,19 @@ export async function createSafetyAlert(
     key: idempotencyKey,
     input,
     execute: async (tx) => {
-      const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
-      const recentCount = await tx.roadSafetyAlert.count({
-        where: { authorId: actor.userId, createdAt: { gte: oneHourAgo } },
-      });
-      if (recentCount >= SAFETY_ALERT_HOURLY_RATE_LIMIT) {
-        throw new AppError(
-          "SAFETY_ALERT_RATE_LIMITED",
-          `Bạn đã gửi tối đa ${SAFETY_ALERT_HOURLY_RATE_LIMIT} cảnh báo trong 1 giờ qua. Vui lòng thử lại sau.`,
-          429,
-        );
+      const hourlyLimit = deps.hourlyRateLimit ?? SAFETY_ALERT_HOURLY_RATE_LIMIT;
+      if (hourlyLimit > 0 && (actor.role ?? "TRAVELER") !== "ADMIN") {
+        const oneHourAgo = new Date(now.getTime() - 60 * 60 * 1000);
+        const recentCount = await tx.roadSafetyAlert.count({
+          where: { authorId: actor.userId, createdAt: { gte: oneHourAgo } },
+        });
+        if (recentCount >= hourlyLimit) {
+          throw new AppError(
+            "SAFETY_ALERT_RATE_LIMITED",
+            `Bạn đã gửi tối đa ${hourlyLimit} cảnh báo trong 1 giờ qua. Vui lòng thử lại sau.`,
+            429,
+          );
+        }
       }
 
       let validDestinationId: string | null = null;
@@ -496,8 +509,17 @@ export async function voteSafetyAlert(
   const alertId = idParsed.data;
 
   const parsed = safetyAlertVoteSchema.safeParse(rawInput);
-  if (!parsed.success) throw new AppError("INVALID_SAFETY_ALERT_VOTE", "Loại xác nhận không hợp lệ.", 400);
-  const { kind } = parsed.data;
+  if (!parsed.success) {
+    throw new AppError(
+      "INVALID_SAFETY_ALERT_VOTE",
+      parsed.error.issues[0]?.message ?? "Loại xác nhận không hợp lệ.",
+      400,
+    );
+  }
+  const { kind, resolvedImageUrl } = parsed.data;
+  if (kind === "RESOLVED" && (!resolvedImageUrl || !isScopedCloudinaryUrl(resolvedImageUrl, "KLTN/safety-alerts"))) {
+    throw new AppError("INVALID_SAFETY_ALERT_IMAGE", "Ảnh xác nhận đường đã thông phải được tải qua hệ thống.", 400);
+  }
   const now = (deps.now ?? (() => new Date()))();
 
   return executeIdempotentWrite({
@@ -505,13 +527,39 @@ export async function voteSafetyAlert(
     actorId: actor.userId,
     operation: "safety-alerts:vote",
     key: idempotencyKey,
-    input: { alertId, kind },
+    input: { alertId, kind, resolvedImageUrl: resolvedImageUrl ?? null },
     execute: async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "road_safety_alert" WHERE "id" = ${alertId} FOR UPDATE`;
       const existing = await tx.roadSafetyAlert.findUnique({ where: { id: alertId }, select: alertSelect });
       if (!existing || existing.status === "HIDDEN_BY_ADMIN") {
         throw new AppError("SAFETY_ALERT_NOT_FOUND", "Không tìm thấy cảnh báo.", 404);
       }
+
+      if (kind === "REOPEN") {
+        if (existing.status !== "RESOLVED") {
+          throw new AppError("SAFETY_ALERT_NOT_RESOLVED", "Cảnh báo này đang ở trạng thái Đang cảnh báo.", 409);
+        }
+        await tx.roadSafetyAlertVote.deleteMany({ where: { alertId, kind: "RESOLVED" } });
+        const reopened = await tx.roadSafetyAlert.update({
+          where: { id: alertId },
+          data: {
+            status: "ACTIVE",
+            resolvedAt: null,
+            resolvedByUserId: null,
+            resolvedImageUrl: null,
+            resolveVoteCount: 0,
+            lastConfirmedAt: now,
+          },
+          select: alertSelect,
+        });
+        const viewerVotesList = await tx.roadSafetyAlertVote.findMany({
+          where: { alertId, userId: actor.userId },
+          select: { alertId: true, kind: true },
+        });
+        const viewerVotes = new Set(viewerVotesList.map((v) => `${v.alertId}:${v.kind}`));
+        return projectAlert(reopened, { id: actor.userId, role: actor.role ?? "TRAVELER" }, viewerVotes, now);
+      }
+
       if (existing.status === "RESOLVED") {
         throw new AppError("SAFETY_ALERT_ALREADY_RESOLVED", "Cảnh báo này đã được đánh dấu giải quyết.", 409);
       }
@@ -522,24 +570,34 @@ export async function voteSafetyAlert(
 
       let updated = existing;
       if (!existingVote) {
-        await tx.roadSafetyAlertVote.create({ data: { alertId, userId: actor.userId, kind } });
         if (kind === "STILL_ACTIVE") {
+          const alreadyResolvedByUser = await tx.roadSafetyAlertVote.findUnique({
+            where: { alertId_userId_kind: { alertId, userId: actor.userId, kind: "RESOLVED" } },
+          });
+          if (alreadyResolvedByUser) {
+            throw new AppError(
+              "ALREADY_VOTED_RESOLVED",
+              "Bạn đã báo đường thông cho cảnh báo này nên không thể xác nhận vẫn còn sự cố.",
+              409,
+            );
+          }
+          await tx.roadSafetyAlertVote.create({ data: { alertId, userId: actor.userId, kind } });
           updated = await tx.roadSafetyAlert.update({
             where: { id: alertId },
             data: { confirmCount: { increment: 1 }, lastConfirmedAt: now },
             select: alertSelect,
           });
         } else {
-          // ADR-67 Alert resolution: author or Admin resolves immediately; community resolves at >= 2 distinct users.
-          const canInstantResolve = existing.authorId === actor.userId || (actor.role ?? "TRAVELER") === "ADMIN";
+          await tx.roadSafetyAlertVote.create({ data: { alertId, userId: actor.userId, kind } });
+          // Owner decision: any signed-in traveler passing by can mark road cleared immediately (with accountability & reopen support).
           const nextResolveCount = existing.resolveVoteCount + 1;
-          const shouldResolve = canInstantResolve || nextResolveCount >= SAFETY_ALERT_COMMUNITY_RESOLVE_THRESHOLD;
+          const shouldResolve = nextResolveCount >= SAFETY_ALERT_COMMUNITY_RESOLVE_THRESHOLD;
           updated = await tx.roadSafetyAlert.update({
             where: { id: alertId },
             data: {
               resolveVoteCount: nextResolveCount,
               ...(shouldResolve
-                ? { status: "RESOLVED", resolvedAt: now, resolvedByUserId: actor.userId }
+                ? { status: "RESOLVED", resolvedAt: now, resolvedByUserId: actor.userId, resolvedImageUrl: resolvedImageUrl ?? null }
                 : {}),
             },
             select: alertSelect,
@@ -636,6 +694,16 @@ export async function updateSafetyAlertRescueStatus(
       const isPrivileged = existing.authorId === actor.userId || role === "ADMIN";
 
       if (parsed.data.contacted) {
+        const alreadyResolvedByUser = await tx.roadSafetyAlertVote.findUnique({
+          where: { alertId_userId_kind: { alertId: id, userId: actor.userId, kind: "RESOLVED" } },
+        });
+        if (alreadyResolvedByUser) {
+          throw new AppError(
+            "ALREADY_VOTED_RESOLVED",
+            "Bạn đã báo đường thông cho cảnh báo này nên không thể đánh dấu gọi cứu hộ.",
+            409,
+          );
+        }
         if (existing.rescueContactedAt && existing.rescueContactedByUserId !== actor.userId && !isPrivileged) {
           throw new AppError("RESCUE_ALREADY_CONTACTED", "Cảnh báo này đã có người đánh dấu đã gọi cứu hộ rồi.", 409);
         }
@@ -794,6 +862,123 @@ export async function listSafetyAlertsForTrip(
   }
 
   return tripMatchedSafetyAlertsResponseSchema.parse({ tripId, matches });
+}
+
+/**
+ * Lightweight batch summary of active road safety alerts near each upcoming/ongoing trip
+ * for overview cards on `/trips` (zero N+1 queries).
+ */
+export async function summarizeSafetyAlertsForTrips(
+  tripIds: readonly string[],
+  database: Database,
+  now: Date = new Date(),
+): Promise<Record<string, TripSafetyAlertCardSummary>> {
+  const uniqueIds = [...new Set(tripIds.filter(Boolean))];
+  if (uniqueIds.length === 0) return {};
+
+  const activeAlerts = await database.roadSafetyAlert.findMany({
+    where: { status: "ACTIVE" },
+    orderBy: [{ severity: "desc" }, { lastConfirmedAt: "desc" }],
+    take: 100,
+    select: {
+      id: true,
+      category: true,
+      customTitle: true,
+      severity: true,
+      latitude: true,
+      longitude: true,
+      radiusKm: true,
+      destinationId: true,
+    },
+  });
+  if (activeAlerts.length === 0) return {};
+
+  const todayVn = vietnamDateOf(now);
+  const maxStartIso = addDaysIso(todayVn, SAFETY_ALERT_MATCH_UPCOMING_DAYS);
+
+  const trips = await database.trip.findMany({
+    where: { id: { in: uniqueIds } },
+    select: {
+      id: true,
+      startDate: true,
+      durationDays: true,
+      manuallyCompletedAt: true,
+      days: {
+        select: {
+          visits: {
+            select: {
+              destinationId: true,
+              destination: { select: { name: true, latitude: true, longitude: true } },
+              externalPlace: { select: { name: true, latitude: true, longitude: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const result: Record<string, TripSafetyAlertCardSummary> = {};
+
+  for (const trip of trips) {
+    const startIso = trip.startDate.toISOString().slice(0, 10);
+    const { status } = effectiveTripStatus(startIso, trip.durationDays, todayVn, trip.manuallyCompletedAt);
+    if (status === "COMPLETED" || startIso > maxStartIso) continue;
+
+    const stops = trip.days.flatMap((d) =>
+      d.visits.map((v) => ({
+        destinationId: v.destinationId,
+        name: v.destination?.name ?? v.externalPlace?.name ?? "Điểm dừng",
+        latitude: v.destination?.latitude ?? v.externalPlace?.latitude ?? null,
+        longitude: v.destination?.longitude ?? v.externalPlace?.longitude ?? null,
+      })),
+    );
+    if (stops.length === 0) continue;
+
+    let count = 0;
+    let hasHigh = false;
+    let topTitle: string | null = null;
+    let nearestStopName: string | null = null;
+    let nearestDistanceKm: number | null = null;
+
+    for (const alert of activeAlerts) {
+      let alertNearestKm: number | null = null;
+      let alertStopName: string | null = null;
+
+      for (const stop of stops) {
+        if (alert.destinationId && stop.destinationId === alert.destinationId) {
+          alertNearestKm = 0;
+          alertStopName = stop.name;
+          break;
+        }
+        if (typeof stop.latitude === "number" && typeof stop.longitude === "number") {
+          const km = haversineKm(
+            { latitude: alert.latitude, longitude: alert.longitude },
+            { latitude: stop.latitude, longitude: stop.longitude },
+          );
+          if (km <= alert.radiusKm && (alertNearestKm === null || km < alertNearestKm)) {
+            alertNearestKm = roundDistanceKm(km);
+            alertStopName = stop.name;
+          }
+        }
+      }
+
+      if (alertStopName !== null) {
+        count += 1;
+        if (alert.severity === "HIGH") hasHigh = true;
+        if (topTitle === null) {
+          topTitle = alert.customTitle?.trim() || ROAD_SAFETY_CATEGORY_LABELS[alert.category];
+          nearestStopName = alertStopName;
+          nearestDistanceKm = alertNearestKm;
+        }
+      }
+    }
+
+    if (count > 0 && topTitle) {
+      result[trip.id] = { count, hasHigh, topTitle, nearestStopName, nearestDistanceKm };
+    }
+  }
+
+  return result;
 }
 
 const RESCUE_QUERIES: ReadonlyArray<{ kind: "REPAIR" | "MEDICAL" | "FUEL"; kindLabel: string; query: string }> = [

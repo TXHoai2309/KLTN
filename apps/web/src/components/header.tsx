@@ -30,11 +30,54 @@ export default function Header() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [scrollProgress, setScrollProgress] = useState(0);
+  const [activeAlertCount, setActiveAlertCount] = useState<number>(0);
   const toggleBtnRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     setMounted(true);
+  }, []);
+
+  // Live active road-safety alerts badge on the "Cảnh báo" nav item (public count, gentle polling + instant event sync).
+  useEffect(() => {
+    let active = true;
+    const loadAlertCount = async () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      try {
+        const res = await fetch("/api/safety-alerts?status=ACTIVE&limit=1", {
+          credentials: "same-origin",
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const json = (await res.json()) as { success?: boolean; data?: { totalActive?: number } };
+        if (active && json.success && typeof json.data?.totalActive === "number") {
+          setActiveAlertCount(json.data.totalActive);
+        }
+      } catch {
+        // Keep last known count quietly.
+      }
+    };
+    const onCountEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<number>).detail;
+      if (typeof detail === "number" && Number.isFinite(detail) && detail >= 0) {
+        setActiveAlertCount(detail);
+      }
+    };
+    void loadAlertCount();
+    const timer = window.setInterval(() => {
+      void loadAlertCount();
+    }, 45_000);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void loadAlertCount();
+    };
+    window.addEventListener("kltn:safety-alerts-count", onCountEvent);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("kltn:safety-alerts-count", onCountEvent);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, []);
 
   // Detect scroll to toggle transparent crystal top vs elevated opaque frosted glass
@@ -200,6 +243,14 @@ export default function Header() {
               <>
                 <span>{label}</span>
                 {isAi && <span className="site-nav-ai-pill">AI</span>}
+                {to === "/safety-alerts" && activeAlertCount > 0 && (
+                  <span
+                    className="site-nav-alert-pill"
+                    aria-label={`${activeAlertCount} cảnh báo đường đèo đang hoạt động`}
+                  >
+                    {activeAlertCount > 99 ? "99+" : activeAlertCount}
+                  </span>
+                )}
               </>
             );
 
@@ -313,6 +364,11 @@ export default function Header() {
                       </span>
                       <span className="site-mobile-nav-label">{label}</span>
                       {isAi && <span className="site-mobile-ai-badge">AI</span>}
+                      {to === "/safety-alerts" && activeAlertCount > 0 && (
+                        <span className="site-mobile-alert-badge">
+                          {activeAlertCount > 99 ? "99+" : activeAlertCount}
+                        </span>
+                      )}
                     </>
                   );
 

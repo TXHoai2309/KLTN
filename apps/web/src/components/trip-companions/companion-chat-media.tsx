@@ -21,11 +21,32 @@ function formatClockSeconds(total: number): string {
 
 let activeAudioElement: HTMLAudioElement | null = null;
 
+const VOICE_WAVEFORM_BAR_COUNT = 22;
+
+function voiceWaveformBars(seed: string): number[] {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i += 1) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const bars: number[] = [];
+  for (let i = 0; i < VOICE_WAVEFORM_BAR_COUNT; i += 1) {
+    hash ^= (i + 1) * 37;
+    hash = Math.imul(hash, 16777619);
+    const envelope = Math.sin(((i + 0.5) / VOICE_WAVEFORM_BAR_COUNT) * Math.PI);
+    const jitter = ((hash >>> 0) % 58) / 100;
+    const heightPct = Math.round(28 + (0.42 * envelope + jitter) * 72);
+    bars.push(Math.max(26, Math.min(100, heightPct)));
+  }
+  return bars;
+}
+
 function VoiceNotePlayer({ attachment }: { attachment: CompanionAttachmentDto }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [currentSec, setCurrentSec] = useState(0);
   const [durationSec, setDurationSec] = useState(attachment.durationSeconds ?? 1);
+  const bars = voiceWaveformBars(attachment.id ?? attachment.url);
 
   useEffect(() => {
     return () => {
@@ -51,10 +72,26 @@ function VoiceNotePlayer({ attachment }: { attachment: CompanionAttachmentDto })
     void el.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
   }
 
-  const pct = durationSec > 0 ? Math.min(100, (currentSec / durationSec) * 100) : 0;
+  function handleSeek(e: React.MouseEvent<HTMLDivElement>) {
+    const el = audioRef.current;
+    if (!el) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    const total = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : durationSec;
+    if (total > 0) {
+      const nextTime = ratio * total;
+      el.currentTime = nextTime;
+      setCurrentSec(nextTime);
+    }
+  }
+
+  const progressRatio = durationSec > 0 ? Math.min(1, Math.max(0, currentSec / durationSec)) : 0;
+  const activeHeadIndex = playing
+    ? Math.min(bars.length - 1, Math.floor(progressRatio * bars.length))
+    : -1;
 
   return (
-    <div className="cchat-voice-player">
+    <div className={`cchat-voice-player${playing ? " is-playing" : ""}`}>
       <audio
         ref={audioRef}
         src={attachment.url}
@@ -76,10 +113,50 @@ function VoiceNotePlayer({ attachment }: { attachment: CompanionAttachmentDto })
         aria-label={playing ? "Tạm dừng tin nhắn thoại" : "Phát tin nhắn thoại"}
         onClick={togglePlay}
       >
-        {playing ? <Pause size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
+        {playing ? (
+          <Pause size={14} fill="currentColor" aria-hidden="true" />
+        ) : (
+          <Play size={14} fill="currentColor" className="cchat-voice-play-icon" aria-hidden="true" />
+        )}
       </button>
-      <div className="cchat-voice-progress" aria-hidden="true">
-        <div className="cchat-voice-progress-fill" style={{ width: `${pct}%` }} />
+      <div
+        className="cchat-voice-waveform"
+        role="slider"
+        tabIndex={0}
+        aria-label="Tiến độ tin nhắn thoại"
+        aria-valuemin={0}
+        aria-valuemax={Math.max(1, Math.round(durationSec))}
+        aria-valuenow={Math.round(currentSec)}
+        onClick={handleSeek}
+        onKeyDown={(e) => {
+          const el = audioRef.current;
+          if (!el) return;
+          const total = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : durationSec;
+          if (e.key === "ArrowRight") {
+            e.preventDefault();
+            const next = Math.min(total, currentSec + 3);
+            el.currentTime = next;
+            setCurrentSec(next);
+          } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            const next = Math.max(0, currentSec - 3);
+            el.currentTime = next;
+            setCurrentSec(next);
+          }
+        }}
+      >
+        {bars.map((heightPct, idx) => {
+          const barRatio = (idx + 0.5) / bars.length;
+          const isPlayed = progressRatio > 0 && barRatio <= progressRatio;
+          const isHead = idx === activeHeadIndex;
+          return (
+            <span
+              key={idx}
+              className={`cchat-voice-bar${isPlayed ? " is-played" : ""}${isHead ? " is-head" : ""}`}
+              style={{ height: `${heightPct}%` }}
+            />
+          );
+        })}
       </div>
       <span className="cchat-voice-time">
         {playing ? formatClockSeconds(currentSec) : formatClockSeconds(durationSec)}
@@ -290,7 +367,7 @@ export function CompanionVoiceRecorderBar({
     return (
       <div className="cchat-rec-bar" role="status" aria-live="polite">
         <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--tv-danger)", fontWeight: 600 }}>
-          <span style={{ width: 9, height: 9, borderRadius: 999, background: "var(--tv-danger)" }} aria-hidden="true" />
+          <span className="cchat-rec-dot" aria-hidden="true" />
           <span style={{ fontVariantNumeric: "tabular-nums" }}>
             {formatClockSeconds(elapsedSeconds)} / {formatClockSeconds(MAX_CHAT_VOICE_SECONDS)}
           </span>

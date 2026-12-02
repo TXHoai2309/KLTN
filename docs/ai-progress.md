@@ -6830,3 +6830,22 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
   - Kiểm tra hiển thị trực tiếp bằng Edge Headless CDP: `/safety-alerts` Desktop `1440×900` Light & Dark rõ nét, trạng thái bản đồ trống gọn gàng; Mobile `375×812` đã sửa `min-width: 0` trên grid item `.sa-page` & `.clive-grid`, xác nhận `innerWidth: 375`, `scrollWidth: 375`, `overflowX: 0`.
   - Quét bí mật (`SECRET_SCAN=CLEAN`) và `git diff --check`: sạch.
 - **Lưu ý triển khai Production:** khi đưa lên Production, bắt buộc chạy `npx prisma migrate deploy` trên Production DB **trước** khi deploy bản build mới, và đảm bảo Production đã cấu hình `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `GOOGLE_MAPS_API_KEY`.
+
+## 2026-12-03 — Hoàn thiện kiểm thử thủ công & tinh chỉnh UX/UI trước khi commit (ADR-67 Follow-up)
+
+- **Branch:** `feat/zero-api-crawler-and-admin` (chưa commit/merge/push; giữ nguyên các file không liên quan).
+- **Hoàn thiện kiểm thử thực tế Phase 1 & Phase 2 trên Neon Dev DB (`http://localhost:3010`):**
+  - **Cảnh báo đường đèo & ảnh hiện trường bắt buộc:** thêm cột `RoadSafetyAlert.resolvedImageUrl` (migration `20261202180000_road_safety_alert_resolved_image` đã áp dụng lên Neon Dev DB), bắt buộc ảnh Cloudinary (`KLTN/safety-alerts`) cả khi tạo báo cáo lẫn khi xác nhận `Đường đã thông` (hộp thoại `.sa-resolve-modal`, hiển thị đối chiếu ảnh `Lúc báo` & `Đã thông`), nới trần `30 cảnh báo/giờ` (miễn cho `ADMIN`) và sửa `Next.js 16.4.6` Turbopack Windows reload loop (`turbopackFileSystemCacheForDev: false` trên `win32`).
+  - **Trung tâm Thông báo, `/trips` & chọn ghim bản đồ 2 chiều:** sửa xếp chồng dòng trên `NotificationBell`, bổ sung banner tổng quan cảnh báo đường đèo đầu trang `/trips`, sửa lỗi layering/đóng menu `•••` trên `/trips`, và thêm chọn/focus ghim bản đồ 2 chiều không remount (`selectedId` / `onSelectDestination`) cho `/safety-alerts` và bản đồ đoàn màu sắc phân biệt (Điểm hẹn vàng nổi bật, SOS đỏ, thành viên xanh).
+  - **Tin nhắn thoại không kèm chữ:** gỡ constraint cũ `trip_companion_message_text_check` qua migration `20261202194500_companion_chat_allow_media_only_text` (đã áp dụng lên Neon Dev DB); kiểm thử thực tế ghi âm, gửi và phát thoại 2 tài khoản thành công.
+  - **Tinh chỉnh UX/UI theo `/grill-with-docs` Q1–Q4 & `/design-taste-frontend`:**
+    1. **Rút gọn luồng vào nhóm cho chủ chuyến:** trên `/trips`, mọi chuyến đã có `publicationId` (cả `HOST` lẫn `MEMBER`) bấm vào thẻ đi thẳng `/trip-companions/[publicationId]/group`; trong menu `•••` của `/trips` giữ lối vào `Chỉnh sửa lịch gốc`, `Chi tiết chuyến gốc`, `Quản lý tuyển`; trên `/trips/[id]` đổi `Tìm bạn đồng hành` thành `Vào nhóm đồng hành` khi đã đăng tuyển.
+    2. **Header mảnh chuẩn `traveler-ui-system`:** thay khối hero to (breadcrumb 4 cấp, glow/SVG trang trí, 4 ô KPI đóng khung) trên `/trip-companions/[id]/group` bằng header editorial 1 dải mảnh (`← Chuyến đi của tôi · Không gian nhóm`, tiêu đề Lora + badge vai trò + 1 dòng meta ngang, 1 nút chính `Quản lý tuyển`, `Chỉnh sửa lịch gốc`, `•••` chứa `Xem trang giới thiệu`, `Trợ lý trong chuyến`, `Chi tiết chuyến gốc`) và thanh tab gạch chân mảnh.
+    3. **Ghim cố định khung Trò chuyện nhóm:** bỏ thanh tiêu đề phụ thừa (`Không gian trao đổi chuyến đi` + nhãn thừa), khóa tab `Trò chuyện nhóm` đúng `calc(100dvh - var(--header-height))` để chỉ cuộn danh sách tin nhắn và ghim ô nhập sát đáy (hết 2 thanh cuộn).
+    4. **Nâng cấp trình phát Voice:** thay thanh tiến độ mờ bằng dải **waveform 22 cột bấm tua được** (kèm điều hướng mũi tên trái/phải), đảo tương phản trắng sắc nét trên bong bóng xanh của mình (kiểm tra cả Light & Dark mode) và thêm hiệu ứng nhấp nháy khi ghi âm/đang phát.
+- **Validation performed:**
+  - `npx tsc --noEmit` ở `apps/web` và `packages/db`: **0 lỗi** (`TSC_WEB=0`, `TSC_DB=0`).
+  - Vitest (`companion-group`, `companion-group-parity`, `companion-ui`, `companion-chat-media`, `companion-live-service`, `safety-alert-service`, `notifications`, `trips-view`, `trips-list-compact`, `traveler-ui`): **10/10 file qua, 64/64 test qua**.
+  - `npm run test:map`: **27/27 test qua**.
+  - `git diff --check` sạch; đã cập nhật phụ lục `ADR-67` trong `docs/decisions.md`.
+- **Lưu ý triển khai Production:** khi deploy lên Production, cần áp dụng đủ **4 migration ADR-67** (`20261202110000`, `20261202163500`, `20261202180000`, `20261202194500`) qua `npx prisma migrate deploy` trên Production DB trước khi mở bản build mới.

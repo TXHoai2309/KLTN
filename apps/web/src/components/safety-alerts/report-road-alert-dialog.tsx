@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, MapPin, Search, Upload, X } from "lucide-react";
+import { Camera, Check, ChevronDown, ChevronRight, ImagePlus, MapPin, Search, X } from "lucide-react";
 import ManualLocationPicker from "@/components/in-trip/manual-location-picker";
 import { compressImageIfNeeded } from "@/lib/client-image-compress";
 import type { MapCoordinate } from "@/modules/map/map-model";
@@ -253,7 +253,7 @@ export function ReportRoadAlertDialog({
       }
       setImageUrl(json.data.url);
     } catch {
-      setError("Mất kết nối khi tải ảnh. Bạn vẫn có thể gửi cảnh báo không cần ảnh.");
+      setError("Mất kết nối khi tải ảnh. Vui lòng thử lại để gửi cảnh báo.");
     } finally {
       setUploading(false);
     }
@@ -264,6 +264,10 @@ export function ReportRoadAlertDialog({
     if (submitting || uploading) return;
     if (category === "OTHER" && customTitle.trim().length < 2) {
       setError("Vui lòng nhập tiêu đề ngắn khi chọn mục Khác.");
+      return;
+    }
+    if (!imageUrl) {
+      setError("Vui lòng chụp hoặc chọn ảnh hiện trường trước khi gửi cảnh báo.");
       return;
     }
 
@@ -478,7 +482,9 @@ export function ReportRoadAlertDialog({
           </div>
 
           <div>
-            <span className="sa-field-label">Ảnh hiện trường (không bắt buộc · tối đa 4 MB)</span>
+            <span className="sa-field-label">
+              Ảnh hiện trường <span className="sa-required-mark" aria-hidden="true">*</span> (bắt buộc · tối đa 4 MB)
+            </span>
             {imageUrl ? (
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <img src={imageUrl} alt="Ảnh hiện trường" className="sa-card-thumb" />
@@ -487,11 +493,36 @@ export function ReportRoadAlertDialog({
                 </button>
               </div>
             ) : (
-              <label className="sa-btn sa-btn-secondary" style={{ width: "100%", borderStyle: "dashed" }}>
-                <Upload size={15} />
-                <span>{uploading ? "Đang tải ảnh…" : "Thêm 1 ảnh hiện trường"}</span>
-                <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={uploading} onChange={(e) => void handleImagePick(e)} />
-              </label>
+              <>
+                <div className="sa-photo-btn-row">
+                  <label className="sa-btn sa-btn-tint" style={{ flex: 1 }}>
+                    <Camera size={15} aria-hidden="true" />
+                    <span>{uploading ? "Đang tải ảnh…" : "Chụp ảnh ngay"}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      capture="environment"
+                      hidden
+                      disabled={uploading}
+                      onChange={(e) => void handleImagePick(e)}
+                    />
+                  </label>
+                  <label className="sa-btn sa-btn-secondary" style={{ flex: 1, borderStyle: "dashed" }}>
+                    <ImagePlus size={15} aria-hidden="true" />
+                    <span>{uploading ? "Đang tải…" : "Chọn từ thư viện"}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      hidden
+                      disabled={uploading}
+                      onChange={(e) => void handleImagePick(e)}
+                    />
+                  </label>
+                </div>
+                <div className="sa-gps-note">
+                  Bắt buộc đính kèm ảnh hiện trường để xác thực sự cố (bấm Chụp ảnh ngay trên điện thoại hoặc chọn ảnh đã chụp sẵn khi qua đoạn mất sóng).
+                </div>
+              </>
             )}
           </div>
 
@@ -551,7 +582,12 @@ export function ReportRoadAlertDialog({
 
         <div className="sa-modal-footer">
           <button type="button" className="sa-btn sa-btn-secondary" onClick={onClose}>Hủy</button>
-          <button type="submit" className="sa-btn sa-btn-primary" disabled={submitting || uploading}>
+          <button
+            type="submit"
+            className="sa-btn sa-btn-primary"
+            disabled={submitting || uploading || !imageUrl}
+            title={!imageUrl ? "Vui lòng chụp hoặc chọn ảnh hiện trường trước khi gửi cảnh báo" : undefined}
+          >
             {submitting ? "Đang gửi…" : "Gửi cảnh báo"}
           </button>
         </div>

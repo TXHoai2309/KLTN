@@ -26,15 +26,16 @@ export const ROAD_SAFETY_CATEGORY_LABELS: Record<RoadSafetyAlertCategoryValue, s
 };
 
 export const SAFETY_ALERT_DEFAULT_RADIUS_KM = 5;
-export const SAFETY_ALERT_HOURLY_RATE_LIMIT = 3;
-export const SAFETY_ALERT_COMMUNITY_RESOLVE_THRESHOLD = 2;
+// Loosened from 3 -> 30/hour for live testing & thesis demo; sliding 1-hour anti-spam check remains active.
+export const SAFETY_ALERT_HOURLY_RATE_LIMIT = 30;
+export const SAFETY_ALERT_COMMUNITY_RESOLVE_THRESHOLD = 1;
 export const SAFETY_ALERT_MATCH_UPCOMING_DAYS = 7;
 export const SAFETY_ALERT_STALE_HOURS = 24;
 
 export const roadSafetyCategorySchema = z.enum(ROAD_SAFETY_ALERT_CATEGORIES);
 export const roadSafetySeveritySchema = z.enum(["ADVISORY", "HIGH"]);
 export const roadSafetyStatusSchema = z.enum(["ACTIVE", "RESOLVED", "HIDDEN_BY_ADMIN"]);
-export const roadSafetyVoteKindSchema = z.enum(["STILL_ACTIVE", "RESOLVED"]);
+export const roadSafetyVoteKindSchema = z.enum(["STILL_ACTIVE", "RESOLVED", "REOPEN"]);
 export const safetyAlertIdSchema = z.string().trim().min(1).max(64);
 
 export const safetyAlertCreateSchema = z.object({
@@ -46,7 +47,11 @@ export const safetyAlertCreateSchema = z.object({
   longitude: z.number().min(103.5).max(106.5),
   destinationId: z.string().trim().min(1).max(64).optional().nullable(),
   radiusKm: z.number().min(0.5).max(20).default(SAFETY_ALERT_DEFAULT_RADIUS_KM),
-  imageUrl: publicHttpsUrl.optional().nullable(),
+  imageUrl: z
+    .string({ error: "Vui lòng chụp hoặc chọn ảnh hiện trường trước khi gửi cảnh báo." })
+    .trim()
+    .min(1, "Vui lòng chụp hoặc chọn ảnh hiện trường trước khi gửi cảnh báo.")
+    .pipe(publicHttpsUrl),
   publicationId: z.string().trim().min(1).max(64).optional().nullable(),
 }).strict().superRefine((val, ctx) => {
   if (val.category === "OTHER" && !val.customTitle?.trim()) {
@@ -66,7 +71,16 @@ export const safetyAlertListQuerySchema = z.object({
 
 export const safetyAlertVoteSchema = z.object({
   kind: roadSafetyVoteKindSchema,
-}).strict();
+  resolvedImageUrl: publicHttpsUrl.optional().nullable(),
+}).strict().superRefine((val, ctx) => {
+  if (val.kind === "RESOLVED" && !val.resolvedImageUrl) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["resolvedImageUrl"],
+      message: "Vui lòng chụp hoặc chọn ảnh xác nhận đường đã thông.",
+    });
+  }
+});
 
 export const safetyAlertHideSchema = z.object({
   reason: z.string().trim().min(3).max(300),
@@ -100,6 +114,8 @@ export const safetyAlertItemSchema = z.object({
   resolveThreshold: z.number().int().min(1),
   lastConfirmedAt: z.iso.datetime(),
   resolvedAt: z.iso.datetime().nullable(),
+  resolvedByLabel: z.string().nullable(),
+  resolvedImageUrl: publicHttpsUrl.nullable(),
   rescueContactedAt: z.iso.datetime().nullable(),
   rescueContactedByLabel: z.string().nullable(),
   rescueNote: z.string().nullable(),
@@ -117,6 +133,7 @@ export const safetyAlertListResponseSchema = z.object({
   items: z.array(safetyAlertItemSchema),
   categoryCounts: z.record(roadSafetyCategorySchema, z.number().int().min(0)),
   totalActive: z.number().int().min(0),
+  totalResolved: z.number().int().min(0),
 }).strict();
 
 export const tripMatchedSafetyAlertSchema = z.object({
@@ -152,3 +169,11 @@ export type SafetyAlertItem = z.infer<typeof safetyAlertItemSchema>;
 export type SafetyAlertListResponse = z.infer<typeof safetyAlertListResponseSchema>;
 export type TripMatchedSafetyAlert = z.infer<typeof tripMatchedSafetyAlertSchema>;
 export type NearbyRescueResponse = z.infer<typeof nearbyRescueResponseSchema>;
+
+export type TripSafetyAlertCardSummary = {
+  count: number;
+  hasHigh: boolean;
+  topTitle: string;
+  nearestStopName: string | null;
+  nearestDistanceKm: number | null;
+};

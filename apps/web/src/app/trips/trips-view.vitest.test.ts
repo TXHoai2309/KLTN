@@ -149,4 +149,24 @@ describe("US-31 Trip views", () => {
       expect(html).not.toMatch(/\/calendar|Thêm vào lịch|Tải file \.ics/);
     }
   });
+  it("routes HOST trips with an existing companion group directly into group space while keeping trip detail shortcuts", () => {
+    const publishedHostTrip: TripDetail = {
+      ...sample("host-trip-1", "UPCOMING"),
+      role: "HOST",
+      publicationId: "pub-host-1",
+      companionTitle: "Cùng khám phá Hà Giang (2 ngày)",
+      days: [],
+    };
+    const listHtml = renderToStaticMarkup(createElement(MyTripsView, { items: [publishedHostTrip] }));
+    expect(listHtml).toContain('href="/trip-companions/pub-host-1/group"');
+    expect(listHtml).toContain("Nhóm đồng hành");
+    expect(listHtml).toContain('href="/trips/host-trip-1"');
+    expect(listHtml).toContain("Chi tiết chuyến gốc");
+    expect(listHtml).toContain('href="/trip-companions/pub-host-1/manage"');
+
+    const detailHtml = renderToStaticMarkup(createElement(TripDetailView, { trip: publishedHostTrip }));
+    expect(detailHtml).toContain('href="/trip-companions/pub-host-1/group"');
+    expect(detailHtml).toContain("Vào nhóm đồng hành");
+    expect(detailHtml).not.toContain('href="/trips/host-trip-1/publication"');
+  });
 });

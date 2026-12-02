@@ -11,6 +11,9 @@ import {
   type SafetyAlertDependencies,
 } from "./safety-alert-service";
 
+const SAMPLE_SCENE_IMAGE = "https://res.cloudinary.com/demo/image/upload/v1/KLTN/safety-alerts/scene-1.jpg";
+const SAMPLE_RESOLVED_IMAGE = "https://res.cloudinary.com/demo/image/upload/v1/KLTN/safety-alerts/cleared-1.jpg";
+
 type StoredAlert = {
   id: string;
   authorId: string;
@@ -29,6 +32,8 @@ type StoredAlert = {
   lastConfirmedAt: Date;
   resolvedAt: Date | null;
   resolvedByUserId: string | null;
+  resolvedBy: { id: string; name: string } | null;
+  resolvedImageUrl: string | null;
   rescueContactedAt: Date | null;
   rescueContactedByUserId: string | null;
   rescueContactedBy: { id: string; name: string } | null;
@@ -124,8 +129,13 @@ function createFakeSafetyEnv(actorId = "user_a", actorRole: "TRAVELER" | "ADMIN"
       }),
     },
     roadSafetyAlert: {
-      count: vi.fn(async ({ where }: { where: { authorId: string; createdAt?: { gte: Date } } }) =>
-        alerts.filter((a) => a.authorId === where.authorId && (!where.createdAt?.gte || a.createdAt >= where.createdAt.gte)).length,
+      count: vi.fn(async ({ where }: { where?: { authorId?: string; status?: string; createdAt?: { gte: Date } } }) =>
+        alerts.filter(
+          (a) =>
+            (!where?.authorId || a.authorId === where.authorId) &&
+            (!where?.status || a.status === where.status) &&
+            (!where?.createdAt?.gte || a.createdAt >= where.createdAt.gte),
+        ).length,
       ),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
         const row: StoredAlert = {
@@ -146,6 +156,8 @@ function createFakeSafetyEnv(actorId = "user_a", actorRole: "TRAVELER" | "ADMIN"
           lastConfirmedAt: (data.lastConfirmedAt as Date) ?? now,
           resolvedAt: null,
           resolvedByUserId: null,
+          resolvedBy: null,
+          resolvedImageUrl: null,
           rescueContactedAt: null,
           rescueContactedByUserId: null,
           rescueContactedBy: null,
@@ -179,8 +191,15 @@ function createFakeSafetyEnv(actorId = "user_a", actorRole: "TRAVELER" | "ADMIN"
         if (typeof data.resolveVoteCount === "number") row.resolveVoteCount = data.resolveVoteCount;
         if (data.lastConfirmedAt instanceof Date) row.lastConfirmedAt = data.lastConfirmedAt;
         if (typeof data.status === "string") row.status = data.status as StoredAlert["status"];
-        if (data.resolvedAt instanceof Date) row.resolvedAt = data.resolvedAt;
-        if (typeof data.resolvedByUserId === "string") row.resolvedByUserId = data.resolvedByUserId;
+        if ("resolvedAt" in data) row.resolvedAt = (data.resolvedAt as Date | null) ?? null;
+        if ("resolvedByUserId" in data) {
+          const uid = (data.resolvedByUserId as string | null) ?? null;
+          row.resolvedByUserId = uid;
+          row.resolvedBy = uid
+            ? { id: uid, name: uid === "user_a" ? "Trần Minh" : uid === "user_b" ? "Nguyễn An" : "Lê Lan" }
+            : null;
+        }
+        if ("resolvedImageUrl" in data) row.resolvedImageUrl = (data.resolvedImageUrl as string | null) ?? null;
         if ("rescueContactedAt" in data) row.rescueContactedAt = (data.rescueContactedAt as Date | null) ?? null;
         if ("rescueContactedByUserId" in data) {
           const uid = (data.rescueContactedByUserId as string | null) ?? null;
@@ -201,6 +220,17 @@ function createFakeSafetyEnv(actorId = "user_a", actorRole: "TRAVELER" | "ADMIN"
       create: vi.fn(async ({ data }: { data: { alertId: string; userId: string; kind: "STILL_ACTIVE" | "RESOLVED" } }) => {
         votes.push(data);
         return data;
+      }),
+      deleteMany: vi.fn(async ({ where }: { where: { alertId?: string; kind?: string } }) => {
+        let count = 0;
+        for (let i = votes.length - 1; i >= 0; i--) {
+          const v = votes[i]!;
+          if ((!where.alertId || v.alertId === where.alertId) && (!where.kind || v.kind === where.kind)) {
+            votes.splice(i, 1);
+            count++;
+          }
+        }
+        return { count };
       }),
       findMany: vi.fn(async ({ where }: { where: { userId: string; alertId?: string | { in: string[] } } }) =>
         votes.filter((v) => {
@@ -252,22 +282,42 @@ describe("Road safety alerts service (ADR-67)", () => {
     await expect(
       createSafetyAlert(
         new Headers(),
-        { category: "OTHER", severity: "ADVISORY", description: "Có đàn bò chắn đường", latitude: 23.241, longitude: 105.405 },
+        { category: "OTHER", severity: "ADVISORY", description: "Có đàn bò chắn đường", latitude: 23.241, longitude: 105.405, imageUrl: SAMPLE_SCENE_IMAGE },
         "k_bad",
         env.deps,
       ),
     ).rejects.toMatchObject({ status: 400 });
 
+    // Missing mandatory scene photo rejected
+    await expect(
+      createSafetyAlert(
+        new Headers(),
+        { category: "LANDSLIDE", severity: "HIGH", description: "Không có ảnh", latitude: 23.2414, longitude: 105.405 },
+        "k_no_photo",
+        env.deps,
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+
+    // Non-scoped external image URL rejected
+    await expect(
+      createSafetyAlert(
+        new Headers(),
+        { category: "LANDSLIDE", severity: "HIGH", description: "Ảnh ngoài hệ thống", latitude: 23.2414, longitude: 105.405, imageUrl: "https://example.com/fake.jpg" },
+        "k_bad_photo",
+        env.deps,
+      ),
+    ).rejects.toMatchObject({ status: 400, code: "INVALID_SAFETY_ALERT_IMAGE" });
+
     // Two nearby landslide reports stay two distinct GPS records (never merged!)
     const first = await createSafetyAlert(
       new Headers(),
-      { category: "LANDSLIDE", severity: "HIGH", description: "Sạt lở điểm 1 trên đèo Mã Pì Lèng", latitude: 23.2414, longitude: 105.405 },
+      { category: "LANDSLIDE", severity: "HIGH", description: "Sạt lở điểm 1 trên đèo Mã Pì Lèng", latitude: 23.2414, longitude: 105.405, imageUrl: SAMPLE_SCENE_IMAGE },
       "k_1",
       env.deps,
     );
     const second = await createSafetyAlert(
       new Headers(),
-      { category: "LANDSLIDE", severity: "HIGH", description: "Sạt lở điểm 2 cách đó 300m", latitude: 23.2435, longitude: 105.406 },
+      { category: "LANDSLIDE", severity: "HIGH", description: "Sạt lở điểm 2 cách đó 300m", latitude: 23.2435, longitude: 105.406, imageUrl: SAMPLE_SCENE_IMAGE },
       "k_2",
       env.deps,
     );
@@ -278,29 +328,42 @@ describe("Road safety alerts service (ADR-67)", () => {
     expect(env.alerts).toHaveLength(2);
     expect(env.notifications.some((n) => n.userId === "user_b" && n.type === "SAFETY_ALERT_MATCHED")).toBe(true);
 
-    // 3rd alert succeeds, 4th within 1h triggers rate-limit 429
+    // 3rd alert succeeds, 4th within 1h triggers rate-limit 429 for TRAVELER (injectable threshold = 3)
+    const rateLimitedDeps: SafetyAlertDependencies = { ...env.deps, hourlyRateLimit: 3 };
     const third = await createSafetyAlert(
       new Headers(),
-      { category: "ACCIDENT", severity: "HIGH", description: "Xe tải gặp sự cố gần khúc cua", latitude: 23.1681, longitude: 105.2496 },
+      { category: "ACCIDENT", severity: "HIGH", description: "Xe tải gặp sự cố gần khúc cua", latitude: 23.1681, longitude: 105.2496, imageUrl: SAMPLE_SCENE_IMAGE },
       "k_3",
-      env.deps,
+      rateLimitedDeps,
     );
     expect(third.status).toBe("SUCCESS");
     const fourth = await createSafetyAlert(
       new Headers(),
-      { category: "FOG", severity: "ADVISORY", description: "Sương mù dày đặc tầm nhìn thấp", latitude: 23.0467, longitude: 104.9912 },
+      { category: "FOG", severity: "ADVISORY", description: "Sương mù dày đặc tầm nhìn thấp", latitude: 23.0467, longitude: 104.9912, imageUrl: SAMPLE_SCENE_IMAGE },
       "k_4",
-      env.deps,
+      rateLimitedDeps,
     );
     expect(fourth.status).toBe("FAILED");
     if (fourth.status === "FAILED") expect(fourth.httpStatus).toBe(429);
 
+    // ADMIN is exempt from hourly rate-limit (useful for live demos/testing)
+    env.switchActor("user_a", "ADMIN");
+    const adminAlert = await createSafetyAlert(
+      new Headers(),
+      { category: "FOG", severity: "ADVISORY", description: "Admin bổ sung cảnh báo sương mù", latitude: 23.0467, longitude: 104.9912, imageUrl: SAMPLE_SCENE_IMAGE },
+      "k_admin",
+      rateLimitedDeps,
+    );
+    expect(adminAlert.status).toBe("SUCCESS");
+    env.switchActor("user_a", "TRAVELER");
+
     // Public list groups counts by category while keeping all individual GPS pins
     const listed = await listSafetyAlerts(new Headers(), {}, env.deps);
-    expect(listed.items).toHaveLength(3);
+    expect(listed.items).toHaveLength(4);
     expect(listed.categoryCounts.LANDSLIDE).toBe(2);
     expect(listed.categoryCounts.ACCIDENT).toBe(1);
-    expect(listed.totalActive).toBe(3);
+    expect(listed.categoryCounts.FOG).toBe(1);
+    expect(listed.totalActive).toBe(4);
 
     // Trip owner sees matched alerts within 5 km
     env.switchActor("user_b", "TRAVELER");
@@ -308,48 +371,73 @@ describe("Road safety alerts service (ADR-67)", () => {
     expect(tripAlerts.matches).toHaveLength(2);
   });
 
-  it("supports community STILL_ACTIVE, 2-user consensus RESOLVED, instant author RESOLVED, and Admin post-moderation hide", async () => {
+  it("supports community STILL_ACTIVE, 1-user RESOLVED with accountability, REOPEN, and Admin post-moderation hide", async () => {
     const env = createFakeSafetyEnv("user_a", "TRAVELER");
     const a1 = await createSafetyAlert(
       new Headers(),
-      { category: "FOG", severity: "ADVISORY", description: "Sương mù dày Cổng trời Quản Bạ", latitude: 23.0467, longitude: 104.9912 },
+      { category: "FOG", severity: "ADVISORY", description: "Sương mù dày Cổng trời Quản Bạ", latitude: 23.0467, longitude: 104.9912, imageUrl: SAMPLE_SCENE_IMAGE },
       "k_a1",
       env.deps,
     );
     const a2 = await createSafetyAlert(
       new Headers(),
-      { category: "ROADWORK", severity: "ADVISORY", description: "Đang trải nhựa đoạn qua Yên Minh", latitude: 23.11, longitude: 105.14 },
+      { category: "ROADWORK", severity: "ADVISORY", description: "Đang trải nhựa đoạn qua Yên Minh", latitude: 23.11, longitude: 105.14, imageUrl: SAMPLE_SCENE_IMAGE },
       "k_a2",
       env.deps,
     );
 
     if (a1.status !== "SUCCESS" || a2.status !== "SUCCESS") throw new Error("expected success");
 
-    // Author resolves a2 immediately
-    const authorRes = await voteSafetyAlert(new Headers(), a2.data.id, { kind: "RESOLVED" }, "v_auth", env.deps);
-    expect(authorRes.status).toBe("SUCCESS");
-    if (authorRes.status === "SUCCESS") expect(authorRes.data.status).toBe("RESOLVED");
+    // Resolving without mandatory proof photo is rejected
+    await expect(
+      voteSafetyAlert(new Headers(), a2.data.id, { kind: "RESOLVED" }, "v_no_img", env.deps),
+    ).rejects.toMatchObject({ status: 400 });
 
-    // Non-author #1 votes STILL_ACTIVE then RESOLVED (1/2 -> still ACTIVE)
+    // Author resolves a2 immediately with proof photo
+    const authorRes = await voteSafetyAlert(
+      new Headers(),
+      a2.data.id,
+      { kind: "RESOLVED", resolvedImageUrl: SAMPLE_RESOLVED_IMAGE },
+      "v_auth",
+      env.deps,
+    );
+    expect(authorRes.status).toBe("SUCCESS");
+    if (authorRes.status === "SUCCESS") {
+      expect(authorRes.data.status).toBe("RESOLVED");
+      expect(authorRes.data.resolvedByLabel).toBe("Trần Minh");
+      expect(authorRes.data.resolvedImageUrl).toBe(SAMPLE_RESOLVED_IMAGE);
+    }
+
+    // Non-author #1 votes STILL_ACTIVE then RESOLVED with proof photo -> immediately resolves with accountability label
     env.switchActor("user_b", "TRAVELER");
     const confirmed = await voteSafetyAlert(new Headers(), a1.data.id, { kind: "STILL_ACTIVE" }, "v_still", env.deps);
     if (confirmed.status !== "SUCCESS") throw new Error("expected success");
     expect(confirmed.data.confirmCount).toBe(2);
-    const res1 = await voteSafetyAlert(new Headers(), a1.data.id, { kind: "RESOLVED" }, "v_res1", env.deps);
+    const res1 = await voteSafetyAlert(
+      new Headers(),
+      a1.data.id,
+      { kind: "RESOLVED", resolvedImageUrl: SAMPLE_RESOLVED_IMAGE },
+      "v_res1",
+      env.deps,
+    );
     if (res1.status !== "SUCCESS") throw new Error("expected success");
-    expect(res1.data.status).toBe("ACTIVE");
-    expect(res1.data.resolveVoteCount).toBe(1);
+    expect(res1.data.status).toBe("RESOLVED");
+    expect(res1.data.resolvedByLabel).toBe("Nguyễn An");
+    expect(res1.data.resolvedImageUrl).toBe(SAMPLE_RESOLVED_IMAGE);
 
-    // Non-author #2 votes RESOLVED (2/2 -> transitions to RESOLVED)
+    // Another traveler can REOPEN if road is still blocked / misclicked (also clears stale resolvedImageUrl)
     env.switchActor("user_c", "TRAVELER");
-    const res2 = await voteSafetyAlert(new Headers(), a1.data.id, { kind: "RESOLVED" }, "v_res2", env.deps);
-    if (res2.status !== "SUCCESS") throw new Error("expected success");
-    expect(res2.data.status).toBe("RESOLVED");
+    const reopened = await voteSafetyAlert(new Headers(), a1.data.id, { kind: "REOPEN" }, "v_reopen", env.deps);
+    if (reopened.status !== "SUCCESS") throw new Error("expected success");
+    expect(reopened.data.status).toBe("ACTIVE");
+    expect(reopened.data.resolvedAt).toBeNull();
+    expect(reopened.data.resolvedByLabel).toBeNull();
+    expect(reopened.data.resolvedImageUrl).toBeNull();
 
     // Non-admin cannot hide; Admin can hide violation
     const a3 = await createSafetyAlert(
       new Headers(),
-      { category: "OTHER", customTitle: "Tin rác", severity: "ADVISORY", description: "Nội dung thử nghiệm spam", latitude: 23.0, longitude: 105.0 },
+      { category: "OTHER", customTitle: "Tin rác", severity: "ADVISORY", description: "Nội dung thử nghiệm spam", latitude: 23.0, longitude: 105.0, imageUrl: SAMPLE_SCENE_IMAGE },
       "k_a3",
       env.deps,
     );
@@ -381,7 +469,7 @@ describe("Road safety alerts service (ADR-67)", () => {
     const env = createFakeSafetyEnv("user_a", "TRAVELER");
     const created = await createSafetyAlert(
       new Headers(),
-      { category: "ACCIDENT", severity: "HIGH", description: "", latitude: 23.2455, longitude: 105.411 },
+      { category: "ACCIDENT", severity: "HIGH", description: "", latitude: 23.2455, longitude: 105.411, imageUrl: SAMPLE_SCENE_IMAGE },
       "k_rescue_1",
       env.deps,
     );
@@ -444,7 +532,7 @@ describe("Road safety alerts service (ADR-67)", () => {
 
     const created = await createSafetyAlert(
       new Headers(),
-      { category: "LANDSLIDE", severity: "HIGH", description: "Sạt lở gần khúc cua", latitude: 23.2455, longitude: 105.411 },
+      { category: "LANDSLIDE", severity: "HIGH", description: "Sạt lở gần khúc cua", latitude: 23.2455, longitude: 105.411, imageUrl: SAMPLE_SCENE_IMAGE },
       "k_live_1",
       env.deps,
     );
@@ -455,7 +543,7 @@ describe("Road safety alerts service (ADR-67)", () => {
     env.alerts[0]!.lastConfirmedAt = new Date("2026-12-08T00:00:00.000Z");
     const fresh = await createSafetyAlert(
       new Headers(),
-      { category: "FOG", severity: "ADVISORY", description: "Sương mù mới", latitude: 23.27, longitude: 105.36 },
+      { category: "FOG", severity: "ADVISORY", description: "Sương mù mới", latitude: 23.27, longitude: 105.36, imageUrl: SAMPLE_SCENE_IMAGE },
       "k_live_2",
       env.deps,
     );
@@ -468,7 +556,13 @@ describe("Road safety alerts service (ADR-67)", () => {
 
     // Admin resolves stale alert cleanly to RESOLVED (not HIDDEN_BY_ADMIN)
     env.switchActor("admin_1", "ADMIN");
-    const adminResolved = await voteSafetyAlert(new Headers(), env.alerts[0]!.id, { kind: "RESOLVED" }, "v_admin_res", env.deps);
+    const adminResolved = await voteSafetyAlert(
+      new Headers(),
+      env.alerts[0]!.id,
+      { kind: "RESOLVED", resolvedImageUrl: SAMPLE_RESOLVED_IMAGE },
+      "v_admin_res",
+      env.deps,
+    );
     expect(adminResolved.status).toBe("SUCCESS");
     if (adminResolved.status === "SUCCESS") {
       expect(adminResolved.data.status).toBe("RESOLVED");

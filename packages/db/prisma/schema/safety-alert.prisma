@@ -46,6 +46,7 @@ model RoadSafetyAlert {
   resolvedAt              DateTime?               @db.Timestamptz(3)
   resolvedByUserId        String?
   resolvedBy              User?                   @relation("RoadSafetyAlertResolver", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+  resolvedImageUrl        String?                 @db.VarChar(2000)
   rescueContactedAt       DateTime?               @db.Timestamptz(3)
   rescueContactedByUserId String?
   rescueContactedBy       User?                   @relation("RoadSafetyAlertRescueContacter", fields: [rescueContactedByUserId], references: [id], onDelete: SetNull)

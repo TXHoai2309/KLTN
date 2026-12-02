@@ -71,10 +71,22 @@ export function CompanionLivePanel({
   const [sosImageUrl, setSosImageUrl] = useState<string | null>(null);
   const [sosUploading, setSosUploading] = useState(false);
   const [reportRoadOpen, setReportRoadOpen] = useState(false);
+  const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const shareModeRef = useRef(shareMode);
   shareModeRef.current = shareMode;
+
+  // Auto-focus active SOS or Rally Point when one newly appears so its marker stands out immediately on the map.
+  const activeRallyId = liveState?.activeRallyPoint?.id ?? null;
+  const firstSosId = liveState?.activeSos[0]?.id ?? null;
+  useEffect(() => {
+    if (firstSosId) {
+      setSelectedPinId(`sos_${firstSosId}`);
+    } else if (activeRallyId) {
+      setSelectedPinId(`rally_${activeRallyId}`);
+    }
+  }, [firstSosId, activeRallyId]);
 
   useEffect(() => {
     if (liveState?.myLocation?.shareMode) {
@@ -498,13 +510,24 @@ export function CompanionLivePanel({
             </button>
 
             {liveState.activeRallyPoint && (
-              <div className="clive-rally-box">
+              <div
+                className={`clive-rally-box${selectedPinId === `rally_${liveState.activeRallyPoint.id}` ? " is-selected" : ""}`}
+                role="button"
+                tabIndex={0}
+                onClick={() => setSelectedPinId(`rally_${liveState.activeRallyPoint!.id}`)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setSelectedPinId(`rally_${liveState.activeRallyPoint!.id}`);
+                  }
+                }}
+              >
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", marginBottom: 3 }}>
-                  <strong style={{ fontSize: 13.5, color: "var(--tv-ink)" }}>
+                  <strong style={{ fontSize: 13.5, color: "var(--tv-warn-ink)" }}>
                     Điểm hẹn: {liveState.activeRallyPoint.title}
                   </strong>
                   {liveState.activeRallyPoint.meetAt && (
-                    <span className="sa-tag sa-tag-resolved">{formatVnClock(liveState.activeRallyPoint.meetAt)}</span>
+                    <span className="sa-tag sa-tag-advisory">{formatVnClock(liveState.activeRallyPoint.meetAt)}</span>
                   )}
                 </div>
                 {liveState.activeRallyPoint.note && (
@@ -527,7 +550,7 @@ export function CompanionLivePanel({
                     </>
                   )}
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }} onClick={(e) => e.stopPropagation()}>
                   <a
                     href={liveState.activeRallyPoint.googleMapsUrl}
                     target="_blank"
@@ -578,7 +601,19 @@ export function CompanionLivePanel({
                       ? "clive-dot-aging"
                       : "clive-dot-stale";
                   return (
-                    <div key={m.userId} className="clive-member-row">
+                    <div
+                      key={m.userId}
+                      className={`clive-member-row${selectedPinId === `mem_${m.userId}` ? " is-selected" : ""}`}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setSelectedPinId(`mem_${m.userId}`)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setSelectedPinId(`mem_${m.userId}`);
+                        }
+                      }}
+                    >
                       <div className="clive-member-id">
                         <span className="clive-avatar" aria-hidden="true">
                           {m.avatarUrl ? <img src={m.avatarUrl} alt="" /> : m.displayName.slice(0, 1).toUpperCase()}
@@ -609,14 +644,33 @@ export function CompanionLivePanel({
           </div>
         </div>
 
-        {/* Right: Group Map + Straggler Alert */}
+        {/* Right: Group Map + Legend + Straggler Alert */}
         <div className="clive-map-wrap">
           <DestinationMap
             destinations={mapLocations}
             label="Bản đồ vị trí thành viên nhóm đồng hành"
-            disableDefaultPopup={false}
+            disableDefaultPopup
             showEmptyMap
+            selectedId={selectedPinId}
+            onSelectDestination={(id) => setSelectedPinId(id)}
           />
+          <div className="clive-map-legend" aria-label="Chú giải ghim bản đồ nhóm">
+            <span className="clive-legend-items">
+              <span className="clive-legend-item">
+                <span className="clive-dot clive-dot-active" aria-hidden="true" />
+                Thành viên
+              </span>
+              <span className="clive-legend-item">
+                <span className="clive-dot clive-dot-rally" aria-hidden="true" />
+                Điểm hẹn tập kết
+              </span>
+              <span className="clive-legend-item">
+                <span className="clive-dot clive-dot-sos" aria-hidden="true" />
+                SOS khẩn cấp
+              </span>
+            </span>
+            <span className="clive-legend-hint">Bấm thẻ hoặc chấm để định vị</span>
+          </div>
           {liveState.straggler && (
             <div className="clive-straggler-bar" role="status">
               <span>

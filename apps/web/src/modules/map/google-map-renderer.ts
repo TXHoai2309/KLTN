@@ -77,13 +77,31 @@ function fit(sdk: GoogleMapsSdk, map: GoogleMap, points: readonly MapCoordinate[
   return () => clamp.remove();
 }
 
-export function mountGoogleDestinations(host: HTMLDivElement, sdk: GoogleMapsSdk, mapId: string, points: readonly MapDestination[], style: string, returnTo: ExploreReturnHref | undefined, ready: () => void, fail: () => void, extras: { routeGeometry?: RouteGeometry; disablePopup?: boolean } = {}) {
-  return mountScene(host, sdk, mapId, style, ready, fail, scene => {
+export function mountGoogleDestinations(host: HTMLDivElement, sdk: GoogleMapsSdk, mapId: string, points: readonly MapDestination[], style: string, returnTo: ExploreReturnHref | undefined, ready: () => void, fail: () => void, extras: { routeGeometry?: RouteGeometry; disablePopup?: boolean; selectedId?: string | null; onSelect?: (id: string) => void } = {}) {
+  let currentSelectedId: string | null = extras.selectedId ?? null;
+  let markerMap = new Map<string, { button: HTMLButtonElement; marker: GoogleMarker; point: MapDestination }>();
+  const applySelection = (nextId: string | null, pan: boolean) => {
+    currentSelectedId = nextId;
+    for (const [id, entry] of markerMap) {
+      const selected = Boolean(nextId && id === nextId);
+      entry.button.classList?.toggle("is-selected", selected);
+      entry.button.setAttribute?.("aria-pressed", String(selected));
+      (entry.marker as unknown as { zIndex?: number }).zIndex = selected ? 10 : 1;
+      if (entry.marker.style) entry.marker.style.zIndex = selected ? "10" : "";
+    }
+    if (pan && nextId) {
+      const target = markerMap.get(nextId);
+      if (target) scene.map.panTo?.(point(target.point));
+    }
+  };
+  const scene = mountScene(host, sdk, mapId, style, ready, fail, activeScene => {
+    markerMap = new Map();
     points.forEach(p => {
       const button = document.createElement("button"); button.type = "button"; button.className = "destination-map-marker"; button.textContent = "●";
       button.setAttribute("aria-label", `Xem ${p.name}`); button.setAttribute("data-destination-id", p.id);
       if (extras.disablePopup) { const name = document.createElement("span"); name.className = "destination-map-marker-label"; name.textContent = p.name; button.append(name); }
-      const marker = scene.marker(p, button, p.name);
+      const marker = activeScene.marker(p, button, p.name);
+      markerMap.set(p.id, { button, marker, point: p });
       if (!extras.disablePopup) {
         const card = document.createElement("div"); card.className = "destination-map-popup";
         if (p.image?.url) { const image = document.createElement("img"); image.className = "destination-map-popup-thumb"; image.src = p.image.url; image.alt = p.image.alt || p.name; card.append(image); }
@@ -91,13 +109,32 @@ export function mountGoogleDestinations(host: HTMLDivElement, sdk: GoogleMapsSdk
         const context = document.createElement("p"); context.textContent = [p.area, cleanCategoryDisplayLabel(p.category) || p.category].filter(Boolean).join(" · ");
         const link = document.createElement("a"); link.textContent = "Xem chi tiết"; link.href = destinationDetailHref(p.id, returnTo); card.append(title, context, link);
         const popup = new sdk.InfoWindow({ content: card });
-        const click = () => popup.open({ map: scene.map, anchor: marker, shouldFocus: true }); button.addEventListener("click", click);
-        scene.cleanup.push(() => { button.removeEventListener("click", click); popup.close(); });
+        const click = () => {
+          applySelection(p.id, false);
+          extras.onSelect?.(p.id);
+          popup.open({ map: activeScene.map, anchor: marker, shouldFocus: true });
+        };
+        button.addEventListener("click", click);
+        activeScene.cleanup.push(() => { button.removeEventListener("click", click); popup.close(); });
+      } else if (extras.onSelect) {
+        const click = () => {
+          applySelection(p.id, false);
+          extras.onSelect?.(p.id);
+        };
+        button.addEventListener("click", click);
+        activeScene.cleanup.push(() => { button.removeEventListener("click", click); });
       }
     });
-    if (extras.routeGeometry) scene.line(extras.routeGeometry, "#327252");
-    if (!scene.restoring) { const stopFit = fit(sdk, scene.map, points, extras.routeGeometry ? [extras.routeGeometry] : []); if (stopFit) scene.cleanup.push(stopFit); }
+    applySelection(currentSelectedId, false);
+    if (extras.routeGeometry) activeScene.line(extras.routeGeometry, "#327252");
+    if (!activeScene.restoring) { const stopFit = fit(sdk, activeScene.map, points, extras.routeGeometry ? [extras.routeGeometry] : []); if (stopFit) activeScene.cleanup.push(stopFit); }
   });
+  return {
+    ...scene,
+    setSelectedId(nextId: string | null) {
+      applySelection(nextId, Boolean(nextId && nextId !== currentSelectedId));
+    },
+  };
 }
 
 export function mountGooglePin(host: HTMLDivElement, sdk: GoogleMapsSdk, mapId: string, initial: MapCoordinate | null, style: string, changed: (coordinate: MapCoordinate) => void, ready: () => void, fail: () => void) {

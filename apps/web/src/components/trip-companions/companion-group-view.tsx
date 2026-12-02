@@ -7,10 +7,14 @@ import Link from "next/link";
 import { authClient } from "@/lib/auth-client";
 import { dayDepartureMinute, ItineraryDayDepartureCard } from "@/components/trip-planner/planner-presentation";
 import {
+  ArrowLeft,
   Calendar,
   CalendarDays,
   Clock3,
+  Eye,
   MapPin,
+  MoreHorizontal,
+  Sparkles,
   Users,
   ShieldCheck,
   AlertTriangle,
@@ -48,6 +52,7 @@ import { splitTripNearbyBySlot } from "@/components/trip-timeline/suggestion-mar
 import { buildDayEveningPlan } from "@/components/trip-timeline/evening-plan";
 import { RouteStrip } from "@/components/trip-timeline/route-strip";
 import { TravelerDayTabs, type TravelerDayTabItem } from "@/components/traveler-ui/traveler-day-tabs";
+import { travelerButtonClassName } from "@/components/traveler-ui/traveler-button";
 import { cleanAreaDisplayLabel, cleanOvernightAreaLabel, cleanPlaceDisplayName } from "@/lib/traveler-display-clean";
 import { resolveOvernightCheckinPresentation, resolvePreviousOvernightArea } from "@/lib/overnight-anchor";
 import { formatTravelerOriginLabel } from "@/lib/traveler-trip-title";
@@ -345,6 +350,32 @@ function CompanionGroupContent({
   const [selectedDestinationId, setSelectedDestinationId] = useState<string | null>(null);
   const [focusSelection, setFocusSelection] = useState(false);
   const [mobileTab, setMobileTab] = useState<"itinerary" | "map">("itinerary");
+  const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
+  const headerMenuRef = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    if (!headerMenuOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (headerMenuRef.current && !headerMenuRef.current.contains(event.target as Node)) {
+        setHeaderMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setHeaderMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [headerMenuOpen]);
+
+  useEffect(() => {
+    if (activeTab === "chat" && typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+    }
+  }, [activeTab]);
 
   const totalDestinations = useMemo(
     () => currentGroup.itinerary.days.reduce((sum, d) => sum + d.visits.length, 0),
@@ -1025,171 +1056,171 @@ function CompanionGroupContent({
   };
 
   return (
-    <div className="companion-container" data-testid="companion-group-view">
-      {/* ─── Breadcrumbs ─── */}
-      <div className="companion-breadcrumbs">
-        <Link href="/">Trang chủ</Link>
-        <span className="companion-breadcrumbs-sep">/</span>
-        <Link href={"/trip-companions" as Route}>Tìm bạn đồng hành</Link>
-        <span className="companion-breadcrumbs-sep">/</span>
-        <Link href={`/trip-companions/${group.publicationId}` as Route}>
-          {group.introduction.title}
+    <div
+      className={`companion-container${activeTab === "chat" ? " is-chat-tab" : ""}`}
+      data-testid="companion-group-view"
+    >
+      {/* ─── Slim Top Back Bar (synchronized with /trips/[id]) ─── */}
+      <nav className="cg-topbar" aria-label="Điều hướng nhóm đồng hành">
+        <Link className="cg-back-link" href={"/trips" as Route}>
+          <ArrowLeft size={15} aria-hidden="true" />
+          <span>Chuyến đi của tôi</span>
         </Link>
-        <span className="companion-breadcrumbs-sep">/</span>
-        <span>Không gian nhóm</span>
-      </div>
+        <span className="cg-topbar-sep" aria-hidden="true">·</span>
+        <span className="cg-topbar-context">Không gian nhóm</span>
+      </nav>
 
-      {/* ─── Group Header & Hero Billboard ─── */}
-      <header className="companion-group-hero" aria-labelledby="group-hero-title">
-        {/* Subtle highland contour topography & ambient glow */}
-        <div className="companion-hero-ambient" aria-hidden="true">
-          <div className="companion-hero-glow" />
-          <svg className="companion-hero-topo" viewBox="0 0 1000 300" preserveAspectRatio="none">
-            <path d="M0,160 Q250,80 500,150 T1000,110 L1000,300 L0,300 Z" fill="rgba(255,255,255,0.03)" />
-            <path d="M0,200 Q280,120 580,190 T1000,150 L1000,300 L0,300 Z" fill="rgba(233,185,75,0.04)" />
-            <path d="M0,230 Q340,170 680,220 T1000,180 L1000,300 L0,300 Z" fill="rgba(255,255,255,0.02)" />
-          </svg>
+      {/* ─── Slim Editorial Group Header (traveler-ui-system) ─── */}
+      <header className="cg-header" aria-labelledby="group-hero-title">
+        <div className="cg-header-copy">
+          <div className="cg-title-row">
+            <h1 id="group-hero-title" className="cg-title">
+              {cleanPlaceDisplayName(group.introduction.title) || group.introduction.title}
+            </h1>
+            <span className="cg-role-chip">
+              <span className="cg-role-dot" aria-hidden="true" />
+              <span>{isHost ? "Bạn là chủ chuyến" : "Bạn là thành viên nhóm"}</span>
+            </span>
+          </div>
+          <p className="cg-meta-line" aria-label="Thông số hành trình đoàn">
+            {[
+              dateRangeLabel,
+              `${group.introduction.durationDays} ngày ${Math.max(1, group.introduction.durationDays - 1)} đêm`,
+              transportLabel,
+              `${totalMembersCount} thành viên`,
+            ].join(" · ")}
+          </p>
         </div>
 
-        <div className="companion-hero-content">
-          <div className="companion-hero-header-row">
-            <div className="companion-hero-title-group">
-              <div className="companion-hero-badge-row">
-                <span className="companion-hero-badge">
-                  <span className="companion-badge-dot" aria-hidden="true" />
-                  <ShieldCheck size={14} aria-hidden="true" />
-                  <span>{isHost ? "Bạn là chủ chuyến" : "Bạn là thành viên nhóm"}</span>
-                </span>
-                <span className="companion-hero-tag">Không gian nhóm</span>
-              </div>
-              <h1 id="group-hero-title" className="companion-hero-title">
-                {cleanPlaceDisplayName(group.introduction.title) || group.introduction.title}
-              </h1>
-            </div>
-
-            <div className="companion-group-actions">
+        <div className="cg-header-actions">
+          {isHost ? (
+            <>
               <Link
-                href={`/trip-companions/${group.publicationId}` as Route}
-                className="companion-hero-action companion-hero-action-outline"
+                href={`/trip-companions/${group.publicationId}/manage` as Route}
+                className={travelerButtonClassName({ variant: "primary", size: "md" })}
+                data-testid="group-manage-companion-link"
               >
-                <ExternalLink size={15} aria-hidden="true" />
-                <span>Xem trang giới thiệu</span>
+                <Settings size={15} aria-hidden="true" />
+                <span>Quản lý tuyển</span>
               </Link>
 
-              {isHost ? (
-                <Link
-                  href={`/trip-companions/${group.publicationId}/manage` as Route}
-                  className="companion-hero-action companion-hero-action-primary"
-                  data-testid="group-manage-companion-link"
-                >
-                  <Settings size={15} aria-hidden="true" />
-                  <span>Quản lý tuyển</span>
-                </Link>
-              ) : null}
-
-              {isHost && tripId ? (
+              {tripId && !isCompletedTrip ? (
                 <Link
                   href={`/trips/${tripId}/edit` as Route}
-                  className="companion-hero-action companion-hero-action-secondary"
+                  className={travelerButtonClassName({ variant: "secondary", size: "md" })}
                 >
                   <Edit3 size={15} aria-hidden="true" />
                   <span>Chỉnh sửa lịch gốc</span>
                 </Link>
               ) : null}
-            </div>
-          </div>
 
-          {/* 4 Summary Stat Cards */}
-          <div className="companion-hero-stats-grid" aria-label="Thông số hành trình đoàn">
-            <div className="companion-hero-stat-item">
-              <div className="companion-stat-icon">
-                <CalendarDays size={18} aria-hidden="true" />
-              </div>
-              <div className="companion-stat-info">
-                <span className="companion-stat-label">Thời gian</span>
-                <strong className="companion-stat-value">
-                  {dateRangeLabel}
-                </strong>
-              </div>
-            </div>
+              <details
+                ref={headerMenuRef}
+                className="tv-overflow-menu cg-header-overflow"
+                open={headerMenuOpen}
+              >
+                <summary
+                  className={travelerButtonClassName({ variant: "icon", size: "md" })}
+                  aria-label="Thao tác khác của nhóm"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    setHeaderMenuOpen((open) => !open);
+                  }}
+                >
+                  <MoreHorizontal size={18} aria-hidden="true" />
+                </summary>
+                <div className="tv-overflow-menu-panel">
+                  <Link
+                    href={`/trip-companions/${group.publicationId}` as Route}
+                    className="tv-overflow-item"
+                    onClick={() => setHeaderMenuOpen(false)}
+                  >
+                    <ExternalLink size={15} aria-hidden="true" />
+                    <span>Xem trang giới thiệu</span>
+                  </Link>
+                  {tripId && !isCompletedTrip ? (
+                    <Link
+                      href={`/trips/${tripId}/in-trip` as Route}
+                      className="tv-overflow-item"
+                      onClick={() => setHeaderMenuOpen(false)}
+                    >
+                      <Sparkles size={15} aria-hidden="true" />
+                      <span>Trợ lý trong chuyến</span>
+                    </Link>
+                  ) : null}
+                  {tripId && isCompletedTrip ? (
+                    <Link
+                      href={`/trips/${tripId}/edit` as Route}
+                      className="tv-overflow-item"
+                      onClick={() => setHeaderMenuOpen(false)}
+                    >
+                      <Edit3 size={15} aria-hidden="true" />
+                      <span>Chỉnh sửa lịch gốc</span>
+                    </Link>
+                  ) : null}
+                  {tripId ? (
+                    <Link
+                      href={`/trips/${tripId}` as Route}
+                      className="tv-overflow-item"
+                      onClick={() => setHeaderMenuOpen(false)}
+                    >
+                      <Eye size={15} aria-hidden="true" />
+                      <span>Chi tiết chuyến gốc</span>
+                    </Link>
+                  ) : null}
+                </div>
+              </details>
+            </>
+          ) : (
+            <Link
+              href={`/trip-companions/${group.publicationId}` as Route}
+              className={travelerButtonClassName({ variant: "secondary", size: "md" })}
+            >
+              <ExternalLink size={15} aria-hidden="true" />
+              <span>Xem trang giới thiệu</span>
+            </Link>
+          )}
+        </div>
 
-            <div className="companion-hero-stat-item">
-              <div className="companion-stat-icon">
-                <Clock3 size={18} aria-hidden="true" />
-              </div>
-              <div className="companion-stat-info">
-                <span className="companion-stat-label">Thời lượng</span>
-                <strong className="companion-stat-value">
-                  {group.introduction.durationDays} ngày {Math.max(1, group.introduction.durationDays - 1)} đêm
-                </strong>
-              </div>
-            </div>
-
-            <div className="companion-hero-stat-item">
-              <div className="companion-stat-icon">
-                <TransportIcon transport={currentGroup.introduction.transport} size={18} />
-              </div>
-              <div className="companion-stat-info">
-                <span className="companion-stat-label">Phương tiện</span>
-                <strong className="companion-stat-value">{transportLabel}</strong>
-              </div>
-            </div>
-
-            <div className="companion-hero-stat-item">
-              <div className="companion-stat-icon">
-                <Users size={18} aria-hidden="true" />
-              </div>
-              <div className="companion-stat-info">
-                <span className="companion-stat-label">Thành viên đoàn</span>
-                <strong className="companion-stat-value">
-                  {totalMembersCount} thành viên
-                </strong>
-              </div>
-            </div>
-          </div>
-
-          {/* Fallback container for test assertions and screen readers */}
-          <div className="companion-group-meta-bar sr-only" aria-hidden="true">
-            <span className="companion-meta-item">
-              <CalendarDays size={15} aria-hidden="true" />
-              <span>{dateRangeLabel} ({group.introduction.durationDays} ngày)</span>
-            </span>
-            <span className="companion-meta-sep">•</span>
-            <span className="companion-meta-item">
-              <TransportIcon transport={currentGroup.introduction.transport} size={15} />
-              <span>{transportLabel}</span>
-            </span>
-            <span className="companion-meta-sep">•</span>
-            <span className="companion-meta-item">
-              <Users size={15} aria-hidden="true" />
-              <span>{totalMembersCount} thành viên (bao gồm chủ chuyến)</span>
-            </span>
-          </div>
+        {/* Fallback container for test assertions and screen readers */}
+        <div className="companion-group-meta-bar sr-only" aria-hidden="true">
+          <span className="companion-meta-item">
+            <CalendarDays size={15} aria-hidden="true" />
+            <span>{dateRangeLabel} ({group.introduction.durationDays} ngày)</span>
+          </span>
+          <span className="companion-meta-sep">•</span>
+          <span className="companion-meta-item">
+            <TransportIcon transport={currentGroup.introduction.transport} size={15} />
+            <span>{transportLabel}</span>
+          </span>
+          <span className="companion-meta-sep">•</span>
+          <span className="companion-meta-item">
+            <Users size={15} aria-hidden="true" />
+            <span>{totalMembersCount} thành viên (bao gồm chủ chuyến)</span>
+          </span>
         </div>
       </header>
 
       {/* ─── Canceled or Completed Banners ─── */}
       {currentGroup.canceledAt ? (
         <div
-          className="companion-read-only-banner bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900 text-red-700 dark:text-red-300 mb-6"
+          className="cg-status-banner cg-status-banner--danger"
           role="alert"
           data-testid="companion-group-canceled-banner"
         >
-          <AlertTriangle size={18} className="shrink-0 text-red-600 dark:text-red-400" aria-hidden="true" />
-          <div>
-            <strong className="block font-semibold">Chuyến đồng hành này đã bị chủ chuyến hủy</strong>
-            <p className="text-xs sm:text-sm mt-0.5 m-0 opacity-90">
-              Bài đăng đã hủy vào {formatDateVi(currentGroup.canceledAt.slice(0, 10))}. Toàn bộ lịch trình và lịch sử trao đổi được lưu trữ ở chế độ chỉ đọc.
-            </p>
-          </div>
+          <AlertTriangle size={15} className="shrink-0" aria-hidden="true" />
+          <span>
+            <strong>Chuyến đồng hành này đã bị chủ chuyến hủy.</strong>{" "}
+            Bài đăng đã hủy vào {formatDateVi(currentGroup.canceledAt.slice(0, 10))}. Toàn bộ lịch trình và lịch sử trao đổi được lưu trữ ở chế độ chỉ đọc.
+          </span>
         </div>
       ) : isCompletedTrip ? (
         <div
-          className="companion-read-only-banner bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/40 text-emerald-800 dark:text-emerald-300 mb-6"
+          className="cg-status-banner cg-status-banner--completed"
           role="note"
           data-testid="companion-group-completed-banner"
         >
-          <CheckCircle2 size={18} className="shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+          <CheckCircle2 size={15} className="shrink-0" aria-hidden="true" />
           <span>
             Chuyến đi đã hoàn tất hành trình ({formatDateVi(group.introduction.endDate)}). Không gian nhóm và trò chuyện vẫn tiếp tục hoạt động bình thường để các thành viên trao đổi và chia sẻ kỷ niệm.
           </span>
@@ -1197,7 +1228,7 @@ function CompanionGroupContent({
       ) : null}
 
       {/* ─── Navigation Tabs ─── */}
-      <div className="companion-group-tabs companion-discovery-tabs" role="tablist" aria-label="Các phần của nhóm đồng hành">
+      <div className="cg-tabs companion-group-tabs" role="tablist" aria-label="Các phần của nhóm đồng hành">
         <button
           type="button"
           role="tab"
@@ -1642,30 +1673,12 @@ function CompanionGroupContent({
 
       {/* ─── Tab Content: Chat ─── */}
       {activeTab === "chat" && (
-        <section aria-labelledby="group-chat-heading" className="space-y-4">
+        <section aria-labelledby="group-chat-heading" className="companion-chat-section">
           <h2 id="group-chat-heading" className="sr-only">
             Trò chuyện nhóm đồng hành
           </h2>
 
           <div className="companion-chat-card" data-testid="companion-chat-card">
-            {/* Chat Header */}
-            <div className="companion-chat-header">
-              <h3 className="companion-chat-header-title">
-                <MessageSquare size={16} aria-hidden="true" />
-                <span>Không gian trao đổi chuyến đi</span>
-              </h3>
-              <span className="companion-chat-header-badge">
-                <ShieldCheck size={12} aria-hidden="true" />
-                <span>Chỉ thành viên đoàn mới xem được</span>
-              </span>
-            </div>
-
-            {isCompletedTrip && currentGroup.canSend !== false && (
-              <div className="cchat-completed-info" role="note">
-                Chuyến đi đã hoàn thành — chia sẻ vị trí đã đóng, nhóm vẫn có thể tiếp tục nhắn tin, gửi ảnh kỷ niệm và tin nhắn thoại.
-              </div>
-            )}
-
             {/* Transcript */}
             <div
               className="companion-chat-transcript"
