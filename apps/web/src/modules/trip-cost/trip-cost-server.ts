@@ -2,31 +2,31 @@ import "server-only";
 
 import { authorizationDependencies } from "@/server/authorization/server";
 import { db } from "@/services";
-import { ENV } from "../../env.server";
 import { requireTraveler } from "../../server/auth/require-traveler";
 import { apiSuccess } from "../../server/http/api-response";
 import { AppError } from "../../server/http/app-error";
 import { handleApiError } from "../../server/http/error-handler";
 import { readBoundedJsonBody } from "../../server/http/read-json-body";
-import { createPetrolimexFuelPrice } from "../tripsage-chat/tripsage-fuel-price";
-import { createSerpApiClient, parseSerpApiKeys, sharedSerpApiKeyState } from "../tripsage-chat/tripsage-serpapi";
-import { createSerpApiHotelLookup } from "../tripsage-chat/tripsage-serpapi-hotels";
+import { getServerCrawlerStore } from "../crawler/crawler-server";
+import { createPetrolimexFuelPrice, createSnapshotFuelPriceLookup } from "../tripsage-chat/tripsage-fuel-price";
 import { estimateTripCost, type CostDeps } from "./trip-cost";
 import { tripCostRequestSchema } from "./trip-cost-contract";
-import { cachedHotelNightly } from "./trip-cost-hotels";
+import { crawledHomestayNightly } from "./trip-cost-lodging";
+import { crawledMotorbikeRental } from "./trip-cost-rentals";
 
 const fuel = createPetrolimexFuelPrice();
+const crawledFuel = createSnapshotFuelPriceLookup({ store: () => getServerCrawlerStore() });
+// Crawled data only: no SerpAPI quota is spent on the estimate.
+const lodgingNightly = crawledHomestayNightly(() => getServerCrawlerStore());
+const motorbikeRentalHaGiang = crawledMotorbikeRental(() => getServerCrawlerStore());
 const LOOKUP_TIMEOUT_MS = 6_000;
-let hotelNightly: CostDeps["hotelNightly"] | null = null;
 
 function costDependencies(): CostDeps {
-  // Created once per server instance so the 6-hour cache is shared; no key → every lodging price is "chưa có dữ liệu".
-  hotelNightly ??= cachedHotelNightly(parseSerpApiKeys(ENV.SERPAPI_API_KEYS).length
-    ? createSerpApiHotelLookup(createSerpApiClient({ apiKeys: () => ENV.SERPAPI_API_KEYS, state: sharedSerpApiKeyState, timeoutMs: LOOKUP_TIMEOUT_MS }))
-    : undefined);
   return {
     fuel: signal => fuel(signal),
-    hotelNightly,
+    fuelFallback: signal => crawledFuel(signal),
+    lodgingNightly,
+    motorbikeRentalHaGiang,
     destinations: ids => db.destination.findMany({
       where: { id: { in: [...ids] }, deletedAt: null },
       select: { id: true, name: true, latitude: true, longitude: true, ticketPrice: true },
@@ -36,7 +36,7 @@ function costDependencies(): CostDeps {
   };
 }
 
-/** POST /api/trips/cost: signed-in travelers only (keeps the SerpAPI quota for them). Read-only, never saved. */
+/** POST /api/trips/cost: signed-in travelers only. Read-only, never saved. */
 export async function tripCostResponse(request: Request) {
   try {
     await requireTraveler(request.headers, authorizationDependencies);

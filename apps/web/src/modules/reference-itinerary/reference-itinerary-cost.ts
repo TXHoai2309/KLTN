@@ -7,7 +7,7 @@ import { scaleReferenceAccessLeg, type ReferenceCostBasis } from "./reference-it
  * everyday meals, a private homestay room for two, the group's own Hà Giang vehicle (no hire), and round-trip coach
  * tickets when `wayToHaGiang === "COACH"`. Client-safe; the save (REF-06) runs the same code.
  */
-export const REFERENCE_COST_DEFAULTS = { lodgingTier: "HOMESTAY", mealTier: "STANDARD", rentalTier: "OWN_VEHICLE" } as const;
+export const REFERENCE_COST_DEFAULTS = { lodgingTier: "STANDARD", mealTier: "STANDARD", rentalTier: "OWN_VEHICLE" } as const;
 export const REFERENCE_COST_DEFAULTS_TEXT = "Mức mặc định: ăn uống phổ thông, ngủ homestay phòng riêng (2 người một phòng), đi xe của đoàn (không tính thuê xe).";
 export const DEFAULT_REFERENCE_TRAVELERS = 2;
 

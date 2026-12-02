@@ -91,7 +91,7 @@ describe("Ticket 03: tone rules & document source scoping", () => {
       { tool: "listDestinations", input: {} },
       { tool: "proposeItinerary", input: { selection: { days: [["a", "b"]] } } },
       // D5: tier-only input for estimateCosts.
-      { tool: "estimateCosts", input: { lodgingTier: "HOMESTAY", mealTier: "STANDARD" } },
+      { tool: "estimateCosts", input: { lodgingTier: "STANDARD", mealTier: "STANDARD" } },
       { tool: "suggestReplies", input: { replies: ["Đi 4 người", "Nhịp thong thả"] } },
       { text: "Mình đã lên lịch mẫu bên dưới, lịch chưa được lưu." },
     ]);

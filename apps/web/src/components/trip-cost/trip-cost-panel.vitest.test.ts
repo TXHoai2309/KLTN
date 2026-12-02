@@ -7,16 +7,16 @@ import { costPlanDays, requestTripCost } from "@/modules/trip-cost/trip-cost-cli
 import { TripCostView } from "./trip-cost-panel";
 
 const estimate: TripCostEstimate = {
-  travelers: 2, vehicle: "RENT_HA_GIANG", lodgingTier: "HOTEL", mealTier: "STANDARD", computedAt: "2026-12-02T07:30:00.000Z",
+  travelers: 2, vehicle: "RENT_HA_GIANG", lodgingTier: "PREMIUM", mealTier: "STANDARD", computedAt: "2026-12-02T07:30:00.000Z",
   items: [
     { id: "fuel-1", day: 1, category: "transport", label: "Xăng Ngày 1", amountVnd: 120_000, basis: "120 km", source: "Petrolimex vùng 2", fetchedAt: "2026-11-26" },
     { id: "lodging-1", day: 1, category: "lodging", label: "Lưu trú đêm 1", amountVnd: null, basis: "Chưa tra được giá phòng", source: "Google Hotels qua SerpAPI", fetchedAt: null, referenceVnd: 750_000 },
   ],
   totalVnd: 120_000, missing: ["Lưu trú đêm 1 (Ngày 1)"],
-  savings: [{ id: "lodging-HOMESTAY", label: "Đổi sang homestay phòng riêng", savesVnd: 300_000, tradeOff: "Ít tiện nghi.", apply: { lodgingTier: "HOMESTAY" } }],
+  savings: [{ id: "lodging-HOMESTAY", label: "Đổi sang homestay phòng riêng", savesVnd: 300_000, tradeOff: "Ít tiện nghi.", apply: { lodgingTier: "STANDARD" } }],
 };
 const view = (budgetVnd: number | null = null) => renderToStaticMarkup(createElement(TripCostView, {
-  estimate, status: "ready", lodgingTier: "HOTEL", mealTier: "STANDARD", travelers: 2, budgetVnd,
+  estimate, status: "ready", lodgingTier: "PREMIUM", mealTier: "STANDARD", travelers: 2, budgetVnd,
   onLodgingTier: () => {}, onMealTier: () => {}, onTravelers: () => {}, onBudget: () => {}, onApply: () => {},
 }));
 

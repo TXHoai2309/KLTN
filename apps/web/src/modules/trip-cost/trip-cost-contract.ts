@@ -18,7 +18,7 @@ export type CostPlanDay = z.infer<typeof costPlanDaySchema>;
 
 export const tripCostRequestSchema = z.object({
   requirement: tripRequirementInputSchema,
-  lodgingTier: z.enum(LODGING_TIERS).default("HOMESTAY"),
+  lodgingTier: z.enum(LODGING_TIERS).default("STANDARD"),
   mealTier: z.enum(MEAL_TIERS).default("STANDARD"),
   plan: z.object({
     days: z.array(costPlanDaySchema).min(1).max(30),

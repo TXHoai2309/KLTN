@@ -288,7 +288,7 @@ describe("assistant conversations HTTP and chat route persistence (ticket 03)", 
       { tool: "recordTripInfo", input: { travelers: 3 } },
       { tool: "proposeItinerary", input: { selection: { days: [["a", "b"]] } } },
       // D5: estimateCosts now accepts tier selections while server computes quantities.
-      { tool: "estimateCosts", input: { lodgingTier: "HOMESTAY", mealTier: "STANDARD" } },
+      { tool: "estimateCosts", input: { lodgingTier: "STANDARD", mealTier: "STANDARD" } },
       { text: "Theo Cẩm nang Hà Giang, mình đã lập lịch trình cao nguyên đá và ước tính chi phí xong." },
     ]);
 

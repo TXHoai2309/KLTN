@@ -173,7 +173,7 @@ export function TripCostView(props: TripCostViewProps) {
 
 /** Planner and saved-trip editor: the request without the tier/travelers/budget choices, which live here. */
 export function TripCostPanel({ base, debounceMs = 400, initialBudgetVnd = null }: { base: Omit<TripCostRequest, "lodgingTier" | "mealTier"> | null; debounceMs?: number; initialBudgetVnd?: number | null }) {
-  const [lodgingTier, setLodgingTier] = useState<LodgingTier>("HOMESTAY");
+  const [lodgingTier, setLodgingTier] = useState<LodgingTier>("STANDARD");
   const [mealTier, setMealTier] = useState<MealTier>("STANDARD");
   const [travelers, setTravelers] = useState<number | null>(null);
   const [budgetVnd, setBudgetVnd] = useState<number | null>(initialBudgetVnd);

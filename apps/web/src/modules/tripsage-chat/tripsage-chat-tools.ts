@@ -613,7 +613,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
       tripEndDate: (info as { tripEndDate?: string }).tripEndDate,
       distanceKm: latestDistanceKm,
       usesLocalRental: resolveUsesLocalRental(info),
-      lodgingTier: selections.lodgingTier ?? "HOMESTAY",
+      lodgingTier: selections.lodgingTier ?? "STANDARD",
       mealTier: selections.mealTier ?? "STANDARD",
       rentalTier: effectiveRentalTier,
       extras: selections.extras,
@@ -2658,7 +2658,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         lastCostBudgetCap = input.budgetCap;
       }
       lastCostSelections = {
-        lodgingTier: input.lodgingTier ?? "HOMESTAY",
+        lodgingTier: input.lodgingTier ?? "STANDARD",
         mealTier: input.mealTier ?? "STANDARD",
         ...(input.rentalTier ? { rentalTier: input.rentalTier } : {}),
         ...(input.extras?.length ? { extras: input.extras } : {}),

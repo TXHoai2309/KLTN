@@ -50,7 +50,7 @@ describe("S9: group size up to 99, one 16-seat car per 14 travelers", () => {
   it("30 travelers by car pay fuel and car hire for 3 cars", () => {
     const cost = computeTieredTripCost({
       transport: "CAR", travelers: 30, startDate: "2027-01-04", durationDays: 3, distanceKm: 400, usesLocalRental: true,
-      lodgingTier: "HOMESTAY", mealTier: "STANDARD", rentalTier: "CAR_DRIVER", fuelVndPerLiter: 20_000,
+      lodgingTier: "STANDARD", mealTier: "STANDARD", rentalTier: "CAR_DRIVER", fuelVndPerLiter: 20_000,
     });
     const fuel = cost.lines.find(line => line.label === "Xăng")!;
     expect(fuel.amount).toBe(Math.round(400 * 8 / 100 * 20_000 * 3));
@@ -64,7 +64,7 @@ describe("S9: group size up to 99, one 16-seat car per 14 travelers", () => {
 
   it("the per-person average changes with the group: cars and rooms are shared", () => {
     const perPerson = (travelers: number) => {
-      const cost = computeTieredTripCost({ transport: "CAR", travelers, startDate: "2027-01-04", durationDays: 3, distanceKm: 400, usesLocalRental: false, lodgingTier: "HOMESTAY", mealTier: "STANDARD", fuelVndPerLiter: 20_000 });
+      const cost = computeTieredTripCost({ transport: "CAR", travelers, startDate: "2027-01-04", durationDays: 3, distanceKm: 400, usesLocalRental: false, lodgingTier: "STANDARD", mealTier: "STANDARD", fuelVndPerLiter: 20_000 });
       return cost.total / travelers;
     };
     // Fuel for one car split by more people; rooms of two.
@@ -78,5 +78,14 @@ describe("S9: group size up to 99, one 16-seat car per 14 travelers", () => {
     const cost = estimateTripCost({ transport: "MOTORCYCLE", travelers: 99, days: 2, distanceKm: 100, lines });
     expect(costPartSchema.safeParse(cost).success).toBe(true);
     expect(costPartSchema.safeParse({ ...cost, travelers: 100 }).success).toBe(false);
+  });
+});
+
+describe("homestay segments replace the hotel tier", () => {
+  it("reads tiers saved before the change as the matching homestay segment", async () => {
+    const { costPersistedSelectionsSchema } = await import("./tripsage-cost");
+    const read = (lodgingTier: string) => costPersistedSelectionsSchema.parse({ lodgingTier, mealTier: "STANDARD", rentalTier: "OWN_VEHICLE" }).lodgingTier;
+    expect([read("DORM"), read("HOMESTAY"), read("HOTEL"), read("PREMIUM")]).toEqual(["BUDGET", "STANDARD", "PREMIUM", "PREMIUM"]);
+    expect(() => read("RESORT")).toThrow();
   });
 });

@@ -17,14 +17,21 @@ import { hubAt } from "../tripsage-chat/trip-hubs";
 import type { CostItem, CostSaving, CostVehicle, ParsedTripCostRequest, TripCostEstimate } from "./trip-cost-contract";
 
 export type CostFuelPrice = { vndPerLiter: number; fuelName: string; asOf: string; source: string };
-export type CostHotelQuery = { destinationId: string; name: string; latitude: number; longitude: number; date: string; adults: number; kind: "HOMESTAY" | "HOTEL" };
+export type CostLodgingQuery = { destinationId: string; name: string; latitude: number; longitude: number; tier: LodgingTier };
+export type CostLodgingPrice = { perNightVnd: number; places: number; asOf: string; source: string };
 export type CostDestination = { id: string; name: string; latitude: number; longitude: number; ticketPrice: string | null };
+/** Typical daily motorbike rental at TP Hà Giang from crawled shops. */
+export type CostRentalPrice = { vndPerDay: number; shops: number; asOf: string; source: string };
 
 /** Price sources, injected so tests use fixed fake data (incl. errors and timeouts). */
 export type CostDeps = {
   fuel: (signal: AbortSignal) => Promise<CostFuelPrice | null>;
-  /** Per-room nightly price (2 guests) near a destination; null when there is no key, no result or an error. */
-  hotelNightly: (query: CostHotelQuery, signal: AbortSignal) => Promise<{ perNightVnd: number; fetchedAt: string } | null>;
+  /** Crawled fuel snapshot, used only when the live price is unavailable. */
+  fuelFallback?: (signal: AbortSignal) => Promise<CostFuelPrice | null>;
+  /** Per-room nightly homestay price for a segment near a destination; null when no priced homestay is near. */
+  lodgingNightly: (query: CostLodgingQuery, signal: AbortSignal) => Promise<CostLodgingPrice | null>;
+  /** Motorbike rental at TP Hà Giang; null falls back to the reference table. */
+  motorbikeRentalHaGiang?: (signal: AbortSignal) => Promise<CostRentalPrice | null>;
   destinations: (ids: readonly string[]) => Promise<CostDestination[]>;
   now: () => Date;
   /** Each outside lookup gives up after this; a slow source never blocks the estimate. */
@@ -33,12 +40,14 @@ export type CostDeps = {
 
 const REFERENCE = `Bảng giá tham khảo KLTN (${PRICE_REFERENCE.updatedAt.split("-").reverse().join("/")})`;
 const TICKETS = "Giá vé do quản trị nhập (Destination)";
-const HOTELS = "Google Hotels qua SerpAPI";
 const LOOKUP_TIMEOUT_MS = 6_000;
 
-const SAVING_TRADE_OFFS: Record<string, string> = {
-  HOMESTAY: "Phòng homestay đơn giản hơn, ít tiện nghi khách sạn.",
-  DORM: "Ngủ phòng tập thể, ít riêng tư.",
+/** What a traveler gives up by moving one segment down (lodging and meals share tier names, so two maps). */
+const LODGING_TRADE_OFFS: Partial<Record<LodgingTier, string>> = {
+  STANDARD: "Phòng đơn giản hơn, ít bungalow hay view đẹp.",
+  BUDGET: "Phòng cơ bản, có nơi là phòng tập thể.",
+};
+const MEAL_TRADE_OFFS: Partial<Record<MealTier, string>> = {
   STANDARD: "Bớt các bữa lẩu, đặc sản.",
   BUDGET: "Ăn quán bình dân, ít lựa chọn.",
 };
@@ -56,7 +65,6 @@ async function withTimeout<T>(run: (signal: AbortSignal) => Promise<T | null>, m
   }
 }
 
-const addDays = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 /**
  * Who pays for a vehicle in Hà Giang. A coach way rents at TP Hà Giang; a flight/train way with `rentInHaNoi` (form), or a
@@ -118,18 +126,18 @@ function savingsFor(lodgingTier: LodgingTier, mealTier: MealTier, travelers: num
   if (lodgingIndex > 0 && nights > 0) {
     const cheaper = LODGING_TIERS[lodgingIndex - 1]!;
     const saves = nights * (referenceLodging(lodgingTier, travelers).amount - referenceLodging(cheaper, travelers).amount);
-    if (saves > 0) savings.push({ id: `lodging-${cheaper}`, label: `Đổi sang ${SERVER_COST_RATES.lodging[cheaper].label.toLowerCase()}`, savesVnd: saves, tradeOff: SAVING_TRADE_OFFS[cheaper]!, apply: { lodgingTier: cheaper } });
+    if (saves > 0) savings.push({ id: `lodging-${cheaper}`, label: `Đổi sang ${SERVER_COST_RATES.lodging[cheaper].label.toLowerCase()}`, savesVnd: saves, tradeOff: LODGING_TRADE_OFFS[cheaper]!, apply: { lodgingTier: cheaper } });
   }
   const mealIndex = MEAL_TIERS.indexOf(mealTier);
   if (mealIndex > 0) {
     const cheaper = MEAL_TIERS[mealIndex - 1]!;
     const saves = mealDays * travelers * (SERVER_COST_RATES.meal[mealTier].perPersonPerDay - SERVER_COST_RATES.meal[cheaper].perPersonPerDay);
-    savings.push({ id: `meal-${cheaper}`, label: `Đổi sang ${SERVER_COST_RATES.meal[cheaper].label.toLowerCase()}`, savesVnd: saves, tradeOff: SAVING_TRADE_OFFS[cheaper]!, apply: { mealTier: cheaper } });
+    savings.push({ id: `meal-${cheaper}`, label: `Đổi sang ${SERVER_COST_RATES.meal[cheaper].label.toLowerCase()}`, savesVnd: saves, tradeOff: MEAL_TRADE_OFFS[cheaper]!, apply: { mealTier: cheaper } });
   }
   return savings;
 }
 
-function sharedItems(vehicle: CostVehicle, requirement: TripRequirementInput, travelers: number, day: number | null, mealTier: MealTier, days: number, nights: number, referenceDate: string): CostItem[] {
+function sharedItems(vehicle: CostVehicle, requirement: TripRequirementInput, travelers: number, day: number | null, mealTier: MealTier, days: number, nights: number, referenceDate: string, crawledRental: CostRentalPrice | null): CostItem[] {
   const suffix = day === null ? "trip" : String(day);
   const meal = SERVER_COST_RATES.meal[mealTier];
   const items: CostItem[] = [{
@@ -140,11 +148,20 @@ function sharedItems(vehicle: CostVehicle, requirement: TripRequirementInput, tr
   if (vehicle !== "OWN") {
     const rental = SERVER_COST_RATES.rental[requirement.transport === "CAR" ? "CAR_SELF_DRIVE" : "SEMI_AUTO"];
     const vehicles = vehiclesForGroup(requirement.transport, travelers);
-    items.push({
-      id: `rental-${suffix}`, day, category: "transport", label: `${rental.label} ở ${vehicle === "RENT_HA_NOI" ? "Hà Nội" : "TP Hà Giang"}`,
-      amountVnd: days * vehicles * rental.perVehiclePerDay,
-      basis: `${days} ngày × ${vehicles} xe × ${formatVnd(rental.perVehiclePerDay)}`, source: REFERENCE, fetchedAt: referenceDate,
-    });
+    const place = vehicle === "RENT_HA_NOI" ? "Hà Nội" : "TP Hà Giang";
+    // Crawled shops cover motorbikes at TP Hà Giang only; Hà Nội and cars keep the reference table.
+    const crawled = vehicle === "RENT_HA_GIANG" && requirement.transport === "MOTORCYCLE" ? crawledRental : null;
+    items.push(crawled
+      ? {
+        id: `rental-${suffix}`, day, category: "transport", label: `Thuê xe máy ở ${place}`,
+        amountVnd: days * vehicles * crawled.vndPerDay,
+        basis: `${days} ngày × ${vehicles} xe × ${formatVnd(crawled.vndPerDay)} (trung vị ${crawled.shops} cửa hàng)`, source: crawled.source, fetchedAt: crawled.asOf,
+      }
+      : {
+        id: `rental-${suffix}`, day, category: "transport", label: `${rental.label} ở ${place}`,
+        amountVnd: days * vehicles * rental.perVehiclePerDay,
+        basis: `${days} ngày × ${vehicles} xe × ${formatVnd(rental.perVehiclePerDay)}`, source: REFERENCE, fetchedAt: referenceDate,
+      });
   }
   if (requirement.transport === "MOTORCYCLE" && nights > 0) {
     const bikes = vehiclesForGroup("MOTORCYCLE", travelers);
@@ -172,11 +189,13 @@ export async function estimateTripCost(request: ParsedTripCostRequest, deps: Cos
   const nights = Math.max(0, days - 1);
   const computedAt = deps.now().toISOString();
   const fuelPromise = withTimeout(signal => deps.fuel(signal), timeout);
+  const rentalPromise = deps.motorbikeRentalHaGiang && vehicle === "RENT_HA_GIANG" && requirement.transport === "MOTORCYCLE"
+    ? withTimeout(signal => deps.motorbikeRentalHaGiang!(signal), timeout)
+    : Promise.resolve(null);
 
   const plan = request.plan;
   const ids = [...new Set(plan.days.flatMap(day => day.destinationIds))];
   const places = new Map((await deps.destinations(ids)).map(place => [place.id, place]));
-  const dateOf = (day: number) => (requirement.startDate ? addDays(requirement.startDate, day - 1) : null);
   // Lodging for night d is near the last stop reached by day d.
   const nightNear = (day: number) => {
     for (let d = day; d >= 1; d -= 1) {
@@ -185,15 +204,13 @@ export async function estimateTripCost(request: ParsedTripCostRequest, deps: Cos
     }
     return null;
   };
-  const hotelLookups = new Map<number, Promise<{ perNightVnd: number; fetchedAt: string } | null>>();
-  if (lodgingTier !== "DORM") {
-    for (let night = 1; night <= nights; night += 1) {
-      const near = nightNear(night), date = dateOf(night);
-      if (!near || !date) continue;
-      hotelLookups.set(night, withTimeout(signal => deps.hotelNightly({ destinationId: near.id, name: near.name, latitude: near.latitude, longitude: near.longitude, date, adults: Math.min(2, travelers), kind: lodgingTier }, signal), timeout));
-    }
+  const lodgingLookups = new Map<number, Promise<CostLodgingPrice | null>>();
+  for (let night = 1; night <= nights; night += 1) {
+    const near = nightNear(night);
+    if (near) lodgingLookups.set(night, withTimeout(signal => deps.lodgingNightly({ destinationId: near.id, name: near.name, latitude: near.latitude, longitude: near.longitude, tier: lodgingTier }, signal), timeout));
   }
-  const fuel = await fuelPromise;
+  const fuel = (await fuelPromise) ?? (deps.fuelFallback ? await withTimeout(signal => deps.fuelFallback!(signal), timeout) : null);
+  const crawledRental = await rentalPromise;
   const items: CostItem[] = [];
   for (let day = 1; day <= days; day += 1) {
     const entry = plan.days.find(candidate => candidate.day === day);
@@ -201,25 +218,26 @@ export async function estimateTripCost(request: ParsedTripCostRequest, deps: Cos
     if (day <= nights) {
       const reference = referenceLodging(lodgingTier, travelers);
       const base = { id: `lodging-${day}`, day, category: "lodging" as const, label: `Lưu trú đêm ${day} (${reference.rate.label.toLowerCase()})` };
-      if (lodgingTier === "DORM") {
-        items.push({ ...base, amountVnd: reference.amount, basis: reference.basis, source: REFERENCE, fetchedAt: referenceDate });
-      } else {
-        const live = await (hotelLookups.get(day) ?? Promise.resolve(null));
-        const near = nightNear(day);
-        items.push(live
-          ? { ...base, amountVnd: live.perNightVnd * reference.units, basis: `${reference.units} phòng × ${formatVnd(live.perNightVnd)} (trung vị gần ${near?.name ?? "điểm cuối ngày"})`, source: HOTELS, fetchedAt: live.fetchedAt }
-          : { ...base, amountVnd: null, basis: `Chưa tra được giá phòng; bảng tham khảo: ${reference.basis}`, source: HOTELS, fetchedAt: null, referenceVnd: reference.amount });
-      }
+      const live = await (lodgingLookups.get(day) ?? Promise.resolve(null));
+      const near = nightNear(day);
+      items.push(live
+        ? { ...base, amountVnd: live.perNightVnd * reference.units, basis: `${reference.units} phòng × ${formatVnd(live.perNightVnd)} (trung vị ${live.places} homestay gần ${near?.name ?? "điểm cuối ngày"})`.slice(0, 200), source: live.source, fetchedAt: live.asOf }
+        : { ...base, amountVnd: null, basis: `Chưa có homestay có giá gần đây; bảng tham khảo: ${reference.basis}`, source: "Homestay KLTN thu thập", fetchedAt: null, referenceVnd: reference.amount });
     }
-    items.push(...sharedItems(vehicle, requirement, travelers, day, mealTier, 1, day <= nights ? 1 : 0, referenceDate));
+    items.push(...sharedItems(vehicle, requirement, travelers, day, mealTier, 1, day <= nights ? 1 : 0, referenceDate, crawledRental));
     const stops = (entry?.destinationIds ?? []).map(id => places.get(id)).filter((place): place is CostDestination => Boolean(place));
     if (stops.length) {
-      const priced = stops.map(place => ({ place, price: parseTicketPriceVnd(place.ticketPrice) }));
+      // Owner decision 2026-12-03: no ticket entered means free (most stops are passes, markets and villages).
+      // A filled-in price that names no amount ("Liên hệ") is still missing.
+      const priced = stops.map(place => ({ place, price: place.ticketPrice?.trim() ? parseTicketPriceVnd(place.ticketPrice) : 0 }));
       const known = priced.filter(stop => stop.price !== null);
       const unknown = priced.filter(stop => stop.price === null).map(stop => stop.place.name);
       if (known.length) {
         const perPerson = known.reduce((sum, stop) => sum + stop.price!, 0);
-        items.push({ id: `tickets-${day}`, day, category: "activities", label: `Vé tham quan Ngày ${day}`, amountVnd: perPerson * travelers, basis: `${travelers} người × ${formatVnd(perPerson)} (${known.map(stop => stop.place.name).join(", ")})`.slice(0, 200), source: TICKETS, fetchedAt: null });
+        const paid = known.filter(stop => stop.price! > 0).map(stop => stop.place.name);
+        const free = known.filter(stop => stop.price === 0).map(stop => stop.place.name);
+        const basis = [`${travelers} người × ${formatVnd(perPerson)}${paid.length ? ` (${paid.join(", ")})` : ""}`, free.length ? `không thu vé hoặc chưa có thông tin: ${free.join(", ")}` : ""].filter(Boolean).join("; ");
+        items.push({ id: `tickets-${day}`, day, category: "activities", label: `Vé tham quan Ngày ${day}`, amountVnd: perPerson * travelers, basis: basis.slice(0, 200), source: TICKETS, fetchedAt: null });
       }
       if (unknown.length) {
         items.push({ id: known.length ? `tickets-${day}-missing` : `tickets-${day}`, day, category: "activities", label: `Vé: ${unknown.length} điểm chưa có giá`, amountVnd: null, basis: unknown.join(", ").slice(0, 200), source: TICKETS, fetchedAt: null });
