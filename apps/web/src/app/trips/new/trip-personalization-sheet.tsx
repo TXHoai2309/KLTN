@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { Check, Minus, Plus, X } from "lucide-react";
 import {
   COMPANION_OPTIONS,
-  INTEREST_OPTIONS,
+  SELECTABLE_INTEREST_OPTIONS,
   PACE_OPTIONS,
   type CompanionType,
   type TripInterest,
@@ -231,7 +231,7 @@ export default function TripPersonalizationSheet({
             </div>
 
             <div className="trip-sheet-chips-grid" role="group" aria-label="Sở thích">
-              {INTEREST_OPTIONS.map((opt) => {
+              {SELECTABLE_INTEREST_OPTIONS.map((opt) => {
                 const isSelected = interests.includes(opt.value);
                 return (
                   <button

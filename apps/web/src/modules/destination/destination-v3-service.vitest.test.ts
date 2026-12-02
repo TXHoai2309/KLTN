@@ -10,7 +10,7 @@ const input = {
   formVersion: "V3",
   name: "TEST POI",
   description: "TEST prose",
-  category: "chợ phiên",
+  interests: ["ETHNIC_VILLAGES", "CULTURE_HISTORY"],
   googleMapsUrl: "https://google.com/maps?q=23,105",
 };
 const headers = new Headers();
@@ -115,6 +115,9 @@ describe("V3 service transactions with TEST persistence adapter (not PostgreSQL)
     if (r.status !== "SUCCESS") return;
     expect(r.data).toMatchObject({
       area: "khu vực hà giang",
+      // interests are stored in canonical order; category is their derived display label.
+      interests: ["CULTURE_HISTORY", "ETHNIC_VILLAGES"],
+      category: "văn hóa - lịch sử, bản làng dân tộc",
       visibility: "HIDDEN",
       latitude: 23,
       longitude: 105,

@@ -6,10 +6,11 @@ import { publicHttpsUrl } from "../content-profile/content-profile-contract";
 import { destinationMediaWhere, isDestinationMediaUsable } from "./destination-media-eligibility";
 import { cleanAreaDisplayLabel } from "@/lib/traveler-display-clean";
 import { isDestinationOpenToday, resolveExploreDisplayArea } from "./explore-filter-sort";
+import { destinationInterestFilterLabels, destinationInterestFromFilter } from "./destination-interests";
 
 import { parsePublicListQuery, publicLocationListSchema, type DestinationSearch, type PublicLocationList } from "./public-destination-query";
 export { parsePublicListQuery, publicLocationSchema, type PublicLocation } from "./public-destination-query";
-export const publicLocationSelect = { id: true, name: true, area: true, category: true, latitude: true, longitude: true,
+export const publicLocationSelect = { id: true, name: true, area: true, category: true, interests: true, latitude: true, longitude: true,
   address: true,
   openingDays: { select: { dayOfWeek: true, status: true } },
   _count: { select: { favorites: true } },
@@ -20,9 +21,11 @@ export async function listPublicLocations(input: DestinationSearch, database: Pi
   // Validate direct service callers as well as HTTP input; visibility is never caller-controlled.
   const search = parsePublicListQuery(new URLSearchParams(input));
   const keyword = search.q?.replace(/[\\%_]/g, character => `\\${character}`);
+  // "Loại hình" filters by one of the many interests; an unknown label matches nothing.
+  const interest = search.category ? destinationInterestFromFilter(search.category) : null;
   const where: Prisma.DestinationWhereInput = {
     ...visibleDestinationWhere,
-    ...(search.category ? { category: search.category } : {}),
+    ...(search.category ? (interest ? { interests: { has: interest } } : { id: { in: [] } }) : {}),
     ...(search.region ? { area: search.region } : {}),
     ...(search.q ? { OR: [
       { name: { contains: keyword, mode: "insensitive" } },
@@ -32,7 +35,7 @@ export async function listPublicLocations(input: DestinationSearch, database: Pi
   const [rows, options] = await Promise.all([
     database.destination.findMany({ where, select: publicLocationSelect, orderBy: [{ name: "asc" }, { id: "asc" }] }),
     search.q || search.category || search.region
-      ? database.destination.findMany({ where: visibleDestinationWhere, select: { category: true, area: true }, distinct: ["category", "area"] })
+      ? database.destination.findMany({ where: visibleDestinationWhere, select: { interests: true, area: true } })
       : Promise.resolve(null),
   ]);
   // The unfiltered query returns the complete public dataset, so it already
@@ -41,7 +44,7 @@ export async function listPublicLocations(input: DestinationSearch, database: Pi
   const unique = (values: string[]) => [...new Set(values.filter(value => value.trim()))].sort((a, b) => a.localeCompare(b, "vi"));
   const realRegions = unique(filterRows.map(row => row.area).filter(area => cleanAreaDisplayLabel(area) !== null));
   // Corrupt legacy coordinates cannot crash the whole list or reach marker projection.
-  return publicLocationListSchema.parse({ filters: { categories: unique(filterRows.map(row => row.category)), regions: realRegions }, items: projectPublicLocationRows(rows) });
+  return publicLocationListSchema.parse({ filters: { categories: destinationInterestFilterLabels(filterRows.flatMap(row => row.interests)), regions: realRegions }, items: projectPublicLocationRows(rows) });
 }
 /** Explicit public allowlist shared with Home, even when its select has prose. */
 export function projectPublicLocationRows(rows: readonly Prisma.DestinationGetPayload<{ select: typeof publicLocationSelect }>[]) {

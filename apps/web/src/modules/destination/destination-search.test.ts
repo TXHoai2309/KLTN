@@ -4,18 +4,19 @@ import type { Database } from "@KLTN/db";
 import { listPublicLocations, parsePublicListQuery, publicLocationResponse, publicLocationSelect } from "./public-destination-list";
 
 const rows = [
-  { id: "a", name: "Đồng Văn", description: "Di sản cao nguyên", category: "heritage", area: "dong-van", visibility: "VISIBLE", latitude: 23, longitude: 105 },
-  { id: "b", name: "Mèo Vạc", description: "Chợ và di sản", category: "heritage", area: "meo-vac", visibility: "VISIBLE", latitude: 23, longitude: 105 },
-  { id: "c", name: "Núi", description: "Cao nguyên", category: "nature", area: "dong-van", visibility: "VISIBLE", latitude: 23, longitude: 105 },
-  { id: "hidden-match", name: "Đồng Văn ẩn", description: "Di sản", category: "heritage", area: "dong-van", visibility: "HIDDEN", latitude: 23, longitude: 105 },
-  { id: "hidden-only", name: "Riêng", description: "Di sản", category: "private", area: "private", visibility: "HIDDEN", latitude: 23, longitude: 105 },
+  { id: "a", name: "Đồng Văn", description: "Di sản cao nguyên", category: "văn hóa - lịch sử", interests: ["CULTURE_HISTORY"], area: "dong-van", visibility: "VISIBLE", latitude: 23, longitude: 105 },
+  { id: "b", name: "Mèo Vạc", description: "Chợ và di sản", category: "văn hóa - lịch sử", interests: ["CULTURE_HISTORY"], area: "meo-vac", visibility: "VISIBLE", latitude: 23, longitude: 105 },
+  { id: "c", name: "Núi", description: "Cao nguyên", category: "thiên nhiên", interests: ["NATURE"], area: "dong-van", visibility: "VISIBLE", latitude: 23, longitude: 105 },
+  { id: "hidden-match", name: "Đồng Văn ẩn", description: "Di sản", category: "văn hóa - lịch sử", interests: ["CULTURE_HISTORY"], area: "dong-van", visibility: "HIDDEN", latitude: 23, longitude: 105 },
+  { id: "hidden-only", name: "Riêng", description: "Di sản", category: "thư giãn", interests: ["RELAXATION"], area: "private", visibility: "HIDDEN", latitude: 23, longitude: 105 },
 ];
 function fixture(source = rows) {
   const queries: any[] = [];
   const database = { destination: { findMany: async (query: any) => {
     queries.push(query);
     return source.filter(row => row.visibility === query.where.visibility
-      && (!query.where.category || row.category === query.where.category)
+      && (!query.where.interests || row.interests.includes(query.where.interests.has))
+      && (!query.where.id || query.where.id.in.includes(row.id))
       && (!query.where.area || row.area === query.where.area)
       && (!query.where.OR || query.where.OR.some((condition: any) => {
         const [field, search] = Object.entries(condition)[0]! as [keyof typeof row, any];
@@ -27,10 +28,10 @@ function fixture(source = rows) {
 }
 for (const [query, ids] of [
   ["", ["a", "b", "c"]], ["q=ĐỒNG", ["a"]], ["q=Di sản", ["a", "b"]],
-  ["q=absent", []], ["category=heritage", ["a", "b"]], ["region=dong-van", ["a", "c"]],
-  ["category=heritage&region=dong-van", ["a"]],
-  ["q=di sản&category=heritage&region=dong-van", ["a"]],
-  ["q=Mèo&category=nature&region=dong-van", []],
+  ["q=absent", []], ["category=văn hóa - lịch sử", ["a", "b"]], ["region=dong-van", ["a", "c"]],
+  ["category=Văn hóa - lịch sử&region=dong-van", ["a"]],
+  ["q=di sản&category=văn hóa - lịch sử&region=dong-van", ["a"]],
+  ["q=Mèo&category=thiên nhiên&region=dong-van", []],
   ["q=%20&category=%20&region=%20", ["a", "b", "c"]], ["category=unknown", []],
 ] as const) test(`public AND search ${query || "no filter"}`, async () => {
   const f = fixture();
@@ -41,7 +42,7 @@ for (const [query, ids] of [
   assert.deepEqual(f.queries[0].select, publicLocationSelect);
   assert.deepEqual(f.queries[0].orderBy, [{ name: "asc" }, { id: "asc" }]);
   assert.equal(f.queries[0].skip, undefined); assert.equal(f.queries[0].take, undefined);
-  assert.deepEqual((data as any).filters, { categories: ["heritage", "nature"], regions: ["dong-van", "meo-vac"] });
+  assert.deepEqual((data as any).filters, { categories: ["Thiên nhiên", "Văn hóa - lịch sử"], regions: ["dong-van", "meo-vac"] });
 });
 test("empty dataset is successful with empty public options", async () => {
   const response = await publicLocationResponse(new Request("http://localhost/api/destinations"), fixture([]).database);

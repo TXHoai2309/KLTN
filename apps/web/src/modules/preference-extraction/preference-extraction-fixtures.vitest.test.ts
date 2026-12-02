@@ -98,7 +98,7 @@ function filledFields(): TripRequirementFormFields {
     transport: "CAR",
     companionType: "FRIENDS",
     companionGroupSize: "4",
-    interests: ["FOOD"],
+    interests: ["ADVENTURE"],
     pace: "MODERATE",
     mobilityFlags: ["SENIORS"],
     mobilityNote: "Giữ nguyên lựa chọn người dùng",

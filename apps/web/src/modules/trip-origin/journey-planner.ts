@@ -237,8 +237,13 @@ export async function planJourney(requirement: TripRequirementInput, selected: r
   if (balanced.length) partitions.push(balanced);
   const score = (result: ReturnType<typeof scheduleJourneyEvidence>) => {
     const checked = validatePlannerDays(requirement, result.days, stops, result.travelOnlyDays);
+    const unplannedStops = result.days.reduce(
+      (sum, day) => sum + day.stops.filter(stop => stop.scheduleState !== "PLANNED").length,
+      0,
+    );
     return (result.check.status === "VIOLATION" ? 100 : result.check.status === "INSUFFICIENT_DATA" ? 10 : 0)
       + checked.checks.reduce((sum, check) => sum + (check.status === "VIOLATION" ? 100 : check.status === "INSUFFICIENT_DATA" ? 10 : 0), 0)
+      + unplannedStops * 100
       + result.days.filter(day => day.journeyDayKind === "EMPTY").length * 100
       + journeyPreferenceScore(requirement, result.days, result.journeyPlan, preferences);
   };
@@ -396,8 +401,10 @@ export async function planJourneyFittingStops(requirement: TripRequirementInput,
 export const DAILY_DRIVING_WARNING_HOURS: Record<TripRequirementInput["transport"], number> = { CAR: 8, MOTORCYCLE: 6 };
 export function journeyDrivingWarnings(requirement: TripRequirementInput, days: readonly PlannerDay[]): PlannerResult["warnings"] {
   const hours = DAILY_DRIVING_WARNING_HOURS[requirement.transport];
-  return days.filter(day => (day.travelSeconds ?? 0) > hours * 3600).map(day => ({ code: "LONG_DRIVING_DAY", day: day.day, destinationId: null,
-    message: `Ngày ${day.day} chạy xe khoảng ${Math.round(day.travelSeconds! / 360) / 10} giờ, vượt mức ${hours} giờ nên cân nhắc. Hãy thêm ngày hoặc bớt điểm.` }));
+  return days.filter(day => (day.travelSeconds ?? 0) > hours * 3600).map(day => ({
+    code: "LONG_DRIVING_DAY", day: day.day, destinationId: null,
+    message: `Ngày ${day.day} chạy xe khoảng ${Math.round(day.travelSeconds! / 360) / 10} giờ, vượt mức ${hours} giờ nên cân nhắc. Hãy thêm ngày hoặc bớt điểm.`
+  }));
 }
 
 export function scheduleJourneyEvidence(requirement: TripRequirementInput, selected: readonly PlannerCandidate[][], transfer: ReadonlyMap<string, TravelLeg>, outbound: JourneyRoute, returning: JourneyRoute, fixedArrivals?: ReadonlyMap<string, number>, overnightStays?: readonly OvernightStayAnchor[]) {
@@ -440,8 +447,10 @@ export function scheduleJourneyEvidence(requirement: TripRequirementInput, selec
   const returnStart = returnOnly ? requirement.journey?.returnDepartureMinute ?? null : finalStop?.departureMinute ?? null;
   const returnEnd = returnStart === null || returning.status !== "VERIFIED" || returnRest === null ? null : returnStart + Math.ceil(returning.durationSeconds! / 60) + returnRest;
   const legs: JourneyPlan["legs"] = [];
-  if (first) legs.push({ kind: "OUTBOUND", day: 1, from: { kind: "ORIGIN" }, to: { kind: "ATTRACTION", destinationId: first.id }, route: outbound,
-    startMinute: departure, endMinute: outboundArrival, restMinutes: rests.get(first.id) ?? null });
+  if (first) legs.push({
+    kind: "OUTBOUND", day: 1, from: { kind: "ORIGIN" }, to: { kind: "ATTRACTION", destinationId: first.id }, route: outbound,
+    startMinute: departure, endMinute: outboundArrival, restMinutes: rests.get(first.id) ?? null
+  });
   for (const [index, current] of stops.entries()) {
     if (index === 0) continue;
     const previous = stops[index - 1]!;
@@ -454,9 +463,11 @@ export function scheduleJourneyEvidence(requirement: TripRequirementInput, selec
     const arrival = day.stops.find(stop => stop.destination.id === current.id)?.arrivalMinute ?? null;
     const latest = arrival === null || route.status !== "VERIFIED" || rest === null ? morningDepartureMinute(requirement, day.day - 1) : arrival - Math.ceil(route.durationSeconds! / 60) - rest;
     const start = sameDay ? previousStop.departureMinute : Math.max(earliestDepartureMinute(requirement, day.day - 1), Math.min(morningDepartureMinute(requirement, day.day - 1), latest));
-    legs.push({ kind: "TRANSFER", day: day.day, from: { kind: "ATTRACTION", destinationId: previous.id }, to: { kind: "ATTRACTION", destinationId: current.id },
+    legs.push({
+      kind: "TRANSFER", day: day.day, from: { kind: "ATTRACTION", destinationId: previous.id }, to: { kind: "ATTRACTION", destinationId: current.id },
       route: { status: route.status, reason: route.reason, durationSeconds: route.durationSeconds, distanceMeters: route.distanceMeters, provider: route.provider, ...(route.geometry ? { geometry: route.geometry } : {}) },
-      startMinute: start, endMinute: start === null || route.status !== "VERIFIED" || rest === null ? null : start + Math.ceil(route.durationSeconds! / 60) + rest, restMinutes: rest });
+      startMinute: start, endMinute: start === null || route.status !== "VERIFIED" || rest === null ? null : start + Math.ceil(route.durationSeconds! / 60) + rest, restMinutes: rest
+    });
   }
   if (last) legs.push({ kind: "RETURN", day: requirement.durationDays, from: { kind: "ATTRACTION", destinationId: last.id }, to: { kind: "ORIGIN" }, route: returning, startMinute: returnStart, endMinute: returnEnd, restMinutes: returnRest });
   const complete = legs.length > 0 && legs.every(leg => leg.route.status === "VERIFIED" && leg.restMinutes !== null);

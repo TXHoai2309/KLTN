@@ -23,8 +23,9 @@ import { editorialValue, editorialVisitData, hasEditorialCoordinates, hasEditori
 import { compileEditorialLayout } from "./editorial-compiler";
 export function chooseFamily(category: string): EditorialLayout["family"] {
   const c = category.normalize("NFC").toLocaleLowerCase("vi");
-  if (/di tích|lịch sử|kiến trúc/.test(c)) return "HERITAGE_STORY";
+  // Multi-interest labels (e.g. "văn hóa - lịch sử, bản làng dân tộc") read as villages first.
   if (/làng|bản làng/.test(c)) return "VILLAGE_CULTURE";
+  if (/di tích|lịch sử|kiến trúc/.test(c)) return "HERITAGE_STORY";
   if (/thiên nhiên|thắng cảnh|công viên địa chất/.test(c)) return "NATURE_SHOWCASE";
   return "JOURNEY_EDITORIAL";
 }

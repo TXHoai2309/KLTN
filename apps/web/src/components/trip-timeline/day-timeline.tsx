@@ -294,6 +294,8 @@ export function isScenicPhotoStop(stop: Pick<DayTimelineStop, "durationMinutes" 
   }
   const cat = (stop.category || "").normalize("NFC").trim();
   if (!cat) return false;
+  // Nature-only short stops (interest label "thiên nhiên") are the roadside viewpoints of the new taxonomy.
+  if (/^thi[eê]n\s*nhi[eê]n$/iu.test(cat)) return true;
   return /(?:đi[eể]m\s*ng[aắ]m\s*c[aả]nh|ng[aắ]m\s*c[aả]nh|ch[uụ]p\s*[aả]nh|viewpoint|scenic)/iu.test(cat);
 }
 

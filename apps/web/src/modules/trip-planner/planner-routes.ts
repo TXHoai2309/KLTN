@@ -87,3 +87,34 @@ export async function resolvePlannerRoutes(pairs: readonly RoutePair[], provider
   }, missingLeg, timeoutMs);
   return new Map(pairs.map((pair, index) => [pair.to.id, results[index]!]));
 }
+
+/**
+ * Request-scoped route memoizer (ADR-67): caches only `VERIFIED` legs within a single planning/repair turn
+ * so multi-round repairs never re-fetch unchanged segments from Stadia/Google. Transient failures are never cached.
+ */
+export function createMemoizedRouteProvider(provider: RouteProvider): RouteProvider {
+  const legCache = new Map<string, TravelLeg>();
+  const coordCache = new Map<string, JourneyRoute>();
+  return {
+    async route(pair, signal) {
+      const key = `${pair.from.id}>${pair.to.id}:${pair.transport}`;
+      const hit = legCache.get(key);
+      if (hit) return hit;
+      const result = await provider.route(pair, signal);
+      if (result.status === "VERIFIED") legCache.set(key, result);
+      return result;
+    },
+    ...(provider.coordinateRoute
+      ? {
+          async coordinateRoute(pair, signal) {
+            const key = `${pair.from.latitude.toFixed(5)},${pair.from.longitude.toFixed(5)}>${pair.to.latitude.toFixed(5)},${pair.to.longitude.toFixed(5)}:${pair.transport}`;
+            const hit = coordCache.get(key);
+            if (hit) return hit;
+            const result = await provider.coordinateRoute!(pair, signal);
+            if (result.status === "VERIFIED") coordCache.set(key, result);
+            return result;
+          },
+        }
+      : {}),
+  };
+}

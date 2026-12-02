@@ -14,7 +14,7 @@ export function statedPlanningGroupSize(text: string) {
 }
 
 const questions: Record<PlanningPreferenceField, string> = {
-  interests: "Trải nghiệm bạn thích: thiên nhiên, văn hóa, ẩm thực, chụp ảnh hay mạo hiểm?",
+  interests: "Trải nghiệm bạn thích: thiên nhiên, văn hóa - lịch sử, bản làng dân tộc, khám phá hay thư giãn?",
   pace: "Nhịp đi: bạn muốn thư thả, vừa phải hay trải nghiệm nhiều nhất có thể?",
   companions: "Đi cùng: bạn đi một mình hay cùng ai?",
   mobility: "Lưu ý di chuyển: bạn hoặc người đi cùng có cần lưu ý gì không? Ví dụ: hạn chế đi bộ, dễ say xe, có trẻ nhỏ hoặc người lớn tuổi.",

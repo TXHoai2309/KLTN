@@ -109,7 +109,7 @@ test("Admin create hidden, detail round-trip explicit DTO, list includes hidden 
   const f = fixture(); const body = input(); body.openingDays[0] = { dayOfWeek: "MONDAY", status: "OPEN", intervals: [{ opensAt: "07:00", closesAt: "11:30" }, { opensAt: "13:30", closesAt: "17:00" }] };
   const result = await writeDestination(headers, body, "create", null, f.deps); assert.equal(result.status, "SUCCESS");
   const dto = await getDestination(headers, "id-1", f.deps); assert.equal(dto.visibility, "HIDDEN"); assert.deepEqual(dto.openingDays[0]!.intervals, body.openingDays[0]!.intervals); assert.equal(dto.openingDays.length, 7); assert.equal(dto.suggestedDurationMinutes, 90); assert.equal(dto.minimumDurationMinutes, 30);
-  assert.deepEqual(Object.keys(dto).sort(), ["id", "name", "description", "area", "category", "latitude", "longitude", "suggestedDurationMinutes", "minimumDurationMinutes", "isOutdoor", "visibility", "createdAt", "updatedAt", "openingDays"].sort());
+  assert.deepEqual(Object.keys(dto).sort(), ["id", "name", "description", "area", "category", "latitude", "longitude", "suggestedDurationMinutes", "minimumDurationMinutes", "isOutdoor", "bestMonths", "isMountainPass", "interests", "timeWindows", "scheduleRules", "visibility", "createdAt", "updatedAt", "openingDays"].sort());
   await writeDestination(headers, body, "second", null, f.deps); f.rows().get("id-2").visibility = "VISIBLE";
   const list = await listDestinations(headers, 1, f.deps); assert.equal(list.items.length, 2); assert.deepEqual(list.items.map(item => item.visibility), ["HIDDEN", "VISIBLE"]); assert.equal("description" in list.items[0]!, false);
 });

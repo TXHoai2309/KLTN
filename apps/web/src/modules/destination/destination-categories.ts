@@ -1,13 +1,5 @@
-/** Owner-approved Destination taxonomy; Culture has its own independent taxonomy. */
-export const destinationCategories = [
-  "công viên địa chất",
-  "thiên nhiên – thắng cảnh",
-  "di tích lịch sử – kiến trúc",
-  "làng du lịch – bản làng",
-  "chợ phiên",
-  "điểm trải nghiệm du lịch",
-  "văn hóa",
-] as const;
+/**
+ * The single-value Destination category taxonomy was retired on 2026-12-02: Explore "loại hình"
+ * is now the multi-valued `interests` (see destination-interests.ts). Culture keeps its own taxonomy.
+ */
 export const DEFAULT_DESTINATION_AREA = "khu vực hà giang";
-export const isDestinationCategory = (value: string) =>
-  destinationCategories.some((category) => category === value);

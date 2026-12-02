@@ -41,6 +41,8 @@ import { preserveCompleted, ReplanCompletedVisitError } from "./preserve-complet
 import { splitCompletedRemaining } from "./split-trip";
 import { assertLocationIndependentScope } from "./location-independent-scope";
 import { requireDestinationVisits, type DestinationOnlyTrip } from "../trip-read/itinerary-visit-place";
+import { findNearbyDestinationsPostGIS } from "../destination/destination-spatial";
+import { rescheduleInTripTodayWithDp, type InTripDpDropOption } from "./in-trip-dp-scheduler";
 
 export const inTripReplanTripSelect = {
   id: true,
@@ -77,6 +79,16 @@ const eligibleDestinationSelect = {
   latitude: true,
   longitude: true,
   suggestedDurationMinutes: true,
+  isOutdoor: true,
+  isMountainPass: true,
+  openingDays: {
+    orderBy: { dayOfWeek: "asc" as const },
+    select: {
+      dayOfWeek: true,
+      status: true,
+      intervals: { orderBy: { opensAtMinute: "asc" as const }, select: { opensAtMinute: true, closesAtMinute: true } },
+    },
+  },
 } satisfies Prisma.DestinationSelect;
 
 type EligibleDestination = Prisma.DestinationGetPayload<{
@@ -113,6 +125,10 @@ export type ReplanServiceResult =
       diff: EditCandidateDiff;
       completedVisitIds: string[];
       mandatoryEndpoint: MandatoryEndpoint | null;
+      /** ADR-67 (Q1/Q3): true when Stage 1 Bitmask DP deterministically computed remaining visit order & clocks. */
+      dpRescheduled?: boolean;
+      /** ADR-67 (Q9): maximal feasible subsets from the DP table when all remaining stops cannot meet `mandatoryEndpoint.deadline`. */
+      dpDropOptions?: InTripDpDropOption[];
     };
 
 function tripNotFound(): AppError {
@@ -377,12 +393,67 @@ export async function replanTrip(
 
   const original = candidateFromTrip(trip);
   const remainingIds = new Set(split.remaining.map((visit) => visit.visitId));
-  const destinations = await dependencies.database.destination.findMany({
-    where: visibleDestinationWhere,
-    select: eligibleDestinationSelect,
-    orderBy: [{ name: "asc" }, { id: "asc" }],
-    take: MAX_REPLAN_CONTEXT_DESTINATIONS,
-  });
+  const tripDestinationIds = [...new Set(trip.days.flatMap(day => day.visits.map(visit => visit.destinationId)))];
+
+  // ADR-67 (Q5 / Phase 6): when live Postgres PostGIS `$queryRaw` is available, rank nearby candidates by
+  // PostGIS KNN (`<->`) BEFORE applying `MAX_REPLAN_CONTEXT_DESTINATIONS` cap so late-alphabet nearby stops
+  // are never truncated away; fall back transparently to alphabetical fetch + Haversine sort when mocked/offline.
+  let rawDestinations: EligibleDestination[];
+  const hasRawQuery = typeof (dependencies.database as { $queryRaw?: unknown }).$queryRaw === "function";
+  if (request.location && hasRawQuery) {
+    const preNearby = await findNearbyDestinationsPostGIS(dependencies.database, {
+      latitude: request.location.latitude,
+      longitude: request.location.longitude,
+      limit: MAX_REPLAN_CONTEXT_DESTINATIONS,
+    });
+    if (preNearby.source === "POSTGIS" && preNearby.items.length > 0) {
+      const targetIds = [...new Set([...preNearby.items.map(i => i.id), ...tripDestinationIds])];
+      const fetched = await dependencies.database.destination.findMany({
+        where: { ...visibleDestinationWhere, id: { in: targetIds } },
+        select: eligibleDestinationSelect,
+      });
+      const rank = new Map(preNearby.items.map((item, idx) => [item.id, idx]));
+      rawDestinations = [...fetched]
+        .sort((a, b) => {
+          const ra = rank.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+          const rb = rank.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+          return ra - rb || a.name.localeCompare(b.name, "vi") || a.id.localeCompare(b.id, "en");
+        })
+        .slice(0, MAX_REPLAN_CONTEXT_DESTINATIONS);
+    } else {
+      rawDestinations = await dependencies.database.destination.findMany({
+        where: visibleDestinationWhere,
+        select: eligibleDestinationSelect,
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+        take: MAX_REPLAN_CONTEXT_DESTINATIONS,
+      });
+    }
+  } else {
+    rawDestinations = await dependencies.database.destination.findMany({
+      where: visibleDestinationWhere,
+      select: eligibleDestinationSelect,
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      take: MAX_REPLAN_CONTEXT_DESTINATIONS,
+    });
+  }
+
+  let destinations = rawDestinations;
+  if (request.location && rawDestinations.length > 1 && !hasRawQuery) {
+    const nearby = await findNearbyDestinationsPostGIS(dependencies.database, {
+      latitude: request.location.latitude,
+      longitude: request.location.longitude,
+      limit: MAX_REPLAN_CONTEXT_DESTINATIONS,
+      fallbackPool: rawDestinations.map(d => ({ id: d.id, latitude: d.latitude, longitude: d.longitude })),
+    });
+    if (nearby.items.length > 0) {
+      const rank = new Map(nearby.items.map((item, idx) => [item.id, idx]));
+      destinations = [...rawDestinations].sort((a, b) => {
+        const ra = rank.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+        const rb = rank.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+        return ra - rb || a.name.localeCompare(b.name, "vi") || a.id.localeCompare(b.id, "en");
+      });
+    }
+  }
 
   const context = clarificationContext(trip, remainingIds, destinations);
   assertResolutionReferencesServerData(request.resolution, context);
@@ -474,6 +545,31 @@ export async function replanTrip(
     };
   }
 
+  // ADR-67 (Q1, Q3, Q9): Stage 1 Bitmask DP deterministically orders and schedules remaining non-elapsed visits today
+  // from `request.location` at `now`, pinning `CHANGE_TIME` visits and extracting zero-cost DP drop options if infeasible.
+  let dpRescheduled = false;
+  let dpDropOptions: InTripDpDropOption[] = [];
+  if (request.location) {
+    const pinnedVisitIds = new Set(
+      intent.intent.operations
+        .filter(op => op.operationType === "CHANGE_TIME" && op.targetVisitId !== null)
+        .map(op => op.targetVisitId!),
+    );
+    const dpOutcome = rescheduleInTripTodayWithDp({
+      candidate,
+      transport: trip.transport,
+      now,
+      location: request.location,
+      completedVisitIds: new Set(split.completed.map(visit => visit.visitId)),
+      pinnedVisitIds,
+      mandatoryEndpoint,
+      destinationById: new Map(destinations.map(d => [d.id, d])),
+    });
+    candidate = dpOutcome.candidate;
+    dpRescheduled = dpOutcome.applied;
+    dpDropOptions = dpOutcome.dpDropOptions;
+  }
+
   try {
     preserveCompleted(persisted, candidate, split.completed.map((visit) => visit.visitId));
   } catch (error) {
@@ -488,5 +584,7 @@ export async function replanTrip(
     diff: diffEditCandidate(original, candidate),
     completedVisitIds: split.completed.map((visit) => visit.visitId),
     mandatoryEndpoint,
+    ...(dpRescheduled ? { dpRescheduled } : {}),
+    ...(dpDropOptions.length > 0 ? { dpDropOptions } : {}),
   };
 }

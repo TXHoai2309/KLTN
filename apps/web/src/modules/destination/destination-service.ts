@@ -7,23 +7,28 @@ import type { Database, Prisma } from "@KLTN/db";
 import { requireActor, type AuthorizationDependencies } from "@/server/authorization/guard";
 import { AppError } from "@/server/http/app-error";
 import { executeIdempotentWrite } from "@/server/http/idempotency";
+import { scheduleRuleFromRow, timeWindowFromRow } from "./destination-visit-timing";
 import { destinationInputSchema, destinationDtoSchema, destinationListSchema, fromMinute, toMinute, type DestinationInput } from "./destination-contract";
 
 export type DestinationDependencies = AuthorizationDependencies & { database: Database };
 export const destinationSelect = {
   ...destinationProfileSelect,
-  id: true, name: true, description: true, area: true, category: true, latitude: true, longitude: true,
+  id: true, name: true, description: true, area: true, category: true, interests: true, latitude: true, longitude: true,
   suggestedDurationMinutes: true, minimumDurationMinutes: true, isOutdoor: true, bestMonths: true, isMountainPass: true, visibility: true, createdAt: true, updatedAt: true,
   openingDays: { select: { id: true, dayOfWeek: true, status: true, intervals: { select: { id: true, opensAtMinute: true, closesAtMinute: true }, orderBy: { opensAtMinute: "asc" } } } },
+  timeWindows: { select: { kind: true, startMinute: true, endMinute: true, months: true, reason: true }, orderBy: { position: "asc" } },
+  scheduleRules: { select: { kind: true, effect: true, label: true, intervalDays: true, anchorDate: true, month: true, day: true, durationDays: true, startMinute: true, endMinute: true, note: true }, orderBy: { position: "asc" } },
 } satisfies Prisma.DestinationSelect;
 type DestinationRow = Prisma.DestinationGetPayload<{ select: typeof destinationSelect }>;
 export function toDestinationDto(row: DestinationRow) {
   return destinationDtoSchema.parse({
-    ...profileDto(row, "destination"), id: row.id, name: row.name, description: row.description, area: row.area, category: row.category,
+    ...profileDto(row, "destination"), id: row.id, name: row.name, description: row.description, area: row.area, category: row.category, interests: row.interests,
     latitude: row.latitude, longitude: row.longitude, suggestedDurationMinutes: row.suggestedDurationMinutes,
     minimumDurationMinutes: row.minimumDurationMinutes, isOutdoor: row.isOutdoor, bestMonths: row.bestMonths, isMountainPass: row.isMountainPass, visibility: row.visibility,
     createdAt: row.createdAt.toISOString(), updatedAt: row.updatedAt.toISOString(),
     openingDays: row.openingDays.map(day => ({ dayOfWeek: day.dayOfWeek, status: day.status, intervals: day.intervals.map(interval => ({ opensAt: fromMinute(interval.opensAtMinute), closesAt: fromMinute(interval.closesAtMinute) })) })),
+    // Older fixtures and narrow test stores may omit the ADR-71 relations; absent means none recorded.
+    timeWindows: (row.timeWindows ?? []).map(timeWindowFromRow), scheduleRules: (row.scheduleRules ?? []).map(scheduleRuleFromRow),
   });
 }
 export function parseDestinationInput(body: unknown): DestinationInput {

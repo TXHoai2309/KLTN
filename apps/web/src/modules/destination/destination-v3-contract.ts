@@ -2,6 +2,8 @@ import { z } from "zod";
 import { destinationInputSchema } from "./destination-contract";
 import { bestMonthsSchema } from "./best-months";
 import { mediaFields } from "./destination-media-contract";
+import { destinationInterestsSchema } from "./destination-interests";
+import { scheduleRulesSchema, timeWindowsSchema } from "./destination-visit-timing";
 import {
   publicHttpsUrl,
   referenceId,
@@ -17,7 +19,8 @@ const source = z
 const fields = {
   name: destinationInputSchema.shape.name,
   description: destinationInputSchema.shape.description,
-  category: destinationInputSchema.shape.category,
+  // Explore "loại hình": several of the five interests; the service derives `category` from them.
+  interests: destinationInterestsSchema,
   googleMapsUrl: z
     .string()
     .trim()
@@ -34,6 +37,9 @@ const fields = {
   bestVisitTime: z.string().trim().max(2000).nullable(),
   visitNotes: z.string().trim().max(4000).nullable(),
   openingDays: destinationInputSchema.shape.openingDays,
+  // ADR-71: each list is replaced as a whole when sent.
+  timeWindows: timeWindowsSchema,
+  scheduleRules: scheduleRulesSchema,
   sources: z
     .array(source)
     .max(30)
@@ -50,7 +56,7 @@ export const destinationV3CreateSchema = z
   .required({
     name: true,
     description: true,
-    category: true,
+    interests: true,
     googleMapsUrl: true,
   })
   .extend({ formVersion: z.literal("V3") })

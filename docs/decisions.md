@@ -1610,3 +1610,88 @@ Production testing surfaced seven tightly coupled flaws:
 - No Prisma migration required: `wayToHaGiang`, `accessLeg`, `tripInfo`, `advisories`, and persisted `AssistantConversation` data parts live in existing JSON structures and client-safe contracts (backward-compatible with existing saved trips).
 - SerpApi airport route verification on `/trips/suggested/[slug]` uses a bounded server-side cache keyed by `(originAirport, date)` so changing group size or vehicle does not re-query SerpApi.
 - Existing tests asserting separate `Ngày đi / Ngày về` tabs, `00:00` zero-filled clock behavior, or 2-option-only `WayToHaGiang` must be updated alongside new regression tests.
+
+## ADR-67 — Two-stage hybrid itinerary optimization, in-trip Bitmask DP rescheduling, and PostGIS spatial indexing (2026-12-02)
+
+- **Status:** Accepted by the owner (2026-12-02, `/grill-with-docs` rounds Q1–Q13; spec at [hybrid-itinerary-optimizer-spec.md](specs/hybrid-itinerary-optimizer-spec.md)). Extends ADR-55 and ADR-62.
+- **Date:** 2026-12-02
+
+### Context
+
+The existing planning pipeline orders stops purely by distance (2-opt/Or-opt), partitions a fixed 1D chain across days (DP), pushes visits as early as possible, and resolves overtime violations primarily by destructive stop deletion or visit trimming. As a result, time-windowed attractions (such as Sunday-only Đồng Văn and Mèo Vạc markets), mountain-pass daylight safety (`isMountainPass`), peak seasonal months (`bestMonths`), editorial best visit windows (`bestVisitTime`), forecast weather, and budget caps (`budgetCap`) are disconnected from route optimization. Furthermore, in-trip replanning lets the language model guess `startTime` values, multi-round overtime repair re-requests unchanged legs from external routing providers, and PostGIS is enabled in PostgreSQL without any spatial column, index, or query.
+
+### Decision
+
+1. **One unified server optimization core fed by two screen-appropriate seed selectors:** Conversational planning uses the language model as a semantic seed selector (qualitative preferences), while form planning uses deterministic seed selection (structured filters, zero token cost). Both feed a single deterministic server engine (`HaGiang-HybridOpt`) implementing a two-stage optimization architecture inspired by Google Research (06/2025):
+   - **Stage 1 — Exact Single-Day Time-Windowed Bitmask DP:** Solves optimal per-day ordering and timing for up to 8 stops per day using two-label Pareto dominance (earliest finish vs. highest quality score) with memoized per-day caching, enforcing opening hours, calibrated mountain driving times, roadside rest, scenic buffers, flexible lunch, and day windows while scoring daylight safety on mountain passes, seasonal fit, best visit windows, and weather.
+   - **Stage 2 — Multi-Day Weighted Set Packing Local Search with Substitute Pool:** Iteratively improves the whole trip within a strict local-computation budget using `InterDayRelocate`, `InterDaySwap`, `SubstituteReplace`, value-per-minute filling, and visit stretching. All substitutions are server-owned and may only replace non-required, unlocked stops (never replacing a `Required stop`, `Locked day` stop, or `Night-area preference` anchor).
+2. **Three-tier lexicographic objective preserving Validator boundaries:**
+   - *Tier 1 (Hard feasibility, `-1,000,000`/violation):* Opening hours, minimum duration, travel/rest reachability, no overlaps/duplicates, required stops — verified independently by the unchanged three-valued Constraint Validator (`PASS / VIOLATION / INSUFFICIENT_DATA`).
+   - *Tier 2 (Heavy soft safety/weather/budget penalties, `-10,000` to `-5,000`):* Mountain passes after sunset, severe weather on outdoor stops, and route-attributable budget overrun (`budgetCap` reduces ticket and fuel-detour costs without silently downgrading user-selected lodging/meal/rental tiers). Guarantees the optimizer always avoids these hazards whenever a feasible alternative exists, while keeping trips saveable with explicit advisories when unavoidable (preserving `GLOSSARY.md` boundaries).
+   - *Tier 3 (Quality & efficiency, `±10` to `±500`):* Interest fit, similarity to initial seed, seasonal months, best visit window, travel time, overnight-town proximity, and afternoon balance.
+3. **Required-stop honesty & bounded real-route repair:** If a required stop is closed on every trip day (e.g., Sunday market on a Tue–Thu trip), the optimizer keeps it so the Validator reports `CLOSED` honestly instead of silently dropping or substituting it. A request-scoped memoized route provider caches `VERIFIED` legs across planning and repair rounds; when real road routes diverge significantly from estimates, one bounded Stage 2 re-optimization runs before falling back to overtime pruning.
+4. **In-trip Stage 1 Bitmask DP with DP-derived drop options:** During `In-trip day rescheduling` with a current location, Stage 1 Bitmask DP deterministically orders and computes `startMinute` for all remaining non-elapsed visits today (preserving `Elapsed visit` immutability, explicit `CHANGE_TIME` pins, and `mandatoryEndpoint` last `<= deadline`). When not all remaining stops fit before the deadline, the system never auto-deletes visits from the saved itinerary; instead it reads maximal feasible sub-masks directly from the already-computed DP table as `DP drop option` suggestions for the traveler to choose.
+5. **PostGIS spatial indexing via trigger-synced geography column:** Add a `geography(Point, 4326)` column on `destination`, backfilled and kept synchronized via a `BEFORE INSERT OR UPDATE OF latitude, longitude` trigger with a `GIST` index (applied to Development only; Production remains manual). Use `ST_DWithin` (25 km default radius, top 12 ordered by KNN `<->`, falling back to full visible catalog when sparse) for Stage 2 substitute pools and in-trip nearby candidate ranking, with automatic offline Haversine fallback when no database is attached.
+6. **Observability boundary:** Surface detailed optimization traces (initial/final score, accepted moves, DP states, latency ms, PostGIS/cache usage) in Admin AI Tool Trace and structured server logs; keep traveler-facing chat prose natural and free of internal algorithmic jargon.
+
+### Alternatives
+
+- External Python MILP / CP-SAT / Z3 SMT solver service: rejected because it adds cross-runtime deployment complexity, latency overhead, and weakens the demonstration of self-authored combinatorial algorithms in the core TypeScript stack.
+- Making weather, mountain-pass sunset, or estimated budget hard Validator save blockers: rejected because forecasts are probabilistic and cost tables are estimates; blocking saves during province-wide rain or tight estimates would create dead-end UX and conflict with `GLOSSARY.md`.
+- PostgreSQL `GENERATED ALWAYS` column for PostGIS `geography`: rejected in favor of a `BEFORE INSERT OR UPDATE` trigger to avoid PostGIS cast-immutability caveats across PostgreSQL/Neon versions while still requiring zero CRUD code changes.
+- Auto-deleting unreachable in-trip visits: rejected to protect saved-itinerary ownership; surfacing zero-cost `DP drop option` subsets from the DP table gives travelers fast recovery without silent deletion.
+
+### Consequences
+
+- Adds one additive Prisma migration (`destination.location` + sync trigger + `GIST` index) for Neon Development; Production migration remains a separate manual promotion step.
+- Keeps `plannerResultSchema`, `tripRequirementInputSchema`, Constraint Validator check groups, and Save re-validation contracts 100% backward-compatible.
+- Exposes an internal `optimizerMode` switch (`v1 | v2`) so Wave 2 (`HaGiang-TravelBench` ablation study per TravelPlanner `arXiv:2402.01622`) can benchmark `M0/M1/M2/M3` cleanly on the exact same codebase once live flows and UI are verified.
+
+## ADR-70 — Destination "loại hình" becomes the five trip-form interests, many per destination (2026-12-02)
+
+ADR-68 and ADR-69 are taken on `origin/master`; this record uses the next free number.
+
+### Context
+
+The owner removed "Chụp ảnh" (PHOTOGRAPHY) and "Ẩm thực" (FOOD) from the trip form's interests and asked that the remaining five (Thiên nhiên, Văn hóa - lịch sử, Bản làng dân tộc, Khám phá, Thư giãn) replace the Explore "loại hình" filter. The old taxonomy (`destination.category`, one free-text value such as "chợ phiên" or "thiên nhiên – điểm ngắm cảnh") allowed exactly one value per destination, while one place usually offers several experiences.
+
+### Decision
+
+1. Add `destination.interests DestinationInterest[]` (enum `NATURE | CULTURE_HISTORY | ETHNIC_VILLAGES | ADVENTURE | RELAXATION`). It is the source of truth for Explore filtering and Admin editing; Admin must pick at least one.
+2. Keep `destination.category` as a derived display label: the lowercase labels joined by ", " in canonical order (e.g. "thiên nhiên, khám phá"), written only by the V3 write path together with `interests`. Existing readers (cards, map popups, planner diversity, editorial layout, AI context) keep working without a schema-wide rename.
+3. The trip form offers `SELECTABLE_INTEREST_OPTIONS` (five). The AI paths are limited to the same five: preference extraction (prompt and verifier; a model that still returns PHOTOGRAPHY/FOOD has them dropped, never remapped, and a need naming only them is UNSUPPORTED), the TripSage `recordTripInfo` tool, the assistant-planning understanding schema and its interests question. `INTEREST_VALUES` still accepts PHOTOGRAPHY/FOOD only so already-saved trips and stored chat state keep parsing and showing their labels.
+4. Migration `20261202170000_destination_interests` maps the retired categories onto the new taxonomy and then applies a per-destination review of the current catalogue (by id; absent ids are no-ops).
+
+### Consequences
+
+- The planner's interest ranking (`interestScore`) matches the derived labels directly; PHOTOGRAPHY/FOOD needs now rank no destination higher.
+- The editorial layout heuristic checks villages before heritage; the timeline merges nature-only short stops into "Dừng chụp ảnh" in place of the retired "điểm ngắm cảnh" category.
+- The legacy non-V3 destination write path still accepts a free `category` and leaves `interests` empty.
+
+## ADR-71 — Structured visit timing for destinations: time-of-day windows and special calendar rules (2026-12-02)
+
+### Context
+
+The owner has per-destination guidance (a docx) with several good time-of-day windows, explicit "avoid" windows, every-N-days village markets and once-a-year lunar events. `bestVisitTime` is free text; the planner reads only its first range, and nothing could express avoid windows, multi-day cycles or lunar dates. The owner asked for the admin form and data now, and reserved the planner and assistant work for later (done separately, not in this change).
+
+### Decision
+
+1. Two child tables of `destination`, written whole-list by the V3 admin path (`timeWindows`, `scheduleRules`):
+   - `destination_time_window`: `kind BEST | AVOID`, `startMinute`/`endMinute` (end may be 1440), optional `months` (empty = all year), required `reason` (why this time is good or to be avoided; owner requirement). Windows that share a month may not overlap.
+   - `destination_schedule_rule`: `kind EVERY_N_DAYS | LUNAR_YEARLY | SOLAR_YEARLY`, `effect ONLY_OPEN | HIGHLIGHT`, `label`; cycles use `intervalDays` + `anchorDate` (one confirmed occurrence); yearly rules use `month` + `day` (lunar: UTC+7, non-leap month) + `durationDays`; optional start/end time and note.
+2. Weekly opening hours stay in `opening_day`; a market held on a fixed weekday is entered there, not as a rule.
+3. `bestVisitTime` and `visitNotes` remain free text for people and the assistant. This change does not touch the planner, optimizer, validator or any AI path; they keep reading what they read before.
+4. Hoài's `effortLevel` / `visitWindows` (bucket labels) columns on the dev database are not used by this form; "Mức vận động" is not part of it.
+
+### Consequences
+
+- Nothing computes lunar or cycle dates yet; whoever wires the planner must add a deterministic solar↔lunar conversion and treat a missing rule or anchor as missing data, not a pass.
+- Migration `20261202180000_destination_visit_timing` is additive; `20261202190000_time_window_reason_required` makes `reason` NOT NULL (all dev rows already had one).
+- Dev data: a first, non-destructive pass filled only empty fields. The owner then ruled that most existing values were placeholders and that the docx wins, so a second pass rewrote 36 docx destinations (opening hours, durations, ticket text, best-visit text, notes, windows, rules). Data rules used:
+  - a BEST window must sit inside an opening interval; a docx window that starts before opening is clipped to the opening time, or dropped when the remainder serves a different audience (Thôn Tha's overnight-guest morning);
+  - an AVOID window is written only where the docx gives a time and only drawbacks for it;
+  - open-ended docx times ("trước 8:30", "sau 15:00") are not turned into windows; they stay in `bestVisitTime`;
+  - when the docx gives two opening times, the first stated one is used and the other is kept in the notes;
+  - a once-a-year event (Khâu Vai) is CLOSED every weekday and opens only through its ONLY_OPEN lunar rule;
+  - `ticketVerification` is unchanged; docx prices are written as "tham khảo".
+- Skipped: Núi Cấm (the docx section describes the An Giang mountain, not this record) and Tây Côn Lĩnh (not in the docx). Each update bumps `contentRevision`, invalidating cached travel times for these destinations.

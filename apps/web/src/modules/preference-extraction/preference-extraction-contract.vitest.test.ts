@@ -97,7 +97,7 @@ describe("preference-extraction-contract", () => {
     expect(result.fields.durationDays).toMatchObject({ status: "EXTRACTED", value: 3 });
     expect(result.fields.interests).toMatchObject({
       status: "EXTRACTED",
-      value: ["NATURE", "FOOD"],
+      value: ["NATURE"], // ADR-70: retired FOOD is dropped, never remapped
     });
     expect(result.missingRequired).toEqual([]);
     expect(result.clarifications).toEqual([]);

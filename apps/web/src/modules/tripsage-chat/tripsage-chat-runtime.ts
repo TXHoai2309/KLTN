@@ -4,6 +4,7 @@ import { ENV } from "../../env.server";
 import { routingRegistry } from "../destination/destination-routing-registry";
 import { retrievePlannerCandidates } from "../trip-planner/planner-candidates";
 import { loadDestinationTravelTimeLookup } from "../trip-planner/destination-travel-cache";
+import { createPostGisNearbyLookup } from "../destination/destination-spatial";
 import { createRuntimeRouting } from "../map/runtime-routing";
 import { createPetrolimexFuelPrice, type FuelPriceLookup } from "./tripsage-fuel-price";
 import { createGooglePlacesSearch, type PlacesSearch } from "./tripsage-places";
@@ -41,6 +42,7 @@ export function tripsagePlanningRuntime(): TripsagePlanningDeps {
     candidates: () => retrievePlannerCandidates(db, undefined, registry.excludedIds),
     routes: createRuntimeRouting().routes,
     travelLookup: (transport, list) => loadDestinationTravelTimeLookup(db, list, transport),
+    nearbyLookup: pool => createPostGisNearbyLookup(db, pool),
     now: () => new Date(),
   };
 }

@@ -36,7 +36,7 @@ const fullForm: TripRequirementFormFields = {
   transport: "MOTORCYCLE",
   companionType: "COUPLE",
   companionGroupSize: "2",
-  interests: ["NATURE", "FOOD"],
+  interests: ["NATURE", "ADVENTURE"],
   pace: "RELAXED",
   mobilityFlags: ["AVOID_LONG_WALKING"],
   mobilityNote: "Nghỉ giữa chặng",
@@ -46,7 +46,7 @@ const extractionValues = {
   startDate: "2026-10-20",
   durationDays: 3,
   companions: { type: "COUPLE", groupSize: 2 },
-  interests: ["NATURE", "FOOD"],
+  interests: ["NATURE", "ADVENTURE"],
   pace: "RELAXED",
   transport: "MOTORCYCLE",
   mobilityConstraints: { flags: ["AVOID_LONG_WALKING"], note: "Nghỉ giữa chặng" },
@@ -197,7 +197,7 @@ describe("US26-FE-REVIEW review draft", () => {
       ["startDate", "2026-10-21"],
       ["durationDays", "4"],
       ["companions", { type: "SOLO", groupSize: "1" }],
-      ["interests", ["FOOD", "FOOD", "NATURE"]],
+      ["interests", ["ADVENTURE", "ADVENTURE", "NATURE"]],
       ["pace", "PACKED"],
       ["transport", "CAR"],
       ["mobilityConstraints", { flags: ["SENIORS", "SENIORS"], note: "Cần nghỉ giữa chặng" }],
@@ -214,7 +214,7 @@ describe("US26-FE-REVIEW review draft", () => {
     expect(current.fields.transport.aiValue).toBe("MOTORCYCLE");
     expect(current.fields.transport.origin).toBe("USER");
     expect(current.fields.transport.edited).toBe(true);
-    expect(current.fields.interests.value).toEqual(["NATURE", "FOOD"]);
+    expect(current.fields.interests.value).toEqual(["NATURE", "ADVENTURE"]);
     expect(current.fields.mobilityConstraints.value).toEqual({ flags: ["SENIORS"], note: "Cần nghỉ giữa chặng" });
     expect(draftToFormFields(current)).toMatchObject({ durationDays: "4", transport: "CAR" });
   });
@@ -318,7 +318,7 @@ describe("US26-FE-REVIEW review draft", () => {
       requirement: tripRequirementInputSchema.parse({
         ...extractionValues,
         startDate: "2026-10-21",
-        interests: ["FOOD", "NATURE"],
+        interests: ["ADVENTURE", "NATURE"],
       }),
       issues: [{
         code: "PACE_MOBILITY_MISMATCH" as const,

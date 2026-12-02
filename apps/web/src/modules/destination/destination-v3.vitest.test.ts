@@ -56,7 +56,7 @@ describe("Destination V3 safe form contract", () => {
       formVersion: "V3" as const,
       name: "Long description",
       description,
-      category: "văn hóa",
+      interests: ["CULTURE_HISTORY"],
       googleMapsUrl: "https://google.com/maps/search/?query=23,105",
     };
 
@@ -170,7 +170,7 @@ describe("Destination V3 safe form contract", () => {
         formVersion: "V3",
         name: "A",
         description: "B",
-        category: "chợ phiên",
+        interests: ["CULTURE_HISTORY"],
       }).success,
     ).toBe(false);
     expect(

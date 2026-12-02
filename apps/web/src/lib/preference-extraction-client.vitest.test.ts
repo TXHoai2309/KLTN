@@ -11,7 +11,7 @@ const validResult = {
     durationDays: { status: "EXTRACTED", value: 3, sourceText: "3 ngày", note: null },
     transport: { status: "EXTRACTED", value: "MOTORCYCLE", sourceText: "xe máy", note: null },
     companions: { status: "MISSING", value: null, sourceText: null, note: null },
-    interests: { status: "EXTRACTED", value: ["FOOD"], sourceText: "ăn uống", note: null },
+    interests: { status: "EXTRACTED", value: ["ADVENTURE"], sourceText: "ăn uống", note: null },
     pace: { status: "MISSING", value: null, sourceText: null, note: null },
     mobilityConstraints: { status: "MISSING", value: null, sourceText: null, note: null },
   },

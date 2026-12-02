@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   COMPANION_TYPE_VALUES,
   INTEREST_VALUES,
+  SELECTABLE_INTEREST_VALUES,
   MAX_DURATION_DAYS,
   MAX_GROUP_SIZE,
   MAX_INTERESTS,
@@ -247,7 +248,7 @@ const verifiedCompanionsSchema = z
     }
   });
 const verifiedInterestsSchema = z
-  .array(z.enum(INTEREST_VALUES))
+  .array(z.enum(SELECTABLE_INTEREST_VALUES))
   .max(MAX_INTERESTS)
   .refine((values) => new Set(values).size === values.length, "Sở thích không được trùng.");
 const verifiedPaceSchema = z.enum(PACE_VALUES);
@@ -559,9 +560,15 @@ function verifyInterests(
 ): FieldExtraction<TripRequirementInput["interests"]> {
   if (raw.status === "MISSING") return missingField();
   if (raw.status !== "EXTRACTED") return rejectedField(raw.status, raw.sourceText, raw.note);
-  const values = canonicalizeValues(raw.value, INTEREST_VALUES);
+  // ADR-70: PHOTOGRAPHY/FOOD were retired from the selectable interests; a model that still returns them
+  // has them dropped (never mapped onto another interest). Any other unknown value rejects the field.
+  const retired = new Set<string>(INTEREST_VALUES.filter(value => !(SELECTABLE_INTEREST_VALUES as readonly string[]).includes(value)));
+  const values = canonicalizeValues(raw.value.filter(value => !retired.has(value)), SELECTABLE_INTEREST_VALUES);
   if (values === null || values.length > MAX_INTERESTS) {
     return rejectedField("UNSUPPORTED", raw.sourceText, "Có sở thích chưa thuộc bộ giá trị US-24.");
+  }
+  if (values.length === 0) {
+    return rejectedField("UNSUPPORTED", raw.sourceText, "Sở thích đã nêu không thuộc danh sách hỗ trợ (chụp ảnh, ẩm thực không còn là sở thích).");
   }
   return extractedField(values, raw.sourceText, raw.note);
 }

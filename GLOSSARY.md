@@ -408,3 +408,25 @@ _Avoid_: Fake destination stop, hotel or lodging booking.
 **Pinned item (mục đã ghim)**:
 Một vé máy bay, chỗ ở, quán ăn hoặc bảng chi phí mà người dùng ghim từ trợ lý sang chuyến đi đã lưu. Là ảnh chụp có ngày của dữ liệu tham khảo, không phải đặt chỗ và không phải lượt tham quan. Bạn đồng hành chỉ thấy chỗ ở, quán ăn và phần lưu trú, ăn uống của chi phí.
 _Avoid_: Booking, scheduled visit, saved trip.
+
+## Itinerary optimization
+
+**Itinerary optimization (tối ưu hóa hành trình)**:
+The deterministic server process that arranges destination visits across days and time slots to balance traveler preferences, opening hours, travel times, daylight, weather advisories, and estimated budget. It produces an itinerary proposal for itinerary validation and never certifies validity on its own.
+_Avoid_: Itinerary validation, AI scheduling, Validator pass.
+
+**Initial seed (tập điểm khởi tạo)**:
+The starting set of candidate destinations passed into itinerary optimization — produced semantically by the language model in conversational planning or deterministically from structured filters in the form planner.
+_Avoid_: Final itinerary, itinerary proposal, saved itinerary.
+
+**In-trip day rescheduling (tái xếp lịch trong ngày đang đi)**:
+The deterministic re-ordering and clock calculation for remaining non-elapsed visits on the current trip day from the traveler's current location up to any mandatory endpoint deadline, while keeping elapsed visits immutable.
+_Avoid_: Manual edit, full-trip replanning, AI clock guessing.
+
+**Substitute destination (điểm thay thế)**:
+A catalog destination selected by itinerary optimization to replace a non-required, unlocked stop that causes a constraint violation, severe weather exposure, or budget overrun, without ever altering required stops, locked days, or night-area preferences.
+_Avoid_: Destination option, AI-invented place, manual replacement.
+
+**DP drop option (gợi ý lược điểm từ bảng DP)**:
+A read-only subset of remaining visits derived from in-trip day rescheduling when not all remaining stops can reach a mandatory endpoint before its deadline, presented so the traveler can decide which visit to drop without automatic deletion.
+_Avoid_: Automatic visit deletion, silent pruning.

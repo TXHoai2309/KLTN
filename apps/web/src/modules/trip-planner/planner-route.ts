@@ -9,6 +9,15 @@ import { calibrateWindingFactor, DEFAULT_WINDING_FACTOR, estimatedRoadKm, estima
 import type { RouteProvider } from "./planner-routes";
 import type { TravelTimeLookup } from "./destination-travel-cache";
 import { validatePlannerDays } from "./planner-validator";
+import type { PointForecast } from "../trip-weather/forecast";
+import type {
+  HybridOptimizerWeights,
+  OptimizationTrace,
+  OptimizerMode,
+  SpatialNearbyLookup,
+  SubstitutionRecord,
+} from "./hybrid-optimizer/hybrid-optimizer-contract";
+import { runHybridOptimizer } from "./hybrid-optimizer/hybrid-optimizer";
 
 type Point = { latitude: number; longitude: number };
 const EPSILON = 1e-9;
@@ -67,9 +76,10 @@ export function orderRoundTrip<T extends Point & { id: string }>(
   return origin && best.length > 1 && stepCost(origin, best[0]!) > stepCost(origin, best.at(-1)!) + EPSILON ? [...best].reverse() : best;
 }
 
-/** ADR-55 value of a visit: well-known places first, then the traveler's interests. Ranking only. */
+/** ADR-55 + Explore personalization value of a visit: soft-prioritizes matching traveler interests while keeping well-known highlights strong for supplementation. Ranking only. */
 export function stopValue(candidate: PlannerCandidate, interests: TripRequirementInput["interests"]): number {
-  return 1 + (isFeaturedDestination(candidate) ? 3 : 0) + interestScore(candidate, interests);
+  const matches = interestScore(candidate, interests);
+  return 1 + (isFeaturedDestination(candidate) ? 3 : 0) + (matches > 0 ? 4 + matches * 2 : 0);
 }
 
 export const SAME_CATEGORY_DECAY_SECONDS = 15 * 60;
@@ -311,11 +321,19 @@ function calibrateFromLookup(
 const usableForFill = (candidate: PlannerCandidate) => !candidate.external && candidate.visibility === "VISIBLE" && candidate.minimumDurationMinutes !== null
   && Number.isFinite(candidate.latitude) && Number.isFinite(candidate.longitude) && (visitDuration(candidate) ?? 601) <= 600;
 
-export type ArrangedTrip = { days: PlannerCandidate[][]; added: PlannerCandidate[]; stretched: Map<string, number> };
+export type ArrangedTrip = {
+  days: PlannerCandidate[][];
+  added: PlannerCandidate[];
+  stretched: Map<string, number>;
+  substituted?: SubstitutionRecord[];
+  trace?: OptimizationTrace;
+};
 
 /**
- * ADR-55/D1/D2/D4: the server owns the route. Orders the chosen stops as a round trip, splits the days, fills free
- * time with >= 45m margin using cached DB travel times (or calibrated estimates), then lengthens valuable visits.
+ * ADR-55/D1/D2/D4 + ADR-67: the server owns the route.
+ * Warm-starts with 2-opt/Or-opt round-trip ordering and DP day splitting, then refines via
+ * HaGiang-HybridOpt (Stage 1 Exact Bitmask DP + Stage 2 Multi-Day Local Search with Substitute Pool,
+ * mountain-pass sunset safety, weather, seasonality & budget) when `optimizerMode` is "v2" (default).
  * Estimates never remove a chosen stop: only real routes can show a stop does not fit, so the caller drops after routing.
  */
 export async function arrangeTripRoute(input: {
@@ -325,6 +343,12 @@ export async function arrangeTripRoute(input: {
   excludedIds?: ReadonlySet<string>;
   /** Stops prioritized when filling free time (e.g. mustIncludeDestinationIds after adding a day). */
   prioritizeIds?: ReadonlySet<string>;
+  /** Required stops that may never be dropped or substituted by Stage 2 Local Search (ADR-67). */
+  requiredIds?: ReadonlySet<string>;
+  /** Initial LLM seed IDs rewarded for preference similarity (Google Research 2025). */
+  llmPreferredIds?: ReadonlySet<string>;
+  /** 0-based day indices fully locked by traveler request. */
+  lockedDayIndices?: ReadonlySet<number>;
   /** 0-based day indices whose final stop is locked by a traveler-stated overnight constraint (Q6). */
   lockedDayEndIndices?: ReadonlySet<number>;
   /** Soft preferences for S6 (gentle/family overnight) and S14 (relax-on-add-day spread & return pull). */
@@ -334,6 +358,15 @@ export async function arrangeTripRoute(input: {
   travelLookup?: TravelTimeLookup;
   windingFactor?: number;
   coordinateRoute?: RouteProvider["coordinateRoute"];
+  /** ADR-67 mode switch ("v2" default; "v1" retains legacy 2-opt/Or-opt + 1D DP for regression/ablation). */
+  optimizerMode?: OptimizerMode;
+  forecasts?: ReadonlyMap<string, PointForecast>;
+  budgetCapVnd?: number | null;
+  fixedTripCostVnd?: number;
+  travelers?: number;
+  fuelVndPerLiter?: number;
+  nearbyLookup?: SpatialNearbyLookup;
+  weights?: Partial<HybridOptimizerWeights>;
 }): Promise<ArrangedTrip> {
   const { requirement, travelLookup, journeyPreferences } = input;
   const deadline = Date.now() + (input.budgetMs ?? 2_000);
@@ -451,6 +484,53 @@ export async function arrangeTripRoute(input: {
         }
       }
       if (!accepted) break;
+    }
+    const mode = input.optimizerMode ?? "v2";
+    if (mode === "v2" && currentDays.flat().length > 0 && timed) {
+      const remainingBudgetMs = Math.max(80, Math.min(350, deadline - Date.now()));
+      // When the constrained days already fit cleanly (`fit.violations === 0`), lock their full stop sets to avoid
+      // unnecessary churn; when a constrained overnight day overflows (`fit.violations > 0`), lock ONLY its final
+      // overnight anchor (`lockedDayEndIndices`) so Stage 2 can relocate excess stops to other days to make it fit.
+      const lockedForConstrained =
+        fit.violations > 0
+          ? input.lockedDayIndices
+          : new Set<number>([...(input.lockedDayIndices ?? []), ...input.lockedDayEndIndices]);
+      const constrainedJourneyPrefs: JourneyBalancePreferences | undefined =
+        currentDays.every(day => day.length > 0)
+          ? { ...(journeyPreferences ?? {}), forbidEmptyBoundaryDays: true }
+          : journeyPreferences;
+      const refined = await runHybridOptimizer({
+        requirement,
+        days: currentDays,
+        pool: input.pool,
+        mode: "v2",
+        llmPreferredIds: input.llmPreferredIds ?? new Set(input.days.flat().map(s => s.id)),
+        requiredIds: input.requiredIds,
+        excludedIds: input.excludedIds,
+        prioritizeIds: input.prioritizeIds,
+        lockedDayIndices: lockedForConstrained,
+        lockedDayEndIndices: input.lockedDayEndIndices,
+        journeyPreferences: constrainedJourneyPrefs,
+        fill: false,
+        budgetMs: remainingBudgetMs,
+        travelLookup,
+        windingFactor,
+        coordinateRoute: memoizedCoordinateRoute,
+        forecasts: input.forecasts,
+        budgetCapVnd: input.budgetCapVnd,
+        fixedTripCostVnd: input.fixedTripCostVnd,
+        travelers: input.travelers,
+        fuelVndPerLiter: input.fuelVndPerLiter,
+        nearbyLookup: input.nearbyLookup,
+        weights: input.weights,
+      });
+      return {
+        days: refined.days,
+        added: [...added, ...refined.added],
+        stretched: refined.stretched,
+        substituted: refined.substituted,
+        trace: refined.trace,
+      };
     }
     return { days: currentDays, added, stretched: new Map() };
   }
@@ -592,6 +672,47 @@ export async function arrangeTripRoute(input: {
     const trial = stretched.size ? await fitDays(requirement, chain.map(stretch), travelLookup, windingFactor, memoizedCoordinateRoute, journeyPreferences) : null;
     if (trial && !trial.violations && trial.insufficient <= fit.insufficient && trial.idle < fit.idle) fit = { ...trial, days: trial.days.map(day => day.map(stop => chain.find(item => item.id === stop.id)!)) };
     else stretched.clear();
+  }
+  // ADR-67 Stage 1 + Stage 2 refinement ("v2" default): refines the warm-started loop & days
+  // using Exact Single-Day Time-Windowed Bitmask DP + Multi-Day Local Search with Substitute Pool.
+  const mode = input.optimizerMode ?? "v2";
+  if (mode === "v2" && fit.days.flat().length > 0 && timed) {
+    const remainingBudgetMs = Math.max(80, Math.min(350, deadline - Date.now()));
+    const refined = await runHybridOptimizer({
+      requirement,
+      days: fit.days,
+      pool: input.pool,
+      mode: "v2",
+      llmPreferredIds: input.llmPreferredIds ?? new Set(input.days.flat().map(s => s.id)),
+      requiredIds: input.requiredIds,
+      excludedIds: input.excludedIds,
+      prioritizeIds: input.prioritizeIds,
+      lockedDayIndices: input.lockedDayIndices,
+      lockedDayEndIndices: input.lockedDayEndIndices,
+      journeyPreferences,
+      fill: false, // fill/stretch already run above or preserved below without breaking existing fill margins
+      budgetMs: remainingBudgetMs,
+      travelLookup,
+      windingFactor,
+      coordinateRoute: memoizedCoordinateRoute,
+      forecasts: input.forecasts,
+      budgetCapVnd: input.budgetCapVnd,
+      fixedTripCostVnd: input.fixedTripCostVnd,
+      travelers: input.travelers,
+      fuelVndPerLiter: input.fuelVndPerLiter,
+      nearbyLookup: input.nearbyLookup,
+      weights: input.weights,
+    });
+    const combinedAdded = [...added, ...refined.added];
+    const combinedStretched = new Map(stretched);
+    for (const [k, v] of refined.stretched) combinedStretched.set(k, v);
+    return {
+      days: refined.days,
+      added: combinedAdded,
+      stretched: combinedStretched,
+      substituted: refined.substituted,
+      trace: refined.trace,
+    };
   }
   return { days: fit.days, added, stretched };
 }

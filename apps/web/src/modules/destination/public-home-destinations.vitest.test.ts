@@ -5,10 +5,10 @@ import { listPublicLocations } from "./public-destination-list";
 
 function fixture() {
   const rows = [
-    { id:"visible",name:"Visible",description:"  Verified\n text  ",area:"north",category:"heritage",visibility:"VISIBLE",latitude:23,longitude:105,media:[] },
-    { id:"hidden",name:"Hidden",description:"Private text",area:"secret",category:"private",visibility:"HIDDEN",latitude:23,longitude:105,media:[] },
+    { id:"visible",name:"Visible",description:"  Verified\n text  ",area:"north",category:"văn hóa - lịch sử",interests:["CULTURE_HISTORY"],visibility:"VISIBLE",latitude:23,longitude:105,media:[] },
+    { id:"hidden",name:"Hidden",description:"Private text",area:"secret",category:"thiên nhiên",interests:["NATURE"],visibility:"HIDDEN",latitude:23,longitude:105,media:[] },
   ];
-  const findMany=vi.fn(async({where,select}:any)=>rows.filter(r=>r.visibility===where.visibility&&(!where.category||r.category===where.category)).map(r=>Object.fromEntries(Object.keys(select).map(k=>[k,(r as any)[k]]))));
+  const findMany=vi.fn(async({where,select}:any)=>rows.filter(r=>r.visibility===where.visibility&&(!where.interests||r.interests.includes(where.interests.has))&&(!where.id||where.id.in.includes(r.id))).map(r=>Object.fromEntries(Object.keys(select).map(k=>[k,(r as any)[k]]))));
   return {rows,findMany,db:{destination:{findMany}} as unknown as Pick<Database,"destination">};
 }
 it("Home does one persistence call and never projects private/prose/admin columns into locations",async()=>{
@@ -40,9 +40,10 @@ it("thumbnail provenance, invalid coordinates and bounded descriptions retain ca
 });
 it("unfiltered list derives global options but filtered empty results retain all public options",async()=>{
   const f=fixture();const all=await listPublicLocations({},f.db);
-  expect(f.findMany).toHaveBeenCalledTimes(1);expect(all.filters.categories).toEqual(["heritage"]);
+  expect(f.findMany).toHaveBeenCalledTimes(1);expect(all.filters.categories).toEqual(["Văn hóa - lịch sử"]);
   f.findMany.mockClear();const missing=await listPublicLocations({category:"missing"},f.db);
   expect(f.findMany).toHaveBeenCalledTimes(2);expect(missing.items).toEqual([]);expect(missing.filters).toEqual(all.filters);
+  const byLabel=await listPublicLocations({category:"văn hóa - lịch sử"},f.db);expect(byLabel.items.map(i=>i.id)).toEqual(["visible"]);
 });
 it("data failures remain errors; caller owns the existing readable fallback",async()=>{
   const f=fixture();f.findMany.mockRejectedValueOnce(new Error("fixture outage"));
