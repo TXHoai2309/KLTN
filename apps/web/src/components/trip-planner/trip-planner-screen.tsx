@@ -258,15 +258,20 @@ export function PlannerEmptyState({ onBack }: { onBack: () => void }) {
   );
 }
 
-export function PlannerLoadingState() {
+const LOADING_COPY = {
+  manual: { title: "Đang xếp lịch trình…", body: "Hệ thống đang chọn điểm, sắp thứ tự và kiểm tra ràng buộc." },
+  assistant: { title: "AI đang tạo hành trình…", body: "AI đang chọn điểm đến theo thời lượng, phương tiện và sở thích của bạn." },
+} as const;
+
+/** The planner on this page is the rule-based one; "assistant" is only the hand-off to `/assistant` after "Tạo bằng AI". */
+export function PlannerLoadingState({ mode = "manual" }: { mode?: keyof typeof LOADING_COPY }) {
+  const copy = LOADING_COPY[mode];
   return (
     <div className="planner-loading" role="status" aria-live="polite" aria-busy="true">
-      <LoaderCircle className="trip-spinner" size={26} />
+      <LoaderCircle className="trip-spinner" size={26} aria-hidden="true" />
       <div>
-        <strong>Đang tạo hành trình cho bạn…</strong>
-        <p>
-          AI đang chọn điểm đến phù hợp và sắp xếp lịch trình dựa trên thời lượng, phương tiện và sở thích của bạn.
-        </p>
+        <strong>{copy.title}</strong>
+        <p>{copy.body}</p>
       </div>
       <div className="planner-skeleton-row" aria-hidden="true">
         <span />

@@ -1628,9 +1628,8 @@ body:has(.trip-shell) .global-assistant-launcher {
 .trip-confirm-footer {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 16px 24px 22px;
+  justify-content: flex-start;
+  padding: 10px 16px 14px;
   border-top: 1px solid #edf2ee;
 }
 
@@ -1638,67 +1637,185 @@ body:has(.trip-shell) .global-assistant-launcher {
   border-top-color: #253830;
 }
 
-.trip-confirm-secondary-btn {
-  padding: 11px 18px;
-  border-radius: 12px;
-  background: #f4f8f5;
+/* 2026-12-02: the two ways to create the itinerary are whole-card buttons, stacked so a title and its one-line
+   description never wrap, down to 360px. "Tự xếp lịch" is the filled primary; "Tạo bằng AI" is outlined. */
+.trip-confirm-options {
+  display: grid;
+  gap: 10px;
+}
+
+.trip-confirm-option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 14px;
+  border-radius: 14px;
   border: 1px solid #dce5e0;
+  background: #ffffff;
+  color: #103325;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.trip-confirm-option:hover:not(:disabled) {
+  background: #f4f8f5;
+  border-color: #b9cdc2;
+}
+
+.trip-confirm-option:focus-visible,
+.trip-confirm-text-btn:focus-visible {
+  outline: 2px solid #257859;
+  outline-offset: 2px;
+}
+
+.trip-confirm-option:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.trip-confirm-option[aria-busy="true"] {
+  opacity: 1;
+}
+
+.trip-confirm-option-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #eef5f1;
+  color: #257859;
+}
+
+.trip-confirm-option-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.trip-confirm-option-title {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.trip-confirm-option-desc {
+  font-size: 13px;
+  line-height: 1.4;
+  color: #496356;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trip-confirm-option-arrow {
+  flex: none;
+  color: #688275;
+}
+
+.trip-confirm-option-primary {
+  background: #257859;
+  border-color: #257859;
+  color: #ffffff;
+}
+
+.trip-confirm-option-primary:hover:not(:disabled) {
+  background: #1e664b;
+  border-color: #1e664b;
+}
+
+.trip-confirm-option-primary .trip-confirm-option-icon {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.trip-confirm-option-primary .trip-confirm-option-desc,
+.trip-confirm-option-primary .trip-confirm-option-arrow {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.dark .trip-confirm-option {
+  background: #1b2a23;
+  border-color: #2d4538;
+  color: #e7efe9;
+}
+
+.dark .trip-confirm-option:hover:not(:disabled) {
+  background: #20332a;
+  border-color: #3a5848;
+}
+
+.dark .trip-confirm-option-icon {
+  background: #20332a;
+  color: #7fd1a8;
+}
+
+.dark .trip-confirm-option-desc,
+.dark .trip-confirm-option-arrow {
+  color: #a4b8ad;
+}
+
+.dark .trip-confirm-option-primary {
+  background: #257859;
+  border-color: #257859;
+  color: #ffffff;
+}
+
+.dark .trip-confirm-option-primary .trip-confirm-option-icon {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.dark .trip-confirm-option-primary .trip-confirm-option-desc,
+.dark .trip-confirm-option-primary .trip-confirm-option-arrow {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.trip-confirm-text-btn {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   color: #335043;
   font-family: inherit;
   font-size: 14px;
   font-weight: 600;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   cursor: pointer;
-  transition: all 0.15s ease;
 }
 
-.dark .trip-confirm-secondary-btn {
-  background: #20332a;
-  border-color: #2d4538;
-  color: #d1dfd7;
+.trip-confirm-text-btn:hover:not(:disabled) {
+  color: #103325;
 }
 
-.trip-confirm-secondary-btn:hover:not(:disabled) {
-  background: #e8f0ec;
-  color: #1a4232;
-}
-
-.dark .trip-confirm-secondary-btn:hover:not(:disabled) {
-  background: #274034;
-  color: #ffffff;
-}
-
-.trip-confirm-secondary-btn:disabled {
+.trip-confirm-text-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.trip-confirm-primary-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 11px 22px;
-  border-radius: 12px;
-  background: #257859;
-  border: none;
-  color: #ffffff;
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  box-shadow: 0 4px 14px rgba(37, 120, 89, 0.3);
-  transition: all 0.15s ease;
+.dark .trip-confirm-text-btn {
+  color: #d1dfd7;
 }
 
-.trip-confirm-primary-btn:hover:not(:disabled) {
-  background: #1e664b;
-  transform: translateY(-1px);
-  box-shadow: 0 6px 18px rgba(37, 120, 89, 0.35);
+@media (prefers-reduced-motion: reduce) {
+  .trip-confirm-option { transition: none; }
 }
 
-.trip-confirm-primary-btn:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
-  transform: none;
+/* Narrow phones (360px): the description needs the full card width to stay on one line. */
+@media (max-width: 420px) {
+  .trip-confirm-body { padding-inline: 16px; }
+  .trip-confirm-option { padding: 12px; }
+  .trip-confirm-option-icon,
+  .trip-confirm-option-arrow { display: none; }
 }
 
 /* 2026-12-02: inline "Ngân sách dự kiến" row (not a picker). */

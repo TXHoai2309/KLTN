@@ -30,14 +30,7 @@ export default async function NewTripPage() {
   // The form hands over to the chat only when `/assistant` can actually serve it (its QA gate and chat setting).
   const assistantPlanning = chatEnabled && await qaSettings().then(isConfiguredQaRuntimeEnabled, () => false);
   return (
-    <>
-      {chatEnabled && (
-        <p style={{ textAlign: "center", margin: "12px 0" }}>
-          <a href="/assistant">Thử lập hành trình bằng trò chuyện</a>
-        </p>
-      )}
-      <TripRequirementForm userId={actor.id} assistantPlanning={assistantPlanning} />
-    </>
+    <TripRequirementForm userId={actor.id} assistantPlanning={assistantPlanning} />
   );
 }
 

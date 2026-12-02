@@ -21,7 +21,7 @@ import {
 import type { ClarificationRequest } from "@/modules/trip-requirement/trip-clarification-rules";
 import TripReviewDialog from "./trip-review-dialog";
 import TripConfirmationDialog from "./trip-confirmation-dialog";
-import TripPlannerFlow from "@/components/trip-planner/trip-planner-screen";
+import TripPlannerFlow, { PlannerLoadingState } from "@/components/trip-planner/trip-planner-screen";
 import { isTripSaveNavigationLocked, type SaveState } from "@/modules/trip-save/trip-save-state";
 import type { TripJourney } from "@/modules/trip-origin/trip-origin-contract";
 import type { TripRequirementReadiness } from "@/modules/trip-requirement/trip-requirement-readiness";
@@ -121,13 +121,14 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
   const [pending, setPending] = useState(false);
   const [review, setReview] = useState<EvaluationResult | null>(null);
   const [planner, setPlanner] = useState<ConfirmedTripRequirement | null>(null);
+  // "Tạo bằng AI": the AI loading screen shows while the page hands the request to `/assistant`.
+  const [handingOffToAssistant, setHandingOffToAssistant] = useState(false);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const saveLock = useRef(false);
   const saveNavigationLocked = isTripSaveNavigationLocked(saveState);
 
   const [activeTab, setActiveTab] = useState<"details" | "planner">("details");
   const [draftHydrated, setDraftHydrated] = useState(false);
-  const [restoredFromDraft, setRestoredFromDraft] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -148,7 +149,6 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
       } else {
         setActiveTab("details");
       }
-      setRestoredFromDraft(true);
     }
     setDraftHydrated(true);
   }, [userId, assistantPlanning]);
@@ -168,21 +168,6 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
       clearTripCreationDraft(userId);
     }
   }, [draftHydrated, userId, fields, journey, planner, activeTab, saveState, budget]);
-
-  function handleResetDraft() {
-    if (saveLock.current) return;
-    clearTripCreationDraft(userId);
-    setFields(INITIAL_FIELDS);
-    setJourney(null);
-    setBudget("");
-    setReview(null);
-    setPlanner(null);
-    setErrors({});
-    setFeedback(null);
-    setExtractionSuggestions({});
-    setRestoredFromDraft(false);
-    setActiveTab("details");
-  }
 
   // Modals
   const [aiModalOpen, setAiModalOpen] = useState(false);
@@ -481,6 +466,7 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
     if (planningRoute({ assistantPlanning, userId, mode: planningModeRef.current }) === "assistant" && userId) {
       retainTripAssistantRequest(userId, buildTripAssistantRequest(snapshot.requirement));
       allowLeave();
+      setHandingOffToAssistant(true);
       router.push("/assistant");
       return;
     }
@@ -488,43 +474,18 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
     setActiveTab("planner");
   }
 
+  if (handingOffToAssistant) {
+    return (
+      <main className="trip-page-root" lang="vi">
+        <div className="trip-planner-view">
+          <div className="planner-page"><PlannerLoadingState mode="assistant" /></div>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="trip-page-root" lang="vi">
-      {restoredFromDraft && activeTab === "details" && (
-        <div
-          role="status"
-          style={{
-            maxWidth: "820px",
-            margin: "0 auto 12px",
-            padding: "10px 14px",
-            borderRadius: "12px",
-            border: "1px solid var(--border)",
-            background: "var(--surface)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "12px",
-            fontSize: "0.875rem",
-          }}
-        >
-          <span>Đã khôi phục thông tin chuyến đi bạn đang nhập dở.</span>
-          <button
-            type="button"
-            onClick={handleResetDraft}
-            style={{
-              background: "transparent",
-              border: "1px solid var(--border)",
-              borderRadius: "8px",
-              padding: "4px 10px",
-              cursor: "pointer",
-              fontWeight: 600,
-              fontSize: "0.8125rem",
-            }}
-          >
-            Làm mới từ đầu
-          </button>
-        </div>
-      )}
       {activeTab === "details" ? (
         <>
           <TripSentenceBuilder

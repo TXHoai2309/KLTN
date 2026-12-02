@@ -33,6 +33,28 @@ export function manualSaveReadiness({ validation, unchecked, acknowledged }: { v
   return acknowledged && Object.values(validation.groups).every(group => group.status !== "VIOLATION");
 }
 
+/** Why "Lưu chuyến đi" is locked, shown next to the button; null when it can be pressed or a save is under way. */
+export function saveBlockedReason(input: {
+  hasStartDate: boolean;
+  disabled: boolean;
+  preview: "loading" | "error" | "ready";
+  validation?: TripValidation;
+  uncheckedCount: number;
+  acknowledged: boolean;
+  saveState: SaveState;
+}): string | null {
+  if (input.saveState === "pending" || input.saveState === "success") return null;
+  if (input.disabled) return "Đang tạo lại lịch trình…";
+  if (!input.hasStartDate) return "Chọn ngày khởi hành để lưu.";
+  if (input.preview === "loading") return "Đang kiểm tra lịch trình…";
+  if (input.preview === "error" || !input.validation) return "Chưa kiểm tra được lịch trình. Hãy thử lại.";
+  const statuses = Object.values(input.validation.groups).map(group => group.status);
+  if (statuses.includes("VIOLATION")) return "Còn vi phạm ở mục Kiểm tra hành trình.";
+  if (input.uncheckedCount > 0 && !input.acknowledged) return "Hãy xác nhận các mục chưa kiểm ở trên.";
+  if (!input.validation.canConfirm && input.uncheckedCount === 0) return "Còn mục chưa đủ dữ liệu ở Kiểm tra hành trình.";
+  return null;
+}
+
 export function TripConfirmationSection({
   result,
   onSaved,
@@ -173,6 +195,12 @@ export function TripConfirmationSection({
   const canConfirm = isValidationReady && manualSaveReadiness({ validation: preview.validation, unchecked, acknowledged });
   const placeNames = new Map(result.days.flatMap(day => day.stops.map(stop => [stop.destination.id, stop.destination.name] as const)));
   const canSave = Boolean(proposal) && canConfirm && !disabled && saveState !== "pending" && saveState !== "success";
+  const blockedReason = canSave ? null : saveBlockedReason({
+    hasStartDate, disabled,
+    preview: preview.signature !== signature || preview.kind === "loading" ? "loading" : preview.kind,
+    ...(preview.kind === "ready" ? { validation: preview.validation } : {}),
+    uncheckedCount: unchecked.length, acknowledged, saveState,
+  });
 
   const totalStops = result.days.reduce((acc, d) => acc + d.stops.length, 0);
   const endDate = result.days.at(-1)?.date;
@@ -205,8 +233,9 @@ export function TripConfirmationSection({
         )}
       </div>
     )}
-    {isValidationReady && (
-      <div className="planner-validation-block">
+    <div className="planner-validation-block">
+      {isValidationReady && (
+        <>
         <TripValidationPanel validation={preview.validation} hideAction placeNames={placeNames} />
         {unchecked.length > 0 && (
           <div role="group" aria-label="Các mục chưa kiểm" className="planner-unchecked">
@@ -229,10 +258,10 @@ export function TripConfirmationSection({
             </label>
           </div>
         )}
-        <TripCostPanel base={costBase} initialBudgetVnd={budgetVnd} />
-      </div>
-    )}
-    <footer className="planner-sticky-bar" aria-label="Thao tác lưu và điều chỉnh lịch trình">
+        </>
+      )}
+    {/* 2026-12-02: in the page flow right under "Kiểm tra hành trình" (no longer fixed to the viewport). */}
+    <footer className="planner-save-bar" aria-label="Thao tác lưu và điều chỉnh lịch trình">
       <div className="planner-bar-content">
         {/* Left Side: Summary / Date prompt / Guidance */}
         <div className="planner-bar-left">
@@ -348,12 +377,14 @@ export function TripConfirmationSection({
             </>
           )}
 
+          {blockedReason && <span id="planner-save-reason" className="planner-save-reason">{blockedReason}</span>}
           <button
             type="button"
             className="planner-primary planner-btn-primary"
             disabled={!canSave}
             onClick={handleConfirmAndSave}
             aria-busy={saveState === "pending"}
+            aria-describedby={blockedReason ? "planner-save-reason" : undefined}
           >
             {saveState === "pending" && (
               <LoaderCircle className="trip-spinner" size={14} aria-hidden="true" />
@@ -369,6 +400,8 @@ export function TripConfirmationSection({
         </div>
       </div>
     </footer>
+      {isValidationReady && <TripCostPanel base={costBase} initialBudgetVnd={budgetVnd} />}
+    </div>
     </>
   );
 }

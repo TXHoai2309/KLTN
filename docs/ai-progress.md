@@ -6781,3 +6781,12 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
 - **Chặng đi xa (planner, form):** nơi ở xa Hà Nội (≥ 350 km) chọn xe khách không còn một chuyến xe thẳng 24 giờ; chủ dự án chọn: ra bến xe → xe khách ra Hà Nội → xe đêm Mỹ Đình lên TP Hà Giang. Máy bay/tàu thêm chặng từ nơi ở ra sân bay/ga gần nhất và từ Nội Bài/ga Hà Nội về bến Mỹ Đình. Thời gian trung chuyển ước tính theo khoảng cách; bến xe khách không có dữ liệu vị trí nên dùng 30 phút cố định; giá trung chuyển "chưa có giá". Code: `modules/trip-planner/planner-far-access.ts`. Hàm dựng chặng của chat (`buildCoachReturnAndAccessLeg`) không đổi.
 - **Số người trên thẻ chặng:** trước luôn là 2; nay theo người đồng hành của chuyến (mặc định 1).
 - **Form:** bỏ khung khoảng giá; thêm ô "Ngân sách dự kiến (cả nhóm)", kiểm tra khi bấm tạo lịch, lưu trong nháp phiên, chuyển sang bảng chi phí planner.
+
+## 2026-12-02 — Làm gọn giao diện /trips/new (chỉ giao diện)
+
+- **Branch:** `feat/planner-ui-polish` (tách từ `feat/deterministic-planner-cost`, chưa push). Không đổi thuật toán, API hay Validator.
+- Bỏ dải "Thử lập hành trình bằng trò chuyện" và hộp "Đã khôi phục…/Làm mới từ đầu"; bản nháp vẫn tự khôi phục.
+- Hộp "Sẵn sàng tạo hành trình": hai thẻ lựa chọn ("Tự xếp lịch" chính, "Tạo bằng AI"), mỗi thẻ một dòng mô tả, xếp dọc; "Quay lại chỉnh sửa" là nút chữ; giữ Tab trong hộp thoại và trả focus khi đóng; ≤ 420px ẩn biểu tượng để mô tả không bị cắt.
+- Màn tải đúng cách tạo: "Đang xếp lịch trình…" (planner) và "AI đang tạo hành trình…" (lúc chuyển sang `/assistant`).
+- Thanh "Lưu chuyến đi" nằm trong luồng trang ngay dưới "Kiểm tra hành trình" (bỏ `position: fixed` và đệm đáy 100–120px); khi khóa có lý do cạnh nút (`saveBlockedReason`, gắn `aria-describedby`).
+- Kiểm tra: test `planner-ui-polish.vitest.test.ts`; đo DOM ở 360/768/1440 (không tràn ngang, nhãn một dòng); sáng/tối bằng nút giao diện của trang; chạy cả "Tự xếp lịch" và "Tạo bằng AI". Dự án không có script lint.

@@ -22,7 +22,7 @@
   width: 100%;
   max-width: 1360px;
   margin: 0 auto;
-  padding: 32px clamp(16px, 3.5vw, 40px) calc(100px + env(safe-area-inset-bottom, 0px));
+  padding: 32px clamp(16px, 3.5vw, 40px) calc(40px + env(safe-area-inset-bottom, 0px));
   color: var(--planner-ink);
   font-family: var(--font-be-vietnam), var(--font-trip-body), sans-serif;
   line-height: 1.5;
@@ -1458,27 +1458,31 @@
 }
 
 /* ═══════════════════════════════════════════
-   8. REFINED STICKY BOTTOM ACTION BAR (68px)
+   8. SAVE BAR — in the page flow under "Kiểm tra hành trình" (2026-12-02)
    ═══════════════════════════════════════════ */
 
-.planner-sticky-bar {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 68px;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(16px);
-  border-top: 1px solid var(--planner-border);
-  box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.04);
-  padding: 0 clamp(16px, 3.5vw, 40px) env(safe-area-inset-bottom, 0px);
-  z-index: 100;
+.planner-save-bar {
   display: flex;
   align-items: center;
+  min-height: 64px;
+  padding: 12px 18px;
+  background: var(--planner-surface);
+  border: 1px solid var(--planner-border);
+  border-radius: var(--planner-radius-md);
 }
 
-.dark .planner-sticky-bar {
-  background: rgba(30, 38, 33, 0.94);
+/* A grid child: never wider than the column. Summary and actions share one row while they fit, then wrap. */
+.planner-save-bar { min-width: 0; }
+.planner-save-bar .planner-bar-content { flex-wrap: wrap; row-gap: 10px; }
+.planner-save-bar .planner-bar-left { flex: 1 1 260px; }
+.planner-save-bar .planner-bar-actions { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+
+.planner-save-reason {
+  max-width: 280px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--planner-muted);
+  text-align: right;
 }
 
 .planner-bar-content {
@@ -1904,7 +1908,7 @@
 
 @media (max-width: 640px) {
   .planner-page {
-    padding: 20px 16px calc(110px + env(safe-area-inset-bottom, 0px));
+    padding: 20px 16px calc(24px + env(safe-area-inset-bottom, 0px));
   }
 
   .planner-summary {
@@ -1955,10 +1959,19 @@
     min-height: 340px;
   }
 
-  .planner-sticky-bar {
-    height: auto;
-    min-height: 68px;
-    padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+  .planner-save-bar {
+    padding: 12px 14px;
+  }
+
+  .planner-save-reason {
+    order: -1;
+    flex-basis: 100%;
+    max-width: none;
+    text-align: left;
+  }
+
+  .planner-bar-actions {
+    flex-wrap: wrap;
   }
 
   .planner-bar-content {
@@ -2054,13 +2067,13 @@
   white-space: nowrap;
 }
 
-/* Constraint Validator results above the sticky save bar (manual planning). */
+/* Constraint Validator results, the save bar right under them, then the cost estimate. */
 .planner-validation-block {
   display: grid;
   gap: 12px;
   max-width: 1200px;
   margin: 16px auto 0;
-  padding: 0 16px 120px;
+  padding: 0 16px;
 }
 .planner-unchecked {
   display: grid;
@@ -2112,7 +2125,7 @@
 .planner-validation-block { width: 100%; }
 .planner-draft { overflow-wrap: anywhere; }
 @media (max-width: 640px) {
-  .planner-validation-block { padding: 0 12px 120px; }
+  .planner-validation-block { padding: 0 12px; }
   .planner-draft { padding: 12px; }
   .planner-draft-actions { margin-left: 0; }
 }
