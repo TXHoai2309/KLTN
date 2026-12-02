@@ -192,3 +192,38 @@ Thêm một tệp schema chuyên biệt trong hệ thống Prisma multi-file và
   2. **Chặng 2:** Crawler `LODGING` (10 cụm Hà Giang, nới bán kính `10 km → 15 km`) + Crawler `FLIGHTS` (8 sân bay về `HAN`, bảng giá theo hãng + lịch ngày chưa thuế phí + nạp chi phí) + bật mặc định `hotels`/`flights`.
   3. **Chặng 3:** Crawler `DINING` (10 cụm Hà Giang) + tích hợp `PlacesSearch` ưu tiên DB (fallback Google Places cho điểm lạ / cấp cứu `115`) + hỗ trợ `Crawled reference item` trên timeline/`Pinned item` + `webSearch` cục bộ thay Firecrawl.
   4. **Chặng 4:** Route handlers `/api/admin/crawler/*` & `/api/cron/crawler`, cấu hình Vercel Cron, giao diện `/admin/crawler` (Console SSE realtime, Data Inspector 5 tab, Lịch sử, Nguồn, `Crawler exclusion`, Rollback) + gắn menu quản trị.
+
+---
+
+## Phụ lục cập nhật `ADR-71` (03/12/2026) — OpenStreetMap Overpass, Auto-Geocode Tất định & `Persisted map URL`
+
+### 1. Mục tiêu mở rộng
+Khắc phục 3 hạn chế của bản `ADR-69` ban đầu trên 4 miền địa điểm (`LODGING`, `DINING`, `ACTIVITIES`, `RENTALS`):
+1. Bản chụp chỉ lưu tọa độ tâm cụm (khiến khoảng cách Haversine trong cùng cụm bị bằng nhau) và chưa lưu `googleMapsUrl` trong DB (trước đây dựng tạm ở FE `/admin/crawler`).
+2. Dữ liệu chỉ cào từ bài blog *"Top 10–15"* nên nhiều cụm ngoài TP Hà Giang và Đồng Văn bị thưa (vd Bắc Mê `0` quán ăn, Yên Minh `2` homestay).
+3. `PlacePreviewModal` bị rớt về khung lỗi khi tắt `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` để chuyển sang Stadia Maps, và `HotelsCard` / `TimelineSuggestion` chưa mang theo tọa độ & liên kết Google Maps đã lưu.
+
+### 2. Kiến trúc & Logic Auto-Geocode 4 lớp (phục vụ tài liệu kỹ thuật & slide logic)
+- **Nguồn dữ liệu mở OpenStreetMap Overpass (`0` API key, ODbL 1.0, xoay vòng mirror dự phòng, bật/tắt được trên `/admin/crawler` + `Source carry-forward`):**
+  - Truy vấn 1 lần toàn vùng Hà Giang (`22.15..23.40`, `104.30..105.58`) cho 4 miền; lọc bỏ tên chữ Hán sát biên giới, tên rác chung chung (`< 3` ký tự, `"Market"`, `"Bia Hoi"`), trừ trùng 34 điểm Explore DB, và gán về cụm gần nhất (`<= 25 km`).
+  - Gộp thông minh **Blog ↔ OSM**: khi trùng tên cùng cụm, giữ nguyên giá/món đặc sản/hạng phòng/SĐT của Blog và thừa hưởng tọa độ GPS thật từ OSM (`coordinateSource = "OSM_OVERPASS"`). Khi tra cứu cho khách, luôn ưu tiên xếp mục có giá từ Blog lên trước.
+- **Phễu Auto-Geocode tất định (`crawler-geocoder.ts`, không dùng Google Maps API key, không dùng AI đoán tọa độ):**
+  1. **Tầng 0 — Kế thừa snapshot cũ:** cùng `itemKey` và `address` không đổi → tái dùng tọa độ cũ (`0` request).
+  2. **Tầng 1 — Cache DB `crawler_geocode_cache`:** tra theo `queryHash` (`SHA-256` chuẩn hóa từ `name + address + clusterId`), TTL **90 ngày** cho kết quả khớp (`HIT`) và **14 ngày** cho không khớp (`MISS`), tự dọn bản ghi hết hạn trong Cron `06:00`.
+  3. **Tầng 2 — Bóc trực tiếp từ HTML bài viết (`HTML_LINK`):** trích link/iframe Google Maps có sẵn (`@lat,lng`, `?q=lat,lng`, `!3dLAT!4dLNG`).
+  4. **Tầng 3 — API định vị địa lý theo thác truy vấn (Query Cascade):** làm sạch địa chỉ blog (cắt ghi chú trong ngoặc, `"cách bến xe..."`, SĐT dính cuối), gọi **Stadia Geocoding v2** (`boundary.rect` Hà Giang) → nếu trượt fallback **Nominatim/OSM** (`>= 1,1s/lượt`, khóa `viewbox` Hà Giang). Với mục thiếu `address`, vẫn thử theo `<name>, <clusterName>, Hà Giang`.
+  5. **Tầng 4 — Bộ lọc kiểm định 4 lớp (Sanity Gate):** chỉ nhận tọa độ khi thỏa đồng thời:
+     - Nằm trong khung Hà Giang (`22.0..23.5`, `104.2..105.7`);
+     - Là tọa độ điểm/địa chỉ/đường cụ thể (**loại bỏ** `precision = "centroid"` và `layer` cấp `locality`/`county`/`region`);
+     - Khoảng cách Haversine tới tâm cụm đã gán **`<= 25 km`**;
+     - Khớp định danh thực tế (tên `poi`/`venue` trả về phải trùng từ khóa đặc trưng với tên mục crawl; kết quả `address`/`street` phải khớp tên đường trong địa chỉ gốc).
+     - Nếu trượt → lưu `MISS` (14 ngày) và giữ an toàn `Cluster fallback coordinate` (`coordinateSource = "CLUSTER_FALLBACK"`).
+  - **Bảo vệ giới hạn `300s` Vercel:** tối đa **60 mục chưa có cache / lượt crawl web hoặc Cron**; nạp đầy toàn bộ catalog ban đầu bằng script backfill 1 lần.
+- **Tách vai trò `latitude/longitude` vs `googleMapsUrl` lưu sẵn trong DB:**
+  - `latitude`/`longitude`: tính khoảng cách Haversine, lọc bán kính gần điểm dừng và nhúng iframe xem nhanh.
+  - `googleMapsUrl`: lưu trực tiếp trong JSON snapshot (giữ link Google Maps gốc trong bài nếu hợp lệ, hoặc chuẩn hóa `https://www.google.com/maps/search/?api=1&query=<Tên>, <Địa chỉ/Cụm>, Hà Giang`) để mở đúng thẻ quán/homestay có ảnh & đánh giá.
+- **Tích hợp Hành trình & `/admin/crawler`:**
+  - Truyền `latitude`, `longitude`, `address`, `googleMapsUrl`, `coordinateSource` qua `ExternalPlaceSuggestion` → `TimelineSuggestion["place"]` & `HotelsPart["hotels"][]`; gắn link **`Google Maps ↗`** trên `HotelsCard`.
+  - `PlacePreviewModal` tự fallback sang iframe không cần API key khi không có `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`: nhúng theo `lat,lng` đối với `Geocoded coordinate` và theo `Tên, Địa chỉ/Cụm, Hà Giang` đối với `Cluster fallback coordinate`.
+  - `/admin/crawler` dùng trực tiếp `googleMapsUrl` từ DB, hiển thị tọa độ + huy hiệu `Đã định vị` / `Tâm cụm` và bộ lọc nhanh *"Chưa định vị"*.
+  - Bảo toàn tuyệt đối ranh giới `ADR-69`: không biến `Crawled reference item` thành `Scheduled visit`, không đi qua `Constraint Validator` và không vẽ thêm marker chưa kiểm định lên `ItineraryMap`.

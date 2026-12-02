@@ -47,12 +47,17 @@ export const suggestionSchema = z.object({
   kind: z.enum(SUGGESTION_KINDS),
   title: z.string().trim().min(1).max(80),
   detail: z.string().trim().max(300).optional(),
-  /** Set only for a Google Places result of this turn; shown as "chưa kiểm tra". */
+  /** Set only for a Google Places or crawled reference result of this turn; shown as "chưa kiểm tra". */
   place: z.object({
     placeId: z.string().min(1).max(300).optional(),
     name: z.string().min(1).max(80),
     distanceKm: z.number().min(0).max(50),
     openingHours: z.string().trim().min(1).max(120).optional(),
+    latitude: z.number().finite().min(-90).max(90).optional(),
+    longitude: z.number().finite().min(-180).max(180).optional(),
+    address: z.string().trim().min(1).max(260).optional(),
+    googleMapsUrl: z.string().url().max(1000).optional(),
+    coordinatesExact: z.boolean().optional(),
   }).strict().optional(),
 }).strict();
 export const suggestionsPartSchema = z.object({ suggestions: z.array(suggestionSchema).min(1).max(16) }).strict();

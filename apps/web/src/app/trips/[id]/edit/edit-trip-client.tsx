@@ -151,6 +151,8 @@ import {
 } from "@/modules/trip-edit/edit-workspace-checks";
 import { TripWeatherPanel } from "@/modules/trip-weather/trip-weather-panel";
 import { tripDayDate } from "@/modules/trip-validation/trip-proposal-contract";
+import { TripSafetyBanner } from "@/components/safety-alerts/trip-safety-banner";
+import { InTripCompanionStrip } from "@/components/trip-companions/in-trip-companion-strip";
 import styles from "./edit-trip.module.css";
 
 type Props = {
@@ -161,6 +163,7 @@ type Props = {
   placeDetails: Record<string, EditPlaceDetail>;
   tripStatus: TripStatus;
   hasCompanionPublication: boolean;
+  companionPublicationId?: string | null;
   initialCompletedVisitIds?: string[];
   catalogMeta?: Record<string, EditCatalogDestinationMeta>;
   entryMode?: "edit" | "in-trip";
@@ -221,6 +224,7 @@ export default function EditTripClient({
   placeDetails,
   tripStatus,
   hasCompanionPublication,
+  companionPublicationId = null,
   initialCompletedVisitIds = [],
   catalogMeta = {},
   entryMode = "edit",
@@ -1859,6 +1863,17 @@ export default function EditTripClient({
                   <span>Lưu ({changeCount})</span>
                 </button>
               )}
+            </div>
+          )}
+
+          {entryMode === "in-trip" && (
+            <div style={{ padding: "8px 16px 0" }}>
+              <InTripCompanionStrip publicationId={companionPublicationId} />
+              <TripSafetyBanner
+                tripId={tripId}
+                showReportButton
+                publicationId={companionPublicationId}
+              />
             </div>
           )}
 

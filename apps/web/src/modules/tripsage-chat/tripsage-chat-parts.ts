@@ -136,6 +136,10 @@ export const hotelsPartSchema = z.strictObject({
     phone: z.string().min(1).max(40).nullable().optional(),
     address: z.string().min(1).max(200).nullable().optional(),
     checkInOut: z.string().min(1).max(80).nullable().optional(),
+    latitude: z.number().finite().min(-90).max(90).nullable().optional(),
+    longitude: z.number().finite().min(-180).max(180).nullable().optional(),
+    googleMapsUrl: z.string().url().max(1000).nullable().optional(),
+    coordinatesExact: z.boolean().optional(),
   }).refine(hotel => hotel.checkOutDate > hotel.checkInDate)).min(1).max(8),
 }).refine(({ hotels }) => {
   const priced = hotels.filter(h => h.price !== null).length;

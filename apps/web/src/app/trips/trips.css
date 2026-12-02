@@ -2156,12 +2156,23 @@
 .my-trips-featured {
   /* Contains the card link's ::after overlay; without it the overlay covered the tabs above. */
   position: relative;
+  isolation: isolate;
+  z-index: 1;
   display: grid;
   gap: var(--tv-space-3);
   padding: var(--tv-space-3);
   margin-bottom: var(--tv-space-4);
   border-radius: var(--tv-radius-card);
   background: var(--tv-surface);
+}
+
+.my-trips-featured.is-menu-open,
+.my-trips-row.is-menu-open {
+  z-index: 30;
+}
+
+.my-trips-featured .my-trips-card-link::after {
+  z-index: 1;
 }
 
 .my-trips-featured-media {
@@ -2212,6 +2223,7 @@
 
 .my-trips-row {
   position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr) auto;
   align-items: center;
@@ -2279,10 +2291,127 @@
 
 .my-trips-row-actions {
   position: relative;
-  z-index: 2;
+  /* Must stay above .my-trips-card-link::after (z-index: 3) so heart and overflow menu clicks never trigger card navigation. */
+  z-index: 5;
   display: inline-flex;
   align-items: center;
   gap: var(--tv-space-1);
+}
+
+.my-trips-safety-overview {
+  margin: var(--tv-space-3) 0 var(--tv-space-4);
+  padding: 12px 14px;
+  border-radius: var(--tv-radius-card);
+  background: var(--tv-warn-bg);
+  border: 1px solid color-mix(in srgb, var(--tv-warn-ink) 28%, transparent);
+  color: var(--tv-warn-ink);
+  display: grid;
+  gap: 8px;
+}
+
+.my-trips-safety-overview.is-high {
+  background: color-mix(in srgb, var(--tv-danger) 8%, var(--tv-surface));
+  border-color: color-mix(in srgb, var(--tv-danger) 30%, transparent);
+  color: var(--tv-danger);
+}
+
+.my-trips-safety-overview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tv-space-3);
+  flex-wrap: wrap;
+}
+
+.my-trips-safety-overview-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--tv-text-sm);
+  font-weight: 600;
+}
+
+.my-trips-safety-overview-map-link {
+  font-size: var(--tv-text-xs);
+  font-weight: 500;
+  color: var(--tv-accent);
+  text-decoration: none;
+}
+
+.my-trips-safety-overview-map-link:hover {
+  text-decoration: underline;
+}
+
+.my-trips-safety-overview-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.my-trips-safety-overview-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tv-space-3);
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: var(--tv-radius-control);
+  background: color-mix(in srgb, var(--tv-surface) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tv-line) 75%, transparent);
+  color: var(--tv-ink);
+  text-decoration: none;
+  font-size: var(--tv-text-sm);
+  line-height: 1.4;
+  transition: background-color var(--tv-motion-fast), border-color var(--tv-motion-fast);
+}
+
+.my-trips-safety-overview-item:hover {
+  background: var(--tv-surface);
+  border-color: var(--tv-accent);
+}
+
+.my-trips-safety-overview-copy {
+  min-width: 0;
+}
+
+.my-trips-safety-overview-copy strong {
+  font-weight: 600;
+  color: var(--tv-ink);
+}
+
+.my-trips-safety-strip-cta {
+  font-weight: 600;
+  color: var(--tv-warn-ink);
+  white-space: nowrap;
+}
+
+.my-trips-safety-overview.is-high .my-trips-safety-strip-cta {
+  color: var(--tv-danger);
+}
+
+.my-trips-safety-pill {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--tv-warn-bg);
+  border: 1px solid color-mix(in srgb, var(--tv-warn-ink) 24%, transparent);
+  color: var(--tv-warn-ink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.my-trips-safety-pill.is-high {
+  background: color-mix(in srgb, var(--tv-danger) 8%, var(--tv-surface));
+  border-color: color-mix(in srgb, var(--tv-danger) 28%, transparent);
+  color: var(--tv-danger);
 }
 
 @media (max-width: 767px) {

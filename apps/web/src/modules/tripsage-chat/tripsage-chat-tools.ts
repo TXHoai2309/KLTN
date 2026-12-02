@@ -3685,6 +3685,12 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             name: found.name,
             distanceKm: Math.round(distanceKm * 10) / 10,
             ...(openingHours ? { openingHours } : {}),
+            ...(Number.isFinite(found.latitude) && Number.isFinite(found.longitude)
+              ? { latitude: found.latitude, longitude: found.longitude }
+              : {}),
+            ...(found.address?.trim() ? { address: found.address.trim().slice(0, 260) } : {}),
+            ...(found.googleMapsUrl?.trim() ? { googleMapsUrl: found.googleMapsUrl.trim().slice(0, 1000) } : {}),
+            ...(typeof found.coordinatesExact === "boolean" ? { coordinatesExact: found.coordinatesExact } : {}),
           };
         }
         const parsed = suggestionSchema.safeParse({ slotId: item.slotId, kind: item.kind, title: item.title, ...(item.detail ? { detail: item.detail } : {}), ...(place ? { place } : {}) });

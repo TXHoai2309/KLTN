@@ -8,6 +8,7 @@ import type {
 } from "../tripsage-chat/tripsage-places";
 import { cleanPlaceName } from "../tripsage-chat/tripsage-places";
 import { readActiveCatalog } from "./crawler-cache";
+import { buildCrawledGoogleMapsUrl, isPreciseCoordinateSource } from "./crawler-geocoder";
 import type { CrawlerStore } from "./crawler-store";
 import { CRAWLED_ACTIVITIES_CATALOG } from "./crawled-activities-catalog.generated";
 import { CRAWLED_DINING_CATALOG } from "./crawled-dining-catalog.generated";
@@ -160,8 +161,16 @@ export function createCrawledPlacesSearch(options: {
         })
         .sort((a, b) => {
           if (near && a.distKm !== null && b.distKm !== null) {
-            if (Math.abs(a.distKm - b.distKm) > 1.5) return a.distKm - b.distKm;
+            const aEff = !isPreciseCoordinateSource(a.item.coordinateSource) && a.distKm < 0.5 ? a.distKm + 1.2 : a.distKm;
+            const bEff = !isPreciseCoordinateSource(b.item.coordinateSource) && b.distKm < 0.5 ? b.distKm + 1.2 : b.distKm;
+            if (Math.abs(aEff - bEff) > 1.5) return aEff - bEff;
           }
+          const aExact = isPreciseCoordinateSource(a.item.coordinateSource) ? 1 : 0;
+          const bExact = isPreciseCoordinateSource(b.item.coordinateSource) ? 1 : 0;
+          const aPriced = a.item.minVndPerNight != null ? 1 : 0;
+          const bPriced = b.item.minVndPerNight != null ? 1 : 0;
+          if (bPriced !== aPriced) return bPriced - aPriced;
+          if (bExact !== aExact) return bExact - aExact;
           return b.textScore - a.textScore;
         });
 
@@ -171,6 +180,11 @@ export function createCrawledPlacesSearch(options: {
           name: cleanPlaceName(item.name),
           latitude: item.latitude,
           longitude: item.longitude,
+          ...(item.address ? { address: item.address } : {}),
+          googleMapsUrl:
+            item.googleMapsUrl ??
+            buildCrawledGoogleMapsUrl({ name: item.name, address: item.address, clusterName: item.clusterName }),
+          coordinatesExact: isPreciseCoordinateSource(item.coordinateSource),
           types: lodgingGoogleTypes(item.kind),
           ...(item.checkInOut ? { openingHours: [item.checkInOut] } : {}),
         }));
@@ -224,6 +238,11 @@ export function createCrawledPlacesSearch(options: {
           name: cleanPlaceName(item.name),
           latitude: item.latitude,
           longitude: item.longitude,
+          ...(item.address ? { address: item.address } : {}),
+          googleMapsUrl:
+            item.googleMapsUrl ??
+            buildCrawledGoogleMapsUrl({ name: item.name, address: item.address, clusterName: item.clusterName }),
+          coordinatesExact: isPreciseCoordinateSource(item.coordinateSource),
           types: activityGoogleTypes(item.kind),
           ...(scheduleSummary ? { openingHours: [scheduleSummary.slice(0, 120)] } : {}),
         };
@@ -257,6 +276,11 @@ export function createCrawledPlacesSearch(options: {
             name: cleanPlaceName(item.name),
             latitude: item.latitude,
             longitude: item.longitude,
+            ...(item.address ? { address: item.address } : {}),
+            googleMapsUrl:
+              item.googleMapsUrl ??
+              buildCrawledGoogleMapsUrl({ name: item.name, address: item.address, clusterName: item.clusterName }),
+            coordinatesExact: isPreciseCoordinateSource(item.coordinateSource),
             types: diningGoogleTypes(item.kind),
             ...(item.openingHours ? { openingHours: [item.openingHours] } : {}),
           }));
@@ -307,9 +331,17 @@ export function createCrawledPlacesSearch(options: {
     if (matched.length > 0) {
       matched.sort((a, b) => {
         if (b.kindBoost !== a.kindBoost) return b.kindBoost - a.kindBoost;
-        if (near && a.distKm !== null && b.distKm !== null && Math.abs(a.distKm - b.distKm) > 0.5) {
-          return a.distKm - b.distKm;
+        if (near && a.distKm !== null && b.distKm !== null) {
+          const aEff = !isPreciseCoordinateSource(a.item.coordinateSource) && a.distKm < 0.5 ? a.distKm + 1.2 : a.distKm;
+          const bEff = !isPreciseCoordinateSource(b.item.coordinateSource) && b.distKm < 0.5 ? b.distKm + 1.2 : b.distKm;
+          if (Math.abs(aEff - bEff) > 1.0) return aEff - bEff;
         }
+        const aExact = isPreciseCoordinateSource(a.item.coordinateSource) ? 1 : 0;
+        const bExact = isPreciseCoordinateSource(b.item.coordinateSource) ? 1 : 0;
+        const aRich = (a.item.minVndPerMeal != null ? 2 : 0) + (a.item.specialties.length > 0 ? 1 : 0);
+        const bRich = (b.item.minVndPerMeal != null ? 2 : 0) + (b.item.specialties.length > 0 ? 1 : 0);
+        if (bExact !== aExact) return bExact - aExact;
+        if (bRich !== aRich) return bRich - aRich;
         return b.textScore - a.textScore;
       });
 
@@ -318,6 +350,11 @@ export function createCrawledPlacesSearch(options: {
         name: cleanPlaceName(item.name),
         latitude: item.latitude,
         longitude: item.longitude,
+        ...(item.address ? { address: item.address } : {}),
+        googleMapsUrl:
+          item.googleMapsUrl ??
+          buildCrawledGoogleMapsUrl({ name: item.name, address: item.address, clusterName: item.clusterName }),
+        coordinatesExact: isPreciseCoordinateSource(item.coordinateSource),
         types: diningGoogleTypes(item.kind),
         ...(item.openingHours ? { openingHours: [item.openingHours] } : {}),
       }));

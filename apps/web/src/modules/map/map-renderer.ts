@@ -48,7 +48,7 @@ export async function loadMapLibrary(
     ? { provider, sdk: await loadGoogleMaps(googleMapId), mapId: googleMapId }
     : { provider, sdk: await loadMapLibre() };
 }
-export type MapStyleController = { setStyle(style: string): void };
+export type MapStyleController = { setStyle(style: string): void; setSelectedId?: (id: string | null) => void };
 type DestinationArgs = Parameters<typeof mountMapLibre>;
 type DestinationExtras = Omit<NonNullable<DestinationArgs[7]>, "onMap"> & { onMap?: (map: MapStyleController | null) => void };
 export function mountDestinationMap(host: DestinationArgs[0], library: MapLibrary, points: DestinationArgs[2], style: string, returnTo: DestinationArgs[4], ready: () => void, fail: (error?: unknown) => void, extras: DestinationExtras = {}) {

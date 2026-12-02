@@ -1,6 +1,13 @@
 import { PoliteFetcher, runParallelByDomain } from "../transit-crawler/polite-fetcher";
 import { foldVietnamese } from "../transit-crawler/vi-transit-parser";
 import type { CrawlerSourceAuditRow, CrawlerSourceDefinition } from "./crawler-contract";
+import {
+  DEFAULT_GEOCODE_BUDGET_PER_RUN,
+  enrichCrawledPlacesWithGeocoding,
+  isPreciseCoordinateSource,
+  type GeocodeProviders,
+} from "./crawler-geocoder";
+import type { CrawlerStore } from "./crawler-store";
 import { CLUSTER_BY_ID, type HaGiangClusterId } from "./ha-giang-clusters";
 import {
   crawledLodgingCatalogSchema,
@@ -9,6 +16,13 @@ import {
   type CrawledLodgingKind,
 } from "./lodging-contract";
 import { parseLodgingListicleHtml, parseOfficialLodgingPageHtml } from "./lodging-parser";
+import {
+  fetchHaGiangOsmPois,
+  OSM_SOURCE_DISPLAY_URL,
+  OSM_SOURCE_KEYS,
+  osmPoisToLodgingItems,
+  type OsmPoiRecord,
+} from "./osm-overpass";
 import { CRAWLED_LODGING_CATALOG } from "./crawled-lodging-catalog.generated";
 
 type LodgingListicleTarget = {
@@ -99,13 +113,24 @@ const LODGING_TARGETS: readonly LodgingSourceTarget[] = [
   { mode: "listicle", sourceKey: "lodging:kenhhomestay-ha-giang", url: "https://kenhhomestay.com/homestay-ha-giang/", label: "KenhHomestay — Homestay Hà Giang (Cao Bồ / Núi Cấm)", defaultClusterId: "tp-ha-giang" },
 ];
 
-export const LODGING_SOURCE_DEFINITIONS: readonly CrawlerSourceDefinition[] = LODGING_TARGETS.map(t => ({
-  sourceKey: t.sourceKey,
-  kind: "LODGING" as const,
-  url: t.url,
-  label: t.label,
-  adapter: t.mode === "official" ? "lodging-official-html" : "lodging-listicle-html",
-}));
+export const LODGING_OSM_SOURCE_DEFINITION: CrawlerSourceDefinition = {
+  sourceKey: OSM_SOURCE_KEYS.LODGING,
+  kind: "LODGING",
+  url: OSM_SOURCE_DISPLAY_URL,
+  label: "OpenStreetMap (Overpass) — Lưu trú 10 cụm Hà Giang (GPS thật)",
+  adapter: "osm-overpass-lodging",
+};
+
+export const LODGING_SOURCE_DEFINITIONS: readonly CrawlerSourceDefinition[] = [
+  ...LODGING_TARGETS.map(t => ({
+    sourceKey: t.sourceKey,
+    kind: "LODGING" as const,
+    url: t.url,
+    label: t.label,
+    adapter: t.mode === "official" ? "lodging-official-html" : "lodging-listicle-html",
+  })),
+  LODGING_OSM_SOURCE_DEFINITION,
+];
 
 function mergeLodgingItems(items: readonly CrawledLodgingItem[]): CrawledLodgingItem[] {
   const byNormName = new Map<string, CrawledLodgingItem>();
@@ -116,14 +141,19 @@ function mergeLodgingItems(items: readonly CrawledLodgingItem[]): CrawledLodging
       byNormName.set(dedupKey, item);
       continue;
     }
-    // Prefer richer record (priced + phone + address; official pages come first in target order).
+    // Prefer richer record (blog/official pricing + phone + address), while upgrading coordinates from precise OSM/HTML sources.
     const score = (x: CrawledLodgingItem) =>
-      (x.minVndPerNight != null ? 4 : 0)
+      (x.minVndPerNight != null ? 5 : 0)
       + (x.phone ? 2 : 0)
       + (x.address ? 1 : 0)
-      + (x.sourceKey.includes(":official-") ? 3 : 0);
+      + (x.sourceKey.includes(":official-") ? 4 : 0)
+      + (x.sourceKey === OSM_SOURCE_KEYS.LODGING ? 0 : 2);
     const primary = score(item) > score(existing) ? item : existing;
     const secondary = primary === item ? existing : item;
+    const primaryPrecise = isPreciseCoordinateSource(primary.coordinateSource);
+    const secondaryPrecise = isPreciseCoordinateSource(secondary.coordinateSource);
+    const coordHolder = primaryPrecise ? primary : secondaryPrecise ? secondary : primary;
+
     byNormName.set(dedupKey, {
       ...primary,
       address: primary.address ?? secondary.address,
@@ -132,9 +162,14 @@ function mergeLodgingItems(items: readonly CrawledLodgingItem[]): CrawledLodging
       roomSummary: primary.roomSummary ?? secondary.roomSummary,
       minVndPerNight: primary.minVndPerNight ?? secondary.minVndPerNight,
       maxVndPerNight: primary.maxVndPerNight ?? secondary.maxVndPerNight,
+      latitude: coordHolder.latitude,
+      longitude: coordHolder.longitude,
+      coordinateSource: coordHolder.coordinateSource ?? primary.coordinateSource ?? "CLUSTER_FALLBACK",
+      geocodedAt: coordHolder.geocodedAt ?? primary.geocodedAt ?? null,
+      googleMapsUrl: primary.googleMapsUrl ?? secondary.googleMapsUrl ?? null,
     });
   }
-  return [...byNormName.values()].slice(0, 220);
+  return [...byNormName.values()].slice(0, 550);
 }
 
 export type LodgingCrawlRunResult = {
@@ -148,6 +183,13 @@ export async function runLodgingCrawl(options: {
   fetcher: PoliteFetcher;
   previousCatalog?: CrawledLodgingCatalog | null;
   disabledSourceKeys?: ReadonlySet<string>;
+  store?: CrawlerStore | null;
+  enableOsmOverpass?: boolean;
+  osmFetcher?: typeof fetch;
+  enableLiveGeocoding?: boolean;
+  geocodeProviders?: GeocodeProviders;
+  maxLiveGeocodeLookups?: number;
+  onLog?: (message: string) => void;
   now?: () => Date;
   onProgress?: (completed: number, total: number, detail: string) => void;
 }): Promise<LodgingCrawlRunResult> {
@@ -155,7 +197,8 @@ export async function runLodgingCrawl(options: {
   const generatedAt = now().toISOString();
   const prev = options.previousCatalog ?? CRAWLED_LODGING_CATALOG;
   const disabled = options.disabledSourceKeys ?? new Set<string>();
-  const total = LODGING_TARGETS.length;
+  const runOsm = Boolean(options.enableOsmOverpass || options.osmFetcher);
+  const total = LODGING_TARGETS.length + (runOsm ? 1 : 0);
   let completed = 0;
   let carriedForwardSources = 0;
   const sourceAudit: CrawlerSourceAuditRow[] = [];
@@ -285,11 +328,112 @@ export async function runLodgingCrawl(options: {
     },
   );
 
-  const merged = mergeLodgingItems(results.flat());
+  let osmPois: OsmPoiRecord[] = [];
+  let osmItems: CrawledLodgingItem[] = [];
+  if (runOsm) {
+    if (disabled.has(OSM_SOURCE_KEYS.LODGING)) {
+      sourceAudit.push({
+        sourceKey: OSM_SOURCE_KEYS.LODGING,
+        kind: "LODGING",
+        url: OSM_SOURCE_DISPLAY_URL,
+        label: LODGING_OSM_SOURCE_DEFINITION.label,
+        adapter: LODGING_OSM_SOURCE_DEFINITION.adapter,
+        status: "DISABLED",
+        httpStatus: null,
+        fetchedAt: generatedAt,
+        contentHash: null,
+        extractedCount: 0,
+        carriedForward: false,
+        detail: "Nguồn đang tắt theo cấu hình Quản trị viên.",
+      });
+      tick(`Bỏ qua nguồn đang tắt: ${LODGING_OSM_SOURCE_DEFINITION.label}`);
+    } else {
+      const osmOutcome = await fetchHaGiangOsmPois({
+        fetcher: options.osmFetcher,
+        now,
+        onLog: options.onLog,
+      });
+      if (osmOutcome.status === "OK") {
+        osmPois = osmOutcome.pois.filter(p => p.category === "LODGING");
+        osmItems = osmPoisToLodgingItems(osmPois, osmOutcome.fetchedAt);
+        sourceAudit.push({
+          sourceKey: OSM_SOURCE_KEYS.LODGING,
+          kind: "LODGING",
+          url: OSM_SOURCE_DISPLAY_URL,
+          label: LODGING_OSM_SOURCE_DEFINITION.label,
+          adapter: LODGING_OSM_SOURCE_DEFINITION.adapter,
+          status: "OK",
+          httpStatus: osmOutcome.httpStatus,
+          fetchedAt: osmOutcome.fetchedAt,
+          contentHash: osmOutcome.contentHash,
+          extractedCount: osmItems.length,
+          carriedForward: false,
+          detail: `Trích xuất ${osmItems.length} cơ sở lưu trú có tọa độ GPS từ OpenStreetMap.`,
+        });
+        tick(`OpenStreetMap: ${osmItems.length} cơ sở lưu trú`);
+      } else {
+        const prevOsm = prev.items
+          .filter(item => item.sourceKey === OSM_SOURCE_KEYS.LODGING)
+          .map(item => ({ ...item, carriedForward: true }));
+        if (prevOsm.length > 0) {
+          carriedForwardSources += 1;
+          osmItems = prevOsm;
+        }
+        sourceAudit.push({
+          sourceKey: OSM_SOURCE_KEYS.LODGING,
+          kind: "LODGING",
+          url: OSM_SOURCE_DISPLAY_URL,
+          label: LODGING_OSM_SOURCE_DEFINITION.label,
+          adapter: LODGING_OSM_SOURCE_DEFINITION.adapter,
+          status: prevOsm.length > 0 ? "CARRIED_FORWARD" : "ERROR",
+          httpStatus: osmOutcome.httpStatus,
+          fetchedAt: osmOutcome.fetchedAt,
+          contentHash: null,
+          extractedCount: prevOsm.length,
+          carriedForward: prevOsm.length > 0,
+          detail:
+            prevOsm.length > 0
+              ? `Giữ lại ${prevOsm.length} cơ sở OSM từ bản trước (${osmOutcome.detail}).`
+              : osmOutcome.detail,
+        });
+        tick(`OpenStreetMap: ${prevOsm.length > 0 ? `giữ lại ${prevOsm.length} cơ sở` : "tạm lỗi"}`);
+      }
+    }
+  }
+
+  const merged = mergeLodgingItems([...results.flat(), ...osmItems]);
+  const enriched = await enrichCrawledPlacesWithGeocoding({
+    items: merged.length > 0 ? merged : prev.items,
+    previousItems: prev.items,
+    osmPois,
+    store: options.store,
+    providers: options.geocodeProviders,
+    maxLiveLookups: options.maxLiveGeocodeLookups ?? DEFAULT_GEOCODE_BUDGET_PER_RUN,
+    disableLiveGeocoding: !options.enableLiveGeocoding && !options.geocodeProviders,
+    now,
+    onLog: options.onLog,
+  });
+
+  // Drop cross-cluster duplicate ghost records where the exact same property name already has precise coords in another cluster.
+  const preciseByFoldedName = new Map<string, string>();
+  for (const item of enriched.items) {
+    if (!isPreciseCoordinateSource(item.coordinateSource)) continue;
+    const norm = foldVietnamese(item.name).replace(/[^a-z0-9]+/gu, " ").trim();
+    if (norm.length >= 8 && !preciseByFoldedName.has(norm)) {
+      preciseByFoldedName.set(norm, item.clusterId);
+    }
+  }
+  const dedupedCrossCluster = enriched.items.filter(item => {
+    if (isPreciseCoordinateSource(item.coordinateSource)) return true;
+    const norm = foldVietnamese(item.name).replace(/[^a-z0-9]+/gu, " ").trim();
+    const authoritativeCluster = preciseByFoldedName.get(norm);
+    return !authoritativeCluster || authoritativeCluster === item.clusterId;
+  });
+
   const catalog = crawledLodgingCatalogSchema.parse({
     schemaVersion: "1.0",
     generatedAt,
-    items: merged.length > 0 ? merged : prev.items,
+    items: dedupedCrossCluster,
   });
 
   return {

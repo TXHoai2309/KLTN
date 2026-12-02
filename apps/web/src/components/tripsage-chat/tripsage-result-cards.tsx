@@ -333,13 +333,14 @@ function FlightsCard({ data, pins }: { data: FlightsPart; pins?: PinControl }) {
 }
 
 function HotelRow({ hotel, nights, near, adults, pin }: { hotel: HotelsPart["hotels"][number]; nights: number; near: string; adults?: number; pin?: ReactNode }) {
-  const { name, distanceKm, room, rating, reviews, price, checkInDate, checkOutDate, phone, address, checkInOut } = hotel;
+  const { name, distanceKm, room, rating, reviews, price, checkInDate, checkOutDate, phone, address, checkInOut, googleMapsUrl, coordinatesExact } = hotel;
   const telHref = phone ? `tel:${phone.replace(/[^\d+]/gu, "")}` : null;
+  const isApproxZero = coordinatesExact === false && distanceKm !== null && distanceKm < 0.1;
   return (
     <li>
       <p><strong>{name}</strong></p>
       <p>
-        Khoảng cách: {distanceKm === null ? <span aria-label="Chưa có dữ liệu khoảng cách">—</span> : `${number.format(distanceKm)} km`}
+        Khoảng cách: {distanceKm === null ? <span aria-label="Chưa có dữ liệu khoảng cách">—</span> : isApproxZero ? "Trong khu vực" : `${number.format(distanceKm)} km`}
         {rating != null && <> · Đánh giá {number.format(rating)}/5{reviews != null ? ` (${reviews})` : ""}</>}
         {room && <> · Phòng {room}</>}
         {checkInOut && <> · {checkInOut}</>}
@@ -362,6 +363,9 @@ function HotelRow({ hotel, nights, near, adults, pin }: { hotel: HotelsPart["hot
         <p className={styles.unpriced}>Chưa có giá online</p>
       )}
       <div className={styles.links}>
+        {googleMapsUrl && (
+          <a className={styles.rowLink} href={googleMapsUrl} target="_blank" rel="noopener noreferrer">Google Maps ↗</a>
+        )}
         <a className={styles.rowLink} href={googleHotelsUrl(name, near)} target="_blank" rel="noopener noreferrer">Google Hotels ↗</a>
         <a className={styles.rowLink} href={bookingComUrl(name, near, checkInDate, checkOutDate, adults)} target="_blank" rel="noopener noreferrer">Booking.com ↗</a>
         <a className={styles.rowLink} href={agodaUrl(name, near, checkInDate, checkOutDate, adults)} target="_blank" rel="noopener noreferrer">Agoda ↗</a>

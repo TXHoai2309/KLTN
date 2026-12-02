@@ -47,7 +47,20 @@ export const HA_GIANG_CLUSTERS: readonly HaGiangClusterMetadata[] = [
     shortLabel: "TP Hà Giang · Thôn Tha · Cao Bồ",
     latitude: 22.8233,
     longitude: 104.9836,
-    keywords: ["tp ha giang", "thanh pho ha giang", "phuong ha giang", "tran phu", "nguyen trai", "minh khai", "ngoc ha", "quang trung", "phuong thien", "phuong do"],
+    keywords: [
+      "tp ha giang",
+      "thanh pho ha giang",
+      "phuong ha giang",
+      "phuong tran phu",
+      "phuong nguyen trai",
+      "phuong minh khai",
+      "phuong ngoc ha",
+      "phuong quang trung",
+      "phuong phuong thien",
+      "phuong phuong do",
+      "quang trung ha giang",
+      "song lo",
+    ],
     subAreas: [
       { clusterId: "tp-ha-giang", label: "Thôn Tha", latitude: 22.8342, longitude: 104.9474, keywords: ["thon tha", "ban tha"] },
       { clusterId: "tp-ha-giang", label: "Hạ Thành", latitude: 22.845, longitude: 104.9406, keywords: ["ha thanh", "phuong do"] },
@@ -206,9 +219,8 @@ export function matchClusterInText(
     }
   }
 
-  // 2. Cluster-level keyword match (prioritize specific sub-districts before parent Đồng Văn / TP Hà Giang)
+  // 2. Cluster-level keyword match (prioritize specific sub-districts, then Đồng Văn, then explicit TP Hà Giang wards/city)
   for (const cluster of orderedForSubMatch) {
-    if (cluster.id === "tp-ha-giang") continue;
     if (cluster.keywords.some(kw => hasWholeClusterPhrase(folded, kw))) {
       return {
         clusterId: cluster.id,

@@ -79,6 +79,35 @@ export type FlightMonthCacheRecord = {
   expiresAt: string;
 };
 
+export type GeocodeCacheStatus = "HIT" | "MISS";
+export type GeocodeCacheProvider = "STADIA" | "NOMINATIM" | "OSM_OVERPASS" | "HTML_LINK";
+
+export type CrawlerGeocodeCacheRecord = {
+  queryHash: string;
+  normalizedText: string;
+  clusterId: string;
+  status: GeocodeCacheStatus;
+  provider: GeocodeCacheProvider | null;
+  latitude: number | null;
+  longitude: number | null;
+  displayName: string | null;
+  fetchedAt: string;
+  expiresAt: string;
+};
+
+export type CrawlerGeocodeCacheUpsertInput = {
+  queryHash: string;
+  normalizedText: string;
+  clusterId: string;
+  status: GeocodeCacheStatus;
+  provider: GeocodeCacheProvider | null;
+  latitude: number | null;
+  longitude: number | null;
+  displayName: string | null;
+  fetchedAt: string;
+  expiresAt: string;
+};
+
 export type CrawlerStore = {
   acquireRunLock(input: {
     target: CrawlerTarget;
@@ -145,6 +174,15 @@ export type CrawlerStore = {
   pruneExpiredFlightMonthCache?(now?: Date): Promise<number>;
 
   listFlightMonthCache?(now?: Date): Promise<FlightMonthCacheRecord[]>;
+
+  getGeocodeCacheBatch?(
+    queryHashes: readonly string[],
+    now?: Date,
+  ): Promise<Map<string, CrawlerGeocodeCacheRecord>>;
+
+  upsertGeocodeCache?(records: readonly CrawlerGeocodeCacheUpsertInput[]): Promise<void>;
+
+  pruneExpiredGeocodeCache?(now?: Date): Promise<number>;
 };
 
 function toJobRecord(row: {
@@ -724,6 +762,74 @@ export function createPrismaCrawlerStore(db: Database): CrawlerStore {
       }
       return out;
     },
+
+    async getGeocodeCacheBatch(queryHashes, now = new Date()) {
+      const out = new Map<string, CrawlerGeocodeCacheRecord>();
+      if (!db.crawlerGeocodeCache || queryHashes.length === 0) return out;
+      const unique = [...new Set(queryHashes.map(h => h.trim()).filter(Boolean))];
+      if (unique.length === 0) return out;
+      const rows = await db.crawlerGeocodeCache.findMany({
+        where: {
+          queryHash: { in: unique },
+          expiresAt: { gt: now },
+        },
+      });
+      for (const row of rows) {
+        out.set(row.queryHash.trim(), {
+          queryHash: row.queryHash.trim(),
+          normalizedText: row.normalizedText,
+          clusterId: row.clusterId,
+          status: row.status === "HIT" ? "HIT" : "MISS",
+          provider: (row.provider as GeocodeCacheProvider | null) ?? null,
+          latitude: row.latitude ?? null,
+          longitude: row.longitude ?? null,
+          displayName: row.displayName ?? null,
+          fetchedAt: row.fetchedAt.toISOString(),
+          expiresAt: row.expiresAt.toISOString(),
+        });
+      }
+      return out;
+    },
+
+    async upsertGeocodeCache(records) {
+      if (!db.crawlerGeocodeCache || records.length === 0) return;
+      for (const rec of records) {
+        await db.crawlerGeocodeCache.upsert({
+          where: { queryHash: rec.queryHash },
+          create: {
+            queryHash: rec.queryHash,
+            normalizedText: rec.normalizedText.slice(0, 320),
+            clusterId: rec.clusterId.slice(0, 32),
+            status: rec.status,
+            provider: rec.provider,
+            latitude: rec.latitude,
+            longitude: rec.longitude,
+            displayName: rec.displayName ? rec.displayName.slice(0, 300) : null,
+            fetchedAt: new Date(rec.fetchedAt),
+            expiresAt: new Date(rec.expiresAt),
+          },
+          update: {
+            normalizedText: rec.normalizedText.slice(0, 320),
+            clusterId: rec.clusterId.slice(0, 32),
+            status: rec.status,
+            provider: rec.provider,
+            latitude: rec.latitude,
+            longitude: rec.longitude,
+            displayName: rec.displayName ? rec.displayName.slice(0, 300) : null,
+            fetchedAt: new Date(rec.fetchedAt),
+            expiresAt: new Date(rec.expiresAt),
+          },
+        });
+      }
+    },
+
+    async pruneExpiredGeocodeCache(now = new Date()) {
+      if (!db.crawlerGeocodeCache) return 0;
+      const res = await db.crawlerGeocodeCache.deleteMany({
+        where: { expiresAt: { lte: now } },
+      });
+      return res.count;
+    },
   };
 }
 
@@ -738,6 +844,7 @@ export function createInMemoryCrawlerStore(options: { now?: () => Date } = {}): 
   const sourceRules = new Map<string, CrawlerSourceRuleRecord>();
   const exclusions = new Map<string, CrawlerItemExclusionRecord>();
   const flightMonthCache = new Map<string, FlightMonthCacheRecord>();
+  const geocodeCache = new Map<string, CrawlerGeocodeCacheRecord>();
 
   return {
     async acquireRunLock(input) {
@@ -1004,6 +1111,34 @@ export function createInMemoryCrawlerStore(options: { now?: () => Date } = {}): 
         .filter(rec => Date.parse(rec.expiresAt) > now.getTime())
         .sort((a, b) => a.yearMonth.localeCompare(b.yearMonth) || a.originCode.localeCompare(b.originCode))
         .map(rec => ({ ...rec, days: rec.days.map(d => ({ ...d })) }));
+    },
+
+    async getGeocodeCacheBatch(queryHashes, now = nowFn()) {
+      const out = new Map<string, CrawlerGeocodeCacheRecord>();
+      for (const h of queryHashes) {
+        const hit = geocodeCache.get(h);
+        if (hit && Date.parse(hit.expiresAt) > now.getTime()) {
+          out.set(h, { ...hit });
+        }
+      }
+      return out;
+    },
+
+    async upsertGeocodeCache(records) {
+      for (const rec of records) {
+        geocodeCache.set(rec.queryHash, { ...rec });
+      }
+    },
+
+    async pruneExpiredGeocodeCache(now = nowFn()) {
+      let count = 0;
+      for (const [k, rec] of geocodeCache.entries()) {
+        if (Date.parse(rec.expiresAt) <= now.getTime()) {
+          geocodeCache.delete(k);
+          count += 1;
+        }
+      }
+      return count;
     },
   };
 }

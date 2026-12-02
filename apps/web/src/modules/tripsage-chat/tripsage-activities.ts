@@ -363,6 +363,12 @@ export async function nearbyActivitySuggestions(input: {
           name: place.name,
           distanceKm: Math.round(distanceKm * 10) / 10,
           ...(openingHours ? { openingHours } : {}),
+          ...(Number.isFinite(place.latitude) && Number.isFinite(place.longitude)
+            ? { latitude: place.latitude, longitude: place.longitude }
+            : {}),
+          ...(place.address?.trim() ? { address: place.address.trim().slice(0, 260) } : {}),
+          ...(place.googleMapsUrl?.trim() ? { googleMapsUrl: place.googleMapsUrl.trim().slice(0, 1000) } : {}),
+          ...(typeof place.coordinatesExact === "boolean" ? { coordinatesExact: place.coordinatesExact } : {}),
         },
       });
       if (!parsed.success) continue;
@@ -478,6 +484,12 @@ export async function nearbyLodgingSuggestions(input: {
           name: place.name,
           distanceKm: Math.round(distanceKm * 10) / 10,
           ...(openingHours ? { openingHours } : {}),
+          ...(Number.isFinite(place.latitude) && Number.isFinite(place.longitude)
+            ? { latitude: place.latitude, longitude: place.longitude }
+            : {}),
+          ...(place.address?.trim() ? { address: place.address.trim().slice(0, 260) } : {}),
+          ...(place.googleMapsUrl?.trim() ? { googleMapsUrl: place.googleMapsUrl.trim().slice(0, 1000) } : {}),
+          ...(typeof place.coordinatesExact === "boolean" ? { coordinatesExact: place.coordinatesExact } : {}),
         },
       });
       if (!parsed.success) continue;

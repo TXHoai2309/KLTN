@@ -1,5 +1,6 @@
 import { decodeHtmlEntities, extractTelLinks, stripHtmlToText } from "../transit-crawler/html-parser";
 import { extractVietnameseHotlines, foldVietnamese } from "../transit-crawler/vi-transit-parser";
+import { buildCrawledGoogleMapsUrl, extractGoogleMapsFromHtml } from "./crawler-geocoder";
 import { matchClusterInText, resolveClusterAndCoords, type HaGiangClusterId } from "./ha-giang-clusters";
 import {
   diningItemExclusionKey,
@@ -203,6 +204,9 @@ export function parseDiningListicleHtml(input: {
     if (seenKeys.has(itemKey)) continue;
     seenKeys.add(itemKey);
 
+    const htmlMaps = extractGoogleMapsFromHtml(sectionHtml, geo.clusterId);
+    const hasHtmlCoords = htmlMaps.latitude !== null && htmlMaps.longitude !== null;
+
     items.push({
       itemKey,
       name,
@@ -215,8 +219,16 @@ export function parseDiningListicleHtml(input: {
       specialties: extractSpecialties(name, sectionText),
       minVndPerMeal,
       maxVndPerMeal,
-      latitude: geo.latitude,
-      longitude: geo.longitude,
+      latitude: hasHtmlCoords ? htmlMaps.latitude! : geo.latitude,
+      longitude: hasHtmlCoords ? htmlMaps.longitude! : geo.longitude,
+      googleMapsUrl: buildCrawledGoogleMapsUrl({
+        name,
+        address,
+        clusterName: geo.clusterName,
+        extractedUrl: htmlMaps.url,
+      }),
+      coordinateSource: hasHtmlCoords ? "HTML_LINK" : "CLUSTER_FALLBACK",
+      geocodedAt: hasHtmlCoords ? input.fetchedAt : null,
       sourceKey: input.sourceKey,
       sourceUrl: input.sourceUrl,
       fetchedAt: input.fetchedAt,

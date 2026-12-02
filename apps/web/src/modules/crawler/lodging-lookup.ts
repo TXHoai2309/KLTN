@@ -3,6 +3,7 @@ import type { HotelLookup, HotelOffer, HotelOutcome } from "../tripsage-chat/tri
 import { GUESTS_PER_ROOM } from "../tripsage-chat/tripsage-serpapi-hotels";
 import { readActiveCatalog } from "./crawler-cache";
 import { formatVietnamDateDdMmYyyy } from "./crawler-contract";
+import { buildCrawledGoogleMapsUrl, isPreciseCoordinateSource } from "./crawler-geocoder";
 import type { CrawlerStore } from "./crawler-store";
 import { CRAWLED_LODGING_CATALOG } from "./crawled-lodging-catalog.generated";
 import {
@@ -12,6 +13,7 @@ import {
 
 const DEFAULT_RADIUS_KM = 10;
 const REMOTE_FALLBACK_RADIUS_KM = 15;
+const ULTRA_REMOTE_FALLBACK_RADIUS_KM = 25;
 const MAX_PRICED_OFFERS = 5;
 const MAX_UNPRICED_OFFERS = 3;
 
@@ -96,6 +98,10 @@ export function createCrawledHotelLookup(options: {
       matched = withDist.filter(x => x.rawDistanceKm <= REMOTE_FALLBACK_RADIUS_KM);
       if (matched.length > 0) radiusExpandedToKm = REMOTE_FALLBACK_RADIUS_KM;
     }
+    if (matched.length === 0 && baseRadiusKm < ULTRA_REMOTE_FALLBACK_RADIUS_KM) {
+      matched = withDist.filter(x => x.rawDistanceKm <= ULTRA_REMOTE_FALLBACK_RADIUS_KM);
+      if (matched.length > 0) radiusExpandedToKm = ULTRA_REMOTE_FALLBACK_RADIUS_KM;
+    }
     // If specific lodging kind (e.g. HOTEL) had zero matches locally, relax kind filter within base/remote radius so remote peaks still have stays.
     if (matched.length === 0 && kind !== "ANY") {
       const relaxed = active.data.items
@@ -104,11 +110,15 @@ export function createCrawledHotelLookup(options: {
           item,
           rawDistanceKm: haversine(query, { latitude: item.latitude, longitude: item.longitude }),
         }))
-        .filter(x => x.rawDistanceKm <= Math.max(baseRadiusKm, REMOTE_FALLBACK_RADIUS_KM));
+        .filter(x => x.rawDistanceKm <= Math.max(baseRadiusKm, ULTRA_REMOTE_FALLBACK_RADIUS_KM));
       if (relaxed.length > 0) {
-        matched = relaxed;
-        if (relaxed.every(x => x.rawDistanceKm > baseRadiusKm)) {
-          radiusExpandedToKm = REMOTE_FALLBACK_RADIUS_KM;
+        const within15 = relaxed.filter(x => x.rawDistanceKm <= Math.max(baseRadiusKm, REMOTE_FALLBACK_RADIUS_KM));
+        matched = within15.length > 0 ? within15 : relaxed;
+        if (matched.every(x => x.rawDistanceKm > baseRadiusKm)) {
+          radiusExpandedToKm =
+            matched.some(x => x.rawDistanceKm <= REMOTE_FALLBACK_RADIUS_KM)
+              ? REMOTE_FALLBACK_RADIUS_KM
+              : ULTRA_REMOTE_FALLBACK_RADIUS_KM;
         }
       }
     }
@@ -119,12 +129,14 @@ export function createCrawledHotelLookup(options: {
       return { status: "NO_RESULTS" };
     }
 
-    // Sort: priced items close by first, then by distance.
+    // Sort: priced items close by first (preferring exact GPS coordinates over artificial 0 km centroid ties).
     matched.sort((a, b) => {
       const aPriced = a.item.minVndPerNight != null ? 0 : 1;
       const bPriced = b.item.minVndPerNight != null ? 0 : 1;
       if (aPriced !== bPriced) return aPriced - bPriced;
-      return a.rawDistanceKm - b.rawDistanceKm;
+      const aEff = !isPreciseCoordinateSource(a.item.coordinateSource) && a.rawDistanceKm < 0.5 ? a.rawDistanceKm + 1.2 : a.rawDistanceKm;
+      const bEff = !isPreciseCoordinateSource(b.item.coordinateSource) && b.rawDistanceKm < 0.5 ? b.rawDistanceKm + 1.2 : b.rawDistanceKm;
+      return aEff - bEff;
     });
 
     const toOffer = ({ item, rawDistanceKm }: { item: CrawledLodgingItem; rawDistanceKm: number }): CrawledHotelOffer => {
@@ -151,6 +163,12 @@ export function createCrawledHotelLookup(options: {
         phone: item.phone,
         address: item.address,
         checkInOut: item.checkInOut ?? null,
+        latitude: item.latitude,
+        longitude: item.longitude,
+        googleMapsUrl:
+          item.googleMapsUrl ??
+          buildCrawledGoogleMapsUrl({ name: item.name, address: item.address, clusterName: item.clusterName }),
+        coordinatesExact: isPreciseCoordinateSource(item.coordinateSource),
         crawledId: item.itemKey,
         clusterName: item.clusterName,
         roomSummary: item.roomSummary,

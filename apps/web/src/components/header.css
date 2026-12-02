@@ -194,6 +194,22 @@ html {
   box-shadow: 0 1px 3px rgba(40, 124, 97, 0.25);
 }
 
+.site-nav-alert-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background: var(--tv-danger, #b83a2d);
+  color: var(--tv-on-accent, #ffffff);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ==========================================================================
    ZONE 3: CONTROLS & ACTIONS
    ========================================================================== */
@@ -398,6 +414,19 @@ html {
   background: linear-gradient(135deg, #287c61 0%, #1e563b 100%);
   color: #ffffff;
   letter-spacing: 0.03em;
+}
+
+.site-mobile-alert-badge {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  min-width: 20px;
+  padding: 2px 7px;
+  text-align: center;
+  border-radius: 9999px;
+  background: var(--tv-danger, #b83a2d);
+  color: var(--tv-on-accent, #ffffff);
+  font-variant-numeric: tabular-nums;
 }
 
 .site-mobile-drawer-footer {

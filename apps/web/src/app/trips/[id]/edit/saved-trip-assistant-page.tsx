@@ -56,9 +56,12 @@ export async function renderSavedTripAssistantPage(
     );
   }
 
-  const [catalogMeta, initialAiThread] = await Promise.all([
+  const [catalogMeta, initialAiThread, companionPub] = await Promise.all([
     loadPublicCatalogMeta(db),
     listTripEditChatMessages(db, trip.tripId).catch(() => []),
+    trip.hasCompanionPublication
+      ? db.tripCompanionPublication.findUnique({ where: { tripId: trip.tripId }, select: { id: true } })
+      : Promise.resolve(null),
   ]);
 
   return (
@@ -70,6 +73,7 @@ export async function renderSavedTripAssistantPage(
       placeDetails={trip.placeDetails}
       tripStatus={trip.tripStatus}
       hasCompanionPublication={trip.hasCompanionPublication}
+      companionPublicationId={companionPub?.id ?? null}
       initialCompletedVisitIds={trip.completedVisitIds ?? []}
       catalogMeta={catalogMeta}
       entryMode={entryMode}

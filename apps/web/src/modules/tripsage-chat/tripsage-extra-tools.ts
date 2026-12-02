@@ -559,7 +559,7 @@ export function createTripsageExtraTools(context: TripsageExtraToolContext) {
             ...(outcome.isStale !== undefined ? { isStale: outcome.isStale } : {}),
             ...(outcome.radiusExpandedToKm != null ? { radiusExpandedToKm: outcome.radiusExpandedToKm } : {}),
             ...(outcome.sourceMode ? { sourceMode: outcome.sourceMode } : {}),
-            hotels: outcome.offers.map(({ name, distanceKm, room, rating, reviews, price, checkInDate, checkOutDate, phone, address, checkInOut }) => ({
+            hotels: outcome.offers.map(({ name, distanceKm, room, rating, reviews, price, checkInDate, checkOutDate, phone, address, checkInOut, latitude, longitude, googleMapsUrl, coordinatesExact }) => ({
               name,
               distanceKm,
               room,
@@ -571,6 +571,10 @@ export function createTripsageExtraTools(context: TripsageExtraToolContext) {
               ...(phone ? { phone: phone.slice(0, 40) } : {}),
               ...(address ? { address: address.slice(0, 200) } : {}),
               ...(checkInOut ? { checkInOut: checkInOut.slice(0, 80) } : {}),
+              ...(typeof latitude === "number" && Number.isFinite(latitude) ? { latitude } : {}),
+              ...(typeof longitude === "number" && Number.isFinite(longitude) ? { longitude } : {}),
+              ...(googleMapsUrl ? { googleMapsUrl: googleMapsUrl.slice(0, 1000) } : {}),
+              ...(typeof coordinatesExact === "boolean" ? { coordinatesExact } : {}),
             })),
           });
         }
