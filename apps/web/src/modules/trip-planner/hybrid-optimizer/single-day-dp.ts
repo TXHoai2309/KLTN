@@ -6,7 +6,7 @@ import { afterVisitDriving, driveWithRest, restProfileOf } from "../../trip-orig
 import type { TripRequirementInput } from "../../trip-requirement/trip-requirement-contract";
 import { interestScore, isFeaturedDestination, parseBestVisitWindow, type PlannerCandidate } from "../planner-candidates";
 import type { TravelTimeLookup } from "../destination-travel-cache";
-import { dayLunchPreference, dayWindow, LUNCH, MAX_STOPS_PER_DAY, openingFor, scenicBufferMinutes, shouldTakeLunchAfterStop, visitDuration } from "../planner-engine";
+import { dayLunchMinutes, dayLunchPreference, dayWindow, LUNCH, MAX_STOPS_PER_DAY, openingFor, scenicBufferMinutes, shouldTakeLunchAfterStop, visitDuration } from "../planner-engine";
 import { DEFAULT_WINDING_FACTOR, estimateSeconds, haversine } from "../planner-geography";
 import { DEFAULT_HYBRID_WEIGHTS, type HybridOptimizerWeights } from "./hybrid-optimizer-contract";
 
@@ -171,7 +171,7 @@ function buildCacheKey(input: SingleDayDpInput): string {
     input.requirement.transport,
     input.requirement.pace ?? "",
     input.requirement.restMode ?? "STANDARD",
-    input.requirement.dayRhythm?.lunchMinutes ?? LUNCH.minutes,
+    dayLunchMinutes(input.requirement, input.dayIndex),
     lunchPref?.lunchAfterDestinationId ?? "",
     lunchPref?.lunchStartMinute ?? "",
     input.includeScenicBuffer ?? true ? 1 : 0,
@@ -267,7 +267,7 @@ export function solveSingleDayDp(input: SingleDayDpInput): SingleDayDpResult {
   const includeScenic = input.includeScenicBuffer ?? true;
   const includeLunch = input.includeLunch ?? true;
   const round5 = input.roundArrivalTo5Min ?? true;
-  const lunchMinutes = input.requirement.dayRhythm?.lunchMinutes ?? LUNCH.minutes;
+  const lunchMinutes = dayLunchMinutes(input.requirement, input.dayIndex);
   const restProfile = restProfileOf(input.requirement);
   const windingFactor = input.windingFactor ?? DEFAULT_WINDING_FACTOR;
   const month = input.date ? Number(input.date.slice(5, 7)) : null;

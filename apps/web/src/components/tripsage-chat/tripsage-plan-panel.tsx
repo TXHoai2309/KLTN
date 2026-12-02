@@ -16,8 +16,9 @@ import {
 } from "@/components/trip-timeline/day-timeline";
 import { buildDayEveningPlan } from "@/components/trip-timeline/evening-plan";
 import { resolveOvernightCheckinPresentation, resolvePreviousOvernightArea } from "@/lib/overnight-anchor";
-import { scenicBufferMinutes } from "@/modules/trip-planner/planner-engine";
+import { dayLunchMinutes, scenicBufferMinutes } from "@/modules/trip-planner/planner-engine";
 import { ItineraryMap } from "@/components/trip-planner/itinerary-map";
+import { OptimizationTracePanel } from "@/components/trip-planner/optimization-trace-panel";
 import {
   dayDepartureMinute,
   travelOnlyReturnStartMinute,
@@ -25,6 +26,7 @@ import {
   ItineraryOriginDepartureCard,
   ItineraryOriginReturnCard,
   ItineraryValidationPanel,
+  isDestinationOutsideHaGiangCity,
   shouldShowHaGiangArrivalPrep,
 } from "@/components/trip-planner/planner-presentation";
 import { PlacePreviewModal } from "@/components/place-preview/place-preview-modal";
@@ -390,7 +392,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
         departureMinute: s.departureMinute,
       })),
       timelineDay: activeTimelinePartDay,
-      lunchMinutes: proposal.requirement.dayRhythm?.lunchMinutes,
+      lunchMinutes: dayLunchMinutes(proposal.requirement, activePlannerDay.day - 1),
       journeyPlan: proposal.journeyPlan,
     });
 
@@ -671,6 +673,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
           hasAccessLeg={hasAccessLeg}
           departDate={firstDate || activePlannerDay.date || null}
           departPriorEvening={Boolean(proposal.requirement.journey?.outboundDepartPriorEvening)}
+          destinationOutsideHaGiangCity={isDestinationOutsideHaGiangCity(activePlannerDay.stops[0]?.destination)}
         />
       ) : day1IsAccessTransitOnly && activePlannerDay.day === firstSightseeingDay && originNode && activePlannerDay.stops.length > 0 ? (
         <ItineraryOriginDepartureCard
@@ -734,6 +737,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
     proposal.proposalId,
     proposal.journeyPlan,
     proposal.requirement.dayRhythm?.lunchMinutes,
+    proposal.requirement.dayRhythm?.days,
     proposal.requirement.journey?.origin,
     proposal.requirement.journey?.departureMinute,
     timeline,
@@ -1129,6 +1133,7 @@ export const TripsagePlanPanel = memo(function TripsagePlanPanel({
                   ))}
                 </ul>
               )}
+              <OptimizationTracePanel proposal={proposal} />
             </div>
           )}
         </div>

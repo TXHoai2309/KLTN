@@ -59,6 +59,14 @@ export type DayLunchPreference = {
   lunchAfterDestinationId?: string;
   lunchStartMinute?: number;
 };
+/** Resolves the effective lunch duration (minutes) for 0-based `dayIndex`, favoring per-day override over trip default. */
+export function dayLunchMinutes(
+  requirement: Pick<TripRequirementInput, "dayRhythm">,
+  dayIndex: number,
+): number {
+  const override = requirement.dayRhythm?.days?.find(item => item.day === dayIndex + 1);
+  return override?.lunchMinutes ?? requirement.dayRhythm?.lunchMinutes ?? LUNCH.minutes;
+}
 /** Resolves an optional traveler-stated lunch anchor or target start clock for 0-based `dayIndex`. */
 export function dayLunchPreference(
   requirement: Pick<TripRequirementInput, "dayRhythm">,
@@ -257,8 +265,8 @@ export function schedulePlannerDays(requirement: TripRequirementInput, selected:
     const window = dayWindow(requirement, dayOffset + index);
     let cursor: number | null = timing?.starts.has(index + 1) ? timing.starts.get(index + 1)! : timing ? morningDepartureMinute(requirement, dayOffset + index) : window.startMinute;
     let lunched = false;
-    // ADR-42 §3: per-trip lunch length and latest visit end; defaults keep the owner-approved 60 min and 18:00.
-    const lunchMinutes = requirement.dayRhythm?.lunchMinutes ?? LUNCH.minutes;
+    // ADR-42 §3: per-day or per-trip lunch length and latest visit end; defaults keep the owner-approved 60 min and 18:00.
+    const lunchMinutes = dayLunchMinutes(requirement, dayOffset + index);
     const lunchPref = dayLunchPreference(requirement, dayOffset + index);
     const dayStopIds = candidates.map(c => c.id);
     const dayEnd = window.endMinute;

@@ -313,6 +313,8 @@ export const dayWindowOverrideSchema = z
     lunchStartMinute: lunchStartMinuteSchema.optional(),
     /** Optional destination ID immediately after which the traveler wants to take lunch on this day. */
     lunchAfterDestinationId: z.string().trim().min(1).max(128).optional(),
+    /** Optional per-day lunch duration (60–120 minutes) so changing Day N's lunch does not affect other days. */
+    lunchMinutes: z.number().int().min(60).max(120).optional(),
   })
   .strict()
   .refine(
@@ -320,7 +322,8 @@ export const dayWindowOverrideSchema = z
       value.startMinute !== undefined
       || value.endMinute !== undefined
       || value.lunchStartMinute !== undefined
-      || value.lunchAfterDestinationId !== undefined,
+      || value.lunchAfterDestinationId !== undefined
+      || value.lunchMinutes !== undefined,
     "Cần giờ bắt đầu, giờ kết thúc hoặc mốc nghỉ trưa.",
   )
   .refine(value => value.startMinute === undefined || value.endMinute === undefined || value.startMinute < value.endMinute, "Giờ bắt đầu phải trước giờ kết thúc.");
@@ -330,7 +333,7 @@ export const dayRhythmSchema = z
     lunchMinutes: z.number().int().min(60).max(120),
     dayEndMinute: z.number().int().min(900).max(1080),
     /** Earliest Day 1 visit (e.g. 840 = 14:00, or 300 = 05:00 for sunrise, ADR-62); the outbound leg itself is unchanged. */
-    firstDayStartMinute: z.number().int().min(DAY_WINDOW_EARLIEST_MINUTE).max(1020).optional(),
+    firstDayStartMinute: z.number().int().min(DAY_WINDOW_EARLIEST_MINUTE).max(1140).optional(),
     /** ADR-62: per-day visit windows; a day without an entry keeps the trip default (08:00 to `dayEndMinute`). */
     days: z.array(dayWindowOverrideSchema).max(30)
       .refine(list => new Set(list.map(item => item.day)).size === list.length, "Mỗi ngày chỉ có một khung giờ.")

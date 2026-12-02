@@ -215,6 +215,7 @@ export function TripPlannerScreen({
         onClose={() => setValidationSheetOpen(false)}
         checks={proposal.checks}
         warnings={proposal.warnings}
+        proposal={proposal}
       />
 
       {/* 6. Sticky Bottom Action Bar with Save Flow */}

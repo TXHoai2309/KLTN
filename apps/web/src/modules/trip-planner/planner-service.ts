@@ -176,6 +176,7 @@ export function createPlannerService(deps: {
           proposalId: (deps.id ?? randomUUID)(), phase: "PRELIMINARY_PROPOSAL", status: violation ? "NO_FEASIBLE_ITINERARY" : allPass ? "PROPOSAL_READY" : "INSUFFICIENT_DATA",
           requirement, timezone: "Asia/Ho_Chi_Minh", days, checks, warnings, eligibleForFinalConfirmation,
           ...(journeyPlan ? { journeyPlan } : {}),
+          optimizationTrace: arranged.trace,
           reasonCodes: [...new Set([...(selected.length ? [] : ["NO_ELIGIBLE_CANDIDATES",
             ...(candidates.length ? ["NO_SCHEDULABLE_CANDIDATES"] : []),
             ...(inventory?.publicRowCount === 0 ? ["NO_PUBLIC_DESTINATIONS"] : []),

@@ -7,7 +7,7 @@ import {
   type OvernightAreaContext,
 } from "../../lib/traveler-display-clean";
 import type { PlannerResult } from "../trip-planner/planner-contract";
-import { dayLunchPreference, LUNCH, scenicBufferMinutes, takesLunchAfter, type DayLunchPreference } from "../trip-planner/planner-engine";
+import { dayLunchMinutes, dayLunchPreference, LUNCH, scenicBufferMinutes, takesLunchAfter, type DayLunchPreference } from "../trip-planner/planner-engine";
 
 /**
  * Client-safe day timeline (ADR-42 §2). Built by the server from a scheduled itinerary; every clock time comes from
@@ -411,12 +411,12 @@ export function formatTravelOnlyDayLabel(
 }
 
 export function buildDayTimeline(result: PlannerResult): TimelinePart {
-  const lunchMinutes = result.requirement.dayRhythm?.lunchMinutes ?? DEFAULT_LUNCH_MINUTES;
   const originLabel = result.requirement.journey?.origin?.label ?? "điểm xuất phát";
   const legs = result.journeyPlan?.legs ?? [];
   const last = result.days.length;
   return {
     days: result.days.map(day => {
+      const lunchMinutes = dayLunchMinutes(result.requirement, day.day - 1);
       const items: TimelineItem[] = [];
       const outbound = legs.find(leg => leg.kind === "OUTBOUND" && leg.day === day.day);
       const travelOnlyLabel = formatTravelOnlyDayLabel(day, result.journeyPlan);

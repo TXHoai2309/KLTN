@@ -164,7 +164,12 @@ export function buildDaySuggestionMarkers(input: {
   if (!hasUnscheduledStop) {
     for (const stop of input.orderedStops) {
       if (stop.startMinute !== null) {
-        lastStopEndMinute = stop.startMinute + (stop.durationMinutes ?? 0);
+        let end = stop.startMinute + (stop.durationMinutes ?? 0);
+        // Never place post-stop markers (check-in / free time / dinner) earlier than a trailing lunch block on the last stop.
+        if (stop.lunchAfter?.toMinute != null && stop.lunchAfter.toMinute > end) {
+          end = stop.lunchAfter.toMinute;
+        }
+        lastStopEndMinute = lastStopEndMinute === null ? end : Math.max(lastStopEndMinute, end);
       }
     }
   }

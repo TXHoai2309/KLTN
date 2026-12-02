@@ -6,7 +6,14 @@ import {
   formatClockMinute,
   resolveDay1ArrivalGuard,
 } from "./clock-format";
-import { ItineraryOriginDepartureCard } from "../components/trip-planner/planner-presentation";
+import {
+  ItineraryOriginDepartureCard,
+  isDestinationOutsideHaGiangCity,
+} from "../components/trip-planner/planner-presentation";
+import { buildDaySuggestionMarkers } from "../components/trip-timeline/suggestion-markers";
+import { dayLunchMinutes } from "../modules/trip-planner/planner-engine";
+import { summarizeItinerary } from "../modules/tripsage-chat/tripsage-chat-context";
+import { nearbyActivitySuggestions } from "../modules/tripsage-chat/tripsage-activities";
 import { scheduleJourneyEvidence, TRAVELER_CLOCK_LATE_DRIVING_CODE } from "../modules/trip-origin/journey-planner";
 import { haNoiDefaultOrigin } from "../modules/trip-origin/trip-origin-contract";
 import type { TripRequirementInput } from "../modules/trip-requirement/trip-requirement-contract";
@@ -159,5 +166,140 @@ describe("Systemic overnight self-drive, clock overflow, and Day-1 arrival guard
     expect(res.days[0]!.stops[0]!.arrivalMinute).toBeLessThan(12 * 60);
     expect(res.check.status).toBe("PASS");
     expect(res.warnings.some(w => w.code === TRAVELER_CLOCK_LATE_DRIVING_CODE && w.message.includes("tối hôm trước"))).toBe(true);
+  });
+
+  it("Bug #1: direct self-drive to far stop (Thác Du Già) shows honest destination arrival instead of TP Hà Giang prep / rental text", () => {
+    expect(isDestinationOutsideHaGiangCity({ latitude: 22.9056, longitude: 105.2159, area: "Du Già" })).toBe(true);
+    expect(isDestinationOutsideHaGiangCity({ latitude: 22.831, longitude: 104.989, area: "TP Hà Giang" })).toBe(false);
+
+    const html = renderToStaticMarkup(
+      createElement(ItineraryOriginDepartureCard, {
+        originLabel: "Hà Nội",
+        destinationLabel: "Thác Du Già",
+        startMinute: 6 * 60,
+        outboundLeg: {
+          route: { status: "VERIFIED", reason: null, provider: "STADIA_MAPS", distanceMeters: 354_000, durationSeconds: 531 * 60 },
+          restMinutes: 75,
+        },
+        showArrivalPrep: true,
+        hasAccessLeg: false,
+        destinationOutsideHaGiangCity: true,
+      }),
+    );
+    expect(html).toContain("Dự kiến tới Thác Du Già: ~16:06");
+    expect(html).not.toContain("cửa ngõ Hà Giang");
+    expect(html).not.toContain("nhận và kiểm tra xe");
+  });
+
+  it("Bug #4: check-in marker NEVER jumps backwards before a trailing lunch break on the last stop", () => {
+    const markers = buildDaySuggestionMarkers({
+      dayIndex: 2,
+      orderedStops: [
+        {
+          id: "s3",
+          destinationId: "dest-lung-cu",
+          order: 3,
+          name: "Cột cờ Lũng Cú",
+          startMinute: 14 * 60 + 30,
+          durationMinutes: 90,
+          lunchAfter: {
+            fromMinute: 16 * 60,
+            toMinute: 17 * 60 + 30,
+            durationMinutes: 90,
+            note: "Nghỉ trưa muộn theo yêu cầu",
+          },
+        },
+      ],
+      eveningPlan: {
+        nightIndex: 2,
+        overnightArea: "Lũng Cú",
+        eveningPlaces: [],
+      },
+      estimatedCheckinTravelMinutes: 5,
+    });
+    const checkin = markers.find(m => m.kind === "CHECKIN");
+    expect(checkin?.minute).toBe(17 * 60 + 35);
+    expect(checkin?.timeText).toBe("~17:35");
+  });
+
+  it("Bug #5: per-day lunchMinutes in dayWindows applies ONLY to Day 2 without altering Day 1 or Day 3", () => {
+    const req: TripRequirementInput = {
+      startDate: "2026-12-05",
+      durationDays: 3,
+      transport: "MOTORCYCLE",
+      pace: "MODERATE",
+      companions: null,
+      mobilityConstraints: { flags: [], note: null },
+      interests: [],
+      dayRhythm: {
+        lunchMinutes: 60,
+        dayEndMinute: 1080,
+        days: [{ day: 2, lunchMinutes: 90, lunchAfterDestinationId: "dest-lung-cu" }],
+      },
+    };
+    expect(dayLunchMinutes(req, 0)).toBe(60);
+    expect(dayLunchMinutes(req, 1)).toBe(90);
+    expect(dayLunchMinutes(req, 2)).toBe(60);
+  });
+
+  it("Bug #7a & #7b: summarizeItinerary keeps per-day km/drive/rest metrics and nearbyActivitySuggestions dedups abbreviated self-matches", async () => {
+    const summary = summarizeItinerary({
+      proposalId: "p1",
+      phase: "PRELIMINARY_PROPOSAL",
+      status: "PROPOSAL_READY",
+      requirement: {
+        startDate: "2026-12-05",
+        durationDays: 1,
+        transport: "MOTORCYCLE",
+        companions: null,
+        interests: [],
+        pace: "MODERATE",
+        mobilityConstraints: { flags: [], note: null },
+      },
+      timezone: "Asia/Ho_Chi_Minh",
+      days: [
+        {
+          day: 1,
+          date: "2026-12-05",
+          distanceMeters: 290_500,
+          travelSeconds: 436 * 60,
+          stops: [],
+        },
+      ],
+      journeyPlan: {
+        policy: "roadside-rest-v1",
+        legs: [
+          {
+            kind: "OUTBOUND",
+            day: 1,
+            from: { kind: "ORIGIN" },
+            to: { kind: "ATTRACTION", destinationId: "s1" },
+            startMinute: 360,
+            endMinute: 856,
+            restMinutes: 60,
+            route: { status: "VERIFIED", reason: null, provider: "STADIA_MAPS", distanceMeters: 290_500, durationSeconds: 436 * 60 },
+          },
+        ],
+        totals: { distanceMeters: 290_500, drivingSeconds: 436 * 60, restMinutes: 60 },
+      },
+      checks: [],
+      warnings: [],
+      reasonCodes: [],
+      eligibleForFinalConfirmation: true,
+    });
+    expect(summary.days[0]).toMatchObject({ distanceKm: 290.5, drivingMinutes: 436, restMinutes: 60 });
+
+    const nearby = await nearbyActivitySuggestions({
+      places: async () => ({
+        status: "RESULTS",
+        places: [
+          { placeId: "p-self", name: "Di tích Căng Bắc Mê", address: "Bắc Mê", latitude: 22.7536, longitude: 105.2877, source: "CRAWLED" },
+          { placeId: "p-other", name: "Sông Gâm Bắc Mê", address: "Bắc Mê", latitude: 22.755, longitude: 105.29, source: "CRAWLED" },
+        ],
+      }),
+      anchors: [{ slotId: "d1-visit-1", kind: "ACTIVITY", latitude: 22.7536, longitude: 105.2877 }],
+      stopNames: ["Di tích lịch sử Căng Bắc Mê"],
+    });
+    expect(nearby.map(s => s.title)).toEqual(["Sông Gâm Bắc Mê"]);
   });
 });

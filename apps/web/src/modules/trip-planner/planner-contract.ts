@@ -58,6 +58,38 @@ export type PlannerDay = z.infer<typeof plannerDaySchema>;
 const issueSchema = z.object({ code: z.string().max(80), message: z.string().max(500), day: z.number().int().min(1).max(14).nullable(), destinationId: id.nullable() }).strict();
 export const plannerCheckSchema = z.object({ key: z.enum(CHECK_KEYS), status: checkStatusSchema, issues: z.array(issueSchema).max(80) }).strict();
 export type PlannerCheck = z.infer<typeof plannerCheckSchema>;
+const substitutionRecordSchema = z.object({
+  day: z.number().int().min(1).max(14),
+  removedId: id,
+  removedName: z.string().max(200),
+  addedId: id,
+  addedName: z.string().max(200),
+  reason: z.enum(["OPENING_HOURS", "OVERTIME", "WEATHER", "BUDGET", "ROUTE"]),
+}).strict();
+
+export const optimizationTraceSchema = z.object({
+  mode: z.enum(["v1", "v2"]),
+  initialScore: z.number().finite(),
+  finalScore: z.number().finite(),
+  violationsBefore: z.number().int().min(0),
+  violationsAfter: z.number().int().min(0),
+  dpStatesEvaluated: z.number().int().min(0),
+  dpCacheHits: z.number().int().min(0),
+  movesAccepted: z.object({
+    intraDay: z.number().int().min(0),
+    relocate: z.number().int().min(0),
+    swap: z.number().int().min(0),
+    substitute: z.number().int().min(0),
+    fill: z.number().int().min(0),
+    stretch: z.number().int().min(0),
+  }).strict(),
+  substitutions: z.array(substitutionRecordSchema).max(40),
+  spatialSource: z.enum(["POSTGIS", "HAVERSINE_FALLBACK", "CATALOG_ONLY"]),
+  estimatedRouteCostVnd: z.number().finite().nullable(),
+  elapsedMs: z.number().min(0),
+}).strict();
+export type PlannerOptimizationTrace = z.infer<typeof optimizationTraceSchema>;
+
 export const plannerResultSchema = z.object({
   journeyPlan: journeyPlanSchema.optional(),
   proposalId: id, phase: z.literal("PRELIMINARY_PROPOSAL"),
@@ -67,6 +99,8 @@ export const plannerResultSchema = z.object({
   warnings: z.array(issueSchema).max(80), reasonCodes: z.array(z.string().max(80)).max(30),
   /** Assumed first-cluster fields for an Assumed draft (ADR-44). Present only when at least one field is assumed. */
   assumedFields: z.array(z.enum(ASSUMABLE_FIELDS)).max(ASSUMABLE_FIELDS.length).optional(),
+  /** Hybrid Optimizer telemetry snapshot for this itinerary revision (displayed in Kiểm tra tab). */
+  optimizationTrace: optimizationTraceSchema.optional(),
   eligibleForFinalConfirmation: z.boolean(),
 }).strict().superRefine((proposal, ctx) => {
   const fail = (message: string) => ctx.addIssue({ code: "custom", message });

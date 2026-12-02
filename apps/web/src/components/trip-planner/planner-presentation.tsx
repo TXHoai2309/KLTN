@@ -4,6 +4,9 @@ import type { KeyboardEvent, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatClockHhMm, formatClockMinute } from "@/lib/clock-format";
+import { OptimizationTracePanel } from "./optimization-trace-panel";
+import { HA_GIANG_CITY_CENTER } from "@/lib/overnight-anchor";
+import { haversine } from "@/modules/trip-planner/planner-geography";
 import { formatVietnameseDate } from "@/lib/date-only";
 import { BREAKFAST_MINUTES, LUNCH, MORNING_DEPARTURE_MINUTE, takesLunchAfter } from "@/modules/trip-planner/planner-engine";
 import type { JourneyPlan } from "@/modules/trip-origin/journey-route-contract";
@@ -571,11 +574,13 @@ export function ValidationSheet({
   onClose,
   checks,
   warnings,
+  proposal,
 }: {
   isOpen: boolean;
   onClose: () => void;
   checks: PlannerResult["checks"];
   warnings: PlannerResult["warnings"];
+  proposal?: PlannerResult;
 }) {
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const [mounted, setMounted] = useState(false);
@@ -679,6 +684,8 @@ export function ValidationSheet({
               </ul>
             </div>
           )}
+
+          {proposal && <OptimizationTracePanel proposal={proposal} />}
         </div>
 
         <div className="planner-sheet-footer">
@@ -775,6 +782,25 @@ function shiftIsoDateShort(iso: string | null | undefined, deltaDays: number): s
   return `${next.slice(8, 10)}/${next.slice(5, 7)}`;
 }
 
+export function isDestinationOutsideHaGiangCity(input: {
+  latitude?: number | null;
+  longitude?: number | null;
+  area?: string | null;
+} | null | undefined): boolean {
+  if (!input) return false;
+  if (
+    typeof input.latitude === "number"
+    && typeof input.longitude === "number"
+    && Number.isFinite(input.latitude)
+    && Number.isFinite(input.longitude)
+  ) {
+    return haversine({ latitude: input.latitude, longitude: input.longitude }, HA_GIANG_CITY_CENTER) > 15;
+  }
+  const area = input.area?.trim().toLowerCase() ?? "";
+  if (!area || area === "khu vực hà giang" || area === "tp hà giang" || area === "hà giang") return false;
+  return true;
+}
+
 export function ItineraryOriginDepartureCard({
   originLabel,
   destinationLabel,
@@ -784,6 +810,7 @@ export function ItineraryOriginDepartureCard({
   hasAccessLeg = false,
   departDate = null,
   departPriorEvening = false,
+  destinationOutsideHaGiangCity = false,
 }: {
   originLabel: string;
   destinationLabel?: string | null;
@@ -793,6 +820,8 @@ export function ItineraryOriginDepartureCard({
   hasAccessLeg?: boolean;
   departDate?: string | null;
   departPriorEvening?: boolean;
+  /** True when direct self-drive outbound leg goes straight to an attraction > 15 km beyond TP Hà Giang (e.g. Du Già, Bắc Mê). */
+  destinationOutsideHaGiangCity?: boolean;
 }) {
   const arrivalMinute =
     startMinute != null && outboundLeg?.route.status === "VERIFIED" && outboundLeg.route.durationSeconds != null
@@ -802,6 +831,8 @@ export function ItineraryOriginDepartureCard({
     ? `${originLabel} → ${destinationLabel.trim()}`
     : originLabel;
   const isOvernightSelfDrive = Boolean(!hasAccessLeg && arrivalMinute != null && arrivalMinute >= 1440);
+  const directFarSelfDrive = Boolean(!hasAccessLeg && destinationOutsideHaGiangCity && destinationLabel?.trim());
+  const renderHaGiangPrep = showArrivalPrep && !directFarSelfDrive;
   const priorShort = departPriorEvening ? shiftIsoDateShort(departDate, -1) : null;
   const day1Short = departPriorEvening ? shiftIsoDateShort(departDate, 0) : null;
   const departureTimeLabel = departPriorEvening && startMinute != null
@@ -828,8 +859,13 @@ export function ItineraryOriginDepartureCard({
           </span>
         </div>
       )}
-      {showArrivalPrep && (
-        <ArrivalPrepBlock>
+      {directFarSelfDrive && arrivalClockText != null && (
+        <p className="planner-boundary-metrics" data-testid="direct-outbound-arrival">
+          Dự kiến tới {destinationLabel!.trim()}: {arrivalClockText}
+        </p>
+      )}
+      {renderHaGiangPrep && (
+        <ArrivalPrepBlock selfDrive={!hasAccessLeg}>
           {arrivalClockText != null && (
             <p className="planner-boundary-metrics">
               Dự kiến tới khu vực cửa ngõ Hà Giang: {arrivalClockText}
@@ -837,7 +873,7 @@ export function ItineraryOriginDepartureCard({
           )}
         </ArrivalPrepBlock>
       )}
-      {showArrivalPrep && hasAccessLeg && (
+      {renderHaGiangPrep && hasAccessLeg && (
         <p className="planner-boundary-note">
           Lưu ý: xe khách/tàu/máy bay đưa tới Hà Nội hoặc trung tâm TP Hà Giang, sau đó mới chuyển sang xe di chuyển các điểm đồi núi.
         </p>
@@ -846,7 +882,7 @@ export function ItineraryOriginDepartureCard({
   );
 }
 /** Glossary: Arrival preparation step — flexible, never a locked time block. */
-export function ArrivalPrepBlock({ children }: { children?: ReactNode }) {
+export function ArrivalPrepBlock({ children, selfDrive = false }: { children?: ReactNode; selfDrive?: boolean }) {
   return (
     <div className="planner-boundary-prep" data-testid="arrival-prep-ha-giang">
       {children}
@@ -855,7 +891,9 @@ export function ArrivalPrepBlock({ children }: { children?: ReactNode }) {
         <span className="planner-flex-badge">linh động</span>
       </div>
       <p className="planner-boundary-note">
-        Về khách sạn nhận phòng hoặc gửi đồ, nhận và kiểm tra xe tại trung tâm TP Hà Giang, nghỉ nhẹ ăn uống trước khi vào điểm tham quan đầu tiên (khung giờ linh động, không khóa cứng).
+        {selfDrive
+          ? "Nghỉ nhẹ, ăn uống, đổ xăng hoặc ghé gửi đồ tại trung tâm TP Hà Giang trước khi vào điểm tham quan đầu tiên (khung giờ linh động, không khóa cứng)."
+          : "Về khách sạn nhận phòng hoặc gửi đồ, nhận và kiểm tra xe tại trung tâm TP Hà Giang, nghỉ nhẹ ăn uống trước khi vào điểm tham quan đầu tiên (khung giờ linh động, không khóa cứng)."}
       </p>
     </div>
   );

@@ -820,6 +820,7 @@ const recordDayWindowSchema = z.object({
   endMinute: z.number().int().min(300).max(1260).nullable().optional().describe("CHỈ ghi khi người dùng nêu rõ giờ kết thúc ngày N (300-1260). Để null nếu không nêu để giữ mặc định theo nhịp độ."),
   lunchStartMinute: z.number().int().min(540).max(960).nullable().optional().describe("CHỈ ghi khi người dùng nêu giờ ăn trưa cụ thể của ngày N (540-960). Để null nếu người dùng chỉ nêu điểm ăn trưa sau đó."),
   lunchAfterDestinationId: z.string().trim().min(1).max(128).nullable().optional().describe("CHỈ ghi khi người dùng nêu rõ nghỉ trưa ngay sau một điểm cụ thể (mã D1..Dn, id hoặc tên điểm). Để null nếu không nêu."),
+  lunchMinutes: z.number().int().min(60).max(120).nullable().optional().describe("CHỈ ghi khi người dùng nêu độ dài nghỉ trưa RIÊNG cho ngày N (60-120 phút, vd 'Ngày 2 nghỉ trưa 90 phút' → ghi vào dayWindows[day=2].lunchMinutes thay vì lunchMinutes chung). Để null nếu không nêu."),
 }).strict();
 
 /**
@@ -835,11 +836,11 @@ const recordInputSchema = z.object({
   interests: z.array(z.enum(SELECTABLE_INTEREST_VALUES)).min(1).max(SELECTABLE_INTEREST_VALUES.length).nullable().optional().describe(`Sở thích: ${SELECTABLE_INTEREST_VALUES.join(", ")}. Chụp ảnh, ẩm thực không phải sở thích: không ghi. Để null nếu không đổi.`),
   pace: tripInfoSchema.shape.pace.unwrap().nullable().optional().describe(`Nhịp đi: ${PACE_VALUES.join(", ")} (RELAXED thong thả dừng sớm hơn, MODERATE vừa phải, PACKED đi đầy ngày). Để null nếu không đổi.`),
   travelers: tripInfoSchema.shape.travelers.unwrap().nullable().optional().describe("Số người đi, 1-99. Để null nếu không đổi."),
-  lunchMinutes: tripInfoSchema.shape.lunchMinutes.unwrap().nullable().optional().describe("Độ dài nghỉ trưa người dùng muốn, 60-120 phút. Để null nếu không đổi."),
+  lunchMinutes: tripInfoSchema.shape.lunchMinutes.unwrap().nullable().optional().describe("Độ dài nghỉ trưa CHUNG cho tất cả các ngày (60-120 phút). Nếu người dùng chỉ nói riêng 1 ngày (vd 'Ngày 2 nghỉ trưa 90 phút'), PHẢI ghi vào dayWindows[day=2].lunchMinutes và để trường này null."),
   dayEndMinute: tripInfoSchema.shape.dayEndMinute.unwrap().nullable().optional().describe("Giờ muộn nhất kết thúc tham quan mỗi ngày, phút trong ngày, 900-1080 (15:00-18:00). Để null nếu không đổi."),
-  firstDayStartMinute: tripInfoSchema.shape.firstDayStartMinute.unwrap().nullable().optional().describe("CHỈ ghi khi người dùng muốn bắt đầu tham quan Ngày 1 sớm hoặc muộn hơn mặc định (ví dụ tới 5h sáng muốn nghỉ sáng, chiều 13h30 mới đi → 810; 14h → 840). Phút trong ngày 300-1020 (05:00-17:00). Để null nếu không đổi."),
+  firstDayStartMinute: tripInfoSchema.shape.firstDayStartMinute.unwrap().nullable().optional().describe("CHỈ ghi khi người dùng muốn bắt đầu tham quan Ngày 1 sớm hoặc muộn hơn mặc định (vd nghỉ sáng chiều 13h30 đi → 810; nghỉ thêm 30p trước điểm đầu tiên → cộng 30p vào giờ đến). Phút trong ngày 300-1140 (05:00-19:00). Để null nếu không đổi."),
   wayToHaGiang: tripInfoSchema.shape.wayToHaGiang.unwrap().nullable().optional().describe("Cách lên Hà Giang người dùng chọn: COACH (xe khách tới TP Hà Giang, mặc định), OWN_VEHICLE (tự đi xe từ điểm xuất phát), FLIGHT_COACH (bay ra Hà Nội + xe khách), hoặc TRAIN_COACH (tàu hỏa ra Hà Nội + xe khách). Để null nếu không đổi."),
-  dayWindows: z.array(recordDayWindowSchema).max(30).nullable().optional().describe("Khung giờ tham quan và mốc nghỉ trưa riêng của từng ngày khi người dùng nói rõ (ví dụ 'nghỉ sáng ngày 1, chiều 13h30 đi' = [{ day: 1, startMinute: 810, endMinute: null, lunchStartMinute: null, lunchAfterDestinationId: null }], 'ngày 2 ăn trưa sau Dốc Thẩm Mã' = [{ day: 2, startMinute: null, endMinute: null, lunchStartMinute: null, lunchAfterDestinationId: 'Dốc Thẩm Mã' }]). Mọi trường con KHÔNG được người dùng nêu rõ PHẢI để null — KHÔNG tự điền startMinute/endMinute/lunchStartMinute. Gửi [] để bỏ; để null nếu không đổi."),
+  dayWindows: z.array(recordDayWindowSchema).max(30).nullable().optional().describe("Khung giờ tham quan và mốc/độ dài nghỉ trưa RIÊNG của từng ngày khi người dùng nói rõ (vd 'ngày 2 ăn trưa 90 phút sau Dốc Thẩm Mã' = [{ day: 2, startMinute: null, endMinute: null, lunchStartMinute: null, lunchAfterDestinationId: 'Dốc Thẩm Mã', lunchMinutes: 90 }]). Mọi trường con KHÔNG được người dùng nêu rõ PHẢI để null — KHÔNG tự điền. Gửi [] để bỏ; để null nếu không đổi."),
   departureMinute: tripInfoSchema.shape.departureMinute.unwrap().nullable().optional().describe("CHỈ ghi khi người dùng TỰ nói giờ muốn đi ngày 1 (ADR-65), phút trong ngày 0-1439 (ví dụ 'đi 5h' = 300, 'xe sáng 7h30' = 450). KHÔNG gửi 0 nếu người dùng không nói nửa đêm; luôn để null nếu người dùng không nêu giờ để hệ thống tự xếp."),
   returnDepartureMinute: tripInfoSchema.shape.returnDepartureMinute.unwrap().nullable().optional().describe("CHỈ ghi khi người dùng TỰ nói giờ muốn về (ADR-65), phút trong ngày 0-1439. KHÔNG gửi 0 nếu người dùng không nói nửa đêm; luôn để null nếu người dùng không nêu giờ để hệ thống tự xếp."),
   resetClocks: z.boolean().nullable().optional().describe("Ghi true khi người dùng muốn bỏ giờ đi/về đã chọn để hệ thống tự xếp lại (ví dụ 'xe về tối ngày 4, hệ thống tự xếp giờ'). Để null nếu không đổi."),
@@ -1252,6 +1253,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             ...(item.endMinute != null ? { endMinute: item.endMinute } : {}),
             ...(item.lunchStartMinute != null ? { lunchStartMinute: item.lunchStartMinute } : {}),
             ...(resolvedLunchAfter !== undefined ? { lunchAfterDestinationId: resolvedLunchAfter } : {}),
+            ...(item.lunchMinutes != null ? { lunchMinutes: item.lunchMinutes } : {}),
           };
           if (nextItem.startMinute !== undefined && nextItem.endMinute !== undefined && nextItem.endMinute <= nextItem.startMinute) {
             return {
@@ -1265,6 +1267,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             || nextItem.endMinute !== undefined
             || nextItem.lunchStartMinute !== undefined
             || nextItem.lunchAfterDestinationId !== undefined
+            || nextItem.lunchMinutes !== undefined
           ) {
             mergedByDay.set(item.day, nextItem);
           }
@@ -2692,11 +2695,24 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         const pickedIds = resolvedSelection.days.flat();
         const hasExplicitLunchPref = Boolean(
           requirement.dayRhythm?.days?.some(
-            d => d.lunchAfterDestinationId !== undefined || d.lunchStartMinute !== undefined,
+            d => d.lunchAfterDestinationId !== undefined || d.lunchStartMinute !== undefined || d.lunchMinutes !== undefined,
           ),
         );
+        const priorEveningChanged =
+          Boolean(requirement.journey?.outboundDepartPriorEvening)
+          !== Boolean(context.journey?.outboundDepartPriorEvening);
+        const departureShiftedWidely =
+          requirement.journey?.departureMinute != null
+          && context.journey?.departureMinute != null
+          && Math.abs(requirement.journey.departureMinute - context.journey.departureMinute) >= 90;
+        const priorEveningDay1Underloaded =
+          Boolean(requirement.journey?.outboundDepartPriorEvening)
+          && (resolvedSelection.days[0]?.length ?? 0) <= 1
+          && resolvedSelection.days.slice(1).some(d => d.length >= 3);
+        const day1TimingExpanded = priorEveningChanged || departureShiftedWidely || priorEveningDay1Underloaded;
         const reshuffleOfShown =
           !durationIncreased
+          && !day1TimingExpanded
           && previousDayCount === effective.durationDays
           && shownIds.length > 0
           && shownIds.length === pickedIds.length
@@ -2814,29 +2830,53 @@ export function createTripsageChatTools(context: TripsageToolContext) {
             if (arranged.stretched.size) chosen = chosen.map(c => arranged.stretched.has(c.id) && overrides[c.id] === undefined ? { ...c, suggestedDurationMinutes: arranged.stretched.get(c.id)! } : c);
           }
         } else if ((keepDaySplit || hasExplicitLunchPref) && pickedIds.length > 0 && pickedIds.every(id => chosenById.has(id))) {
-          // ADR-67: When traveler locks specific days or shifts per-day lunch timing, keep each day's stop set
+          // ADR-67 + Fix #6: When traveler locks specific days or shifts per-day lunch timing, keep each day's stop set
           // untouched (no cross-day relocate/swap/fill), while still running Stage 1 Bitmask DP intra-day and emitting trace.
+          // If DP cannot place a lunch-anchor stop before 15:00 at full suggested durations, retry once with min-trimmed durations
+          // on the lunch-anchor day so DP can reorder the anchor into actual lunchtime (11:00–14:00) instead of giving up at 16:00.
           const lockedPartitionDays = resolvedSelection.days.map(day => day.map(id => chosenById.get(id)!));
-          const intraOnly = await runHybridOptimizer({
-            requirement,
-            days: lockedPartitionDays,
-            pool: usablePool,
-            mode: "v2",
-            llmPreferredIds: new Set(pickedIds),
-            requiredIds: requiredDestinationIds.length > 0 ? new Set(requiredDestinationIds) : undefined,
-            lockedDayEndIndices: lockedDayEndIndices.size > 0 ? lockedDayEndIndices : undefined,
-            preserveDayPartition: true,
-            journeyPreferences,
-            fill: false,
-            budgetMs: 180,
-            travelLookup: travelCache?.lookup,
-            windingFactor: travelCache?.windingFactor,
-            budgetCapVnd: lastCostBudgetCap,
-            fixedTripCostVnd,
-            travelers: effective.travelers,
-            fuelVndPerLiter: lastCostFuelPrice,
-            nearbyLookup: spatialLookup,
-          }).catch(() => null);
+          const runIntraDp = (daysInput: PlannerCandidate[][]) =>
+            runHybridOptimizer({
+              requirement,
+              days: daysInput,
+              pool: usablePool,
+              mode: "v2",
+              llmPreferredIds: new Set(pickedIds),
+              requiredIds: requiredDestinationIds.length > 0 ? new Set(requiredDestinationIds) : undefined,
+              lockedDayEndIndices: lockedDayEndIndices.size > 0 ? lockedDayEndIndices : undefined,
+              preserveDayPartition: true,
+              journeyPreferences,
+              fill: false,
+              budgetMs: 180,
+              travelLookup: travelCache?.lookup,
+              windingFactor: travelCache?.windingFactor,
+              budgetCapVnd: lastCostBudgetCap,
+              fixedTripCostVnd,
+              travelers: effective.travelers,
+              fuelVndPerLiter: lastCostFuelPrice,
+              nearbyLookup: spatialLookup,
+            }).catch(() => null);
+          let intraOnly = await runIntraDp(lockedPartitionDays);
+          if (intraOnly && intraOnly.trace.violationsAfter > 0 && hasExplicitLunchPref) {
+            const lunchAnchorDayIndices = new Set(
+              (requirement.dayRhythm?.days ?? [])
+                .filter(d => d.lunchAfterDestinationId !== undefined || d.lunchStartMinute !== undefined)
+                .map(d => d.day - 1),
+            );
+            const trimmedForDp = lockedPartitionDays.map((dayStops, idx) =>
+              lunchAnchorDayIndices.has(idx)
+                ? dayStops.map(c =>
+                    !c.userChosenDuration && c.minimumDurationMinutes != null && (c.suggestedDurationMinutes ?? 0) > c.minimumDurationMinutes
+                      ? { ...c, suggestedDurationMinutes: c.minimumDurationMinutes }
+                      : c,
+                  )
+                : dayStops,
+            );
+            const rescued = await runIntraDp(trimmedForDp);
+            if (rescued && rescued.trace.violationsAfter < intraOnly.trace.violationsAfter) {
+              intraOnly = rescued;
+            }
+          }
           if (intraOnly && intraOnly.days.flat().length === pickedIds.length) {
             resolvedSelection = { days: intraOnly.days.map(day => day.map(c => c.id)) };
             optimizationTrace = intraOnly.trace;
@@ -3220,13 +3260,16 @@ export function createTripsageChatTools(context: TripsageToolContext) {
         logOptimizationTrace("chat", optimizationTrace);
         const assumedFields = candidateTripInfo.assumedFields ?? [];
         const blockingAssumed = blockingAssumedFields(assumedFields);
-        const result: PlannerResult = assumedFields.length > 0
+        const resultBase: PlannerResult = assumedFields.length > 0
           ? {
             ...rawResult,
             assumedFields: [...assumedFields],
             eligibleForFinalConfirmation: blockingAssumed.length > 0 ? false : rawResult.eligibleForFinalConfirmation,
           }
           : rawResult;
+        const result: PlannerResult = optimizationTrace
+          ? { ...resultBase, optimizationTrace }
+          : resultBase;
         context.emitPlanProgress?.({ step: "VALIDATE", state: "done" });
         context.emitItinerary(result);
         const overnightCheck = effectiveOvernightAreas.length > 0
@@ -3341,7 +3384,7 @@ export function createTripsageChatTools(context: TripsageToolContext) {
           };
         }).filter((item): item is NonNullable<typeof item> => item !== null);
         const trimmedVisitsNote = trimmedVisits.length
-          ? ` CẢNH BÁO RÚT GỌN THỜI GIAN THAM QUAN: ${trimmedVisits.map(v => `${v.name} (Ngày ${v.day}): ${v.fromMinutes} phút → ${v.toMinutes} phút${v.belowMinimum && v.minimumMinutes ? ` — ngắn hơn mức gợi ý tối thiểu ${v.minimumMinutes} phút, vẫn lưu được` : v.minimumMinutes ? ` — vẫn trên mức tối thiểu ${v.minimumMinutes} phút` : ""}`).join("; ")}. Hãy nói rõ sự điều chỉnh này cho người dùng.`
+          ? ` CẢNH BÁO RÚT GỌN THỜI GIAN THAM QUAN: ${trimmedVisits.map(v => `${v.name} (Ngày ${v.day}): ${v.fromMinutes} phút → ${v.toMinutes} phút${v.belowMinimum && v.minimumMinutes ? ` — ngắn hơn mức gợi ý tối thiểu ${v.minimumMinutes} phút, vẫn lưu được` : v.minimumMinutes ? ` — vẫn trên mức tối thiểu ${v.minimumMinutes} phút` : ""}`).join("; ")}. Khi nhắc điểm bị rút giờ, LUÔN ghi rõ số ngày (ví dụ 'Ngày 3: Cổng trời Quản Bạ') để người dùng không nhầm sang ngày khác.`
           : "";
         const statedProposalInterests = candidateTripInfo.interests ?? [];
         const scheduledCandidates = result.days

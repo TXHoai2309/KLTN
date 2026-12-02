@@ -77,6 +77,7 @@ import {
   ItineraryDayDepartureCard,
   ItineraryOriginDepartureCard,
   ItineraryOriginReturnCard,
+  isDestinationOutsideHaGiangCity,
   shouldShowHaGiangArrivalPrep,
   durationText,
 } from "@/components/trip-planner/planner-presentation";
@@ -1805,6 +1806,7 @@ export function TripDetailView({ trip, calendarEnabled = false }: { trip: TripDe
                         hasAccessLeg={hasAccessLeg}
                         departDate={day.localDate ?? trip.startDate ?? null}
                         departPriorEvening={Boolean(trip.journey.journey.outboundDepartPriorEvening)}
+                        destinationOutsideHaGiangCity={isDestinationOutsideHaGiangCity(day.visits[0]?.destination)}
                       />
                     ) : day.dayIndex > 1 && previousOvernightArea && (day.visits.length > 0 || returnOnlyStart !== null) ? (
                       <ItineraryDayDepartureCard

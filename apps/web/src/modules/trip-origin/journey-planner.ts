@@ -247,7 +247,10 @@ export async function planJourney(requirement: TripRequirementInput, selected: r
       + result.days.filter(day => day.journeyDayKind === "EMPTY").length * 100
       + journeyPreferenceScore(requirement, result.days, result.journeyPlan, preferences);
   };
-  const compareLoad = preferFullDays || Boolean(preferences?.gentleFamily || preferences?.relaxSpreadAndPullReturn);
+  const compareLoad =
+    preferFullDays
+    || Boolean(requirement.journey?.outboundDepartPriorEvening)
+    || Boolean(preferences?.gentleFamily || preferences?.relaxSpreadAndPullReturn);
   let best = original, bestScore = score(original), bestIdle = idleBeforeLastDay(requirement, original.days, original.journeyPlan, preferences);
   for (const partition of partitions.slice(1)) {
     const result = scheduleJourneyEvidence(requirement, partition, transfer, outbound, returning, undefined, buildOvernightStayAnchors(partition, checkinByFromId));
