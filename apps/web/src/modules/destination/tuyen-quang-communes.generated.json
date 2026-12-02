@@ -1,0 +1,753 @@
+{
+  "schemaVersion": "1.0",
+  "capturedAt": "2026-12-02T06:13:35.231Z",
+  "sourceUrl": "https://production.cas.so/address-kit/latest/provinces/08/communes",
+  "provinceCode": "08",
+  "provinceName": "Tỉnh Tuyên Quang",
+  "communes": [
+    {
+      "code": "00691",
+      "name": "Phường Hà Giang 2",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00694",
+      "name": "Phường Hà Giang 1",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00700",
+      "name": "Xã Ngọc Đường",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00706",
+      "name": "Xã Phú Linh",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00715",
+      "name": "Xã Lũng Cú",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00721",
+      "name": "Xã Đồng Văn",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00733",
+      "name": "Xã Sà Phìn",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00745",
+      "name": "Xã Phố Bảng",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00763",
+      "name": "Xã Lũng Phìn",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00769",
+      "name": "Xã Mèo Vạc",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00778",
+      "name": "Xã Sơn Vĩ",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00787",
+      "name": "Xã Sủng Máng",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00802",
+      "name": "Xã Khâu Vai",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00808",
+      "name": "Xã Tát Ngà",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00817",
+      "name": "Xã Niêm Sơn",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00820",
+      "name": "Xã Yên Minh",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00829",
+      "name": "Xã Thắng Mố",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00832",
+      "name": "Xã Bạch Đích",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00847",
+      "name": "Xã Mậu Duệ",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00859",
+      "name": "Xã Ngọc Long",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00865",
+      "name": "Xã Đường Thượng",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00871",
+      "name": "Xã Du Già",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00874",
+      "name": "Xã Quản Bạ",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00883",
+      "name": "Xã Cán Tỷ",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00889",
+      "name": "Xã Nghĩa Thuận",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00892",
+      "name": "Xã Tùng Vài",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00901",
+      "name": "Xã Lùng Tám",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00913",
+      "name": "Xã Vị Xuyên",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00919",
+      "name": "Xã Minh Tân",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00922",
+      "name": "Xã Thuận Hoà",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00925",
+      "name": "Xã Tùng Bá",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00928",
+      "name": "Xã Thanh Thủy",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00937",
+      "name": "Xã Lao Chải",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00952",
+      "name": "Xã Cao Bồ",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00958",
+      "name": "Xã Thượng Sơn",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00967",
+      "name": "Xã Việt Lâm",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00970",
+      "name": "Xã Linh Hồ",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00976",
+      "name": "Xã Bạch Ngọc",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00982",
+      "name": "Xã Minh Sơn",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00985",
+      "name": "Xã Giáp Trung",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00991",
+      "name": "Xã Bắc Mê",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "00994",
+      "name": "Xã Minh Ngọc",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01006",
+      "name": "Xã Yên Cường",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01012",
+      "name": "Xã Đường Hồng",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01021",
+      "name": "Xã Hoàng Su Phì",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01024",
+      "name": "Xã Bản Máy",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01033",
+      "name": "Xã Thàng Tín",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01051",
+      "name": "Xã Tân Tiến",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01057",
+      "name": "Xã Pờ Ly Ngài",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01075",
+      "name": "Xã Nậm Dịch",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01084",
+      "name": "Xã Hồ Thầu",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01090",
+      "name": "Xã Thông Nguyên",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01096",
+      "name": "Xã Pà Vầy Sủ",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01108",
+      "name": "Xã Xín Mần",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01117",
+      "name": "Xã Trung Thịnh",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01141",
+      "name": "Xã Nấm Dẩn",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01144",
+      "name": "Xã Quảng Nguyên",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01147",
+      "name": "Xã Khuôn Lùng",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01153",
+      "name": "Xã Bắc Quang",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01156",
+      "name": "Xã Vĩnh Tuy",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01165",
+      "name": "Xã Đồng Tâm",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01171",
+      "name": "Xã Tân Quang",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01180",
+      "name": "Xã Bằng Hành",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01192",
+      "name": "Xã Liên Hiệp",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01201",
+      "name": "Xã Hùng An",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01216",
+      "name": "Xã Đồng Yên",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01225",
+      "name": "Xã Tiên Nguyên",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01234",
+      "name": "Xã Yên Thành",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01237",
+      "name": "Xã Quang Bình",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01243",
+      "name": "Xã Tân Trịnh",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01246",
+      "name": "Xã Bằng Lang",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01255",
+      "name": "Xã Xuân Giang",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "01261",
+      "name": "Xã Tiên Yên",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02212",
+      "name": "Phường Nông Tiến",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02215",
+      "name": "Phường Minh Xuân",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02221",
+      "name": "Xã Nà Hang",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02239",
+      "name": "Xã Thượng Nông",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02245",
+      "name": "Xã Côn Lôn",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02248",
+      "name": "Xã Yên Hoa",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02260",
+      "name": "Xã Hồng Thái",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02266",
+      "name": "Xã Lâm Bình",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02269",
+      "name": "Xã Thượng Lâm",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02287",
+      "name": "Xã Chiêm Hoá",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02296",
+      "name": "Xã Bình An",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02302",
+      "name": "Xã Minh Quang",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02305",
+      "name": "Xã Trung Hà",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02308",
+      "name": "Xã Tân Mỹ",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02317",
+      "name": "Xã Yên Lập",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02320",
+      "name": "Xã Tân An",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02332",
+      "name": "Xã Kiên Đài",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02350",
+      "name": "Xã Kim Bình",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02353",
+      "name": "Xã Hoà An",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02359",
+      "name": "Xã Tri Phú",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02365",
+      "name": "Xã Yên Nguyên",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02374",
+      "name": "Xã Hàm Yên",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02380",
+      "name": "Xã Bạch Xa",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02392",
+      "name": "Xã Phù Lưu",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02398",
+      "name": "Xã Yên Phú",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02404",
+      "name": "Xã Bình Xa",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02407",
+      "name": "Xã Thái Sơn",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02419",
+      "name": "Xã Thái Hoà",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02425",
+      "name": "Xã Hùng Đức",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02434",
+      "name": "Xã Lực Hành",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02437",
+      "name": "Xã Kiến Thiết",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02449",
+      "name": "Xã Xuân Vân",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02455",
+      "name": "Xã Hùng Lợi",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02458",
+      "name": "Xã Trung Sơn",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02470",
+      "name": "Xã Tân Long",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02473",
+      "name": "Xã Yên Sơn",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02494",
+      "name": "Xã Thái Bình",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02509",
+      "name": "Phường Mỹ Lâm",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02512",
+      "name": "Phường An Tường",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02524",
+      "name": "Phường Bình Thuận",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02530",
+      "name": "Xã Nhữ Khê",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02536",
+      "name": "Xã Sơn Dương",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02545",
+      "name": "Xã Tân Trào",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02548",
+      "name": "Xã Bình Ca",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02554",
+      "name": "Xã Minh Thanh",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02572",
+      "name": "Xã Đông Thọ",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02578",
+      "name": "Xã Tân Thanh",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02608",
+      "name": "Xã Hồng Sơn",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02611",
+      "name": "Xã Phú Lương",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02620",
+      "name": "Xã Sơn Thuỷ",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    },
+    {
+      "code": "02623",
+      "name": "Xã Trường Sinh",
+      "provinceCode": "08",
+      "provinceName": "Tỉnh Tuyên Quang"
+    }
+  ]
+}

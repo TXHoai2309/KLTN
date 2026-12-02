@@ -337,7 +337,18 @@ export async function nearbyActivitySuggestions(input: {
         .replace(/\s+/gu, " ")
         .trim();
       if (used.has(place.placeId) || (foldedName && takenNames.has(foldedName))) continue;
-      const parsed = suggestionSchema.safeParse({ slotId: entry.anchor.slotId, kind: outKind, title: place.name, place: { placeId: place.placeId, name: place.name, distanceKm: Math.round(distanceKm * 10) / 10 } });
+      const openingHours = place.openingHours?.[0]?.trim().slice(0, 120) || undefined;
+      const parsed = suggestionSchema.safeParse({
+        slotId: entry.anchor.slotId,
+        kind: outKind,
+        title: place.name,
+        place: {
+          placeId: place.placeId,
+          name: place.name,
+          distanceKm: Math.round(distanceKm * 10) / 10,
+          ...(openingHours ? { openingHours } : {}),
+        },
+      });
       if (!parsed.success) continue;
       used.add(place.placeId);
       if (foldedName) takenNames.add(foldedName);
@@ -441,11 +452,17 @@ export async function nearbyLodgingSuggestions(input: {
       if (taken >= LODGING_PER_SLOT) break;
       const folded = foldName(place.name);
       if (takenIds.has(place.placeId) || (folded && takenNames.has(folded))) continue;
+      const openingHours = place.openingHours?.[0]?.trim().slice(0, 120) || undefined;
       const parsed = suggestionSchema.safeParse({
         slotId: entry.anchor.slotId,
         kind: "LODGING",
         title: place.name,
-        place: { placeId: place.placeId, name: place.name, distanceKm: Math.round(distanceKm * 10) / 10 },
+        place: {
+          placeId: place.placeId,
+          name: place.name,
+          distanceKm: Math.round(distanceKm * 10) / 10,
+          ...(openingHours ? { openingHours } : {}),
+        },
       });
       if (!parsed.success) continue;
       takenIds.add(place.placeId);

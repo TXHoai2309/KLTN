@@ -191,13 +191,18 @@ export function parseTripsageChatPriorFlightLookups(body: unknown): PriorFlightL
         const valid = flightsPartSchema.safeParse(part.data);
         if (!valid.success || !valid.data.departureDate) continue;
         const first = valid.data.offers[0];
+        const crawledLowest = valid.data.fareTable?.lowestAllInTotalVnd ?? null;
         out.push({
           ...(valid.data.originAirport ? { originAirport: valid.data.originAirport } : {}),
           departureDate: valid.data.departureDate,
           returnDate: valid.data.returnDate ?? null,
           adults: valid.data.adults ?? 1,
           roundTrip: valid.data.roundTrip ?? Boolean(valid.data.returnDate),
-          ...(first ? { cheapestTotal: first.price.total, currency: first.price.currency } : {}),
+          ...(first
+            ? { cheapestTotal: first.price.total, currency: first.price.currency }
+            : crawledLowest != null
+              ? { cheapestTotal: String(crawledLowest), currency: "VND" }
+              : {}),
           ...(valid.data.lookupDate ? { lookupDate: valid.data.lookupDate } : {}),
         });
       } else if (part.type === "data-flights-ref") {
@@ -862,12 +867,13 @@ export function streamTripsageChat(input: {
   conversation?: { conversationId: string; title: string };
   onPersistAssistant?: (parts: StoredAssistantPart[], trace: ToolTrace | null) => Promise<MutationOutcome<unknown>>;
   signal?: AbortSignal;
-  onSettled?: () => void;
+  onSettled?: (outcome?: { failed?: boolean }) => void;
   /** The request was opened by the `/trips/new` form, so its trip data has to be echoed and recorded. */
   formHandoff?: boolean;
 } & Pick<TripsageToolContext, "flights" | "hotels" | "memory" | "info">): Response {
   const limits = { ...TRIPSAGE_CHAT_TURN_LIMITS, ...input.limits };
-  const settle = once(input.onSettled);
+  let streamFailed = false;
+  const settle = once(() => input.onSettled?.({ failed: streamFailed }));
   input.signal?.addEventListener("abort", settle, { once: true });
   const stream = createUIMessageStream({
     execute: async ({ writer }) => {
@@ -1205,13 +1211,20 @@ export function streamTripsageChat(input: {
             );
           }
           // A budget abort surfaces as a stream error; replace it with a readable notice.
-          if (chunk.type === "error" && timedOut()) return timeoutNotice(controller);
-          if (chunk.type === "error") streamErrored = true;
+          if (chunk.type === "error" && timedOut()) {
+            if (!hasItinerary && textChunks.length === 0) streamFailed = true;
+            return timeoutNotice(controller);
+          }
+          if (chunk.type === "error") {
+            streamErrored = true;
+            streamFailed = true;
+          }
           controller.enqueue(chunk);
         },
         flush(controller) {
           enqueueInitialConversationMeta(controller);
           if (timedOut()) {
+            if (!hasItinerary && textChunks.length === 0) streamFailed = true;
             timeoutNotice(controller);
             return;
           }
@@ -1350,13 +1363,16 @@ export function streamTripsageChat(input: {
             pending = null;
             if (next.done) { await persistAssistant(controller); controller.close(); } else controller.enqueue(next.value);
           } catch (error) {
-            if (timedOut()) { timeoutNotice(controller); await persistAssistant(controller); controller.close(); } else controller.error(error);
+            if (timedOut()) {
+              if (!hasItinerary && textChunks.length === 0) streamFailed = true;
+              timeoutNotice(controller); await persistAssistant(controller); controller.close();
+            } else { streamFailed = true; controller.error(error); }
           }
         },
         cancel: reason => reader.cancel(reason),
       }));
     },
-    onError: failureText,
+    onError: error => { streamFailed = true; return failureText(error); },
     onFinish: settle,
   });
   return createUIMessageStreamResponse({ stream, headers: { "Cache-Control": "private, no-store", "X-Accel-Buffering": "no" } });

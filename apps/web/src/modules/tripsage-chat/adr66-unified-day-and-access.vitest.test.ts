@@ -131,7 +131,9 @@ describe("ADR-66: unified Day 1..N, flexible late return, province routing, airp
     });
     expect(coach.outbound.distanceKm).toBe(372);
     expect(accessLeg.outbound[0]?.distanceKm).toBe(372);
-    expect(accessLeg.outbound[0]?.priceSource).toBe("MISSING");
+    // Crawled Zero-API TRANSIT catalog includes Thái Bình ⇄ TP Hà Giang coach fares -> ESTIMATE (never invented).
+    expect(accessLeg.outbound[0]?.priceSource).toBe("ESTIMATE");
+    expect(accessLeg.outbound[0]?.priceVndPerPerson).toBeGreaterThan(0);
   });
 
   it("computeCostDateSpan charges exactly 4 meal days and 3 lodging nights for a 4-day sleeper-coach round trip", () => {

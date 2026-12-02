@@ -18,7 +18,7 @@ export type NaturalLanguageInputStatus =
   | { kind: "invalid"; message?: string }
   | { kind: "analyzing"; message?: string }
   | { kind: "success"; message?: string }
-  | { kind: "failure"; message: string };
+  | { kind: "failure"; message: string; code?: string };
 
 export type NaturalLanguageInputProps = {
   status: NaturalLanguageInputStatus;
@@ -178,7 +178,11 @@ export default function NaturalLanguageInput({
           {status.kind === "success" && <WandSparkles size={16} aria-hidden="true" />}
           {status.kind === "failure" && <CircleAlert size={16} aria-hidden="true" />}
           <span>
-            {status.kind === "failure" && <strong className="block">Trợ lý AI tạm thời không khả dụng</strong>}
+            {status.kind === "failure" && (
+              <strong className="block">
+                {status.code === "RATE_LIMITED" ? "Đã chạm hạn mức trợ lý AI" : "Trợ lý AI tạm thời không khả dụng"}
+              </strong>
+            )}
             {status.message ??
               (status.kind === "analyzing"
                 ? "Đang chuẩn bị phân tích nhu cầu."

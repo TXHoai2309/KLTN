@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@KLTN/ui/components/tooltip";
 import type { RuntimeService } from "@/modules/runtime-config/runtime-config-contract";
+import type { AiQuotaUsage24h } from "@/modules/ai-quota/ai-quota-contract";
 
 type Field = { name: string; configured: boolean; source: "CMS" | "ENV"; value: string | number | boolean | null };
 type Overview = {
@@ -10,6 +11,7 @@ type Overview = {
   services: { service: RuntimeService; version: number; updatedAt: string | null; fields: Field[]; canMoveCredentials: boolean }[];
   readOnly: { embedding: string; vaultConfigured: boolean; previousKeyConfigured: boolean; blobConfigured: boolean };
   history: { id: string; service: string; version: number; changedKeys: string; actorId: string; createdAt: string }[];
+  aiQuotaUsage24h?: AiQuotaUsage24h | null;
 };
 type MutationResponse = { success: boolean; operationStatus: "SUCCESS" | "FAILED" | "UNKNOWN"; error?: { message: string } };
 const labels: Record<string, string> = {
@@ -19,13 +21,20 @@ const labels: Record<string, string> = {
   chatEnabled: "Chat lập hành trình", budget: "Ước tính ngân sách", flights: "Tra cứu chuyến bay",
   hotels: "Tra cứu khách sạn", memory: "Ghi nhớ sở thích", calendar: "Xuất lịch chuyến đi",
   amadeusEnvironment: "Môi trường Amadeus", tripAssistantAgentEnabled: "Trợ lý chỉnh sửa chuyến đã lưu",
-  provider: "Nhà cung cấp bản đồ", googleMapId: "Google Map ID", enabled: "Bật trợ lý hỏi đáp",
+  windowHours: "Khung thời gian (giờ)",
+  guestMaxMessages: "Khách vãng lai (số lượt, 0 = không giới hạn)",
+  travelerMaxMessages: "Khách đã đăng ký (số lượt, 0 = không giới hạn)",
+  provider: "Nhà cung cấp bản đồ", googleMapId: "Google Map ID", enabled: "Bật kiểm soát",
   abuseProtectionAccepted: "Xác nhận bảo vệ chống lạm dụng", databaseHost: "Host database cho hỏi đáp",
   databaseName: "Tên database cho hỏi đáp", localNetworkId: "Định danh mạng local", legacySourceFilter: "Bộ lọc nguồn theo ID",
   publicSourceIds: "Danh sách ID nguồn công khai", cleanupEnabled: "Bật endpoint dọn dữ liệu hỏi đáp",
   cleanupDatabaseHost: "Host database cho dọn dữ liệu", cleanupDatabaseName: "Tên database cho dọn dữ liệu",
 };
-const serviceLabels: Record<RuntimeService, string> = { APPLICATION: "Tính năng ứng dụng", MAPS: "Bản đồ", QA: "Trợ lý hỏi đáp và lưu trữ", OPENAI: "OpenAI", CLOUDINARY: "Cloudinary", STADIA: "Stadia Routing" };
+const serviceLabels: Record<RuntimeService, string> = { APPLICATION: "Tính năng ứng dụng", AI_LIMITS: "Giới hạn tin nhắn AI", MAPS: "Bản đồ", QA: "Trợ lý hỏi đáp và lưu trữ", OPENAI: "OpenAI", CLOUDINARY: "Cloudinary", STADIA: "Stadia Routing" };
+const serviceFieldLabels: Partial<Record<RuntimeService, Record<string, string>>> = {
+  QA: { enabled: "Bật trợ lý hỏi đáp" },
+  AI_LIMITS: { enabled: "Bật kiểm soát hạn mức AI" },
+};
 const selectOptions: Record<string, readonly [string, string][]> = {
   amadeusEnvironment: [["test", "Thử nghiệm"], ["production", "Chính thức"]],
   provider: [["GOOGLE", "Google Maps"], ["STADIA", "Stadia Maps"]],
@@ -40,6 +49,12 @@ const descriptions: Record<RuntimeService, Record<string, string>> = {
     calendar: "Hiện nút tải tệp .ics để đưa các điểm dừng có giờ vào ứng dụng lịch.",
     amadeusEnvironment: "Chọn máy chủ thử nghiệm hoặc máy chủ chính thức cho tra cứu khách sạn. Dùng thông tin xác thực tương ứng.",
     tripAssistantAgentEnabled: "Dùng trợ lý có công cụ mô phỏng và kiểm tra khi sửa chuyến đã lưu. Tắt để dùng luồng tư vấn cơ bản.",
+  },
+  AI_LIMITS: {
+    enabled: "Bật hoặc tắt nhanh giới hạn tin nhắn AI. Tắt để mở không giới hạn khi cần thử nghiệm hoặc demo.",
+    windowHours: "Khoảng thời gian tính lùi (1–168 giờ) dùng chung cho cả khách vãng lai và khách đã đăng ký.",
+    guestMaxMessages: "Số lượt hỏi AI tối đa của mỗi khách chưa đăng nhập trong khung giờ (0 = không giới hạn). Hệ thống tự áp thêm trần mạng gấp đôi (2×) để hạn chế xóa cookie hoặc mở tab ẩn danh.",
+    travelerMaxMessages: "Tổng số lượt dùng AI tối đa của mỗi tài khoản đã đăng nhập trong khung giờ, dùng chung trên Trợ lý AI, lập/sửa lịch và phân tích mô tả (0 = không giới hạn).",
   },
   MAPS: {
     provider: "Dùng cùng nhà cung cấp cho bản đồ tương tác, tìm điểm xuất phát và tính tuyến mới. Tải lại trang để cập nhật bản đồ đang mở.",
@@ -140,13 +155,27 @@ export default function SettingsClient() {
 
   async function save(service: RuntimeService, action: "changes" | "current" | "env" = "changes") {
     const existing = pending?.service === service ? pending : null;
-    const appGroup = service === "APPLICATION" || service === "QA" || service === "MAPS";
-    const changes = Object.fromEntries(Object.entries(drafts).filter(([name, value]) => name.startsWith(`${service}.`) && (appGroup || value.trim() !== "")).map(([name, value]) => {
+    const appGroup = service === "APPLICATION" || service === "AI_LIMITS" || service === "QA" || service === "MAPS";
+    const entries = Object.entries(drafts).filter(([name, value]) => name.startsWith(`${service}.`) && (appGroup || value.trim() !== ""));
+    const parsedChanges: Record<string, string | number | boolean> = {};
+    for (const [name, value] of entries) {
       const field = name.split(".")[1]!;
       const currentValue = data?.services.find(group => group.service === service)?.fields.find(item => item.name === field)?.value;
-      if (typeof currentValue === "boolean") return [field, value === "true"];
-      return [field, field === "editorialTimeoutMs" ? Number(value) : value.trim()];
-    }));
+      if (typeof currentValue === "boolean") {
+        parsedChanges[field] = value === "true";
+      } else if (typeof currentValue === "number" || field === "editorialTimeoutMs") {
+        const trimmed = value.trim();
+        const num = Number(trimmed);
+        if (!trimmed || !Number.isInteger(num)) {
+          setError(`Giá trị "${serviceFieldLabels[service]?.[field] ?? labels[field] ?? field}" phải là số nguyên hợp lệ.`);
+          return;
+        }
+        parsedChanges[field] = num;
+      } else {
+        parsedChanges[field] = value.trim();
+      }
+    }
+    const changes = parsedChanges;
     if (!existing && action === "changes" && !Object.keys(changes).length) { setError("Nhập ít nhất một giá trị cần thay."); return; }
     const body = action === "env" ? { service, changes: {}, useEnvironmentCredentials: true } : { service, changes, ...(action === "current" ? { saveCurrent: true } : {}) };
     const request = existing ?? { service, body: JSON.stringify(body), key: crypto.randomUUID() };
@@ -192,11 +221,26 @@ export default function SettingsClient() {
         <h2 className="mb-1 text-lg font-semibold">{serviceLabels[group.service]}</h2>
         <p className="mb-4 text-xs text-muted-foreground">Phiên bản {group.version}{group.updatedAt ? ` · cập nhật ${new Date(group.updatedAt).toLocaleString("vi-VN")}` : " · dùng cấu hình triển khai hoặc mặc định"}</p>
         {group.service === "OPENAI" && <p className="mb-4 text-sm text-muted-foreground">Mỗi luồng AI chọn model riêng. Danh sách chỉ gồm model API key hiện tại truy cập được và ứng dụng hỗ trợ với định dạng JSON; hãy kiểm tra chức năng sau khi đổi model.</p>}
+        {group.service === "AI_LIMITS" && (
+          <div className="mb-4 space-y-2">
+            <p className="text-sm text-muted-foreground">
+              Áp dụng chung cho mọi luồng AI phía người dùng (Trợ lý AI, Hỏi đáp, lập/sửa lịch và phân tích mô tả). Quản trị viên luôn không bị giới hạn; thay đổi có hiệu lực ngay.
+            </p>
+            {data.aiQuotaUsage24h && (
+              <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-foreground" data-testid="ai-quota-usage-24h">
+                {data.aiQuotaUsage24h.unavailable
+                  ? "Chưa khởi tạo bảng thống kê hạn mức AI trong cơ sở dữ liệu."
+                  : <>24 giờ qua đã dùng <strong>{data.aiQuotaUsage24h.total.toLocaleString("vi-VN")}</strong> lượt (Khách vãng lai: <strong>{data.aiQuotaUsage24h.guest.toLocaleString("vi-VN")}</strong> · Khách đã đăng ký: <strong>{data.aiQuotaUsage24h.traveler.toLocaleString("vi-VN")}</strong>).</>}
+              </p>
+            )}
+          </div>
+        )}
         <div className="grid gap-4 md:grid-cols-2">{group.fields.map(field => {
           const id = `${group.service}.${field.name}`;
-          const label = labels[field.name] ?? field.name;
+          const label = serviceFieldLabels[group.service]?.[field.name] ?? labels[field.name] ?? field.name;
           const description = descriptions[group.service][field.name];
-          const editableCurrent = group.service === "QA" || group.service === "MAPS";
+          const editableCurrent = group.service === "QA" || group.service === "MAPS" || group.service === "AI_LIMITS";
+          const isNumericField = typeof field.value === "number" || field.name === "editorialTimeoutMs";
           const currentValue = String(field.value ?? "");
           const options = typeof field.value === "boolean" ? [["false", "Tắt"], ["true", "Bật"]] : selectOptions[field.name];
           const currentModel = typeof field.value === "string" ? field.value : "";
@@ -219,7 +263,9 @@ export default function SettingsClient() {
               <label htmlFor={id} className="text-sm font-medium">{label}</label>
               {description && <SettingHelp label={label} description={description} />}
             </div>
-            <p className="text-xs text-muted-foreground">{field.configured ? field.source === "CMS" ? "Đã lưu trong quản trị" : "Triển khai hoặc mặc định" : "Chưa cấu hình"}</p>
+            {group.service !== "AI_LIMITS" && (
+              <p className="text-xs text-muted-foreground">{field.configured ? field.source === "CMS" ? "Đã lưu trong quản trị" : "Triển khai hoặc mặc định" : "Chưa cấu hình"}</p>
+            )}
             {options ? <select id={id} disabled={busy !== null || pending !== null} className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={drafts[id] ?? currentValue} onChange={event => setDraft(event.target.value)}>
                 {options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select> : field.name.endsWith("Model") ? <><select id={id} disabled={busy !== null || pending !== null || availableModels.length === 0} className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={drafts[id] ?? currentModel} onChange={event => {
@@ -231,12 +277,12 @@ export default function SettingsClient() {
                 });
               }}>
                 {!currentModel && <option value="" disabled>Chưa cấu hình</option>}{currentModel && !availableModels.includes(currentModel) && <option value={currentModel}>{currentModel}</option>}{availableModels.map(model => <option key={model} value={model}>{model}</option>)}
-              </select>{modelListError && <p role="status" className="text-xs text-amber-700">{modelListError}</p>}{!modelListError && availableModels.length === 0 && <p className="text-xs text-muted-foreground">Chưa có model phù hợp. Kiểm tra khóa OpenAI đang dùng rồi tải lại trang.</p>}</> : <input id={id} disabled={busy !== null || pending !== null} type={field.name === "editorialTimeoutMs" ? "number" : "text"} autoComplete="off" className="w-full rounded-md border bg-background px-3 py-2 text-sm" placeholder={String(field.value || "Nhập giá trị mới")} value={drafts[id] ?? (editableCurrent ? currentValue : "")} onChange={event => editableCurrent ? setDraft(event.target.value) : setDrafts(old => ({ ...old, [id]: event.target.value }))} />}
+              </select>{modelListError && <p role="status" className="text-xs text-amber-700">{modelListError}</p>}{!modelListError && availableModels.length === 0 && <p className="text-xs text-muted-foreground">Chưa có model phù hợp. Kiểm tra khóa OpenAI đang dùng rồi tải lại trang.</p>}</> : <input id={id} disabled={busy !== null || pending !== null} type={isNumericField ? "number" : "text"} min={isNumericField ? (field.name === "windowHours" || field.name.endsWith("WindowHours") ? 1 : 0) : undefined} max={isNumericField ? (field.name === "windowHours" || field.name.endsWith("WindowHours") ? 168 : field.name === "editorialTimeoutMs" ? 240000 : 100000) : undefined} step={isNumericField ? 1 : undefined} autoComplete="off" className="w-full rounded-md border bg-background px-3 py-2 text-sm" placeholder={String(field.value ?? "Nhập giá trị mới")} value={drafts[id] ?? (editableCurrent ? currentValue : "")} onChange={event => editableCurrent ? setDraft(event.target.value) : setDrafts(old => ({ ...old, [id]: event.target.value }))} />}
           </div>;
         })}</div>
         {group.service !== "CLOUDINARY" && group.service !== "STADIA" && <div className="mt-5 flex flex-wrap gap-3">
           <button type="button" className="rounded-md bg-emerald-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50" disabled={!data.readOnly.vaultConfigured || busy !== null || (pending !== null && pending.service !== group.service)} onClick={() => void save(group.service)}>{busy === group.service ? "Đang lưu…" : pending?.service === group.service ? "Thử lại cùng yêu cầu" : "Lưu thay đổi"}</button>
-          {group.fields.some(field => field.source === "ENV" && field.configured && !secrets.has(field.name)) && (
+          {group.service !== "AI_LIMITS" && group.fields.some(field => field.source === "ENV" && field.configured && !secrets.has(field.name)) && (
             <button type="button" className="rounded-md border px-4 py-2 text-sm font-medium disabled:opacity-50" disabled={!data.readOnly.vaultConfigured || busy !== null || pending !== null} onClick={() => void save(group.service, "current")}>
               Lưu cấu hình đang dùng
             </button>

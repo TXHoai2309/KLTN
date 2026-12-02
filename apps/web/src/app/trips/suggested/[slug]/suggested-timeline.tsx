@@ -26,6 +26,7 @@ import {
 } from "@/components/trip-timeline/day-timeline";
 import { PlacePreviewModal } from "@/components/place-preview/place-preview-modal";
 import { buildAccessLegBookingLinks } from "@/components/tripsage-chat/booking-links";
+import { TransitCatalogReferenceBlock } from "@/components/tripsage-chat/tripsage-access-leg-card";
 import {
   ItineraryOriginDepartureCard,
   ItineraryOriginReturnCard,
@@ -216,6 +217,7 @@ function CoachOutboundCard({
       <p className="sg-access-note">
         Chặng đi gắn ở đầu Ngày 1 để ước tính lộ trình và chi phí, không tính vào thời gian tự lái trong Hà Giang. Đêm ngủ trên xe không tính là đêm lưu trú.
       </p>
+      <TransitCatalogReferenceBlock homeCity={coach.homeLabel} segments={coach.accessLeg.outbound} direction="outbound" />
       <SuggestedAccessLinksRow coach={coach} direction="outbound" departDate={departDate} returnDate={returnDate} />
     </section>
   );
@@ -283,6 +285,7 @@ function CoachReturnCard({
           Đã chừa 60 phút đệm sau khi về bến TP Hà Giang để trả xe và chuẩn bị lên xe khách buổi tối (19:00–22:00).
         </p>
       )}
+      <TransitCatalogReferenceBlock homeCity={coach.homeLabel} segments={coach.accessLeg.return} direction="return" />
       <SuggestedAccessLinksRow coach={coach} direction="return" departDate={departDate} returnDate={returnDate} />
     </section>
   );

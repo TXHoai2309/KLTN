@@ -1,4 +1,5 @@
 import { qaRequestSchema, qaResponseSchema, sameQaContext, type QaContext, type QaCompletedTurn, type QaKnowledgeMode, type QaRequest } from "../../modules/ai/qa-contract";
+import { extractAiQuotaBlockDetails, type AiQuotaBlockDetails, type AiQuotaSnapshot } from "../../modules/ai-quota/ai-quota-contract";
 
 export type AssistantAttempt = Readonly<{
   id: string;
@@ -9,7 +10,7 @@ export type AssistantAttempt = Readonly<{
   key: string;
 }>;
 export type AssistantTransportResult =
-  | { kind: "response"; body: unknown; httpStatus: number }
+  | { kind: "response"; body: unknown; httpStatus: number; quota?: AiQuotaSnapshot | null }
   | { kind: "networkAmbiguity" };
 export interface AssistantTransport {
   send(attempt: AssistantAttempt, signal: AbortSignal): Promise<AssistantTransportResult>;
@@ -26,11 +27,12 @@ export type AssistantState = {
   turns: readonly ConfirmedTurn[];
   conversationId: string | null;
   parentTurnId: string | null;
-  pending: { attempt: AssistantAttempt; phase: AttemptPhase; message: string; code?: string } | null;
+  quota: AiQuotaSnapshot | null;
+  pending: { attempt: AssistantAttempt; phase: AttemptPhase; message: string; code?: string; quotaBlock?: AiQuotaBlockDetails } | null;
 };
 
 export function initialAssistantState(identity: string, generation = 0, context: QaContext = { type: "GENERAL" }, knowledgeMode: QaKnowledgeMode = "SOURCE_ONLY"): AssistantState {
-  return { context, generation, identity, knowledgeMode, draft: "", validation: null, turns: [], conversationId: null, parentTurnId: null, pending: null };
+  return { context, generation, identity, knowledgeMode, draft: "", validation: null, turns: [], conversationId: null, parentTurnId: null, quota: null, pending: null };
 }
 export function hasUnresolvedAttempt(state: AssistantState): boolean {
   return !!state.pending && state.pending.phase !== "failed";
@@ -84,7 +86,7 @@ export class AssistantController {
   retry(): boolean {
     const pending = this.state.pending;
     if (!pending || !["failed", "unknown", "malformed"].includes(pending.phase) || !this.transport) return false;
-    this.update({ ...this.state, pending: { ...pending, phase: "sending", message: "Đang xác nhận lại cùng lượt hỏi…" } });
+    this.update({ ...this.state, pending: { attempt: pending.attempt, phase: "sending", message: "Đang xác nhận lại cùng lượt hỏi…" } });
     void this.send(pending.attempt);
     return true;
   }
@@ -95,7 +97,7 @@ export class AssistantController {
   newConversation(confirmedAbandon = false): boolean {
     if (hasUnresolvedAttempt(this.state) && !confirmedAbandon) return false;
     this.invalidate();
-    this.update(initialAssistantState(this.state.identity, this.state.generation + 1, this.state.context, "SOURCE_ONLY"));
+    this.update({ ...initialAssistantState(this.state.identity, this.state.generation + 1, this.state.context, "SOURCE_ONLY"), quota: this.state.quota });
     return true;
   }
   loadConversation(conversationId: string, turns: readonly ConfirmedTurn[], parentTurnId: string | null, context: QaContext, confirmedAbandon = false, preferenceMode?: QaKnowledgeMode): boolean {
@@ -134,7 +136,7 @@ export class AssistantController {
     if (hasUnresolvedAttempt(this.state)) return false;
     if (sameQaContext(context, this.state.context)) return true;
     this.invalidate();
-    this.update(initialAssistantState(this.state.identity, this.state.generation + 1, context));
+    this.update({ ...initialAssistantState(this.state.identity, this.state.generation + 1, context), quota: this.state.quota });
     return true;
   }
   dispose() { this.invalidate(); }
@@ -166,20 +168,34 @@ export class AssistantController {
       // Retry retains the pending intent/key; its result is not yet confirmed locally.
       // A confirmed turn (even with identical question text) cannot complete a new intent.
       if (existing || turn.turnId === requestedParent || requestedParent !== this.state.parentTurnId) { this.malformed(); return; }
-      this.update({ ...this.state, conversationId: turn.conversationId, parentTurnId: turn.turnId, pending: null,
+      this.update({ ...this.state, conversationId: turn.conversationId, parentTurnId: turn.turnId, quota: result.quota ?? null, pending: null,
         turns: [...this.state.turns, { question: attempt.payload.question, response: turn }] });
     } else if (response.operationStatus === "UNKNOWN") {
       if (result.httpStatus !== 503) { this.malformed(); return; }
       this.setAttemptPhase("unknown", "Chưa xác định kết quả lưu lượt hỏi. Thử xác nhận lại sẽ giữ nguyên câu hỏi và mã yêu cầu.");
     } else {
       if (result.httpStatus < 400 || result.httpStatus > 599) { this.malformed(); return; }
-      this.setAttemptPhase("failed", response.error.message, response.error.code);
+      const quotaBlock = result.httpStatus === 429 && response.error.code === "RATE_LIMITED"
+        ? extractAiQuotaBlockDetails(response.error.details)
+        : null;
+      this.setAttemptPhase("failed", response.error.message, response.error.code, quotaBlock ?? undefined);
     }
   }
   private malformed() {
     this.setAttemptPhase("malformed", "Phản hồi không hợp lệ nên không thể hiển thị. Chưa xác định lượt đã được lưu; hãy thử xác nhận lại.");
   }
-  private setAttemptPhase(phase: AttemptPhase, message: string, code?: string) {
-    if (this.state.pending) this.update({ ...this.state, pending: { ...this.state.pending, phase, message, ...(code ? { code } : {}) } });
+  private setAttemptPhase(phase: AttemptPhase, message: string, code?: string, quotaBlock?: AiQuotaBlockDetails) {
+    if (this.state.pending) {
+      this.update({
+        ...this.state,
+        pending: {
+          ...this.state.pending,
+          phase,
+          message,
+          ...(code ? { code } : {}),
+          ...(quotaBlock ? { quotaBlock } : {}),
+        },
+      });
+    }
   }
 }

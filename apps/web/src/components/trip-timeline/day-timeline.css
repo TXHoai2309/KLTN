@@ -890,6 +890,91 @@
   line-height: 1.45;
 }
 
+/* Zero-API crawled transit reference block inside access-leg cards */
+.tripsage-transit-ref {
+  display: grid;
+  gap: 3px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--tv-line);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--tv-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.tripsage-transit-ref-row {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.tripsage-transit-ref-k {
+  color: var(--tv-ink);
+  font-weight: 500;
+}
+
+.tripsage-transit-ref-src {
+  color: var(--tv-ink-3);
+  font-size: 11px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tripsage-transit-ref-src:hover,
+.tripsage-transit-ref-src:focus-visible {
+  color: var(--tv-accent);
+  text-decoration: underline;
+}
+
+.tripsage-transit-details {
+  margin-top: 2px;
+}
+
+.tripsage-transit-summary {
+  cursor: pointer;
+  color: var(--tv-accent);
+  font-size: 12px;
+  font-weight: 500;
+  list-style-position: inside;
+}
+
+.tripsage-transit-list {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  list-style: none;
+  border-radius: var(--tv-radius-control);
+  border: 1px solid var(--tv-line);
+  background: var(--tv-sunken);
+  font-size: 12px;
+}
+
+.tripsage-transit-list-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  color: var(--tv-ink-2);
+}
+
+.tripsage-transit-list-item strong {
+  color: var(--tv-ink);
+  font-weight: 600;
+}
+
+.tripsage-transit-tel {
+  color: var(--tv-accent);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.tripsage-transit-tel:hover,
+.tripsage-transit-tel:focus-visible {
+  text-decoration: underline;
+}
+
 /* ADR-66 §6 / design-taste-frontend app-screen compact external-link row */
 .tripsage-access-links {
   display: flex;

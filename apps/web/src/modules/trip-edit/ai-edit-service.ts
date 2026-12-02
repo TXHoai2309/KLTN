@@ -1031,8 +1031,17 @@ export async function streamAiEditProposal(
   dependencies: AiEditServiceDependencies,
   timeReference: Date,
   signal?: AbortSignal,
+  onSettled?: (outcome: { failed: boolean }) => void,
 ): Promise<Response> {
   const prepared = await prepareAiEditContext(tripId, userId, request, dependencies, timeReference);
+  let settled = false;
+  let failed = false;
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    onSettled?.({ failed });
+  };
+  signal?.addEventListener("abort", finish, { once: true });
 
   const stream = createUIMessageStream({
     execute: async ({ writer }) => {
@@ -1091,7 +1100,11 @@ export async function streamAiEditProposal(
       });
       writer.write({ type: "finish" });
     },
-    onError: () => "Không thể tạo đề xuất chỉnh sửa bằng AI. Bạn vẫn có thể chỉnh sửa thủ công.",
+    onError: () => {
+      failed = true;
+      return "Không thể tạo đề xuất chỉnh sửa bằng AI. Bạn vẫn có thể chỉnh sửa thủ công.";
+    },
+    onFinish: finish,
   });
 
   return createUIMessageStreamResponse({

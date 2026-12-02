@@ -1,0 +1,1706 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-02T09:05:27.093Z",
+  "corridors": [
+    {
+      "itemKey": "flights:SGN-HAN",
+      "originCode": "SGN",
+      "originCity": "TP.HCM",
+      "originAirportName": "Tân Sơn Nhất",
+      "destinationCode": "HAN",
+      "durationMinutes": 125,
+      "durationText": "2 giờ 5 phút - 2 giờ 15 phút",
+      "distanceKm": 1700,
+      "dailyFrequency": "98 chuyến/ngày",
+      "earliestDepartWindow": "04:55",
+      "latestDepartWindow": "23:25",
+      "airlineFares": [
+        {
+          "airline": "Vietjet Air",
+          "oneWayVnd": 1222600,
+          "roundTripVnd": 2445200,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Vietravel Airlines",
+          "oneWayVnd": 1436440,
+          "roundTripVnd": 2581280,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Bamboo Airways",
+          "oneWayVnd": 1687000,
+          "roundTripVnd": 3374000,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Sun PhuQuoc Airways",
+          "oneWayVnd": 1849000,
+          "roundTripVnd": 3536000,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Vietnam Airlines",
+          "oneWayVnd": 2061000,
+          "roundTripVnd": 4359000,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Pacific Airlines",
+          "oneWayVnd": 2298000,
+          "roundTripVnd": 4596000,
+          "taxesIncluded": true
+        }
+      ],
+      "calendarDailyFloors": [
+        {
+          "dayOfMonth": 1,
+          "baseFareVnd": 868000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 2,
+          "baseFareVnd": 868000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 3,
+          "baseFareVnd": 1008000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 4,
+          "baseFareVnd": 868000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 5,
+          "baseFareVnd": 748000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 6,
+          "baseFareVnd": 748000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 7,
+          "baseFareVnd": 1010000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 8,
+          "baseFareVnd": 1130000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 9,
+          "baseFareVnd": 890000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 10,
+          "baseFareVnd": 890000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 11,
+          "baseFareVnd": 748000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 12,
+          "baseFareVnd": 748000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 13,
+          "baseFareVnd": 748000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 14,
+          "baseFareVnd": 748000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 15,
+          "baseFareVnd": 748000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 16,
+          "baseFareVnd": 748000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 17,
+          "baseFareVnd": 748000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 18,
+          "baseFareVnd": 748000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 19,
+          "baseFareVnd": 748000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 20,
+          "baseFareVnd": 868000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 21,
+          "baseFareVnd": 1008000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 22,
+          "baseFareVnd": 1290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 23,
+          "baseFareVnd": 1290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 24,
+          "baseFareVnd": 1358000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 25,
+          "baseFareVnd": 1518000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 26,
+          "baseFareVnd": 1790000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 27,
+          "baseFareVnd": 2108000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 28,
+          "baseFareVnd": 2300000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 29,
+          "baseFareVnd": 2550000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 30,
+          "baseFareVnd": 2780000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 31,
+          "baseFareVnd": 2780000,
+          "taxesIncluded": false
+        }
+      ],
+      "calendarNote": "Giá sàn theo ngày trong tháng chưa gồm thuế phí — chỉ dùng tham khảo, không cộng vào ngân sách.",
+      "lowestAllInOneWayVnd": 1222600,
+      "lowestAllInRoundTripVnd": 2445200,
+      "sourceKey": "flights-bestprice-sgn",
+      "sourceUrl": "https://www.bestprice.vn/ve-may-bay/ho-chi-minh-di-ha-noi",
+      "fetchedAt": "2026-12-02T09:05:27.093Z"
+    },
+    {
+      "itemKey": "flights:DAD-HAN",
+      "originCode": "DAD",
+      "originCity": "Đà Nẵng",
+      "originAirportName": "Đà Nẵng",
+      "destinationCode": "HAN",
+      "durationMinutes": 80,
+      "durationText": "1 tiếng 20 phút",
+      "distanceKm": 626,
+      "dailyFrequency": "67 chuyến/ngày",
+      "earliestDepartWindow": "05:45",
+      "latestDepartWindow": "22:55",
+      "airlineFares": [
+        {
+          "airline": "Vietjet Air",
+          "oneWayVnd": 1222600,
+          "roundTripVnd": 2445200,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Bamboo Airways",
+          "oneWayVnd": 1288000,
+          "roundTripVnd": 2986000,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Vietnam Airlines",
+          "oneWayVnd": 1834000,
+          "roundTripVnd": 3506000,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Pacific Airlines",
+          "oneWayVnd": 1996000,
+          "roundTripVnd": 3830000,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Vietravel Airlines",
+          "oneWayVnd": 2052040,
+          "roundTripVnd": 3877280,
+          "taxesIncluded": true
+        }
+      ],
+      "calendarDailyFloors": [
+        {
+          "dayOfMonth": 1,
+          "baseFareVnd": 490000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 2,
+          "baseFareVnd": 610000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 3,
+          "baseFareVnd": 740000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 4,
+          "baseFareVnd": 610000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 5,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 6,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 7,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 8,
+          "baseFareVnd": 369000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 9,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 10,
+          "baseFareVnd": 490000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 11,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 12,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 13,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 14,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 15,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 16,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 17,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 18,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 19,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 20,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 21,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 22,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 23,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 24,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 25,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 26,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 27,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 28,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 29,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 30,
+          "baseFareVnd": 588000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 31,
+          "baseFareVnd": 490000,
+          "taxesIncluded": false
+        }
+      ],
+      "calendarNote": "Giá sàn theo ngày trong tháng chưa gồm thuế phí — chỉ dùng tham khảo, không cộng vào ngân sách.",
+      "lowestAllInOneWayVnd": 1222600,
+      "lowestAllInRoundTripVnd": 2445200,
+      "sourceKey": "flights-bestprice-dad",
+      "sourceUrl": "https://www.bestprice.vn/ve-may-bay/da-nang-di-ha-noi",
+      "fetchedAt": "2026-12-02T09:05:27.093Z"
+    },
+    {
+      "itemKey": "flights:VII-HAN",
+      "originCode": "VII",
+      "originCity": "Vinh",
+      "originAirportName": "Vinh",
+      "destinationCode": "HAN",
+      "durationMinutes": 60,
+      "durationText": "1 giờ",
+      "distanceKm": 300,
+      "dailyFrequency": "3 chuyến/ngày",
+      "earliestDepartWindow": "08:50",
+      "latestDepartWindow": "18:45",
+      "airlineFares": [
+        {
+          "airline": "Vietnam Airlines",
+          "oneWayVnd": 1117000,
+          "roundTripVnd": 2234000,
+          "taxesIncluded": true
+        }
+      ],
+      "calendarDailyFloors": [
+        {
+          "dayOfMonth": 1,
+          "baseFareVnd": 799000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 2,
+          "baseFareVnd": 799000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 3,
+          "baseFareVnd": 799000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 4,
+          "baseFareVnd": 799000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 5,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 6,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 7,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 8,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 9,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 10,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 11,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 12,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 13,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 14,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 15,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 16,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 17,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 18,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 19,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 20,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 21,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 22,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 23,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 24,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 25,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 26,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 27,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 28,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 29,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 30,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 31,
+          "baseFareVnd": 539000,
+          "taxesIncluded": false
+        }
+      ],
+      "calendarNote": "Giá sàn theo ngày trong tháng chưa gồm thuế phí — chỉ dùng tham khảo, không cộng vào ngân sách.",
+      "lowestAllInOneWayVnd": 1117000,
+      "lowestAllInRoundTripVnd": 2234000,
+      "sourceKey": "flights-bestprice-vii",
+      "sourceUrl": "https://www.bestprice.vn/ve-may-bay/vinh-di-ha-noi",
+      "fetchedAt": "2026-12-02T09:05:27.093Z"
+    },
+    {
+      "itemKey": "flights:HUI-HAN",
+      "originCode": "HUI",
+      "originCity": "Huế",
+      "originAirportName": "Phú Bài",
+      "destinationCode": "HAN",
+      "durationMinutes": 80,
+      "durationText": "1 giờ 20 phút",
+      "distanceKm": 717,
+      "dailyFrequency": "7 chuyến/ngày Vietnam Airines: 4 chuyến Vietjet Air: 3 chuyến",
+      "earliestDepartWindow": "07:50",
+      "latestDepartWindow": "21:50",
+      "airlineFares": [
+        {
+          "airline": "Bamboo Airways",
+          "oneWayVnd": 1012000,
+          "roundTripVnd": 2764000,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Vietnam Airlines",
+          "oneWayVnd": 1127000,
+          "roundTripVnd": 2427000,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Vietjet Air",
+          "oneWayVnd": 1823000,
+          "roundTripVnd": 4367000,
+          "taxesIncluded": true
+        }
+      ],
+      "calendarDailyFloors": [
+        {
+          "dayOfMonth": 1,
+          "baseFareVnd": 1250000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 2,
+          "baseFareVnd": 1250000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 3,
+          "baseFareVnd": 1250000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 4,
+          "baseFareVnd": 1250000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 5,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 6,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 7,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 8,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 9,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 10,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 11,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 12,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 13,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 14,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 15,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 16,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 17,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 18,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 19,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 20,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 21,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 22,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 23,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 24,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 25,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 26,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 27,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 28,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 29,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 30,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 31,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        }
+      ],
+      "calendarNote": "Giá sàn theo ngày trong tháng chưa gồm thuế phí — chỉ dùng tham khảo, không cộng vào ngân sách.",
+      "lowestAllInOneWayVnd": 1012000,
+      "lowestAllInRoundTripVnd": 2427000,
+      "sourceKey": "flights-bestprice-hui",
+      "sourceUrl": "https://www.bestprice.vn/ve-may-bay/hue-di-ha-noi",
+      "fetchedAt": "2026-12-02T09:05:27.093Z"
+    },
+    {
+      "itemKey": "flights:CXR-HAN",
+      "originCode": "CXR",
+      "originCity": "Nha Trang",
+      "originAirportName": "Cam Ranh",
+      "destinationCode": "HAN",
+      "durationMinutes": 110,
+      "durationText": "1 tiếng 50 phút",
+      "distanceKm": 1082,
+      "dailyFrequency": "12 chuyến/ ngày Vietnam Airlines 6 chuyến Vietjet Air 4 chuyến Bamboo Airways 2 chuyến",
+      "earliestDepartWindow": "09:55",
+      "latestDepartWindow": "20:20",
+      "airlineFares": [
+        {
+          "airline": "Vietjet Air",
+          "oneWayVnd": 1654600,
+          "roundTripVnd": 3309200,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Bamboo Airways",
+          "oneWayVnd": 1957000,
+          "roundTripVnd": 3914000,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Vietnam Airlines",
+          "oneWayVnd": 2266000,
+          "roundTripVnd": 4780000,
+          "taxesIncluded": true
+        }
+      ],
+      "calendarDailyFloors": [
+        {
+          "dayOfMonth": 1,
+          "baseFareVnd": 1008000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 2,
+          "baseFareVnd": 1198000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 3,
+          "baseFareVnd": 1518000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 4,
+          "baseFareVnd": 1518000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 5,
+          "baseFareVnd": 690000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 6,
+          "baseFareVnd": 368000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 7,
+          "baseFareVnd": 368000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 8,
+          "baseFareVnd": 490000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 9,
+          "baseFareVnd": 490000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 10,
+          "baseFareVnd": 490000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 11,
+          "baseFareVnd": 490000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 12,
+          "baseFareVnd": 368000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 13,
+          "baseFareVnd": 368000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 14,
+          "baseFareVnd": 368000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 15,
+          "baseFareVnd": 368000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 16,
+          "baseFareVnd": 368000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 17,
+          "baseFareVnd": 490000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 18,
+          "baseFareVnd": 368000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 19,
+          "baseFareVnd": 490000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 20,
+          "baseFareVnd": 368000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 21,
+          "baseFareVnd": 368000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 22,
+          "baseFareVnd": 368000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 23,
+          "baseFareVnd": 368000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 24,
+          "baseFareVnd": 368000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 25,
+          "baseFareVnd": 490000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 26,
+          "baseFareVnd": 890000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 27,
+          "baseFareVnd": 1008000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 28,
+          "baseFareVnd": 1130000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 29,
+          "baseFareVnd": 1358000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 30,
+          "baseFareVnd": 1610000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 31,
+          "baseFareVnd": 1688000,
+          "taxesIncluded": false
+        }
+      ],
+      "calendarNote": "Giá sàn theo ngày trong tháng chưa gồm thuế phí — chỉ dùng tham khảo, không cộng vào ngân sách.",
+      "lowestAllInOneWayVnd": 1654600,
+      "lowestAllInRoundTripVnd": 3309200,
+      "sourceKey": "flights-bestprice-cxr",
+      "sourceUrl": "https://www.bestprice.vn/ve-may-bay/nha-trang-di-ha-noi",
+      "fetchedAt": "2026-12-02T09:05:27.093Z"
+    },
+    {
+      "itemKey": "flights:DLI-HAN",
+      "originCode": "DLI",
+      "originCity": "Đà Lạt",
+      "originAirportName": "Liên Khương",
+      "destinationCode": "HAN",
+      "durationMinutes": 110,
+      "durationText": "1 giờ 50 phút",
+      "distanceKm": 1086,
+      "dailyFrequency": "8 chuyến/ngày Vietnam Airlines 2 chuyến Vietjet Air 5 chuyến Bamboo Airways 1 chuyến",
+      "earliestDepartWindow": "08:20",
+      "latestDepartWindow": "18:25",
+      "airlineFares": [
+        {
+          "airline": "Vietjet Air",
+          "oneWayVnd": 1654600,
+          "roundTripVnd": 2878000,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Bamboo Airways",
+          "oneWayVnd": 2119000,
+          "roundTripVnd": 3417000,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Vietnam Airlines",
+          "oneWayVnd": 2655000,
+          "roundTripVnd": 3960000,
+          "taxesIncluded": true
+        }
+      ],
+      "calendarDailyFloors": [
+        {
+          "dayOfMonth": 1,
+          "baseFareVnd": 1518000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 2,
+          "baseFareVnd": 1688000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 3,
+          "baseFareVnd": 2550000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 4,
+          "baseFareVnd": 1610000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 5,
+          "baseFareVnd": 1008000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 6,
+          "baseFareVnd": 890000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 7,
+          "baseFareVnd": 890000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 8,
+          "baseFareVnd": 890000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 9,
+          "baseFareVnd": 1010000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 10,
+          "baseFareVnd": 1440000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 11,
+          "baseFareVnd": 1008000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 12,
+          "baseFareVnd": 1008000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 13,
+          "baseFareVnd": 1008000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 14,
+          "baseFareVnd": 890000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 15,
+          "baseFareVnd": 890000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 16,
+          "baseFareVnd": 890000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 17,
+          "baseFareVnd": 1358000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 18,
+          "baseFareVnd": 1008000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 19,
+          "baseFareVnd": 1008000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 20,
+          "baseFareVnd": 748000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 21,
+          "baseFareVnd": 638000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 22,
+          "baseFareVnd": 638000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 23,
+          "baseFareVnd": 748000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 24,
+          "baseFareVnd": 1290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 25,
+          "baseFareVnd": 1008000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 26,
+          "baseFareVnd": 1198000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 27,
+          "baseFareVnd": 1358000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 28,
+          "baseFareVnd": 1358000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 29,
+          "baseFareVnd": 1898000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 30,
+          "baseFareVnd": 1688000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 31,
+          "baseFareVnd": 1898000,
+          "taxesIncluded": false
+        }
+      ],
+      "calendarNote": "Giá sàn theo ngày trong tháng chưa gồm thuế phí — chỉ dùng tham khảo, không cộng vào ngân sách.",
+      "lowestAllInOneWayVnd": 1654600,
+      "lowestAllInRoundTripVnd": 2878000,
+      "sourceKey": "flights-bestprice-dli",
+      "sourceUrl": "https://www.bestprice.vn/ve-may-bay/da-lat-di-ha-noi",
+      "fetchedAt": "2026-12-02T09:05:27.093Z"
+    },
+    {
+      "itemKey": "flights:VCA-HAN",
+      "originCode": "VCA",
+      "originCity": "Cần Thơ",
+      "originAirportName": "Cần Thơ",
+      "destinationCode": "HAN",
+      "durationMinutes": 135,
+      "durationText": "2 giờ 15 phút",
+      "distanceKm": 1870,
+      "dailyFrequency": "10 chuyến/ngày",
+      "earliestDepartWindow": "06:10",
+      "latestDepartWindow": "21:15",
+      "airlineFares": [
+        {
+          "airline": "Vietjet Air",
+          "oneWayVnd": 1913800,
+          "roundTripVnd": 4540400,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Vietnam Airlines",
+          "oneWayVnd": 2504000,
+          "roundTripVnd": 5839000,
+          "taxesIncluded": true
+        }
+      ],
+      "calendarDailyFloors": [
+        {
+          "dayOfMonth": 1,
+          "baseFareVnd": 1290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 2,
+          "baseFareVnd": 1290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 3,
+          "baseFareVnd": 1610000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 4,
+          "baseFareVnd": 1010000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 5,
+          "baseFareVnd": 690000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 6,
+          "baseFareVnd": 690000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 7,
+          "baseFareVnd": 690000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 8,
+          "baseFareVnd": 690000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 9,
+          "baseFareVnd": 690000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 10,
+          "baseFareVnd": 690000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 11,
+          "baseFareVnd": 690000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 12,
+          "baseFareVnd": 690000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 13,
+          "baseFareVnd": 690000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 14,
+          "baseFareVnd": 690000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 15,
+          "baseFareVnd": 690000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 16,
+          "baseFareVnd": 690000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 17,
+          "baseFareVnd": 890000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 18,
+          "baseFareVnd": 690000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 19,
+          "baseFareVnd": 890000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 20,
+          "baseFareVnd": 690000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 21,
+          "baseFareVnd": 879000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 22,
+          "baseFareVnd": 1130000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 23,
+          "baseFareVnd": 1130000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 24,
+          "baseFareVnd": 1290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 25,
+          "baseFareVnd": 1409000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 26,
+          "baseFareVnd": 1610000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 27,
+          "baseFareVnd": 2030000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 28,
+          "baseFareVnd": 2139000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 29,
+          "baseFareVnd": 2419000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 30,
+          "baseFareVnd": 2709000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 31,
+          "baseFareVnd": 2989000,
+          "taxesIncluded": false
+        }
+      ],
+      "calendarNote": "Giá sàn theo ngày trong tháng chưa gồm thuế phí — chỉ dùng tham khảo, không cộng vào ngân sách.",
+      "lowestAllInOneWayVnd": 1913800,
+      "lowestAllInRoundTripVnd": 4540400,
+      "sourceKey": "flights-bestprice-vca",
+      "sourceUrl": "https://www.bestprice.vn/ve-may-bay/can-tho-di-ha-noi",
+      "fetchedAt": "2026-12-02T09:05:27.093Z"
+    },
+    {
+      "itemKey": "flights:PQC-HAN",
+      "originCode": "PQC",
+      "originCity": "Phú Quốc",
+      "originAirportName": "Phú Quốc",
+      "destinationCode": "HAN",
+      "durationMinutes": 125,
+      "durationText": "2 giờ 5 phút",
+      "distanceKm": 1237,
+      "dailyFrequency": "7 chuyến/ngày Vietnam Airlines 2 chuyến Vietjet Air 5 chuyến",
+      "earliestDepartWindow": "08:40",
+      "latestDepartWindow": "18:05",
+      "airlineFares": [
+        {
+          "airline": "Vietjet Air",
+          "oneWayVnd": 1330600,
+          "roundTripVnd": 2985200,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Sun PhuQuoc Airways",
+          "oneWayVnd": 1957000,
+          "roundTripVnd": 3914000,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Pacific Airlines",
+          "oneWayVnd": 2666000,
+          "roundTripVnd": 5062000,
+          "taxesIncluded": true
+        },
+        {
+          "airline": "Vietnam Airlines",
+          "oneWayVnd": 3238000,
+          "roundTripVnd": 6476000,
+          "taxesIncluded": true
+        }
+      ],
+      "calendarDailyFloors": [
+        {
+          "dayOfMonth": 1,
+          "baseFareVnd": 590000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 2,
+          "baseFareVnd": 1439000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 3,
+          "baseFareVnd": 1440000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 4,
+          "baseFareVnd": 1130000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 5,
+          "baseFareVnd": 890000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 6,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 7,
+          "baseFareVnd": 590000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 8,
+          "baseFareVnd": 519000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 9,
+          "baseFareVnd": 519000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 10,
+          "baseFareVnd": 590000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 11,
+          "baseFareVnd": 590000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 12,
+          "baseFareVnd": 519000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 13,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 14,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 15,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 16,
+          "baseFareVnd": 519000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 17,
+          "baseFareVnd": 890000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 18,
+          "baseFareVnd": 590000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 19,
+          "baseFareVnd": 519000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 20,
+          "baseFareVnd": 519000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 21,
+          "baseFareVnd": 590000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 22,
+          "baseFareVnd": 290000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 23,
+          "baseFareVnd": 590000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 24,
+          "baseFareVnd": 590000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 25,
+          "baseFareVnd": 590000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 26,
+          "baseFareVnd": 779000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 27,
+          "baseFareVnd": 590000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 28,
+          "baseFareVnd": 890000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 29,
+          "baseFareVnd": 890000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 30,
+          "baseFareVnd": 890000,
+          "taxesIncluded": false
+        },
+        {
+          "dayOfMonth": 31,
+          "baseFareVnd": 1010000,
+          "taxesIncluded": false
+        }
+      ],
+      "calendarNote": "Giá sàn theo ngày trong tháng chưa gồm thuế phí — chỉ dùng tham khảo, không cộng vào ngân sách.",
+      "lowestAllInOneWayVnd": 1330600,
+      "lowestAllInRoundTripVnd": 2985200,
+      "sourceKey": "flights-bestprice-pqc",
+      "sourceUrl": "https://www.bestprice.vn/ve-may-bay/phu-quoc-di-ha-noi",
+      "fetchedAt": "2026-12-02T09:05:27.093Z"
+    }
+  ],
+  "sources": [
+    {
+      "sourceKey": "flights-bestprice-sgn",
+      "kind": "FLIGHTS",
+      "url": "https://www.bestprice.vn/ve-may-bay/ho-chi-minh-di-ha-noi",
+      "label": "BestPrice — TP.HCM (SGN) → Hà Nội (HAN)",
+      "adapter": "bestprice-flights-html",
+      "status": "OK",
+      "httpStatus": 200,
+      "fetchedAt": "2026-12-02T09:05:27.093Z",
+      "contentHash": "caf720ce6e71004368662456def19413684004230c3af98e60de9b690687f25e",
+      "extractedCount": 6,
+      "carriedForward": false,
+      "detail": "SGN→HAN: 6 hãng, 31 ngày sàn"
+    },
+    {
+      "sourceKey": "flights-bestprice-dad",
+      "kind": "FLIGHTS",
+      "url": "https://www.bestprice.vn/ve-may-bay/da-nang-di-ha-noi",
+      "label": "BestPrice — Đà Nẵng (DAD) → Hà Nội (HAN)",
+      "adapter": "bestprice-flights-html",
+      "status": "OK",
+      "httpStatus": 200,
+      "fetchedAt": "2026-12-02T09:05:27.093Z",
+      "contentHash": "c70a86a7870478063e5158bb670af69a9714ca98eb813d34fea1dd940af7482f",
+      "extractedCount": 5,
+      "carriedForward": false,
+      "detail": "DAD→HAN: 5 hãng, 31 ngày sàn"
+    },
+    {
+      "sourceKey": "flights-bestprice-vii",
+      "kind": "FLIGHTS",
+      "url": "https://www.bestprice.vn/ve-may-bay/vinh-di-ha-noi",
+      "label": "BestPrice — Vinh (VII) → Hà Nội (HAN)",
+      "adapter": "bestprice-flights-html",
+      "status": "OK",
+      "httpStatus": 200,
+      "fetchedAt": "2026-12-02T09:05:27.093Z",
+      "contentHash": "5029916234eba90ae5d27844c414eefa0ab03812983df053fa68ce193a9d6614",
+      "extractedCount": 1,
+      "carriedForward": false,
+      "detail": "VII→HAN: 1 hãng, 31 ngày sàn"
+    },
+    {
+      "sourceKey": "flights-bestprice-hui",
+      "kind": "FLIGHTS",
+      "url": "https://www.bestprice.vn/ve-may-bay/hue-di-ha-noi",
+      "label": "BestPrice — Huế (HUI) → Hà Nội (HAN)",
+      "adapter": "bestprice-flights-html",
+      "status": "OK",
+      "httpStatus": 200,
+      "fetchedAt": "2026-12-02T09:05:27.093Z",
+      "contentHash": "8c7f80eda1ec626d52e9ab35fba9eaf644dc2285268d34d5149b88c9f593b31d",
+      "extractedCount": 3,
+      "carriedForward": false,
+      "detail": "HUI→HAN: 3 hãng, 31 ngày sàn"
+    },
+    {
+      "sourceKey": "flights-bestprice-cxr",
+      "kind": "FLIGHTS",
+      "url": "https://www.bestprice.vn/ve-may-bay/nha-trang-di-ha-noi",
+      "label": "BestPrice — Nha Trang (CXR) → Hà Nội (HAN)",
+      "adapter": "bestprice-flights-html",
+      "status": "OK",
+      "httpStatus": 200,
+      "fetchedAt": "2026-12-02T09:05:27.093Z",
+      "contentHash": "f7ecc7bc2bc7a98915bbd0efaf275f44ba528ffbec22aee5e7b76e6a6d6516ce",
+      "extractedCount": 3,
+      "carriedForward": false,
+      "detail": "CXR→HAN: 3 hãng, 31 ngày sàn"
+    },
+    {
+      "sourceKey": "flights-bestprice-dli",
+      "kind": "FLIGHTS",
+      "url": "https://www.bestprice.vn/ve-may-bay/da-lat-di-ha-noi",
+      "label": "BestPrice — Đà Lạt (DLI) → Hà Nội (HAN)",
+      "adapter": "bestprice-flights-html",
+      "status": "OK",
+      "httpStatus": 200,
+      "fetchedAt": "2026-12-02T09:05:27.093Z",
+      "contentHash": "8db089aaf26fdfaa5cec66fdf926c0b4f1672e33e81952bb88dad3930c9ac9d4",
+      "extractedCount": 3,
+      "carriedForward": false,
+      "detail": "DLI→HAN: 3 hãng, 31 ngày sàn"
+    },
+    {
+      "sourceKey": "flights-bestprice-vca",
+      "kind": "FLIGHTS",
+      "url": "https://www.bestprice.vn/ve-may-bay/can-tho-di-ha-noi",
+      "label": "BestPrice — Cần Thơ (VCA) → Hà Nội (HAN)",
+      "adapter": "bestprice-flights-html",
+      "status": "OK",
+      "httpStatus": 200,
+      "fetchedAt": "2026-12-02T09:05:27.093Z",
+      "contentHash": "32d9d2d7a4c3552eba6893dd5106331a51323fd987289b3984a04cad18026a73",
+      "extractedCount": 2,
+      "carriedForward": false,
+      "detail": "VCA→HAN: 2 hãng, 31 ngày sàn"
+    },
+    {
+      "sourceKey": "flights-bestprice-pqc",
+      "kind": "FLIGHTS",
+      "url": "https://www.bestprice.vn/ve-may-bay/phu-quoc-di-ha-noi",
+      "label": "BestPrice — Phú Quốc (PQC) → Hà Nội (HAN)",
+      "adapter": "bestprice-flights-html",
+      "status": "OK",
+      "httpStatus": 200,
+      "fetchedAt": "2026-12-02T09:05:27.093Z",
+      "contentHash": "257b54f169e885a07f54356e7d18113ad787c479bd276a0686e9f6a582343132",
+      "extractedCount": 4,
+      "carriedForward": false,
+      "detail": "PQC→HAN: 4 hãng, 31 ngày sàn"
+    }
+  ]
+}

@@ -63,7 +63,7 @@ describe("panel principals keep the public role and Guest boundary", () => {
       } as never },
     });
     const result = await resolver.bootstrap(new Headers({ cookie: `kltn_qa_guest=${"a".repeat(64)}` }));
-    expect(result.principal).toEqual({ kind: "USER", id: "fixture_user" });
+    expect(result.principal).toEqual({ kind: "USER", id: "fixture_user", role });
     expect(result.setCookie).toContain("Max-Age=0");
     expect(query).not.toHaveBeenCalled();
   });

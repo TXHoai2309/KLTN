@@ -21,6 +21,7 @@ export type PlacePreviewTarget =
     };
 
 const PLACE_ID_PATTERN = /^[A-Za-z0-9_-]{3,300}$/;
+const CRAWLED_PLACE_ID_PATTERN = /^crawled:(?:dining|lodging|activity|rental):[a-z0-9-]+:[a-z0-9-]+$/;
 const GOOGLE_MAPS_HOSTS = /^(?:www\.)?google\.com$|^maps\.google\.com$|^maps\.app\.goo\.gl$|^goo\.gl$/i;
 
 export function isValidCoordinates(latitude: unknown, longitude: unknown): boolean {
@@ -38,6 +39,15 @@ export function isValidPlaceId(placeId: unknown): placeId is string {
   return typeof placeId === "string" && PLACE_ID_PATTERN.test(placeId.trim());
 }
 
+export function isCrawledPlaceId(placeId: unknown): boolean {
+  return typeof placeId === "string" && CRAWLED_PLACE_ID_PATTERN.test(placeId.trim());
+}
+
+function crawledMapsSearchQuery(name: string): string {
+  const trimmed = name.trim();
+  return /hà\s*giang/iu.test(trimmed) ? trimmed : `${trimmed}, Hà Giang`;
+}
+
 export function isVerifiedGoogleMapsUrl(value: unknown): value is string {
   if (typeof value !== "string") return false;
   const trimmed = value.trim();
@@ -52,7 +62,7 @@ export function isVerifiedGoogleMapsUrl(value: unknown): value is string {
 
 export function canPreviewPlace(target: PlacePreviewTarget | null | undefined): target is PlacePreviewTarget {
   if (!target || !target.name.trim()) return false;
-  if (target.kind === "GOOGLE_PLACE") return isValidPlaceId(target.placeId);
+  if (target.kind === "GOOGLE_PLACE") return isValidPlaceId(target.placeId) || isCrawledPlaceId(target.placeId);
   return isValidCoordinates(target.latitude, target.longitude);
 }
 
@@ -77,7 +87,11 @@ export function buildPlacePreviewEmbedUrl(
   url.searchParams.set("key", key);
   url.searchParams.set("language", "vi");
   if (target.kind === "GOOGLE_PLACE") {
-    url.searchParams.set("q", `place_id:${target.placeId.trim()}`);
+    if (isCrawledPlaceId(target.placeId)) {
+      url.searchParams.set("q", crawledMapsSearchQuery(target.name));
+    } else {
+      url.searchParams.set("q", `place_id:${target.placeId.trim()}`);
+    }
   } else {
     url.searchParams.set("q", `${target.latitude},${target.longitude}`);
   }
@@ -93,8 +107,12 @@ export function buildPlacePreviewExternalUrl(target: PlacePreviewTarget | null |
   if (target.kind === "GOOGLE_PLACE") {
     const url = new URL("https://www.google.com/maps/search/");
     url.searchParams.set("api", "1");
-    url.searchParams.set("query", target.name.trim());
-    url.searchParams.set("query_place_id", target.placeId.trim());
+    if (isCrawledPlaceId(target.placeId)) {
+      url.searchParams.set("query", crawledMapsSearchQuery(target.name));
+    } else {
+      url.searchParams.set("query", target.name.trim());
+      url.searchParams.set("query_place_id", target.placeId.trim());
+    }
     return url.toString();
   }
   if (isVerifiedGoogleMapsUrl(target.verifiedGoogleMapsUrl)) {

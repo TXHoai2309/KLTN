@@ -49,10 +49,20 @@ export type HotelOffer = {
   price: { total: string; perNight: string | null; currency: string } | null;
   checkInDate: string;
   checkOutDate: string;
+  phone?: string | null;
+  address?: string | null;
+  checkInOut?: string | null;
 };
 
 export type HotelOutcome =
-  | { status: "RESULTS"; offers: HotelOffer[] }
+  | {
+      status: "RESULTS";
+      offers: HotelOffer[];
+      crawledAt?: string;
+      isStale?: boolean;
+      radiusExpandedToKm?: number | null;
+      sourceMode?: "CRAWLED" | "SERPAPI";
+    }
   | { status: "NO_RESULTS" }
   | { status: "UNAVAILABLE" };
 

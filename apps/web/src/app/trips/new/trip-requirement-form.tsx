@@ -173,6 +173,7 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
   const [aiModalOpen, setAiModalOpen] = useState(false);
   const [aiAnalyzing, setAiAnalyzing] = useState(false);
   const [aiErrorMessage, setAiErrorMessage] = useState<string | null>(null);
+  const [aiErrorCode, setAiErrorCode] = useState<string | null>(null);
   const [naturalLanguageDirty, setNaturalLanguageDirty] = useState(false);
   const allowLeave = useUnsavedChanges(
     saveState !== "success" && (hasTripRequirementChanges(fields, INITIAL_FIELDS) || naturalLanguageDirty || !!review || !!planner),
@@ -191,7 +192,7 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
   const naturalLanguageStatus: NaturalLanguageInputStatus = aiAnalyzing
     ? { kind: "analyzing" }
     : aiErrorMessage
-      ? { kind: "failure", message: aiErrorMessage }
+      ? { kind: "failure", message: aiErrorMessage, ...(aiErrorCode ? { code: aiErrorCode } : {}) }
       : { kind: "idle" };
 
   const submissionLock = useRef(false);
@@ -278,6 +279,7 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
     const requestSequence = ++naturalLanguageSequenceRef.current;
     setAiAnalyzing(true);
     setAiErrorMessage(null);
+    setAiErrorCode(null);
 
     try {
       const outcome = await analyzeTripNeeds(normalizedText, controller.signal);
@@ -311,6 +313,7 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
         return;
       }
 
+      setAiErrorCode(outcome.code);
       setAiErrorMessage(outcome.message || "Không thể phân tích mô tả. Hãy thử lại.");
     } finally {
       if (requestSequence === naturalLanguageSequenceRef.current) {

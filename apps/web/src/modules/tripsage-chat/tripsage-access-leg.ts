@@ -1,5 +1,7 @@
 import { z } from "zod";
 import type { PlannerResult } from "../trip-planner/planner-contract";
+import { CRAWLED_TRANSIT_CATALOG } from "../transit-catalog/crawled-transit-catalog.generated";
+import { CRAWLED_FLIGHTS_CATALOG } from "../crawler/crawled-flights-catalog.generated";
 import { TRIP_HUBS } from "./trip-hubs";
 
 /**
@@ -84,6 +86,98 @@ export function lookupApprovedAccessSegmentPrice(
     if (entry.mode !== mode) continue;
     const [p1, p2] = entry.places;
     if ((a === p1 && b === p2) || (a === p2 && b === p1)) return entry;
+  }
+  return null;
+}
+
+const TRANSIT_PROVINCE_ALIASES: Record<string, readonly string[]> = {
+  "ha-noi": ["ha noi"],
+  "hai-phong": ["hai phong"],
+  "thai-binh": ["thai binh"],
+  "nghe-an": ["nghe an", "vinh"],
+  "da-nang": ["da nang"],
+  "ho-chi-minh": ["ho chi minh"],
+};
+
+function matchesTransitProvince(canonicalPlace: string, provinceId: string): boolean {
+  const aliases = TRANSIT_PROVINCE_ALIASES[provinceId];
+  if (!aliases) return false;
+  return aliases.some(alias => canonicalPlace === alias || canonicalPlace.includes(alias));
+}
+
+/**
+ * Looks up crawled Zero-API `TRANSIT` coach/rail fare bounds & typical trip duration for
+ * direct coaches to TP Hà Giang (Hải Phòng, Thái Bình, Nghệ An, Hà Nội) and Thống Nhất rail
+ * to Ga Hà Nội (Vinh/Nghệ An, Đà Nẵng, TP.HCM).
+ */
+export function lookupCrawledTransitSegmentReference(
+  mode: (typeof ACCESS_MODES)[number],
+  from: string,
+  to: string,
+): {
+  minVnd: number;
+  maxVnd: number;
+  midpointVnd: number;
+  durationMinutes: number | null;
+} | null {
+  const a = canonicalAccessPlace(from);
+  const b = canonicalAccessPlace(to);
+  if (!a || !b) return null;
+
+  if (mode === "SLEEPER_BUS") {
+    const isHaGiangA = a === "ha giang";
+    const isHaGiangB = b === "ha giang";
+    if (!isHaGiangA && !isHaGiangB) return null;
+    const other = isHaGiangA ? b : a;
+    for (const corridor of CRAWLED_TRANSIT_CATALOG.coachCorridors) {
+      if (!matchesTransitProvince(other, corridor.provinceId)) continue;
+      if (corridor.minVnd == null && corridor.maxVnd == null) continue;
+      const minVnd = corridor.minVnd ?? corridor.maxVnd!;
+      const maxVnd = corridor.maxVnd ?? corridor.minVnd!;
+      return {
+        minVnd,
+        maxVnd,
+        midpointVnd: Math.round((minVnd + maxVnd) / 2),
+        durationMinutes: corridor.typicalDurationMinutes,
+      };
+    }
+    return null;
+  }
+
+  if (mode === "TRAIN") {
+    const isHaNoiA = a === "ha noi";
+    const isHaNoiB = b === "ha noi";
+    if (!isHaNoiA && !isHaNoiB) return null;
+    const other = isHaNoiA ? b : a;
+    for (const corridor of CRAWLED_TRANSIT_CATALOG.railCorridors) {
+      if (!matchesTransitProvince(other, corridor.provinceId)) continue;
+      return {
+        minVnd: corridor.minVnd,
+        maxVnd: corridor.maxVnd,
+        midpointVnd: Math.round((corridor.minVnd + corridor.maxVnd) / 2),
+        durationMinutes: Math.round((corridor.minDurationMinutes + corridor.maxDurationMinutes) / 2),
+      };
+    }
+    return null;
+  }
+
+  return null;
+}
+
+/** Looks up typical flight duration (minutes) from the crawled 8-airport HAN catalog when model passes 0. */
+export function lookupCrawledFlightDurationMinutes(from: string, to: string): number | null {
+  const a = canonicalAccessPlace(from);
+  const b = canonicalAccessPlace(to);
+  if (a !== "ha noi" && b !== "ha noi") return null;
+  const otherRaw = `${from} ${to}`.toUpperCase();
+  const otherCanon = a === "ha noi" ? b : a;
+  for (const corridor of CRAWLED_FLIGHTS_CATALOG.corridors) {
+    if (
+      otherRaw.includes(corridor.originCode)
+      || sameAccessPlace(otherCanon, corridor.originCity)
+    ) {
+      return corridor.durationMinutes;
+    }
   }
   return null;
 }
@@ -402,38 +496,59 @@ export function buildAccessLeg(
     segments: AccessLegInput["outbound"],
     flightVnd: number,
   ): AccessLegPart["outbound"] => segments.map(segment => {
+    const crawledTransit = lookupCrawledTransitSegmentReference(segment.mode, segment.from, segment.to);
+    const resolvedDuration =
+      segment.durationMinutes > 0
+        ? segment.durationMinutes
+        : segment.mode === "FLIGHT"
+          ? (lookupCrawledFlightDurationMinutes(segment.from, segment.to) ?? 0)
+          : (crawledTransit?.durationMinutes ?? 0);
+    const baseSegment = resolvedDuration !== segment.durationMinutes
+      ? { ...segment, durationMinutes: resolvedDuration }
+      : segment;
+
     // Priority 1a: active Google Flights lookup matching route & dates
-    if (overrideMatchesSegment(segment)) {
+    if (overrideMatchesSegment(baseSegment)) {
       return {
-        ...segment,
+        ...baseSegment,
         priceVndPerPerson: Math.min(20_000_000, Math.max(0, flightVnd)),
         priceSource: "GOOGLE_FLIGHTS" as const,
         ...(flightPriceOverride?.lookupDate ? { priceLookupDate: flightPriceOverride.lookupDate } : {}),
       };
     }
     // Priority 1b: preserved Google Flights price from the previous access leg when route & dates still match
-    const preservedFlight = findPreservedGoogleFlightSegment(previousAccessLeg, segment);
+    const preservedFlight = findPreservedGoogleFlightSegment(previousAccessLeg, baseSegment);
     if (preservedFlight) {
       return {
-        ...segment,
+        ...baseSegment,
         priceVndPerPerson: preservedFlight.priceVndPerPerson,
         priceSource: "GOOGLE_FLIGHTS" as const,
         ...(preservedFlight.priceLookupDate ? { priceLookupDate: preservedFlight.priceLookupDate } : {}),
       };
     }
-    // Priority 2: approved price reference for exact (mode, from, to); accept model's figure ONLY if inside [minVnd, maxVnd]
-    const approved = lookupApprovedAccessSegmentPrice(segment.mode, segment.from, segment.to);
+    // Priority 2a: approved price reference for exact (mode, from, to); accept model's figure ONLY if inside [minVnd, maxVnd]
+    const approved = lookupApprovedAccessSegmentPrice(baseSegment.mode, baseSegment.from, baseSegment.to);
     if (approved) {
       const withinApprovedRange =
-        segment.priceVndPerPerson >= approved.minVnd && segment.priceVndPerPerson <= approved.maxVnd;
+        baseSegment.priceVndPerPerson >= approved.minVnd && baseSegment.priceVndPerPerson <= approved.maxVnd;
       return {
-        ...segment,
-        priceVndPerPerson: withinApprovedRange ? segment.priceVndPerPerson : approved.midpointVnd,
+        ...baseSegment,
+        priceVndPerPerson: withinApprovedRange ? baseSegment.priceVndPerPerson : approved.midpointVnd,
         priceSource: "ESTIMATE" as const,
       };
     }
-    // Priority 3: no Google Flights lookup and no approved reference route -> deterministically MISSING (never invent a fare)
-    return { ...segment, priceVndPerPerson: 0, priceSource: "MISSING" as const };
+    // Priority 2b: crawled Zero-API TRANSIT coach/rail corridor reference (Hải Phòng, Thái Bình, Nghệ An bus; Vinh, Đà Nẵng, Sài Gòn rail)
+    if (crawledTransit) {
+      const withinCrawledRange =
+        baseSegment.priceVndPerPerson >= crawledTransit.minVnd && baseSegment.priceVndPerPerson <= crawledTransit.maxVnd;
+      return {
+        ...baseSegment,
+        priceVndPerPerson: withinCrawledRange ? baseSegment.priceVndPerPerson : crawledTransit.midpointVnd,
+        priceSource: "ESTIMATE" as const,
+      };
+    }
+    // Priority 3: no Google Flights lookup and no approved/crawled reference route -> deterministically MISSING (never invent a fare)
+    return { ...baseSegment, priceVndPerPerson: 0, priceSource: "MISSING" as const };
   });
 
   const outbound = enrich(rawOutbound, outboundFlightVnd);

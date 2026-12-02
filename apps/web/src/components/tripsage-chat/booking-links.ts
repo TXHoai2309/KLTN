@@ -1,4 +1,5 @@
 import { sameAccessPlace, type AccessLegPart } from "@/modules/tripsage-chat/tripsage-access-leg";
+import { resolveTransitProvince } from "@/modules/transit-catalog/transit-catalog-service";
 
 const DESTINATION_AIRPORT_HAN = "HAN";
 const CLIENT_AIRPORT_HINTS: readonly { code: string; patterns: readonly string[] }[] = [
@@ -129,16 +130,19 @@ export function travelokaFlightSearchUrl(input: {
 
 export const DSVN_TRAIN_BOOKING_URL = "https://dsvn.vn/#/timve";
 
-const VEXERE_PROVINCES: readonly { slug: string; id: number; patterns: readonly string[] }[] = [
-  { slug: "ha-noi", id: 124, patterns: ["ha noi", "my dinh", "giap bat", "nuoc ngam", "noi bai"] },
+const VEXERE_EXTRA_PROVINCES: readonly { slug: string; id: number; patterns: readonly string[] }[] = [
   { slug: "ha-giang", id: 122, patterns: ["ha giang"] },
-  { slug: "thai-binh", id: 154, patterns: ["thai binh"] },
-  { slug: "hai-phong", id: 127, patterns: ["hai phong", "cat bi"] },
   { slug: "quang-ninh", id: 149, patterns: ["quang ninh", "ha long", "cam pha", "mong cai", "van don"] },
 ];
 
 function resolveVexereProvince(label: string | null | undefined): { slug: string; id: number } | null {
   if (!label) return null;
+  // 1. Check 6 crawled demo localities (handles all 103 Wikipedia districts + frequent demo landmarks)
+  const resolved = resolveTransitProvince({ label });
+  if (resolved?.meta.vexere) {
+    return resolved.meta.vexere;
+  }
+  // 2. Check extra verified corridors (Hà Giang hub, Quảng Ninh)
   const folded = label
     .normalize("NFKD")
     .toLowerCase()
@@ -148,10 +152,32 @@ function resolveVexereProvince(label: string | null | undefined): { slug: string
     .replace(/\s+/gu, " ")
     .trim();
   if (!folded) return null;
-  for (const item of VEXERE_PROVINCES) {
+  for (const item of VEXERE_EXTRA_PROVINCES) {
     if (item.patterns.some(p => folded.includes(p))) return { slug: item.slug, id: item.id };
   }
   return null;
+}
+
+export function train12GoUrl(
+  from?: string | null,
+  to?: string | null,
+  departDate?: string | null,
+): string | null {
+  const fromProv = resolveTransitProvince({ label: from });
+  const toProv = resolveTransitProvince({ label: to });
+  if (!fromProv || !toProv || fromProv.provinceId === toProv.provinceId) return null;
+  const base = `https://12go.asia/vi/travel/${fromProv.meta.slug12Go}/${toProv.meta.slug12Go}`;
+  if (departDate && ISO_DATE_RE.test(departDate)) {
+    return `${base}?date=${departDate}`;
+  }
+  return base;
+}
+
+export function trainBaolauUrl(from?: string | null, to?: string | null): string | null {
+  const fromProv = resolveTransitProvince({ label: from });
+  const toProv = resolveTransitProvince({ label: to });
+  if (!fromProv || !toProv || fromProv.provinceId === toProv.provinceId) return null;
+  return `https://www.baolau.com/vi/s/${fromProv.meta.slugBaolau}/${toProv.meta.slugBaolau}`;
 }
 
 export function vexereBusUrl(from?: string | null, to?: string | null, departDate?: string | null): string {
@@ -264,12 +290,22 @@ export function buildAccessLegBookingLinks(input: {
     });
   }
 
-  if (input.segments.some(s => s.mode === "TRAIN")) {
+  const trainSeg = input.segments.find(s => s.mode === "TRAIN");
+  if (trainSeg) {
+    const trainDate = input.direction === "return" ? input.returnDate : input.departDate;
     add({
       label: "Đường sắt VN",
       href: DSVN_TRAIN_BOOKING_URL,
       primary: links.length === 0,
     });
+    const oneTwoGo = train12GoUrl(trainSeg.from, trainSeg.to, trainDate);
+    if (oneTwoGo) {
+      add({ label: "12Go", href: oneTwoGo });
+    }
+    const baolau = trainBaolauUrl(trainSeg.from, trainSeg.to);
+    if (baolau) {
+      add({ label: "Baolau", href: baolau });
+    }
   }
 
   const busSeg = input.segments.find(s => s.mode === "SLEEPER_BUS" || s.mode === "SHUTTLE");

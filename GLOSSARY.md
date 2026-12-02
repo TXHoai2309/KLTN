@@ -408,3 +408,35 @@ _Avoid_: Fake destination stop, hotel or lodging booking.
 **Pinned item (mục đã ghim)**:
 Một vé máy bay, chỗ ở, quán ăn hoặc bảng chi phí mà người dùng ghim từ trợ lý sang chuyến đi đã lưu. Là ảnh chụp có ngày của dữ liệu tham khảo, không phải đặt chỗ và không phải lượt tham quan. Bạn đồng hành chỉ thấy chỗ ở, quán ăn và phần lưu trú, ăn uống của chi phí.
 _Avoid_: Booking, scheduled visit, saved trip.
+
+## AI usage quota and governance
+
+**AI message quota (hạn mức tin nhắn AI)**:
+Giới hạn số lượt gọi AI hợp lệ mà mỗi người dùng (`Khách vãng lai` hoặc `Khách đã đăng ký`) được phép dùng trong một khung thời gian trượt dùng chung, do Quản trị viên cấu hình trong Cấu hình hệ thống; `Quản trị viên` luôn miễn giới hạn và hệ thống không áp trần tổng toàn hệ thống.
+_Avoid_: Giới hạn độ dài ký tự, bộ đếm tạm thời, hạn mức riêng từng đoạn chat, trần tổng toàn hệ thống.
+
+**AI quota window (khung thời gian hạn mức AI)**:
+Một khoảng thời gian trượt dùng chung tính lùi từ thời điểm gửi yêu cầu (mặc định 5 giờ) áp cho mọi vai trò bị giới hạn, dùng để cộng dồn toàn bộ lượt gọi AI hợp lệ trên mọi cuộc trò chuyện và công cụ AI thuộc cùng một người dùng.
+_Avoid_: Khung cố định theo giờ tròn, khung giờ tách riêng từng vai trò, bộ đếm reset khi tạo đoạn chat mới.
+
+**Guest network cap (trần mạng khách vãng lai)**:
+Hạn mức phụ tự động bằng `2×` hạn mức cá nhân của khách vãng lai, tính theo địa chỉ mạng của khách chưa đăng nhập nhằm ngăn việc xóa cookie hoặc mở tab ẩn danh để né hạn mức cá nhân, đồng thời vẫn cho phép nhiều khách hợp lệ dùng chung một mạng Wi-Fi.
+_Avoid_: Khóa IP vĩnh viễn, chặn cookie, ô cấu hình tách rời hạn mức khách vãng lai.
+
+## Self-hosted travel data crawling
+
+**Crawled reference item (mục tham khảo tự thu thập)**:
+Một nhà xe, tuyến tàu, chặng bay, homestay, quán ăn, điểm check-in phụ hoặc cơ sở thuê xe được thu thập từ nguồn công khai để hiển thị tham khảo, gắn vào gợi ý bên lề trên lịch trình hoặc ghim vào chuyến đi. Nó không phải điểm đến chính thức (không trùng với danh mục Khám phá) và không bao giờ trở thành lượt tham quan trong bộ kiểm tra lịch trình.
+_Avoid_: Điểm đến chính thức, lượt tham quan, kết quả kiểm tra hợp lệ.
+
+**Catalog snapshot (bản chụp danh mục thu thập)**:
+Một phiên bản dữ liệu tham khảo bất biến đã vượt qua kiểm định cho một nhóm dữ liệu du lịch cụ thể (`Xe & Tàu`, `Homestay`, `Vé máy bay`, `Ẩm thực & Cà phê`, `Điểm check-in phụ`, `Thuê xe Hà Giang`, `Giá xăng`, `Xã/Phường tỉnh 08`). Tại mỗi thời điểm chỉ có đúng một bản chụp đang hoạt động cho mỗi nhóm, và Quản trị viên có thể khôi phục về phiên bản cũ hơn.
+_Avoid_: File JSON tạm, bản ghi đè trực tiếp, dữ liệu đã xác minh thực địa.
+
+**Source carry-forward (giữ lại dữ liệu nguồn lỗi lẻ)**:
+Quy tắc bảo toàn dữ liệu khi một nguồn đơn lẻ tạm lỗi hoặc bị từ chối truy cập trong lượt thu thập: hệ thống giữ lại các mục hợp lệ gần nhất của nguồn đó từ bản chụp đang hoạt động trước đó thay vì xóa trắng cả khu vực.
+_Avoid_: Ghi đè rỗng, bỏ qua toàn bộ lượt thu thập.
+
+**Crawler exclusion (mục đã ẩn khỏi danh mục thu thập)**:
+Một nguồn dữ liệu hoặc một mục thu thập cụ thể do Quản trị viên tắt hoặc ẩn đi để loại khỏi hiển thị xuyên qua các lần thu thập sau mà không cần sửa tay dữ liệu thô.
+_Avoid_: Xóa vĩnh viễn khỏi nguồn gốc, chỉnh sửa tay giá cào.
