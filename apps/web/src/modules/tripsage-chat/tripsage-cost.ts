@@ -312,7 +312,8 @@ export function parseTicketPriceVnd(raw: string | null | undefined): number | nu
       values.push(numeric);
     }
   }
-  if (values.length === 0) return null;
+  // "Không bán vé qua đèo" is free too, but only when no amount is named; "không bán vé online" says nothing about the price.
+  if (values.length === 0) return /không\s+(?:bán\s+vé|thu\s+(?:vé|phí))(?!\s+(?:online|trực\s+tuyến|qua\s+mạng|trước))/iu.test(raw.normalize("NFC")) ? 0 : null;
   if (values.length === 1) return values[0]!;
   return Math.round((values[0]! + values[1]!) / 2);
 }

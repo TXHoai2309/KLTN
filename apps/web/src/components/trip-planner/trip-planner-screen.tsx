@@ -213,6 +213,7 @@ export function TripPlannerScreen({
                 {view.journeyPlan && day.day < view.days.length && day.stops.at(-1)?.departureMinute != null && <ItineraryNightRest
                   fromMinute={day.stops.at(-1)!.departureMinute!}
                   near={day.stops.at(-1)!.destination}
+                  transport={view.requirement.transport}
                   chosen={lodgings[day.day] ?? null}
                   onChoose={chooseLodging(day.day)} />}
                 {day.day === view.days.length && view.requirement.journey?.origin && <ItineraryOriginReturnCard originLabel={view.requirement.journey.origin.label} fromLabel={day.stops.at(-1)?.destination.name ?? null} endMinute={view.journeyPlan?.legs.find(l => l.kind === "RETURN")?.endMinute ?? null} returnLeg={view.journeyPlan?.legs.find(l => l.kind === "RETURN")}/>}

@@ -10,7 +10,7 @@ const estimate: TripCostEstimate = {
   travelers: 2, vehicle: "RENT_HA_GIANG", lodgingTier: "PREMIUM", mealTier: "STANDARD", computedAt: "2026-12-02T07:30:00.000Z",
   items: [
     { id: "fuel-1", day: 1, category: "transport", label: "Xăng Ngày 1", amountVnd: 120_000, basis: "120 km", source: "Petrolimex vùng 2", fetchedAt: "2026-11-26" },
-    { id: "lodging-1", day: 1, category: "lodging", label: "Lưu trú đêm 1", amountVnd: null, basis: "Chưa tra được giá phòng", source: "Google Hotels qua SerpAPI", fetchedAt: null, referenceVnd: 750_000 },
+    { id: "lodging-1", day: 1, category: "lodging", label: "Lưu trú đêm 1", amountVnd: null, basis: "Chưa tra được giá phòng", source: "Google Hotels qua SerpAPI", fetchedAt: null },
   ],
   totalVnd: 120_000, missing: ["Lưu trú đêm 1 (Ngày 1)"],
   savings: [{ id: "lodging-HOMESTAY", label: "Đổi sang homestay phòng riêng", savesVnd: 300_000, tradeOff: "Ít tiện nghi.", apply: { lodgingTier: "STANDARD" } }],

@@ -23,6 +23,8 @@ export const tripCostRequestSchema = z.object({
   plan: z.object({
     days: z.array(costPlanDaySchema).min(1).max(30),
     accessLeg: accessLegPartSchema.nullable().default(null),
+    /** Homestays the traveler chose in the planner; a priced one replaces the area's typical price for that night. */
+    chosenLodgings: z.array(z.object({ nightIndex: z.number().int().min(1).max(29), placeId: z.string().min(1).max(200) }).strict()).max(29).default([]),
   }).strict(),
 }).strict();
 export type TripCostRequest = z.input<typeof tripCostRequestSchema>;
@@ -42,8 +44,6 @@ export type CostItem = {
   source: string;
   /** ISO date/time the price was read, or the date of the reference table. */
   fetchedAt: string | null;
-  /** For a missing live price: the reference-table figure, shown as a hint and never added to the total. */
-  referenceVnd?: number;
 };
 
 export type CostSaving = {

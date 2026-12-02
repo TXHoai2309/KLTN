@@ -284,7 +284,7 @@ export default function OriginLocationPicker({
               maxLength={300}
               autoComplete="off"
             />
-            {searchResult?.status === "RESULTS" && <ul className="trip-origin-search-results" aria-label="Gợi ý địa điểm">{searchResult.results.map((result, index) => <li key={`${result.latitude}-${result.longitude}-${index}`}><button className="trip-origin-search-item" type="button" disabled={disabled} onClick={() => { invalidateRequests(); onChange(result); }}>{result.label}</button></li>)}</ul>}
+            {searchResult?.status === "RESULTS" && <ul className="trip-origin-search-results" aria-label="Gợi ý địa điểm">{searchResult.results.map((result, index) => <li key={`${result.latitude}-${result.longitude}-${index}`}><button className="trip-origin-search-item" type="button" disabled={disabled} onClick={() => { invalidateRequests(); onChange(result); }}><MapPin size={16} aria-hidden="true" className="trip-origin-search-item-icon" /><span>{result.label}</span></button></li>)}</ul>}
           </div>
           <Button className="trip-origin-search-btn" type="button" disabled={disabled || validating || searching || label.trim().length < 2} onClick={() => void search(label)}>{searching ? "Đang tìm…" : "Tìm địa điểm"}</Button>
         </div>
