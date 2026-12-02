@@ -1,4 +1,5 @@
 import { toMinute } from "../destination/destination-contract";
+import { LUNCH } from "../trip-planner/planner-engine";
 import { checkOpeningHours } from "../trip-validation/visit-constraints";
 import { tripDayDate } from "../trip-validation/trip-proposal-contract";
 import type { TripValidation, ValidationFinding } from "../trip-validation/trip-validation";
@@ -317,32 +318,58 @@ export type AutoFixItineraryResult = {
   candidate: EditCandidate;
   changedVisitIds: string[];
   overflowDays: number[];
+  /** Locked times the repair had to move because the day could not fit its window otherwise. */
+  releasedVisitIds: string[];
 };
 
 /**
  * Repairs timing overlaps, travel-buffer shortages, and Day 1 origin arrival delays
  * across every day in one click while keeping visit order, day assignment, and completed
  * (locked) stops untouched.
+ * With `dayEndMinute`, a day that still ends too late is then packed: each stop right after the previous one's drive,
+ * with one lunch hour if it still fits, first keeping locked times, then moving them too. The first stop never moves.
  */
 export function autoFixItinerarySchedule(params: {
   candidate: EditCandidate;
   legMetrics?: readonly PreviewLegMetric[] | null;
   journeySummary?: PreviewJourneySummary | null;
   lockedVisitIds?: ReadonlySet<string>;
+  /** End of the day's sightseeing window; a day still ending after it is reported in `overflowDays`. Default: midnight. */
+  dayEndMinute?: (dayIndex: number) => number;
 }): AutoFixItineraryResult {
-  const { candidate, legMetrics, journeySummary, lockedVisitIds } = params;
+  const { candidate, legMetrics, journeySummary, lockedVisitIds, dayEndMinute } = params;
   const legByPair = new Map<string, PreviewLegMetric>();
   for (const leg of legMetrics ?? []) {
     legByPair.set(`${leg.fromVisitId}->${leg.toVisitId}`, leg);
   }
 
+  type Visit = EditCandidate["days"][number]["visits"][number];
+  const travelBetween = (prev: Visit, visit: Visit) => {
+    const leg = legByPair.get(`${prev.visitId}->${visit.visitId}`);
+    return Math.max(15, leg?.status === "VERIFIED" && leg.durationSeconds !== null ? Math.ceil(leg.durationSeconds / 60) : 15);
+  };
   const changedVisitIds: string[] = [];
   const overflowDays: number[] = [];
+  const releasedVisitIds: string[] = [];
+
+  const pack = (visits: readonly Visit[], keepLocks: boolean, lunch: boolean): Visit[] => {
+    const out = visits.map((v) => ({ ...v }));
+    let lunched = !lunch;
+    for (let i = 1; i < out.length; i++) {
+      const visit = out[i]!, prev = out[i - 1]!;
+      if (keepLocks && lockedVisitIds?.has(visit.visitId)) continue;
+      const prevEnd = prev.startMinute + prev.plannedDurationMinutes;
+      let start = prevEnd + travelBetween(prev, visit);
+      if (!lunched && start >= LUNCH.fromMinute && prevEnd <= LUNCH.lateToMinute) { start += LUNCH.minutes; lunched = true; }
+      visit.startMinute = start;
+    }
+    return out;
+  };
 
   const days = candidate.days.map((day) => {
     if (day.visits.length === 0) return day;
 
-    const updated = day.visits.map((v) => ({ ...v }));
+    let updated = day.visits.map((v) => ({ ...v }));
     for (let i = 0; i < updated.length; i++) {
       const visit = updated[i]!;
       if (lockedVisitIds?.has(visit.visitId)) {
@@ -362,14 +389,7 @@ export function autoFixItinerarySchedule(params: {
 
       if (i > 0) {
         const prev = updated[i - 1]!;
-        const leg = legByPair.get(`${prev.visitId}->${visit.visitId}`);
-        const travelMinutes =
-          leg?.status === "VERIFIED" && leg.durationSeconds !== null
-            ? Math.ceil(leg.durationSeconds / 60)
-            : 15;
-        const earliestAfterPrev =
-          prev.startMinute + prev.plannedDurationMinutes + Math.max(15, travelMinutes);
-        requiredStart = Math.max(requiredStart, earliestAfterPrev);
+        requiredStart = Math.max(requiredStart, prev.startMinute + prev.plannedDurationMinutes + travelBetween(prev, visit));
       }
 
       const maxStart = Math.max(0, 1440 - visit.plannedDurationMinutes);
@@ -380,21 +400,38 @@ export function autoFixItinerarySchedule(params: {
         requiredStart = Math.min(1439, maxStart);
       }
 
-      if (requiredStart !== visit.startMinute) {
-        visit.startMinute = requiredStart;
-        changedVisitIds.push(visit.visitId);
-      }
+      visit.startMinute = requiredStart;
     }
 
+    // Pushing times later only removes overlaps; a day that then ends too late is packed tighter.
+    const end = dayEndMinute?.(day.dayIndex);
+    const fits = (visits: readonly Visit[]) => end === undefined || visits.every((v, i) =>
+      v.startMinute + v.plannedDurationMinutes <= end
+      && (i === 0 || v.startMinute >= visits[i - 1]!.startMinute + visits[i - 1]!.plannedDurationMinutes + travelBetween(visits[i - 1]!, v)));
+    for (const keepLocks of [true, false]) {
+      for (const lunch of [true, false]) {
+        if (fits(updated)) break;
+        const packed = pack(updated, keepLocks, lunch);
+        if (fits(packed)) updated = packed;
+      }
+    }
+    if (!fits(updated) && !overflowDays.includes(day.dayIndex)) overflowDays.push(day.dayIndex);
+
+    day.visits.forEach((before, i) => {
+      if (updated[i]!.startMinute === before.startMinute) return;
+      changedVisitIds.push(before.visitId);
+      if (lockedVisitIds?.has(before.visitId)) releasedVisitIds.push(before.visitId);
+    });
     return { ...day, visits: updated };
   });
 
   if (changedVisitIds.length === 0) {
-    return { candidate, changedVisitIds, overflowDays };
+    return { candidate, changedVisitIds, overflowDays, releasedVisitIds };
   }
   return {
     candidate: { ...candidate, days },
     changedVisitIds,
     overflowDays,
+    releasedVisitIds,
   };
 }

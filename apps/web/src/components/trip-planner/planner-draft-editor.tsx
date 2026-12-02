@@ -36,15 +36,17 @@ const addDays = (date: string | null, days: number) => {
   return value.toISOString().slice(0, 10);
 };
 
-type Fix = { candidate: EditCandidate; changes: { visitId: string; from: number; to: number }[] };
+type Fix = { candidate: EditCandidate; changes: { visitId: string; from: number; to: number }[]; overflowDays: number[]; released: string[] };
 
 /**
  * Manual editing of a proposal before Save. Every change goes through the same pure edit operations as a saved trip, the
  * caller re-runs the Validator on the result, and a time or duration the traveler typed is locked: only "Tối ưu lại giờ"
  * moves other times, after a preview, and it can be undone.
  */
-export function PlannerDraftEditor({ base, validation, legs, checking, placeNames, onChange, onAddPlace, saveButton, notice, disabled = false }: {
+export function PlannerDraftEditor({ base, validation, legs, checking, placeNames, onChange, onAddPlace, saveButton, notice, disabled = false, dayEndMinute }: {
   base: TripProposal;
+  /** End of each day's sightseeing window, so "Tối ưu lại giờ" can say when a day still does not fit. */
+  dayEndMinute?: (dayIndex: number) => number;
   validation: TripValidation | null;
   legs: readonly DraftPreviewLeg[];
   checking: boolean;
@@ -95,12 +97,12 @@ export function PlannerDraftEditor({ base, validation, legs, checking, placeName
   }
 
   function previewFix() {
-    const result = autoFixItinerarySchedule({ candidate: draft, legMetrics: legMetricsFor(draft, legs), lockedVisitIds: locked });
+    const result = autoFixItinerarySchedule({ candidate: draft, legMetrics: legMetricsFor(draft, legs), lockedVisitIds: locked, dayEndMinute });
     const before = new Map(draft.days.flatMap(day => day.visits).map(visit => [visit.visitId, visit.startMinute]));
     const changes = result.candidate.days.flatMap(day => day.visits)
       .filter(visit => before.get(visit.visitId) !== visit.startMinute)
       .map(visit => ({ visitId: visit.visitId, from: before.get(visit.visitId)!, to: visit.startMinute }));
-    setFix({ candidate: result.candidate, changes });
+    setFix({ candidate: result.candidate, changes, overflowDays: result.overflowDays, released: result.releasedVisitIds });
   }
 
   function undo() { setFix(null); const next = undoWorkspaceDraft(workspace); setWorkspace(next); publish(next.workingDraft); }
@@ -123,8 +125,11 @@ export function PlannerDraftEditor({ base, validation, legs, checking, placeName
         </div>
       </div>
       <p className="planner-draft-summary" role="status" aria-live="polite">
-        {checking ? "Đang kiểm tra lại…" : `Tổng quãng đường ${totals.distanceKm} km · lái khoảng ${Math.floor(totals.drivingMinutes / 60)} giờ ${totals.drivingMinutes % 60} phút${totals.complete ? "" : " (còn chặng chưa có dữ liệu)"}`}
-        {locked.size > 0 && ` · ${locked.size} giờ bạn đã chỉnh được giữ nguyên`}
+        {checking ? <span>Đang kiểm tra lại…</span> : <>
+          <span>Tổng quãng đường <strong>{totals.distanceKm} km</strong></span>
+          <span>Lái khoảng <strong>{Math.floor(totals.drivingMinutes / 60)} giờ {totals.drivingMinutes % 60} phút</strong>{totals.complete ? "" : " (còn chặng chưa có dữ liệu)"}</span>
+        </>}
+        {locked.size > 0 && <span>{locked.size} giờ bạn đã chỉnh được giữ nguyên</span>}
       </p>
       {notice}
       {error && <p role="alert" className="planner-draft-error">{error}</p>}
@@ -134,11 +139,22 @@ export function PlannerDraftEditor({ base, validation, legs, checking, placeName
           {fix.changes.length === 0
             ? <p>Không cần đổi giờ nào (các giờ bạn đã chỉnh được giữ nguyên).</p>
             : <>
-              <p>Sẽ đổi {fix.changes.length} giờ, giữ nguyên các giờ bạn đã chỉnh:</p>
-              <ul>{fix.changes.map(change => <li key={change.visitId}>{nameOf(visitById.get(change.visitId)?.destinationId ?? "")}: {clock(change.from)} → {clock(change.to)}</li>)}</ul>
+              <p>Sẽ đổi {fix.changes.length} giờ{fix.released.length ? ":" : ", giữ nguyên các giờ bạn đã chỉnh:"}</p>
+              <ul>{fix.changes.map(change => <li key={change.visitId}>
+                {nameOf(visitById.get(change.visitId)?.destinationId ?? "")}: {clock(change.from)} → {clock(change.to)}
+                {fix.released.includes(change.visitId) && " (giờ bạn đã chỉnh, phải đổi để vừa khung ngày)"}
+              </li>)}</ul>
             </>}
+          {fix.overflowDays.map(dayIndex => (
+            <p key={dayIndex} role="alert" className="planner-draft-error">
+              Ngày {dayIndex} có quá nhiều thời gian dừng: dù xếp sát nhau vẫn kết thúc sau {clock(dayEndMinute?.(dayIndex))}. Hãy rút thời lượng dừng, bỏ bớt một điểm hoặc chuyển điểm sang ngày khác.
+            </p>
+          ))}
           <div className="planner-draft-tools">
-            {fix.changes.length > 0 && <button type="button" onClick={() => commit(fix.candidate)}>Áp dụng</button>}
+            {fix.changes.length > 0 && <button type="button" onClick={() => {
+              commit(fix.candidate);
+              setLocked(current => new Set([...current].filter(id => !fix.released.includes(id))));
+            }}>Áp dụng</button>}
             <button type="button" onClick={() => setFix(null)}>Bỏ</button>
           </div>
         </div>

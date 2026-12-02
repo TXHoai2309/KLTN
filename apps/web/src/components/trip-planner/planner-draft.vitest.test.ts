@@ -76,4 +76,23 @@ describe("planner draft", () => {
     const fixed = autoFixItinerarySchedule({ candidate, lockedVisitIds: new Set(["v1-2"]) });
     expect(fixed.candidate.days[0]!.visits[1]!.startMinute).toBe(640);
   });
+  it("packs a day that runs past its window, keeping lunch and moving a locked time only when it must", () => {
+    // Ngày 2 as reported: 08:00 +180, locked 14:50 +120, then 15:30 +90; drives 40 and 19 minutes; window ends 17:00.
+    const candidate = proposalToCandidate({ ...proposal, durationDays: 1, days: [{ dayIndex: 1, visits: [
+      { destinationId: "a", order: 1, startMinute: 480, plannedDurationMinutes: 180 },
+      { destinationId: "b", order: 2, startMinute: 890, plannedDurationMinutes: 120 },
+      { destinationId: "c", order: 3, startMinute: 930, plannedDurationMinutes: 90 },
+    ] }] });
+    const leg = (from: string, to: string, minutes: number) => ({ fromVisitId: from, toVisitId: to, status: "VERIFIED", durationSeconds: minutes * 60, distanceMeters: 1000 });
+    const params = { candidate, legMetrics: [leg("v1-1", "v1-2", 40), leg("v1-2", "v1-3", 19)] as never, lockedVisitIds: new Set(["v1-2"]), dayEndMinute: () => 1020 };
+    const fixed = autoFixItinerarySchedule(params);
+    expect(fixed.candidate.days[0]!.visits.map(visit => visit.startMinute)).toEqual([480, 760, 899]); // 08:00, 12:40 after lunch, 14:59
+    expect(fixed.releasedVisitIds).toEqual(["v1-2"]);
+    expect(fixed.overflowDays).toEqual([]);
+    // Without a window the old repair is unchanged: the locked time stays.
+    expect(autoFixItinerarySchedule({ ...params, dayEndMinute: undefined }).candidate.days[0]!.visits[1]!.startMinute).toBe(890);
+    // A day that cannot fit even packed is still reported.
+    candidate.days[0]!.visits[2]!.plannedDurationMinutes = 600;
+    expect(autoFixItinerarySchedule(params).overflowDays).toEqual([1]);
+  });
 });

@@ -9,6 +9,9 @@ import "./trip-cost.css";
 
 type Status = "loading" | "ready" | "error";
 const vnd = (amount: number) => `${amount.toLocaleString("vi-VN")}đ`;
+const sum = (items: CostItem[]) => items.reduce((total, item) => total + (item.amountVnd ?? 0), 0);
+/** A group with no priced item has no figure: it must not read as 0đ. */
+const subtotal = (items: CostItem[]) => items.every(item => item.amountVnd === null) ? "chưa có dữ liệu" : vnd(sum(items));
 const when = (value: string | null) => {
   if (!value) return null;
   if (/^\d{4}-\d{2}-\d{2}$/u.test(value)) return value.split("-").reverse().join("/");
@@ -102,39 +105,60 @@ export function TripCostView(props: TripCostViewProps) {
       {estimate && (
         <>
           <div className="trip-cost-total">
-            <span>Tổng đã có giá ({estimate.travelers} người)</span>
-            <strong>{vnd(estimate.totalVnd)}</strong>
+            <div>
+              <span className="trip-cost-total-label">Tổng đã có giá ({estimate.travelers} người)</span>
+              <strong className="trip-cost-total-amount">{vnd(estimate.totalVnd)}</strong>
+              {estimate.travelers > 1 && <span className="trip-cost-total-label">≈ {vnd(Math.round(estimate.totalVnd / estimate.travelers))} / người</span>}
+            </div>
+            {verdict && (
+              <p className={`trip-cost-verdict trip-cost-verdict-${verdict.status.toLowerCase()}`}>
+                {verdict.status === "OVER" ? `Vượt ngân sách ${vnd(verdict.overByVnd!)}` : verdict.status === "WITHIN" ? "Trong ngân sách" : "Chưa kết luận: tổng còn thiếu khoản"}
+              </p>
+            )}
           </div>
           {estimate.missing.length > 0 && (
-            <p className="trip-cost-missing-list"><strong>Còn thiếu (chưa cộng vào tổng):</strong> {estimate.missing.join("; ")}</p>
-          )}
-          {verdict && (
-            <p className={`trip-cost-verdict trip-cost-verdict-${verdict.status.toLowerCase()}`}>
-              {verdict.status === "OVER" ? `Vượt ngân sách ${vnd(verdict.overByVnd!)}` : verdict.status === "WITHIN" ? "Trong ngân sách" : "Chưa kết luận: tổng còn thiếu khoản"}
-            </p>
+            <details className="trip-cost-missing-list">
+              <summary>Còn thiếu {estimate.missing.length} khoản (chưa cộng vào tổng)</summary>
+              <ul>{estimate.missing.map(label => <li key={label}>{label}</li>)}</ul>
+            </details>
           )}
           <ul className="trip-cost-categories">
             {COST_CATEGORIES.map(category => {
               const items = estimate.items.filter(item => item.category === category);
               if (!items.length) return null;
-              const known = items.reduce((sum, item) => sum + (item.amountVnd ?? 0), 0);
-              return <li key={category}><span>{COST_CATEGORY_LABELS[category]}</span><span>{vnd(known)}{items.some(item => item.amountVnd === null) ? " + chưa có dữ liệu" : ""}</span></li>;
+              const partial = items.some(item => item.amountVnd === null) && items.some(item => item.amountVnd !== null);
+              return (
+                <li key={category}>
+                  <span>{COST_CATEGORY_LABELS[category]}{partial && <span className="trip-cost-tag">thiếu giá</span>}</span>
+                  <strong className={items.every(item => item.amountVnd === null) ? "trip-cost-missing" : undefined}>{subtotal(items)}</strong>
+                  <span className="trip-cost-bar" aria-hidden="true"><span style={{ width: `${estimate.totalVnd ? (sum(items) / estimate.totalVnd) * 100 : 0}%` }} /></span>
+                </li>
+              );
             })}
           </ul>
-          {days.map(day => (
-            <details key={day ?? "trip"} className="trip-cost-day">
-              <summary>{day === null ? "Cả chuyến" : `Ngày ${day}`} · {vnd(estimate.items.filter(item => item.day === day).reduce((sum, item) => sum + (item.amountVnd ?? 0), 0))}</summary>
-              <ul>{estimate.items.filter(item => item.day === day).map(item => <ItemRow key={item.id} item={item} />)}</ul>
-            </details>
-          ))}
+          <div className="trip-cost-days">
+            {days.map(day => {
+              const items = estimate.items.filter(item => item.day === day);
+              return (
+                <details key={day ?? "trip"} className="trip-cost-day">
+                  <summary><span>{day === null ? "Cả chuyến" : `Ngày ${day}`}</span><strong>{subtotal(items)}</strong></summary>
+                  <ul>{items.map(item => <ItemRow key={item.id} item={item} />)}</ul>
+                </details>
+              );
+            })}
+          </div>
           {estimate.savings.length > 0 && (
             <div className="trip-cost-savings">
               <h4>Phương án rẻ hơn</h4>
               <ul>
                 {estimate.savings.map(saving => (
                   <li key={saving.id}>
-                    <div><strong>{saving.label}</strong>: tiết kiệm khoảng {vnd(saving.savesVnd)} (theo bảng giá tham khảo). Đánh đổi: {saving.tradeOff}</div>
-                    <button type="button" onClick={() => props.onApply(saving.apply)}>Áp dụng</button>
+                    <div>
+                      <strong>{saving.label}</strong>
+                      <span className="trip-cost-saves">Tiết kiệm khoảng {vnd(saving.savesVnd)}</span>
+                      <p>Theo bảng giá tham khảo. Đánh đổi: {saving.tradeOff}</p>
+                    </div>
+                    <button type="button" aria-label={`Áp dụng: ${saving.label}`} onClick={() => props.onApply(saving.apply)}>Áp dụng</button>
                   </li>
                 ))}
               </ul>

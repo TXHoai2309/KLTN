@@ -13,6 +13,7 @@ describe("US-29C result UI", () => {
     const html = renderToStaticMarkup(createElement(TripValidationPanel, { validation: validateItinerary([visit], [], reference), onConfirm: () => undefined }));
     for (const label of ["Giờ hoạt động", "Thời lượng tham quan tối thiểu", "Thời gian di chuyển", "Xung đột thời gian"]) expect(html).toContain(label);
     expect(html.match(/<li\b/g)).toHaveLength(4);
+    expect(html).toContain("Đạt cả 4 mục");
     expect(html).not.toMatch(/<button[^>]*\sdisabled(?:\s|=|>)/);
   });
   it("renders missing data and disables confirmation", () => {
@@ -25,6 +26,7 @@ describe("US-29C result UI", () => {
     const html = renderToStaticMarkup(createElement(TripValidationPanel, { validation: validateItinerary([{ ...visit, minimumDurationMinutes: 90 }], [], reference), onConfirm: () => undefined }));
     expect(html).toContain("day-1-visit-1");
     expect(html).toContain("Vi phạm");
+    expect(html).toContain("1/4 mục vi phạm");
   });
   it("distinguishes routing failure from missing business data", () => {
     const routing = renderToStaticMarkup(createElement(TripValidationPanel, {

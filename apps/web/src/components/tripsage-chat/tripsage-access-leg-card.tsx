@@ -199,16 +199,20 @@ function ScheduleSteps({ schedule }: { schedule: ReturnType<typeof buildAccessDi
             ? `~${Math.round(segment.distanceKm).toLocaleString("vi-VN")} km · `
             : "";
           return (
-            <li key={`seg-${step.segmentIndex}`} className="tripsage-access-step">
-              {ICON[segment.mode]}{" "}
-              {step.clockLabel ? <strong className="tripsage-access-clock">{step.clockLabel} · </strong> : null}
-              <strong>{ACCESS_MODE_LABELS[segment.mode]}</strong> {segment.from} → {segment.to}
-              <span className="assistant-muted tripsage-access-meta">
-                {" · "}
-                {kmPart}
-                {segment.durationMinutes > 0 ? `${formatDurationVi(segment.durationMinutes)} · ` : ""}
-                {segmentPriceLabel(segment)}
-              </span>
+            <li key={`seg-${step.segmentIndex}`} className="tripsage-access-step tripsage-access-step--segment">
+              <span className="tripsage-access-icon">{ICON[segment.mode]}</span>
+              <div>
+                <p>
+                  {step.clockLabel ? <strong className="tripsage-access-clock">{step.clockLabel} · </strong> : null}
+                  <strong>{ACCESS_MODE_LABELS[segment.mode]}</strong>
+                </p>
+                <p>{segment.from} → {segment.to}</p>
+                <p className="assistant-muted tripsage-access-meta">
+                  {kmPart}
+                  {segment.durationMinutes > 0 ? `${formatDurationVi(segment.durationMinutes)} · ` : ""}
+                  {segmentPriceLabel(segment)}
+                </p>
+              </div>
             </li>
           );
         })}
@@ -331,15 +335,18 @@ export function TripsageAccessLegCard({
           ))}
         </ul>
       )}
-      <p className="text-sm tripsage-access-meta">
-        Tổng tham khảo cả nhóm {leg.travelers} người:{" "}
+      <p className="tripsage-access-sum tripsage-access-meta">
+        <span>Tổng tham khảo cả nhóm {leg.travelers} người:</span>{" "}
         <strong>
           {leg.totalVnd > 0 ? formatVnd(leg.totalVnd) : "chưa có giá"}
         </strong>
-        {leg.missingPriceSegments && leg.missingPriceSegments.length > 0 && (
-          <span className="assistant-muted"> (chưa đầy đủ — thiếu giá {leg.missingPriceSegments.join(", ")})</span>
-        )}
       </p>
+      {leg.missingPriceSegments && leg.missingPriceSegments.length > 0 && (
+        <details className="tripsage-access-missing">
+          <summary>Tổng chưa đầy đủ · thiếu giá {leg.missingPriceSegments.length} chặng</summary>
+          <ul>{leg.missingPriceSegments.map(segment => <li key={segment}>{segment}</li>)}</ul>
+        </details>
+      )}
       <AccessBookingLinksRow links={allLinks} />
       {hasGoogleFlights && (
         <p className="assistant-muted text-xs">Giá tham khảo từ Google (qua SerpApi), có thể thay đổi. Ứng dụng không đặt chỗ.</p>

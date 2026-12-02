@@ -3044,8 +3044,8 @@
     font-weight: 400;
   }
 }
-.tripsage-access { display: grid; gap: 0.45rem; margin-top: 0.6rem; padding: var(--chat-card-pad, 12px 14px); border: 1px dashed var(--assistant-green); border-radius: var(--chat-card-radius, 10px); background: var(--assistant-soft); }
-.tripsage-access h4 { margin: 0; font-size: var(--chat-meta-size, 0.8125rem); font-weight: 600; color: var(--assistant-green); }
+.tripsage-access { display: grid; gap: 0.45rem; margin-top: 0.6rem; padding: var(--chat-card-pad, 12px 14px); border: 1px dashed var(--assistant-green, var(--tv-line)); border-radius: var(--chat-card-radius, 10px); background: var(--assistant-soft, transparent); }
+.tripsage-access h4 { margin: 0; font-size: var(--chat-meta-size, 0.8125rem); font-weight: 600; color: var(--assistant-green, var(--tv-accent)); }
 .tripsage-access h5 { margin: 0.2rem 0; font-size: var(--chat-meta-size, 0.8125rem); }
 .tripsage-access-segments { display: grid; gap: 0.25rem; margin: 0; padding-left: 0.2rem; list-style: none; font-size: var(--chat-meta-size, 0.8125rem); }
 .tripsage-access-direction { display: grid; gap: 0.25rem; }

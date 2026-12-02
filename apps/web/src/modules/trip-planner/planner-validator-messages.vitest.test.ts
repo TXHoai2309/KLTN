@@ -20,5 +20,8 @@ describe("a stop that does not fit the day", () => {
     const noSlot = issues.find(issue => issue.code === "NO_TIME_SLOT")!;
     expect(noSlot.message).toMatch(/\d{2}:\d{2}–\d{2}:\d{2}/);
     expect(noSlot.message).toMatch(/thời lượng dừng|bắt đầu sớm hơn/);
+    // The window the scheduler used, not a fixed 18:00: a relaxed trip ends at 17:00.
+    const relaxed = validatePlannerDays({ ...result.requirement, pace: "RELAXED", dayRhythm: undefined }, days, candidates).checks.flatMap(check => check.issues).find(issue => issue.code === "NO_TIME_SLOT")!;
+    expect(relaxed.message).toContain("08:00–17:00");
   });
 });

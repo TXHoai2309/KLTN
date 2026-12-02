@@ -30,6 +30,7 @@ describe("TripCostView", () => {
     expect(html).toContain("Còn thiếu");
     expect(html).toContain("Lưu trú đêm 1 (Ngày 1)");
     expect(html).toContain("ước tính");
+    expect(html).not.toMatch(/>0đ/);
   });
   it("offers the cheaper option with its saving and trade-off, applied only on click", () => {
     const html = view();

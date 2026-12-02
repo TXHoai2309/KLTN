@@ -14,6 +14,7 @@ import { TripValidationPanel } from "@/modules/trip-validation/trip-validation-p
 import type { TripProposal } from "@/modules/trip-validation/trip-proposal-contract";
 import type { DraftPreviewLeg } from "@/modules/trip-save/trip-save-contract";
 import { PlannerDraftEditor } from "./planner-draft-editor";
+import { dayWindow } from "@/modules/trip-planner/planner-engine";
 import { TripCostPanel } from "@/components/trip-cost/trip-cost-panel";
 import { costPlanDays } from "@/modules/trip-cost/trip-cost-client";
 import { vietnamDateOf } from "@/modules/trip-requirement/trip-requirement-readiness";
@@ -255,6 +256,7 @@ export function TripConfirmationSection({
               placeNames={placeNames}
               onChange={changeDraft}
               onAddPlace={addPlace}
+              dayEndMinute={dayIndex => dayWindow(result.requirement, dayIndex - 1).endMinute}
               disabled={disabled || isLocked}
               saveButton={<button type="button" className="planner-draft-save" onClick={applyDraft} disabled={!unapplied || disabled || isLocked}><Save size={14} aria-hidden="true" /> Lưu tạm</button>}
               notice={applyNote && <p className={applyNote.error ? "planner-draft-error" : "planner-draft-applied"} role={applyNote.error ? "alert" : "status"}>{applyNote.text}</p>}
