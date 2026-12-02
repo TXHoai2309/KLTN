@@ -6,6 +6,7 @@ import { publicHttpsUrl } from "../content-profile/content-profile-contract";
 import { destinationMediaWhere, isDestinationMediaUsable } from "./destination-media-eligibility";
 import { cleanAreaDisplayLabel } from "@/lib/traveler-display-clean";
 import { isDestinationOpenToday, resolveExploreDisplayArea } from "./explore-filter-sort";
+import { addressSearchText } from "./address-contract";
 
 import { parsePublicListQuery, publicLocationListSchema, type DestinationSearch, type PublicLocationList } from "./public-destination-query";
 export { parsePublicListQuery, publicLocationSchema, type PublicLocation } from "./public-destination-query";
@@ -19,18 +20,18 @@ export const publicLocationSelect = { id: true, name: true, area: true, category
 export async function listPublicLocations(input: DestinationSearch, database: Pick<Database, "destination">): Promise<PublicLocationList> {
   // Validate direct service callers as well as HTTP input; visibility is never caller-controlled.
   const search = parsePublicListQuery(new URLSearchParams(input));
-  const keyword = search.q?.replace(/[\\%_]/g, character => `\\${character}`);
   const where: Prisma.DestinationWhereInput = {
     ...visibleDestinationWhere,
     ...(search.category ? { category: search.category } : {}),
     ...(search.region ? { area: search.region } : {}),
-    ...(search.q ? { OR: [
-      { name: { contains: keyword, mode: "insensitive" } },
-      { description: { contains: keyword, mode: "insensitive" } },
-    ] } : {}),
   };
+  const orderBy = [{ name: "asc" }, { id: "asc" }] satisfies Prisma.DestinationOrderByWithRelationInput[];
+  const q = search.q;
   const [rows, options] = await Promise.all([
-    database.destination.findMany({ where, select: publicLocationSelect, orderBy: [{ name: "asc" }, { id: "asc" }] }),
+    // The keyword is matched in matchKeyword, so it never reaches SQL.
+    q
+      ? database.destination.findMany({ where, select: { ...publicLocationSelect, description: true }, orderBy }).then(found => matchKeyword(found, q))
+      : database.destination.findMany({ where, select: publicLocationSelect, orderBy }),
     search.q || search.category || search.region
       ? database.destination.findMany({ where: visibleDestinationWhere, select: { category: true, area: true }, distinct: ["category", "area"] })
       : Promise.resolve(null),
@@ -60,6 +61,16 @@ export function projectPublicLocationRows(rows: readonly Prisma.DestinationGetPa
       ...(_count !== undefined && typeof _count?.favorites === "number" ? { favoriteCount: _count.favorites } : {}),
     };
   });
+}
+/**
+ * Accent-insensitive ("dong van" = "Đồng Văn"). Names win: descriptions are searched only when no name matches, because
+ * most Hà Giang descriptions mention the Đồng Văn plateau and would otherwise flood a name search.
+ * shortcut: filters the public list in memory (tens of rows); move to Postgres unaccent if it grows to thousands.
+ */
+function matchKeyword<T extends { name: string; description: string }>(rows: readonly T[], q: string): T[] {
+  const needle = addressSearchText(q);
+  const byName = rows.filter(row => addressSearchText(row.name).includes(needle));
+  return byName.length ? byName : rows.filter(row => addressSearchText(row.description).includes(needle));
 }
 function validAxis(value: unknown, limit: number): number | null {
   return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= limit ? value : null;
