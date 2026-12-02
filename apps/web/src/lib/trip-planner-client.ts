@@ -1,4 +1,5 @@
 import { plannerResultSchema, type PlannerResult } from "@/modules/trip-planner/planner-contract";
+import { isPlanningOf } from "@/modules/trip-planner/planner-requirement-match";
 import type { TripRequirementInput } from "@/modules/trip-requirement/trip-requirement-contract";
 
 export type PlannerClientResult = { ok: true; proposal: PlannerResult } | { ok: false; code: string; message: string; ambiguous: boolean };
@@ -39,7 +40,7 @@ export async function requestTripProposal(requirement: TripRequirementInput, key
     if (!response.ok) return raw?.success === false && raw.error?.code === "PLANNER_NOT_CONFIGURED"
       ? fail("PLANNER_NOT_CONFIGURED", "Nguồn dữ liệu lập lịch trình chưa được xác minh cho môi trường này. Vui lòng liên hệ quản trị viên.") : unavailable();
     const parsed = plannerResultSchema.safeParse(raw.data);
-    if (raw.success !== true || !parsed.success || JSON.stringify(parsed.data.requirement) !== JSON.stringify(requirement)) return fail("INVALID_RESPONSE", "Không thể xác minh đề xuất cho nhu cầu hiện tại.");
+    if (raw.success !== true || !parsed.success || !isPlanningOf(requirement, parsed.data.requirement)) return fail("INVALID_RESPONSE", "Không thể xác minh đề xuất cho nhu cầu hiện tại.");
     return { ok: true, proposal: parsed.data };
   } catch { return fail("NETWORK_AMBIGUITY", "Chưa nhận được kết quả. Thử lại cùng yêu cầu để tránh tạo trùng trong phiên này.", true); } };
   try { return await Promise.race([read(), interrupted]); }

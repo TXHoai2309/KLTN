@@ -1,0 +1,81 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { haGiangCityHubOrigin, missingJourneyFields } from "../trip-origin/trip-origin-contract";
+import { tripRequirementInputSchema } from "../trip-requirement/trip-requirement-contract";
+import { planningRequirement } from "./planner-access";
+import { candidates, referenceTime } from "./__fixtures__/planner-fixtures";
+import { createPlannerService } from "./planner-service";
+import type { RouteProvider } from "./planner-routes";
+
+const DA_NANG = { label: "Cầu Rồng, Đà Nẵng", latitude: 16.0611, longitude: 108.2277, source: "MANUAL" as const, confirmed: true };
+const HA_NOI = { label: "Định Công, Hà Nội", latitude: 20.9817, longitude: 105.8325, source: "MANUAL" as const, confirmed: true };
+const requirement = (journey: unknown, transport: "CAR" | "MOTORCYCLE" = "MOTORCYCLE") =>
+  tripRequirementInputSchema.parse({ startDate: "2030-03-12", durationDays: 3, transport, journey });
+const noRoutes: RouteProvider = { route: vi.fn(), coordinateRoute: vi.fn() } as unknown as RouteProvider;
+
+describe("system-scheduled clocks once the way to Hà Giang is chosen (ADR-64)", () => {
+  it("does not ask for a departure clock when the way is chosen, but still does without it", () => {
+    expect(missingJourneyFields({ origin: HA_NOI, departureMinute: null, returnDepartureMinute: null, wayToHaGiang: "COACH" })).toEqual([]);
+    expect(missingJourneyFields({ origin: HA_NOI, departureMinute: null, returnDepartureMinute: null })).toEqual(["departureMinute"]);
+  });
+});
+
+describe("planningRequirement", () => {
+  it("plans a coach trip from the TP Hà Giang hub, with a hub departure after the night coach", async () => {
+    const planned = await planningRequirement(requirement({ origin: HA_NOI, departureMinute: null, returnDepartureMinute: null, wayToHaGiang: "COACH" }), noRoutes);
+    expect(planned.requirement.journey?.origin).toEqual(haGiangCityHubOrigin());
+    expect(planned.requirement.journey?.departureMinute).toBeGreaterThanOrEqual(4 * 60 + 30);
+    expect(planned.requirement.journey?.wayToHaGiang).toBe("COACH");
+    expect(planned.requirement.transport).toBe("MOTORCYCLE");
+    expect(planned.homeOrigin).toEqual(HA_NOI);
+    expect(planned.way).toBe("COACH");
+  });
+  it("rents a motorbike in Hà Giang for every coach way, whatever the form sent", async () => {
+    const planned = await planningRequirement(requirement({ origin: DA_NANG, departureMinute: null, returnDepartureMinute: null, wayToHaGiang: "FLIGHT_COACH" }, "CAR"), noRoutes);
+    expect(planned.requirement.transport).toBe("MOTORCYCLE");
+    expect(planned.requirement.journey?.origin).toEqual(haGiangCityHubOrigin());
+  });
+  it("gives an own-vehicle trip without a chosen clock a deterministic early departure", async () => {
+    const first = await planningRequirement(requirement({ origin: HA_NOI, departureMinute: null, returnDepartureMinute: null, wayToHaGiang: "OWN_VEHICLE" }, "CAR"), noRoutes);
+    const second = await planningRequirement(requirement({ origin: HA_NOI, departureMinute: null, returnDepartureMinute: null, wayToHaGiang: "OWN_VEHICLE" }, "CAR"), noRoutes);
+    expect(first.requirement.journey?.origin).toEqual(HA_NOI);
+    expect(first.requirement.journey?.departureMinute).toBe(second.requirement.journey?.departureMinute);
+    expect(first.requirement.journey?.departureMinute).toBeGreaterThanOrEqual(5 * 60);
+    expect(first.requirement.journey?.departureMinute).toBeLessThanOrEqual(8 * 60);
+  });
+  it("keeps a clock the traveler chose", async () => {
+    const planned = await planningRequirement(requirement({ origin: HA_NOI, departureMinute: 600, returnDepartureMinute: null, wayToHaGiang: "OWN_VEHICLE", travelerClocks: ["DEPARTURE"] }, "CAR"), noRoutes);
+    expect(planned.requirement.journey?.departureMinute).toBe(600);
+  });
+  it("leaves a journey without a chosen way untouched", async () => {
+    const input = requirement({ origin: HA_NOI, departureMinute: 360, returnDepartureMinute: null });
+    const planned = await planningRequirement(input, noRoutes);
+    expect(planned.requirement).toEqual(input);
+    expect(planned.way).toBeNull();
+  });
+});
+
+describe("form planner with a way to Hà Giang", () => {
+  const routes: RouteProvider = {
+    async route(pair) { return { fromDestinationId: pair.from.id, toDestinationId: pair.to.id, status: "VERIFIED", reason: null, durationSeconds: 1800, distanceMeters: 15_000, provider: "GOOGLE_MAPS" }; },
+    async coordinateRoute(pair) {
+      const far = Math.abs(pair.from.latitude - pair.to.latitude) > 1 || Math.abs(pair.from.longitude - pair.to.longitude) > 1;
+      return { status: "VERIFIED", reason: null, durationSeconds: far ? 6 * 3600 : 1800, distanceMeters: far ? 300_000 : 15_000, provider: "GOOGLE_MAPS" };
+    },
+  };
+  const service = () => createPlannerService({ repository: { candidates: async () => candidates, recheck: async () => true }, routes, now: () => referenceTime, id: () => "proposal-way" });
+
+  it("plans a coach trip from TP Hà Giang on a rented motorbike and shows the estimated coach beside it", async () => {
+    const result = await service().propose("owner", "way-coach-001", { startDate: "2027-01-03", durationDays: 2, transport: "CAR", journey: { origin: HA_NOI, departureMinute: null, returnDepartureMinute: null, wayToHaGiang: "COACH" } });
+    expect(result.requirement.journey?.origin).toEqual(haGiangCityHubOrigin());
+    expect(result.requirement.transport).toBe("MOTORCYCLE");
+    expect(result.accessLeg).toBeDefined();
+    expect(result.journeyPlan?.legs.every(leg => (leg.route.durationSeconds ?? 0) < 2 * 3600)).toBe(true);
+  });
+  it("adds no estimated access leg when the traveler drives from home", async () => {
+    const result = await service().propose("owner", "way-own-0001", { startDate: "2027-01-03", durationDays: 2, transport: "CAR", journey: { origin: HA_NOI, departureMinute: null, returnDepartureMinute: null, wayToHaGiang: "OWN_VEHICLE" } });
+    expect(result.requirement.journey?.origin).toEqual(HA_NOI);
+    expect(result.requirement.journey?.departureMinute).not.toBeNull();
+    expect(result.accessLeg).toBeUndefined();
+  });
+});

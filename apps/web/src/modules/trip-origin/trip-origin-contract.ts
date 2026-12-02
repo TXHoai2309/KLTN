@@ -118,7 +118,8 @@ export function missingOriginFields(journey: TripJourney | null | undefined): ("
 
 export function missingJourneyFields(journey: TripJourney | null | undefined, returnOnly = false): JourneyMissingField[] {
   const missing: JourneyMissingField[] = [...missingOriginFields(journey)];
-  if (journey?.departureMinute == null) missing.push("departureMinute");
+  // ADR-64: once the way to Hà Giang is chosen the system schedules the departure, so it is not asked.
+  if (journey?.departureMinute == null && journey?.wayToHaGiang === undefined) missing.push("departureMinute");
   if (returnOnly && journey?.returnDepartureMinute == null) missing.push("returnDepartureMinute");
   return missing;
 }

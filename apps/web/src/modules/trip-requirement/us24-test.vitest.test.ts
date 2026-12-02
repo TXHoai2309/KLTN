@@ -339,7 +339,7 @@ describe("US24-TEST form logic and source contracts", () => {
     const errors = validateRequiredFields({ ...formFields(), durationDays: null, transport: null });
     expect(Object.keys(errors)).toEqual(["durationDays", "transport"]);
     expect(errors.durationDays).toBe("Vui lòng nhập thời lượng chuyến đi (số ngày).");
-    expect(errors.transport).toBe("Vui lòng chọn phương tiện: xe máy hoặc ô tô.");
+    expect(errors.transport).toBe("Vui lòng chọn cách đến Hà Giang trong mục Nơi xuất phát & cách đi.");
 
     const data = formFields({ mobilityNote: "Giữ nguyên dữ liệu" });
     const networkDecision = { action: "NETWORK_ERROR", message: "Lỗi mạng" };

@@ -6756,3 +6756,12 @@ FE/integration OPEN, no owner acceptance. No commit/push/merge/application deplo
 - **Sửa lỗi phát sinh:** sau thay đổi trên, trình sửa tay biến mất với lịch còn vi phạm; nay hiện qua `toEditableProposal`, nút lưu vẫn bị chặn.
 - **Test cũ được chỉnh:** ba test dùng chặng lái vượt giới hạn mới (ADR-63 về muộn, ngày chỉ đi đường, lịch mẫu T3) — giữ ý định, chỉnh số giờ hoặc ghi nhận hành vi mới.
 - **Khác ADR-65:** ADR-65 cho giờ người đi tự chọn chỉ cảnh báo khi lái khuya; ngưỡng chủ dự án duyệt 2026-12-02 chặn xe máy trong 22:00–05:00 kể cả giờ tự chọn. Chưa ghi ADR mới.
+
+## 2026-12-02 — Lưu ý giờ lái và đợt A: giờ khởi hành ngoài form, cách đi trong hộp nơi xuất phát
+
+- **Branch:** `feat/deterministic-planner-cost` (chưa push). Spec: `docs/superpowers/specs/2026-12-02-form-way-to-ha-giang-design.md`.
+- **Giờ lái:** chủ dự án quyết định lái quá giờ và lái đêm chỉ là lưu ý vàng, không chặn; ngưỡng lưu ý xe máy 8 giờ, ô tô 8 giờ. Phần chặn và planner né vi phạm giờ lái đã gỡ; chat giữ ngưỡng cũ (6 giờ xe máy) để không đổi hành vi trợ lý.
+- **Form:** hàng "Phương tiện" thành "Giờ khởi hành" (mặc định hệ thống tự xếp); hộp "Nơi xuất phát & cách đi" chọn cách lên Hà Giang (tự đi xe máy/ô tô, xe khách, máy bay hoặc tàu ra Hà Nội + xe khách; các cách qua bến đều thuê xe máy ở TP Hà Giang).
+- **Planner:** `planner-access.ts` — cách qua bến xếp lịch từ bến TP Hà Giang (giống lịch mẫu đã lưu), chặng xe khách/máy bay/tàu ước tính trong `PlannerResult.accessLeg`, hiện bằng `TripsageAccessLegCard`. Client chấp nhận đúng phép biến đổi này (`isPlanningOf`).
+- **Validation:** Vitest toàn bộ 5151 pass, 2 fail có sẵn trên `ThaiAnh`; `tsc` sạch. Thử local: Đà Nẵng → máy bay + xe khách + thuê xe máy, 3 ngày: chặng máy bay/xe khách ước tính hiện đúng, 4 nhóm kiểm tra đạt, lưu thành công.
+- **Chưa làm:** đợt B (thuê ô tô/xe máy ở Hà Nội tự lái lên); chặng tiếp cận chưa lưu cùng chuyến (chuyến lưu với điểm xuất phát là bến TP Hà Giang, như lịch mẫu); giờ người đi chọn chưa áp vào giờ xe khách.

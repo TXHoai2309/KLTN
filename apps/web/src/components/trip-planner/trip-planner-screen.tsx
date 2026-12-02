@@ -12,6 +12,7 @@ import { requestTripProposal, type PlannerClientResult } from "@/lib/trip-planne
 import { createIdempotencyKey } from "@/lib/mutation-client";
 import { buildAuthLoginHref } from "@/lib/auth-return-to";
 import { ItineraryMap } from "./itinerary-map";
+import { TripsageAccessLegCard } from "@/components/tripsage-chat/tripsage-access-leg-card";
 import { TripConfirmationSection } from "./trip-confirmation-section";
 import { isTripSaveNavigationLocked, type SaveState } from "@/modules/trip-save/trip-save-state";
 import {
@@ -163,6 +164,8 @@ export function TripPlannerScreen({
             {/* Compact route metrics under day tabs */}
             <TripOverviewCard day={day} journeyPlan={proposal.journeyPlan} />
             <TripWeatherPanel days={proposal.days} journeyPlan={proposal.journeyPlan} />
+            {/* ADR-64: estimated coach / flight / train to and from TP Hà Giang; never Validator input. */}
+            {proposal.accessLeg && <TripsageAccessLegCard leg={proposal.accessLeg} inlineHeadingLevel={3} departDate={proposal.days[0]?.date ?? null} returnDate={proposal.days.at(-1)?.date ?? null} />}
           </div>
 
           <div
