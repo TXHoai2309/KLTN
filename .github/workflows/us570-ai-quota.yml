@@ -1,0 +1,99 @@
+name: US-570 AI quota tests
+
+on:
+  push:
+    branches: [master, kduy]
+    paths:
+      - "apps/web/src/modules/ai-quota/**"
+      - "apps/web/src/modules/runtime-config/**"
+      - "apps/web/src/app/api/admin/settings/**"
+      - "apps/web/src/app/api/ai/**"
+      - "apps/web/src/modules/ai/**"
+      - "packages/db/prisma/**"
+      - ".github/workflows/us570-ai-quota.yml"
+  pull_request:
+    paths:
+      - "apps/web/src/modules/ai-quota/**"
+      - "apps/web/src/modules/runtime-config/**"
+      - "apps/web/src/app/api/admin/settings/**"
+      - "apps/web/src/app/api/ai/**"
+      - "apps/web/src/modules/ai/**"
+      - "packages/db/prisma/**"
+      - ".github/workflows/us570-ai-quota.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: us570-ai-quota-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vitest:
+    name: Vitest (hạn mức AI, cấu hình, API admin)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Giá trị giả chỉ để cài đặt và tạo Prisma Client; test dùng mock, không kết nối cơ sở dữ liệu thật.
+      NODE_ENV: test
+      BETTER_AUTH_SECRET: ci-only-secret-0123456789abcdef0123456789abcdef
+      BETTER_AUTH_URL: http://localhost:3000
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+    steps:
+      - name: Check out
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npm run db:generate
+
+      - name: Run US-570 Vitest suites
+        working-directory: apps/web
+        run: |
+          set -o pipefail
+          mkdir -p ../../test-results
+          npx vitest run \
+            src/modules/ai-quota \
+            src/modules/runtime-config \
+            src/app/api/admin/settings \
+            --reporter=default --reporter=junit \
+            --outputFile.junit=../../test-results/us570-junit.xml \
+            2>&1 | tee ../../test-results/us570.log
+
+      - name: Fail if any test was skipped
+        run: |
+          if grep -Eq "[0-9]+ skipped" test-results/us570.log; then
+            echo "Có test bị skip. Test báo xanh nhưng bị skip không được tính là đạt."
+            exit 1
+          fi
+
+      - name: Write run summary (evidence for the test report)
+        if: always()
+        run: |
+          {
+            echo "### US-570 AI quota tests"
+            echo "- Commit: \`${GITHUB_SHA}\`"
+            echo "- Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo '```'
+            grep -E "Test Files|Tests " test-results/us570.log || echo "Không tìm thấy dòng tổng kết"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: us570-test-results
+          path: test-results/
+          retention-days: 30
