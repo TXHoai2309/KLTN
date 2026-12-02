@@ -112,3 +112,16 @@ function rentalAccessLeg(home: OriginSelection, mode: "FLIGHT" | "TRAIN", travel
   }
   return buildAccessLeg({ hubId: "HA_NOI", outbound: [there], return: [back] }, home.label, travelers);
 }
+
+/**
+ * Bước 3 (form cost range): the estimated access leg straight from the form, without any routing call; null for a drive
+ * from home or without an origin/date. Same builders as the planner, so the form and the plan agree.
+ */
+export function estimatedAccessLeg(requirement: TripRequirementInput, travelers: number): AccessLegPart | null {
+  const journey = requirement.journey;
+  const home = journey?.origin?.confirmed ? journey.origin : null;
+  const way = journey?.wayToHaGiang;
+  if (!home || !way || !isHubTransferWay(way) || !requirement.startDate) return null;
+  if (rentsInHaNoi(journey)) return rentalAccessLeg(home, way === "FLIGHT_COACH" ? "FLIGHT" : "TRAIN", travelers);
+  return buildCoachReturnAndAccessLeg({ homeOrigin: home, startDate: requirement.startDate, sightseeingDays: requirement.durationDays, arrivalAtHubMinute: null, wayToHaGiang: way, travelers }).accessLeg;
+}

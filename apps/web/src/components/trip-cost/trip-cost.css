@@ -1,0 +1,23 @@
+.trip-cost { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--card, transparent); min-width: 0; overflow-wrap: anywhere; }
+.trip-cost-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+.trip-cost-header h3 { margin: 0; font-size: 1rem; font-weight: 700; }
+.trip-cost-badge { margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; background: color-mix(in srgb, var(--primary, #2f6b4f) 12%, transparent); }
+.trip-cost-status, .trip-cost-note, .trip-cost-item-basis { margin: 0; font-size: 0.8125rem; color: var(--muted-foreground); }
+.trip-cost-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.trip-cost-controls label { display: grid; gap: 4px; font-size: 0.8125rem; font-weight: 600; }
+.trip-cost-controls input, .trip-cost-controls select { height: 34px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: transparent; font: inherit; font-weight: 400; min-width: 0; }
+.trip-cost-total { display: flex; justify-content: space-between; gap: 8px; font-size: 1.0625rem; }
+.trip-cost-missing, .trip-cost-missing-list { color: #92400e; }
+.trip-cost-missing-list, .trip-cost-verdict { margin: 0; font-size: 0.875rem; }
+.trip-cost-verdict-over { color: #b91c1c; font-weight: 600; }
+.trip-cost-verdict-within { color: #166534; font-weight: 600; }
+.trip-cost-categories, .trip-cost-day ul, .trip-cost-savings ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.trip-cost-categories li { display: flex; justify-content: space-between; gap: 8px; font-size: 0.875rem; }
+.trip-cost-day summary { cursor: pointer; font-weight: 600; font-size: 0.875rem; padding: 4px 0; }
+.trip-cost-day ul { padding: 6px 0 0 8px; }
+.trip-cost-item-head { display: flex; justify-content: space-between; gap: 8px; font-size: 0.875rem; }
+.trip-cost-savings h4 { margin: 4px 0; font-size: 0.875rem; }
+.trip-cost-savings li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.875rem; }
+.trip-cost-savings button { padding: 4px 12px; border: 1px solid var(--border); border-radius: 8px; background: transparent; cursor: pointer; font-weight: 600; }
+.trip-cost-range { margin: 12px auto 0; max-width: 640px; padding: 10px 14px; border: 1px dashed var(--border); border-radius: 10px; font-size: 0.875rem; }
+.trip-cost-range p { margin: 0; }

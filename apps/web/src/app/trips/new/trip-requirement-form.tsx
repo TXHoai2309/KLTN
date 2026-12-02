@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { buildTripAssistantRequest, planningRoute, retainTripAssistantRequest, type PlanningMode } from "@/modules/trip-requirement/trip-assistant-handoff";
 import { ArrowLeft } from "lucide-react";
@@ -56,6 +56,8 @@ import type {
 } from "@/modules/trip-requirement/trip-requirement-contract";
 
 import TripSentenceBuilder from "./trip-sentence-builder";
+import { TripCostRange } from "@/components/trip-cost/trip-cost-panel";
+import { tripRequirementInputSchema } from "@/modules/trip-requirement/trip-requirement-contract";
 import NaturalLanguageInput, {
   type NaturalLanguageInputStatus,
 } from "./natural-language-input";
@@ -110,6 +112,12 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
   const router = useRouter();
   const [fields, setFields] = useState<TripRequirementFormFields>(INITIAL_FIELDS);
   const [journey, setJourney] = useState<TripJourney | null>(null);
+  // Bước 3: a cost range for the answers so far, once they form a valid requirement (date, length, way, group size).
+  const costCandidate = JSON.stringify({ ...buildPayload(fields), ...(journey ? { journey } : {}) });
+  const costRequest = useMemo(() => {
+    const parsed = tripRequirementInputSchema.safeParse(JSON.parse(costCandidate));
+    return parsed.success ? { requirement: parsed.data } : null;
+  }, [costCandidate]);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [feedback, setFeedback] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -545,6 +553,7 @@ export default function TripRequirementForm({ userId, assistantPlanning = false 
             errors={errors}
             feedback={feedback}
           />
+          <TripCostRange request={costRequest} />
 
           <TripConfirmationDialog
             isOpen={confirmDialogOpen}

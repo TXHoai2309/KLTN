@@ -12,6 +12,8 @@ import { TripValidationPanel } from "@/modules/trip-validation/trip-validation-p
 import type { TripProposal } from "@/modules/trip-validation/trip-proposal-contract";
 import type { DraftPreviewLeg } from "@/modules/trip-save/trip-save-contract";
 import { PlannerDraftEditor } from "./planner-draft-editor";
+import { TripCostPanel } from "@/components/trip-cost/trip-cost-panel";
+import { costPlanDays } from "@/modules/trip-cost/trip-cost-client";
 import { vietnamDateOf } from "@/modules/trip-requirement/trip-requirement-readiness";
 import { formatVietnameseDate } from "@/lib/date-only";
 
@@ -161,6 +163,11 @@ export function TripConfirmationSection({
 
   const hasStartDate = Boolean(result.requirement.startDate);
   const isValidationReady = preview.signature === signature && preview.kind === "ready";
+  // Bước 3: the cost follows the same checked legs (km per day) once the preview of this proposal is back.
+  const costBase = useMemo(() => {
+    if (!proposal || preview.signature !== signature || preview.kind === "loading") return null;
+    return { requirement: result.requirement, plan: { days: costPlanDays(proposal.days, preview.kind === "ready" ? preview.legs : null), accessLeg: result.accessLeg ?? null } };
+  }, [proposal, preview, signature, result.requirement, result.accessLeg]);
   const canConfirm = isValidationReady && manualSaveReadiness({ validation: preview.validation, unchecked, acknowledged });
   const placeNames = new Map(result.days.flatMap(day => day.stops.map(stop => [stop.destination.id, stop.destination.name] as const)));
   const canSave = Boolean(proposal) && canConfirm && !disabled && saveState !== "pending" && saveState !== "success";
@@ -220,6 +227,7 @@ export function TripConfirmationSection({
             </label>
           </div>
         )}
+        <TripCostPanel base={costBase} />
       </div>
     )}
     <footer className="planner-sticky-bar" aria-label="Thao tác lưu và điều chỉnh lịch trình">
