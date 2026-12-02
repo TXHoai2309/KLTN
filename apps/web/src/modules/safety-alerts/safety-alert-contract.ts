@@ -29,6 +29,7 @@ export const SAFETY_ALERT_DEFAULT_RADIUS_KM = 5;
 export const SAFETY_ALERT_HOURLY_RATE_LIMIT = 3;
 export const SAFETY_ALERT_COMMUNITY_RESOLVE_THRESHOLD = 2;
 export const SAFETY_ALERT_MATCH_UPCOMING_DAYS = 7;
+export const SAFETY_ALERT_STALE_HOURS = 24;
 
 export const roadSafetyCategorySchema = z.enum(ROAD_SAFETY_ALERT_CATEGORIES);
 export const roadSafetySeveritySchema = z.enum(["ADVISORY", "HIGH"]);
@@ -40,7 +41,7 @@ export const safetyAlertCreateSchema = z.object({
   category: roadSafetyCategorySchema,
   customTitle: z.string().trim().min(2).max(120).optional().nullable(),
   severity: roadSafetySeveritySchema.default("ADVISORY"),
-  description: z.string().trim().min(5).max(1000),
+  description: z.string().trim().max(1000).optional().default(""),
   latitude: z.number().min(21.5).max(24.0),
   longitude: z.number().min(103.5).max(106.5),
   destinationId: z.string().trim().min(1).max(64).optional().nullable(),
@@ -71,6 +72,11 @@ export const safetyAlertHideSchema = z.object({
   reason: z.string().trim().min(3).max(300),
 }).strict();
 
+export const safetyAlertRescueStatusSchema = z.object({
+  contacted: z.boolean(),
+  note: z.string().trim().max(300).optional().nullable(),
+}).strict();
+
 export const safetyAlertItemSchema = z.object({
   id: safetyAlertIdSchema,
   category: roadSafetyCategorySchema,
@@ -94,10 +100,16 @@ export const safetyAlertItemSchema = z.object({
   resolveThreshold: z.number().int().min(1),
   lastConfirmedAt: z.iso.datetime(),
   resolvedAt: z.iso.datetime().nullable(),
+  rescueContactedAt: z.iso.datetime().nullable(),
+  rescueContactedByLabel: z.string().nullable(),
+  rescueNote: z.string().nullable(),
   createdAt: z.iso.datetime(),
   viewerVotedStillActive: z.boolean(),
   viewerVotedResolved: z.boolean(),
   isAuthor: z.boolean(),
+  isStale: z.boolean(),
+  canInstantResolve: z.boolean(),
+  canToggleRescueContacted: z.boolean(),
   canAdminHide: z.boolean(),
 }).strict();
 

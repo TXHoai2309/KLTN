@@ -1,14 +1,20 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
-import { ExternalLink, MapPin, Plus, ShieldAlert } from "lucide-react";
+import { CheckCircle2, ExternalLink, Info, MapPin, PhoneCall, Plus, Shield, ShieldAlert } from "lucide-react";
 import DestinationMap from "@/components/map/destination-map";
 import type { PublicLocation } from "@/modules/destination/public-destination-list";
 import { authClient } from "@/lib/auth-client";
 import { buildAuthLoginHref } from "@/lib/auth-return-to";
-import { buildGoogleMapsDirectionsUrl } from "@/modules/safety-alerts/safety-alert-geo";
+import {
+  buildGoogleMapsDirectionsUrl,
+  haversineKm,
+  parseBrowserGeolocationCoords,
+  roundDistanceKm,
+} from "@/modules/safety-alerts/safety-alert-geo";
 import {
   ROAD_SAFETY_ALERT_CATEGORIES,
   ROAD_SAFETY_CATEGORY_LABELS,
@@ -50,24 +56,89 @@ export function SafetyAlertsWorkspace({ initialData, destinations }: SafetyAlert
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [rescueByAlert, setRescueByAlert] = useState<Record<string, { loading: boolean; data?: NearbyRescueResponse; error?: string }>>({});
+  const [rescueFormAlertId, setRescueFormAlertId] = useState<string | null>(null);
+  const [rescueNoteDraft, setRescueNoteDraft] = useState("");
+  const [viewerCoords, setViewerCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [softConfirmVote, setSoftConfirmVote] = useState<{
+    alertId: string;
+    kind: "STILL_ACTIVE" | "RESOLVED";
+    distanceKm: number;
+  } | null>(null);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
-  const reload = useCallback(async (nextStatus: "ACTIVE" | "RESOLVED", nextCategory: RoadSafetyAlertCategoryValue | "ALL") => {
-    setLoading(true);
-    setFeedbackError(null);
-    try {
-      const qs = new URLSearchParams({ status: nextStatus });
-      if (nextCategory !== "ALL") qs.set("category", nextCategory);
-      const res = await fetch(`/api/safety-alerts?${qs.toString()}`, { credentials: "same-origin", cache: "no-store" });
-      const json = (await res.json()) as { success: boolean; data?: SafetyAlertListResponse };
-      if (res.ok && json.success && json.data) {
-        setData(json.data);
-        setSelectedAlertId((prev) => (json.data!.items.some((i) => i.id === prev) ? prev : (json.data!.items[0]?.id ?? null)));
+  const reload = useCallback(
+    async (
+      nextStatus: "ACTIVE" | "RESOLVED",
+      nextCategory: RoadSafetyAlertCategoryValue | "ALL",
+      options?: { silent?: boolean },
+    ) => {
+      const silent = Boolean(options?.silent);
+      if (!silent) {
+        setLoading(true);
+        setFeedbackError(null);
       }
-    } finally {
-      setLoading(false);
+      try {
+        const qs = new URLSearchParams({ status: nextStatus });
+        if (nextCategory !== "ALL") qs.set("category", nextCategory);
+        const res = await fetch(`/api/safety-alerts?${qs.toString()}`, { credentials: "same-origin", cache: "no-store" });
+        const json = (await res.json()) as { success: boolean; data?: SafetyAlertListResponse };
+        if (res.ok && json.success && json.data) {
+          setData(json.data);
+          setSelectedAlertId((prev) => (json.data!.items.some((i) => i.id === prev) ? prev : (json.data!.items[0]?.id ?? null)));
+        }
+      } catch {
+        // Silent background sync fails quietly without disrupting interaction.
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [],
+  );
+
+  // Live background sync (10s while tab visible + immediate refresh on window focus / tab switch).
+  useEffect(() => {
+    const syncNow = () => {
+      if (document.visibilityState === "visible") {
+        void reload(statusFilter, selectedCategory, { silent: true });
+      }
+    };
+    const timer = window.setInterval(syncNow, 10_000);
+    window.addEventListener("focus", syncNow);
+    document.addEventListener("visibilitychange", syncNow);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", syncNow);
+      document.removeEventListener("visibilitychange", syncNow);
+    };
+  }, [reload, statusFilter, selectedCategory]);
+
+  // Soft proximity awareness: read GPS quietly only when permission is already granted (zero unexpected popup).
+  useEffect(() => {
+    if (!isSignedIn || typeof navigator === "undefined" || !navigator.geolocation) return;
+    let cancelled = false;
+    const readQuietGps = () => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (cancelled) return;
+          const parsed = parseBrowserGeolocationCoords(pos?.coords);
+          if (parsed) setViewerCoords({ latitude: parsed.latitude, longitude: parsed.longitude });
+        },
+        () => {},
+        { enableHighAccuracy: false, timeout: 6_000, maximumAge: 60_000 },
+      );
+    };
+    if (navigator.permissions?.query) {
+      navigator.permissions
+        .query({ name: "geolocation" as PermissionName })
+        .then((perm) => {
+          if (!cancelled && perm.state === "granted") readQuietGps();
+        })
+        .catch(() => {});
     }
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [isSignedIn]);
 
   function requireSignInOr(action: () => void) {
     if (!isSignedIn) {
@@ -77,26 +148,39 @@ export function SafetyAlertsWorkspace({ initialData, destinations }: SafetyAlert
     action();
   }
 
+  async function submitVoteNow(alert: SafetyAlertItem, kind: "STILL_ACTIVE" | "RESOLVED") {
+    setActionBusyId(`${alert.id}:${kind}`);
+    setFeedbackError(null);
+    setSoftConfirmVote(null);
+    try {
+      const res = await fetch(`/api/safety-alerts/${encodeURIComponent(alert.id)}/vote`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+        body: JSON.stringify({ kind }),
+      });
+      const json = (await res.json()) as { success: boolean; data?: SafetyAlertItem; error?: { message: string } };
+      if (!res.ok || !json.success) {
+        setFeedbackError(json.error?.message ?? "Không thể gửi xác nhận.");
+        return;
+      }
+      await reload(statusFilter, selectedCategory);
+    } finally {
+      setActionBusyId(null);
+    }
+  }
+
   async function handleVote(alert: SafetyAlertItem, kind: "STILL_ACTIVE" | "RESOLVED") {
     requireSignInOr(async () => {
-      setActionBusyId(`${alert.id}:${kind}`);
-      setFeedbackError(null);
-      try {
-        const res = await fetch(`/api/safety-alerts/${encodeURIComponent(alert.id)}/vote`, {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
-          body: JSON.stringify({ kind }),
-        });
-        const json = (await res.json()) as { success: boolean; data?: SafetyAlertItem; error?: { message: string } };
-        if (!res.ok || !json.success) {
-          setFeedbackError(json.error?.message ?? "Không thể gửi xác nhận.");
+      // Soft proximity check: never hard-blocks, only asks a gentle confirmation if viewer GPS is > 20 km away.
+      if (!alert.canInstantResolve && viewerCoords) {
+        const distKm = roundDistanceKm(haversineKm(viewerCoords, { latitude: alert.latitude, longitude: alert.longitude }));
+        if (distKm > 20) {
+          setSoftConfirmVote({ alertId: alert.id, kind, distanceKm: distKm });
           return;
         }
-        await reload(statusFilter, selectedCategory);
-      } finally {
-        setActionBusyId(null);
       }
+      await submitVoteNow(alert, kind);
     });
   }
 
@@ -121,6 +205,34 @@ export function SafetyAlertsWorkspace({ initialData, destinations }: SafetyAlert
     } finally {
       setActionBusyId(null);
     }
+  }
+
+  async function handleUpdateRescueStatus(alert: SafetyAlertItem, contacted: boolean, note?: string) {
+    requireSignInOr(async () => {
+      setActionBusyId(`${alert.id}:rescue-status`);
+      setFeedbackError(null);
+      try {
+        const res = await fetch(`/api/safety-alerts/${encodeURIComponent(alert.id)}/rescue-status`, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+          body: JSON.stringify({
+            contacted,
+            ...(contacted && note?.trim() ? { note: note.trim() } : {}),
+          }),
+        });
+        const json = (await res.json()) as { success: boolean; error?: { message: string } };
+        if (!res.ok || !json.success) {
+          setFeedbackError(json.error?.message ?? "Không cập nhật được trạng thái gọi cứu hộ.");
+          return;
+        }
+        setRescueFormAlertId(null);
+        setRescueNoteDraft("");
+        await reload(statusFilter, selectedCategory);
+      } finally {
+        setActionBusyId(null);
+      }
+    });
   }
 
   async function handleLoadRescue(alert: SafetyAlertItem) {
@@ -232,6 +344,11 @@ export function SafetyAlertsWorkspace({ initialData, destinations }: SafetyAlert
               </button>
             </div>
 
+            <span className="sa-sync-hint" title="Danh sách tự cập nhật mỗi 10 giây và khi quay lại tab">
+              <span className="sa-sync-dot" aria-hidden="true" />
+              Tự cập nhật mỗi 10 giây
+            </span>
+
             <div className="sa-status-switch sa-mobile-view-switch" role="group" aria-label="Chế độ xem di động">
               <button
                 type="button"
@@ -259,6 +376,15 @@ export function SafetyAlertsWorkspace({ initialData, destinations }: SafetyAlert
 
         <section className="sa-workspace" data-mobile-view={mobileView}>
           <div className="sa-list" aria-busy={loading}>
+            <div className="sa-guide-strip" role="note">
+              <Info size={15} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
+              <span>
+                <strong>Cộng đồng tự cập nhật:</strong> mọi người xem công khai tại đây; thành viên đã đăng nhập đi qua bấm{" "}
+                <strong>Vẫn còn sự cố</strong> để xác thực, <strong>Báo đường đã thông</strong> (tác giả đóng ngay, người khác cần đủ{" "}
+                <strong>2 người xác nhận</strong>) hoặc đánh dấu <strong>Đã gọi cứu hộ</strong> để tránh báo trùng.
+              </span>
+            </div>
+
             {data.items.length === 0 ? (
               <div className="sa-empty">
                 {statusFilter === "ACTIVE"
@@ -269,10 +395,15 @@ export function SafetyAlertsWorkspace({ initialData, destinations }: SafetyAlert
               data.items.map((alert) => {
                 const rescue = rescueByAlert[alert.id];
                 const title = alert.customTitle || alert.categoryLabel;
+                const rescueFormOpen = rescueFormAlertId === alert.id;
+                const distanceKm = viewerCoords
+                  ? roundDistanceKm(haversineKm(viewerCoords, { latitude: alert.latitude, longitude: alert.longitude }))
+                  : null;
+                const pendingSoft = softConfirmVote?.alertId === alert.id ? softConfirmVote : null;
                 return (
                   <article
                     key={alert.id}
-                    className={`sa-card ${selectedAlertId === alert.id ? "is-selected" : ""}`}
+                    className={`sa-card ${selectedAlertId === alert.id ? "is-selected" : ""} ${alert.isStale ? "is-stale" : ""}`}
                     onClick={() => setSelectedAlertId(alert.id)}
                   >
                     <div className="sa-card-head">
@@ -282,6 +413,18 @@ export function SafetyAlertsWorkspace({ initialData, destinations }: SafetyAlert
                         </span>
                         <span className="sa-tag sa-tag-category">{alert.categoryLabel}</span>
                         {alert.status === "RESOLVED" && <span className="sa-tag sa-tag-resolved">Đã giải quyết</span>}
+                        {alert.isStale && (
+                          <span className="sa-tag sa-tag-stale" title="Cảnh báo đã quá 24 giờ chưa có ai xác nhận thêm">
+                            Chưa có xác nhận mới (&gt; 24h)
+                          </span>
+                        )}
+                        {distanceKm !== null && (
+                          <span className={`sa-tag ${distanceKm <= 3 ? "sa-tag-nearby" : "sa-tag-far"}`}>
+                            {distanceKm <= 3
+                              ? `Cách bạn ${distanceKm.toLocaleString("vi-VN")} km · Gần hiện trường`
+                              : `Cách bạn ${distanceKm.toLocaleString("vi-VN")} km`}
+                          </span>
+                        )}
                       </div>
                       <span className="sa-coords">{alert.latitude.toFixed(4)}, {alert.longitude.toFixed(4)}</span>
                     </div>
@@ -295,7 +438,7 @@ export function SafetyAlertsWorkspace({ initialData, destinations }: SafetyAlert
                             ? `Gần ${alert.destination.name} (${alert.destination.area}) · Bán kính ${alert.radiusKm} km`
                             : `Bán kính đối chiếu ${alert.radiusKm} km quanh tọa độ thực`}
                         </p>
-                        <p className="sa-card-desc">{alert.description}</p>
+                        {alert.description.trim() && <p className="sa-card-desc">{alert.description}</p>}
                       </div>
                       {alert.imageUrl && (
                         <img
@@ -315,10 +458,35 @@ export function SafetyAlertsWorkspace({ initialData, destinations }: SafetyAlert
                       {alert.confirmCount > 1
                         ? `${alert.confirmCount} người xác nhận (gần nhất ${formatClockDateVi(alert.lastConfirmedAt)})`
                         : "1 người báo · chưa xác thực thêm"}
+                      {alert.status === "ACTIVE" && alert.resolveVoteCount > 0 && (
+                        <> · {alert.resolveVoteCount}/{alert.resolveThreshold} xác nhận đã thông</>
+                      )}
                     </div>
 
+                    {alert.rescueContactedAt && (
+                      <div className="sa-rescue-called" onClick={(e) => e.stopPropagation()}>
+                        <div className="sa-rescue-called-head">
+                          <span className="sa-rescue-called-title">
+                            <CheckCircle2 size={14} aria-hidden="true" />
+                            Đã có người gọi cứu hộ · {alert.rescueContactedByLabel} ({formatClockDateVi(alert.rescueContactedAt)})
+                          </span>
+                          {alert.canToggleRescueContacted && (
+                            <button
+                              type="button"
+                              className="sa-btn sa-btn-sm sa-btn-link"
+                              disabled={actionBusyId === `${alert.id}:rescue-status`}
+                              onClick={() => void handleUpdateRescueStatus(alert, false)}
+                            >
+                              Gỡ trạng thái
+                            </button>
+                          )}
+                        </div>
+                        {alert.rescueNote && <p className="sa-rescue-called-note">{alert.rescueNote}</p>}
+                      </div>
+                    )}
+
                     <div className="sa-card-actions" onClick={(e) => e.stopPropagation()}>
-                      {alert.status === "ACTIVE" && (
+                      {isSignedIn && alert.status === "ACTIVE" && (
                         <>
                           <button
                             type="button"
@@ -326,28 +494,55 @@ export function SafetyAlertsWorkspace({ initialData, destinations }: SafetyAlert
                             disabled={alert.viewerVotedStillActive || actionBusyId === `${alert.id}:STILL_ACTIVE`}
                             onClick={() => void handleVote(alert, "STILL_ACTIVE")}
                           >
-                            Vẫn còn ({alert.confirmCount})
+                            Vẫn còn sự cố ({alert.confirmCount})
                           </button>
                           <button
                             type="button"
                             className={`sa-btn sa-btn-sm ${alert.viewerVotedResolved ? "sa-btn-tint" : "sa-btn-secondary"}`}
+                            title={
+                              alert.isAuthor
+                                ? "Bạn là người đăng cảnh báo này — bấm để đóng ngay khi đường đã thông"
+                                : alert.canInstantResolve
+                                  ? "Quản trị viên đóng cảnh báo sang Đã giải quyết (không gắn mác vi phạm)"
+                                  : "Cần đủ 2 người xác nhận để tự chuyển sang Đã giải quyết"
+                            }
                             disabled={alert.viewerVotedResolved || actionBusyId === `${alert.id}:RESOLVED`}
                             onClick={() => void handleVote(alert, "RESOLVED")}
                           >
-                            ✓ {alert.isAuthor ? "Đã giải quyết" : `Đã giải quyết (${alert.resolveVoteCount}/${alert.resolveThreshold})`}
+                            ✓ {alert.isAuthor
+                              ? "Đường đã thông (đóng ngay)"
+                              : alert.canInstantResolve
+                                ? "Admin · Đóng đã thông"
+                                : `Báo đường đã thông (${alert.resolveVoteCount}/${alert.resolveThreshold})`}
                           </button>
+                          {!alert.rescueContactedAt && (
+                            <button
+                              type="button"
+                              className="sa-btn sa-btn-sm sa-btn-secondary"
+                              disabled={actionBusyId === `${alert.id}:rescue-status`}
+                              onClick={() => {
+                                setRescueFormAlertId(rescueFormOpen ? null : alert.id);
+                                setRescueNoteDraft("");
+                              }}
+                            >
+                              <PhoneCall size={13} aria-hidden="true" />
+                              Đã gọi cứu hộ
+                            </button>
+                          )}
                         </>
                       )}
 
-                      <button
-                        type="button"
-                        className="sa-btn sa-btn-sm sa-btn-link"
-                        disabled={rescue?.loading}
-                        onClick={() => void handleLoadRescue(alert)}
-                      >
-                        <ShieldAlert size={13} aria-hidden="true" />
-                        {rescue?.loading ? "Đang tìm…" : "Tìm cứu hộ gần đây"}
-                      </button>
+                      {isSignedIn && (
+                        <button
+                          type="button"
+                          className="sa-btn sa-btn-sm sa-btn-link"
+                          disabled={rescue?.loading}
+                          onClick={() => void handleLoadRescue(alert)}
+                        >
+                          <ShieldAlert size={13} aria-hidden="true" />
+                          {rescue?.loading ? "Đang tìm…" : "Tìm cứu hộ gần đây"}
+                        </button>
+                      )}
 
                       <a
                         className="sa-btn sa-btn-sm sa-btn-link"
@@ -362,13 +557,89 @@ export function SafetyAlertsWorkspace({ initialData, destinations }: SafetyAlert
                         <button
                           type="button"
                           className="sa-btn sa-btn-sm sa-btn-danger-outline"
+                          title="Chỉ Quản trị viên nhìn thấy — dùng để gỡ cảnh báo rác/sai sự thật"
                           disabled={actionBusyId === `${alert.id}:hide`}
                           onClick={() => void handleAdminHide(alert)}
                         >
-                          Ẩn vi phạm
+                          <Shield size={13} aria-hidden="true" />
+                          Admin · Ẩn vi phạm
                         </button>
                       )}
                     </div>
+
+                    {!isSignedIn && alert.status === "ACTIVE" && (
+                      <div className="sa-guest-hint" onClick={(e) => e.stopPropagation()}>
+                        <span>Bạn đang xem chế độ khách.</span>
+                        <Link href={buildAuthLoginHref("/safety-alerts") as Route}>
+                          Đăng nhập để xác nhận sự cố, báo đường đã thông hoặc tìm cứu hộ →
+                        </Link>
+                      </div>
+                    )}
+
+                    {pendingSoft && isSignedIn && alert.status === "ACTIVE" && (
+                      <div className="sa-soft-confirm" role="note" onClick={(e) => e.stopPropagation()}>
+                        <span>
+                          Vị trí GPS hiện tại của bạn đang cách điểm cảnh báo này{" "}
+                          <strong>{pendingSoft.distanceKm.toLocaleString("vi-VN")} km</strong>. Bạn vẫn muốn gửi xác nhận{" "}
+                          <strong>{pendingSoft.kind === "STILL_ACTIVE" ? "Vẫn còn sự cố" : "Báo đường đã thông"}</strong>{" "}
+                          (ví dụ vừa đi qua xong tới chỗ có sóng hoặc báo hộ)?
+                        </span>
+                        <div className="sa-soft-confirm-actions">
+                          <button
+                            type="button"
+                            className="sa-btn sa-btn-sm sa-btn-secondary"
+                            onClick={() => setSoftConfirmVote(null)}
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="button"
+                            className="sa-btn sa-btn-sm sa-btn-primary"
+                            disabled={actionBusyId === `${alert.id}:${pendingSoft.kind}`}
+                            onClick={() => void submitVoteNow(alert, pendingSoft.kind)}
+                          >
+                            Vẫn gửi xác nhận
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {rescueFormOpen && isSignedIn && alert.status === "ACTIVE" && !alert.rescueContactedAt && (
+                      <div className="sa-rescue-called-form" onClick={(e) => e.stopPropagation()}>
+                        <label className="sa-field-label" htmlFor={`rescue-note-${alert.id}`} style={{ marginBottom: 0 }}>
+                          Đánh dấu đã có người liên hệ cứu hộ (tránh nhiều người gọi trùng)
+                        </label>
+                        <input
+                          id={`rescue-note-${alert.id}`}
+                          type="text"
+                          className="sa-input"
+                          maxLength={300}
+                          placeholder="Ghi chú ngắn (không bắt buộc), vd: Đã gọi Cứu hộ A Toàn, khoảng 15 phút nữa tới..."
+                          value={rescueNoteDraft}
+                          onChange={(e) => setRescueNoteDraft(e.target.value)}
+                        />
+                        <div className="sa-rescue-called-form-actions">
+                          <button
+                            type="button"
+                            className="sa-btn sa-btn-sm sa-btn-secondary"
+                            onClick={() => {
+                              setRescueFormAlertId(null);
+                              setRescueNoteDraft("");
+                            }}
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="button"
+                            className="sa-btn sa-btn-sm sa-btn-primary"
+                            disabled={actionBusyId === `${alert.id}:rescue-status`}
+                            onClick={() => void handleUpdateRescueStatus(alert, true, rescueNoteDraft)}
+                          >
+                            {actionBusyId === `${alert.id}:rescue-status` ? "Đang lưu…" : "Xác nhận đã gọi cứu hộ"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
                     {rescue && !rescue.loading && (
                       <div className="sa-rescue-box" onClick={(e) => e.stopPropagation()}>
@@ -400,6 +671,22 @@ export function SafetyAlertsWorkspace({ initialData, destinations }: SafetyAlert
                             </ul>
                           </>
                         )}
+                        {isSignedIn && alert.status === "ACTIVE" && !alert.rescueContactedAt && (
+                          <div className="sa-rescue-box-footer">
+                            <span>Bạn vừa liên hệ được đơn vị cứu hộ / sửa xe?</span>
+                            <button
+                              type="button"
+                              className="sa-btn sa-btn-sm sa-btn-tint"
+                              onClick={() => {
+                                setRescueFormAlertId(alert.id);
+                                setRescueNoteDraft("");
+                              }}
+                            >
+                              <PhoneCall size={13} aria-hidden="true" />
+                              Đánh dấu đã gọi cứu hộ
+                            </button>
+                          </div>
+                        )}
                       </div>
                     )}
                   </article>
@@ -410,19 +697,12 @@ export function SafetyAlertsWorkspace({ initialData, destinations }: SafetyAlert
 
           <aside className="sa-map-col" aria-label="Bản đồ cảnh báo tuyến đường">
             <div className="sa-map-frame">
-              {mapLocations.length > 0 ? (
-                <DestinationMap
-                  destinations={mapLocations}
-                  label="Bản đồ cảnh báo đường đèo Hà Giang"
-                  disableDefaultPopup={false}
-                />
-              ) : (
-                <div className="sa-map-empty">
-                  <MapPin size={24} aria-hidden="true" />
-                  <strong>Chưa có điểm cảnh báo trên bản đồ Hà Giang</strong>
-                  <span>Khi có báo cáo mới, từng điểm sẽ hiển thị đúng theo tọa độ GPS độc lập tại đây.</span>
-                </div>
-              )}
+              <DestinationMap
+                destinations={mapLocations}
+                label="Bản đồ cảnh báo đường đèo Hà Giang"
+                disableDefaultPopup={false}
+                showEmptyMap
+              />
               <div className="sa-map-note">
                 <span>Mỗi ghim giữ nguyên tọa độ GPS độc lập của báo cáo</span>
                 <span>{data.items.length} điểm đang hiển thị</span>

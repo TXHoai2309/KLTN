@@ -17,12 +17,14 @@ import {
   SAFETY_ALERT_DEFAULT_RADIUS_KM,
   SAFETY_ALERT_HOURLY_RATE_LIMIT,
   SAFETY_ALERT_MATCH_UPCOMING_DAYS,
+  SAFETY_ALERT_STALE_HOURS,
   safetyAlertCreateSchema,
   safetyAlertHideSchema,
   safetyAlertIdSchema,
   safetyAlertItemSchema,
   safetyAlertListQuerySchema,
   safetyAlertListResponseSchema,
+  safetyAlertRescueStatusSchema,
   safetyAlertVoteSchema,
   tripMatchedSafetyAlertsResponseSchema,
   type RoadSafetyAlertCategoryValue,
@@ -52,6 +54,10 @@ const alertSelect = {
   resolveVoteCount: true,
   lastConfirmedAt: true,
   resolvedAt: true,
+  rescueContactedAt: true,
+  rescueContactedByUserId: true,
+  rescueContactedBy: { select: { id: true, name: true } },
+  rescueNote: true,
   createdAt: true,
   author: { select: { id: true, name: true } },
   destination: { select: { id: true, name: true, area: true } },
@@ -72,7 +78,11 @@ function projectAlert(
   row: AlertRow,
   viewer: { id: string; role: "TRAVELER" | "ADMIN" } | null,
   viewerVotes: Set<string>,
+  now: Date,
 ) {
+  const isStale =
+    row.status === "ACTIVE" &&
+    now.getTime() - row.lastConfirmedAt.getTime() >= SAFETY_ALERT_STALE_HOURS * 3_600_000;
   return safetyAlertItemSchema.parse({
     id: row.id,
     category: row.category,
@@ -94,10 +104,25 @@ function projectAlert(
     resolveThreshold: SAFETY_ALERT_COMMUNITY_RESOLVE_THRESHOLD,
     lastConfirmedAt: row.lastConfirmedAt.toISOString(),
     resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
+    rescueContactedAt: row.rescueContactedAt ? row.rescueContactedAt.toISOString() : null,
+    rescueContactedByLabel: row.rescueContactedAt ? (row.rescueContactedBy?.name?.trim() || "Cộng đồng") : null,
+    rescueNote: row.rescueNote ?? null,
     createdAt: row.createdAt.toISOString(),
     viewerVotedStillActive: viewerVotes.has(`${row.id}:STILL_ACTIVE`),
     viewerVotedResolved: viewerVotes.has(`${row.id}:RESOLVED`),
     isAuthor: viewer ? viewer.id === row.authorId : false,
+    isStale,
+    canInstantResolve: Boolean(viewer && (viewer.id === row.authorId || viewer.role === "ADMIN")),
+    canToggleRescueContacted: Boolean(
+      viewer &&
+      row.status === "ACTIVE" &&
+      (
+        !row.rescueContactedAt ||
+        row.rescueContactedByUserId === viewer.id ||
+        row.authorId === viewer.id ||
+        viewer.role === "ADMIN"
+      ),
+    ),
     canAdminHide: viewer?.role === "ADMIN",
   });
 }
@@ -148,8 +173,15 @@ export async function listSafetyAlerts(
     for (const v of votes) viewerVotes.add(`${v.alertId}:${v.kind}`);
   }
 
+  const now = (deps.now ?? (() => new Date()))();
+  const projected = rows.map((row) => projectAlert(row, viewer, viewerVotes, now));
+  if (status === "ACTIVE") {
+    // Keep fresh alerts ahead of stale (> 24h unconfirmed) alerts while preserving severity/recency order.
+    projected.sort((a, b) => Number(a.isStale) - Number(b.isStale));
+  }
+
   return safetyAlertListResponseSchema.parse({
-    items: rows.map((row) => projectAlert(row, viewer, viewerVotes)),
+    items: projected,
     categoryCounts,
     totalActive,
   });
@@ -211,6 +243,7 @@ async function matchAndNotifyAffectedTrips(
   });
 
   const notifications: EmitNotificationInput[] = [];
+  const notifiedUserIds = new Set<string>([alert.authorId]);
   const alertTitle = alert.customTitle?.trim() || ROAD_SAFETY_CATEGORY_LABELS[alert.category];
 
   for (const trip of trips) {
@@ -248,9 +281,12 @@ async function matchAndNotifyAffectedTrips(
     const distanceText = nearestKm === 0 || nearestKm === null
       ? `ngay tại ${matchedName}`
       : `cách ${matchedName} ${roundDistanceKm(nearestKm).toLocaleString("vi-VN")} km`;
-    const body = `${alertTitle} ${distanceText}. ${alert.description}`;
+    const body = alert.description.trim()
+      ? `${alertTitle} ${distanceText}. ${alert.description.trim()}`
+      : `${alertTitle} ${distanceText}.`;
 
-    if (trip.userId !== alert.authorId) {
+    if (!notifiedUserIds.has(trip.userId)) {
+      notifiedUserIds.add(trip.userId);
       notifications.push({
         userId: trip.userId,
         type: "SAFETY_ALERT_MATCHED",
@@ -266,7 +302,8 @@ async function matchAndNotifyAffectedTrips(
     if (trip.companionPublication && !trip.companionPublication.canceledAt) {
       const pubId = trip.companionPublication.id;
       for (const member of trip.companionPublication.memberships) {
-        if (member.userId === alert.authorId || member.userId === trip.userId) continue;
+        if (notifiedUserIds.has(member.userId)) continue;
+        notifiedUserIds.add(member.userId);
         notifications.push({
           userId: member.userId,
           type: "SAFETY_ALERT_MATCHED",
@@ -278,6 +315,49 @@ async function matchAndNotifyAffectedTrips(
           metadata: { alertId: alert.id, tripId: trip.id, publicationId: pubId },
         });
       }
+    }
+  }
+
+  // Also notify active opt-in group live-location sharers physically within radiusKm (fresh <= 30 min).
+  const freshCutoff = new Date(now.getTime() - 30 * 60_000);
+  const liveLocations = await tx.tripCompanionMemberLocation?.findMany?.({
+    where: {
+      expiresAt: { gt: now },
+      updatedAt: { gte: freshCutoff },
+      publication: { canceledAt: null },
+    },
+    select: {
+      userId: true,
+      publicationId: true,
+      latitude: true,
+      longitude: true,
+    },
+    take: 250,
+  });
+
+  if (liveLocations && liveLocations.length > 0) {
+    for (const loc of liveLocations) {
+      if (notifiedUserIds.has(loc.userId)) continue;
+      const km = haversineKm(
+        { latitude: alert.latitude, longitude: alert.longitude },
+        { latitude: loc.latitude, longitude: loc.longitude },
+      );
+      if (km > alert.radiusKm) continue;
+      notifiedUserIds.add(loc.userId);
+      const distLabel = roundDistanceKm(km).toLocaleString("vi-VN");
+      const liveBody = alert.description.trim()
+        ? `${alertTitle} cách vị trí hiện tại của bạn ${distLabel} km. ${alert.description.trim()}`
+        : `${alertTitle} cách vị trí hiện tại của bạn ${distLabel} km.`;
+      notifications.push({
+        userId: loc.userId,
+        type: "SAFETY_ALERT_MATCHED",
+        priority: alert.severity === "HIGH" ? "HIGH" : "NORMAL",
+        title: "Cảnh báo đường đèo gần vị trí hiện tại của bạn",
+        body: liveBody,
+        href: "/safety-alerts",
+        dedupeKey: `safety-match-live:${alert.id}:${loc.userId}`,
+        metadata: { alertId: alert.id, publicationId: loc.publicationId, distanceKm: roundDistanceKm(km) },
+      });
     }
   }
 
@@ -379,7 +459,9 @@ export async function createSafetyAlert(
               sequence: seqUpdated.messageSequence,
               kind: "SYSTEM",
               authorId: null,
-              text: `${created.author.name} vừa báo tình trạng đường (${label}): ${created.description}`,
+              text: created.description.trim()
+                ? `${created.author.name} vừa báo tình trạng đường (${label}): ${created.description.trim()}`
+                : `${created.author.name} vừa báo tình trạng đường (${label}) tại tọa độ ${created.latitude.toFixed(4)}, ${created.longitude.toFixed(4)}.`,
               notice: {
                 type: "ROAD_ALERT_REPORTED",
                 alertId: created.id,
@@ -396,7 +478,7 @@ export async function createSafetyAlert(
       await matchAndNotifyAffectedTrips(tx, created, now);
 
       const viewerRole = actor.role ?? "TRAVELER";
-      return projectAlert(created, { id: actor.userId, role: viewerRole }, new Set());
+      return projectAlert(created, { id: actor.userId, role: viewerRole }, new Set(), now);
     },
   });
 }
@@ -448,10 +530,10 @@ export async function voteSafetyAlert(
             select: alertSelect,
           });
         } else {
-          // ADR-67 Alert resolution: author resolves immediately; community resolves at >= 2 distinct users.
-          const isAuthor = existing.authorId === actor.userId;
+          // ADR-67 Alert resolution: author or Admin resolves immediately; community resolves at >= 2 distinct users.
+          const canInstantResolve = existing.authorId === actor.userId || (actor.role ?? "TRAVELER") === "ADMIN";
           const nextResolveCount = existing.resolveVoteCount + 1;
-          const shouldResolve = isAuthor || nextResolveCount >= SAFETY_ALERT_COMMUNITY_RESOLVE_THRESHOLD;
+          const shouldResolve = canInstantResolve || nextResolveCount >= SAFETY_ALERT_COMMUNITY_RESOLVE_THRESHOLD;
           updated = await tx.roadSafetyAlert.update({
             where: { id: alertId },
             data: {
@@ -470,7 +552,7 @@ export async function voteSafetyAlert(
         select: { alertId: true, kind: true },
       });
       const viewerVotes = new Set(viewerVotesList.map((v) => `${v.alertId}:${v.kind}`));
-      return projectAlert(updated, { id: actor.userId, role: actor.role ?? "TRAVELER" }, viewerVotes);
+      return projectAlert(updated, { id: actor.userId, role: actor.role ?? "TRAVELER" }, viewerVotes, now);
     },
   });
 }
@@ -505,7 +587,101 @@ export async function hideSafetyAlertByAdmin(
         data: { status: "HIDDEN_BY_ADMIN", hiddenReason: reason },
         select: alertSelect,
       });
-      return projectAlert(updated, { id: admin.id, role: "ADMIN" }, new Set());
+      return projectAlert(updated, { id: admin.id, role: "ADMIN" }, new Set(), (deps.now ?? (() => new Date()))());
+    },
+  });
+}
+
+export async function updateSafetyAlertRescueStatus(
+  headers: Headers,
+  rawId: string,
+  rawInput: unknown,
+  idempotencyKey: string,
+  deps: SafetyAlertDependencies,
+) {
+  const actor = await requireTraveler(headers, deps);
+  const id = safetyAlertIdSchema.parse(rawId);
+  const parsed = safetyAlertRescueStatusSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    throw new AppError("INVALID_RESCUE_STATUS_INPUT", "Thông tin trạng thái cứu hộ không hợp lệ.", 400);
+  }
+  const now = (deps.now ?? (() => new Date()))();
+  const note = parsed.data.note?.trim() || null;
+
+  return executeIdempotentWrite({
+    database: deps.database,
+    actorId: actor.userId,
+    operation: "safety-alerts:rescue-status",
+    key: idempotencyKey,
+    input: { id, contacted: parsed.data.contacted, note },
+    execute: async (tx) => {
+      const existing = await tx.roadSafetyAlert.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          authorId: true,
+          status: true,
+          rescueContactedAt: true,
+          rescueContactedByUserId: true,
+        },
+      });
+      if (!existing || existing.status === "HIDDEN_BY_ADMIN") {
+        throw new AppError("SAFETY_ALERT_NOT_FOUND", "Không tìm thấy cảnh báo.", 404);
+      }
+      if (existing.status !== "ACTIVE") {
+        throw new AppError("SAFETY_ALERT_ALREADY_RESOLVED", "Cảnh báo này đã được giải quyết.", 409);
+      }
+
+      const role = actor.role ?? "TRAVELER";
+      const isPrivileged = existing.authorId === actor.userId || role === "ADMIN";
+
+      if (parsed.data.contacted) {
+        if (existing.rescueContactedAt && existing.rescueContactedByUserId !== actor.userId && !isPrivileged) {
+          throw new AppError("RESCUE_ALREADY_CONTACTED", "Cảnh báo này đã có người đánh dấu đã gọi cứu hộ rồi.", 409);
+        }
+        const updated = await tx.roadSafetyAlert.update({
+          where: { id },
+          data: {
+            rescueContactedAt: now,
+            rescueContactedByUserId: actor.userId,
+            rescueNote: note,
+          },
+          select: alertSelect,
+        });
+        const myVotes = await tx.roadSafetyAlertVote.findMany({
+          where: { alertId: id, userId: actor.userId },
+          select: { alertId: true, kind: true },
+        });
+        return projectAlert(
+          updated,
+          { id: actor.userId, role },
+          new Set(myVotes.map((v) => `${v.alertId}:${v.kind}`)),
+          now,
+        );
+      }
+
+      if (existing.rescueContactedAt && existing.rescueContactedByUserId !== actor.userId && !isPrivileged) {
+        throw new AppError("FORBIDDEN", "Chỉ người đánh dấu, người đăng cảnh báo hoặc Quản trị viên mới gỡ được trạng thái này.", 403);
+      }
+      const updated = await tx.roadSafetyAlert.update({
+        where: { id },
+        data: {
+          rescueContactedAt: null,
+          rescueContactedByUserId: null,
+          rescueNote: null,
+        },
+        select: alertSelect,
+      });
+      const myVotes = await tx.roadSafetyAlertVote.findMany({
+        where: { alertId: id, userId: actor.userId },
+        select: { alertId: true, kind: true },
+      });
+      return projectAlert(
+        updated,
+        { id: actor.userId, role },
+        new Set(myVotes.map((v) => `${v.alertId}:${v.kind}`)),
+        now,
+      );
     },
   });
 }
@@ -610,7 +786,7 @@ export async function listSafetyAlertsForTrip(
 
     if (matchedStopNames.length > 0) {
       matches.push({
-        alert: projectAlert(alert, { id: actor.userId, role: actor.role ?? "TRAVELER" }, viewerVotes),
+        alert: projectAlert(alert, { id: actor.userId, role: actor.role ?? "TRAVELER" }, viewerVotes, now),
         matchedStopNames,
         nearestDistanceKm,
       });

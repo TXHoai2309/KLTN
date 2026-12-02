@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { MapPin, Upload, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, ChevronRight, MapPin, Search, Upload, X } from "lucide-react";
 import ManualLocationPicker from "@/components/in-trip/manual-location-picker";
 import { compressImageIfNeeded } from "@/lib/client-image-compress";
 import type { MapCoordinate } from "@/modules/map/map-model";
@@ -11,6 +11,7 @@ import {
   type RoadSafetyAlertCategoryValue,
   type SafetyAlertItem,
 } from "@/modules/safety-alerts/safety-alert-contract";
+import { parseBrowserGeolocationCoords } from "@/modules/safety-alerts/safety-alert-geo";
 import "./safety-alerts.css";
 
 export interface ReportDestinationOption {
@@ -32,6 +33,20 @@ interface ReportRoadAlertDialogProps {
 
 const DEFAULT_HA_GIANG_CENTER: MapCoordinate = { latitude: 23.1681, longitude: 105.2496 };
 
+function normalizeSearch(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "d")
+    .toLowerCase()
+    .trim();
+}
+
+function isWithinHaGiangBounds(lat: number, lng: number): boolean {
+  return lat >= 21.5 && lat <= 24.0 && lng >= 103.5 && lng <= 106.5;
+}
+
 export function ReportRoadAlertDialog({
   open,
   onClose,
@@ -41,34 +56,134 @@ export function ReportRoadAlertDialog({
   destinations = [],
 }: ReportRoadAlertDialogProps) {
   const [category, setCategory] = useState<RoadSafetyAlertCategoryValue>("LANDSLIDE");
+  const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
+  const [categoryQuery, setCategoryQuery] = useState("");
   const [customTitle, setCustomTitle] = useState("");
   const [severity, setSeverity] = useState<"ADVISORY" | "HIGH">("HIGH");
   const [description, setDescription] = useState("");
   const [coordinates, setCoordinates] = useState<MapCoordinate>(defaultCoordinates ?? DEFAULT_HA_GIANG_CENTER);
+  const [gpsStatusNote, setGpsStatusNote] = useState<string | null>(null);
   const [showMapPicker, setShowMapPicker] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [destinationId, setDestinationId] = useState("");
+  const [destinationQuery, setDestinationQuery] = useState("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const idempotencyKeyRef = useRef<string>(crypto.randomUUID());
 
+  const idempotencyKeyRef = useRef<string>(crypto.randomUUID());
+  const comboRef = useRef<HTMLDivElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const filteredCategories = useMemo(() => {
+    const q = normalizeSearch(categoryQuery);
+    if (!q) return [...ROAD_SAFETY_ALERT_CATEGORIES];
+    return ROAD_SAFETY_ALERT_CATEGORIES.filter((cat) =>
+      normalizeSearch(ROAD_SAFETY_CATEGORY_LABELS[cat]).includes(q),
+    );
+  }, [categoryQuery]);
+
+  const filteredDestinations = useMemo(() => {
+    const q = normalizeSearch(destinationQuery);
+    if (!q) return destinations;
+    return destinations.filter(
+      (d) => normalizeSearch(d.name).includes(q) || normalizeSearch(d.area).includes(q),
+    );
+  }, [destinations, destinationQuery]);
+
+  const selectedDestination = useMemo(
+    () => destinations.find((d) => d.id === destinationId) ?? null,
+    [destinations, destinationId],
+  );
+
+  // Reset form session + automatically locate GPS when opening the dialog
   useEffect(() => {
     if (!open) return;
-    if (defaultCoordinates) setCoordinates(defaultCoordinates);
     setError(null);
+    setCategoryMenuOpen(false);
+    setCategoryQuery("");
+    setShowAdvanced(false);
+    setDestinationQuery("");
     idempotencyKeyRef.current = crypto.randomUUID();
+
+    if (defaultCoordinates) {
+      setCoordinates(defaultCoordinates);
+      setGpsStatusNote(null);
+      return;
+    }
+
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGpsStatusNote("Trình duyệt không hỗ trợ GPS tự động — có thể chấm trực tiếp trên bản đồ.");
+      return;
+    }
+
+    let cancelled = false;
+    setLocating(true);
+    setGpsStatusNote("Đang tự động lấy vị trí GPS hiện tại…");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (cancelled) return;
+        try {
+          const parsed = parseBrowserGeolocationCoords(pos?.coords);
+          if (!parsed) {
+            setGpsStatusNote("Chưa đọc được tọa độ GPS tự động — bấm Lấy lại GPS hoặc Chọn trên bản đồ.");
+            return;
+          }
+          if (!isWithinHaGiangBounds(parsed.latitude, parsed.longitude)) {
+            setGpsStatusNote("GPS hiện tại nằm ngoài khu vực Hà Giang — hãy chọn vị trí trên bản đồ.");
+            return;
+          }
+          setCoordinates({ latitude: parsed.latitude, longitude: parsed.longitude });
+          setGpsStatusNote("Đã tự động lấy vị trí GPS hiện tại.");
+        } finally {
+          setLocating(false);
+        }
+      },
+      () => {
+        if (cancelled) return;
+        setLocating(false);
+        setGpsStatusNote("Chưa cấp quyền GPS tự động — bấm Lấy lại GPS hoặc Chọn trên bản đồ.");
+      },
+      { enableHighAccuracy: true, timeout: 8_000 },
+    );
+
+    return () => {
+      cancelled = true;
+    };
   }, [open, defaultCoordinates]);
+
+  // Focus category search box when opening dropdown
+  useEffect(() => {
+    if (!categoryMenuOpen) return;
+    const id = window.requestAnimationFrame(() => searchInputRef.current?.focus());
+    const onPointerDown = (e: MouseEvent) => {
+      if (comboRef.current && !comboRef.current.contains(e.target as Node)) {
+        setCategoryMenuOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    return () => {
+      window.cancelAnimationFrame(id);
+      window.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [categoryMenuOpen]);
 
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        if (categoryMenuOpen) {
+          setCategoryMenuOpen(false);
+        } else {
+          onClose();
+        }
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, onClose]);
+  }, [open, categoryMenuOpen, onClose]);
 
   if (!open) return null;
 
@@ -82,11 +197,26 @@ export function ReportRoadAlertDialog({
     setError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        setCoordinates({
-          latitude: Number(pos.coords.latitude.toFixed(6)),
-          longitude: Number(pos.coords.longitude.toFixed(6)),
-        });
-        setLocating(false);
+        try {
+          const parsed = parseBrowserGeolocationCoords(pos?.coords);
+          if (!parsed) {
+            setError("Tọa độ GPS trả về không hợp lệ. Hãy kiểm tra cài đặt GPS hoặc chấm trực tiếp trên bản đồ.");
+            setShowMapPicker(true);
+            return;
+          }
+          if (!isWithinHaGiangBounds(parsed.latitude, parsed.longitude)) {
+            setError("Tọa độ GPS hiện tại nằm ngoài khu vực Hà Giang. Hãy chấm trực tiếp trên bản đồ.");
+            setShowMapPicker(true);
+            return;
+          }
+          setCoordinates({
+            latitude: parsed.latitude,
+            longitude: parsed.longitude,
+          });
+          setGpsStatusNote("Đã cập nhật theo vị trí GPS hiện tại.");
+        } finally {
+          setLocating(false);
+        }
       },
       () => {
         setError("Không lấy được GPS (hoặc bạn đã từ chối quyền). Hãy chấm trực tiếp trên bản đồ bên dưới.");
@@ -136,10 +266,6 @@ export function ReportRoadAlertDialog({
       setError("Vui lòng nhập tiêu đề ngắn khi chọn mục Khác.");
       return;
     }
-    if (description.trim().length < 5) {
-      setError("Vui lòng mô tả ngắn tối thiểu 5 ký tự về tình trạng đường.");
-      return;
-    }
 
     setSubmitting(true);
     setError(null);
@@ -184,7 +310,9 @@ export function ReportRoadAlertDialog({
       setCustomTitle("");
       setImageUrl(null);
       setDestinationId("");
+      setDestinationQuery("");
       setShowMapPicker(false);
+      setShowAdvanced(false);
       onCreated?.(json.data);
       onClose();
     } catch {
@@ -215,23 +343,64 @@ export function ReportRoadAlertDialog({
         <div className="sa-modal-body">
           {error && <div className="sa-error-msg" role="alert">{error}</div>}
 
-          <div>
+          <div className="sa-combo" ref={comboRef}>
             <span className="sa-field-label">Loại cảnh báo</span>
-            <div className="sa-cat-grid">
-              {ROAD_SAFETY_ALERT_CATEGORIES.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  className={`sa-cat-opt ${category === cat ? "is-selected" : ""}`}
-                  onClick={() => {
-                    setCategory(cat);
-                    setSeverity(cat === "LANDSLIDE" || cat === "ACCIDENT" || cat === "CLOSED" ? "HIGH" : "ADVISORY");
-                  }}
-                >
-                  {category === cat ? "✓ " : ""}{ROAD_SAFETY_CATEGORY_LABELS[cat]}
-                </button>
-              ))}
-            </div>
+            <button
+              type="button"
+              className="sa-combo-trigger"
+              aria-haspopup="listbox"
+              aria-expanded={categoryMenuOpen}
+              onClick={() => {
+                setCategoryMenuOpen((v) => !v);
+                setCategoryQuery("");
+              }}
+            >
+              <span>{ROAD_SAFETY_CATEGORY_LABELS[category]}</span>
+              <ChevronDown size={16} aria-hidden="true" />
+            </button>
+
+            {categoryMenuOpen && (
+              <div className="sa-combo-menu" role="listbox" aria-label="Chọn loại cảnh báo">
+                <div className="sa-combo-search-wrap">
+                  <Search size={14} aria-hidden="true" />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    className="sa-combo-search"
+                    placeholder="Tìm loại cảnh báo (vd: sạt lở, sương mù, khác)..."
+                    value={categoryQuery}
+                    onChange={(e) => setCategoryQuery(e.target.value)}
+                  />
+                </div>
+                <div className="sa-combo-list">
+                  {filteredCategories.length === 0 ? (
+                    <div className="sa-combo-empty">Không có loại phù hợp.</div>
+                  ) : (
+                    filteredCategories.map((cat) => {
+                      const selected = category === cat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          role="option"
+                          aria-selected={selected}
+                          className={`sa-combo-item ${selected ? "is-selected" : ""}`}
+                          onClick={() => {
+                            setCategory(cat);
+                            setSeverity(cat === "LANDSLIDE" || cat === "ACCIDENT" || cat === "CLOSED" ? "HIGH" : "ADVISORY");
+                            setCategoryMenuOpen(false);
+                            setCategoryQuery("");
+                          }}
+                        >
+                          <span>{ROAD_SAFETY_CATEGORY_LABELS[cat]}</span>
+                          {selected && <Check size={14} aria-hidden="true" />}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           {category === "OTHER" && (
@@ -275,47 +444,29 @@ export function ReportRoadAlertDialog({
                 <MapPin size={14} /> {coordinates.latitude.toFixed(4)}, {coordinates.longitude.toFixed(4)}
               </span>
               <button type="button" className="sa-btn sa-btn-sm sa-btn-secondary" disabled={locating} onClick={handleLocateGps}>
-                {locating ? "Đang lấy GPS…" : "Lấy vị trí hiện tại"}
+                {locating ? "Đang lấy GPS…" : "Lấy lại GPS"}
               </button>
               <button type="button" className="sa-btn sa-btn-sm sa-btn-link" onClick={() => setShowMapPicker((v) => !v)}>
                 {showMapPicker ? "Ẩn bản đồ chọn" : "Chọn trên bản đồ"}
               </button>
             </div>
+            {gpsStatusNote && <div className="sa-gps-note">{gpsStatusNote}</div>}
             {showMapPicker && (
               <div style={{ marginTop: 8 }}>
                 <ManualLocationPicker
                   coordinates={coordinates}
-                  onChange={(coord) => setCoordinates(coord)}
+                  onChange={(coord) => {
+                    setCoordinates(coord);
+                    setGpsStatusNote("Đã chọn tọa độ thủ công trên bản đồ.");
+                  }}
                   hideApplyButton
                 />
               </div>
             )}
           </div>
 
-          {destinations.length > 0 && (
-            <div>
-              <label className="sa-field-label" htmlFor="sa-dest-link">Gần điểm đến (không bắt buộc)</label>
-              <select
-                id="sa-dest-link"
-                className="sa-select"
-                value={destinationId}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  setDestinationId(id);
-                  const found = destinations.find((d) => d.id === id);
-                  if (found) setCoordinates({ latitude: found.latitude, longitude: found.longitude });
-                }}
-              >
-                <option value="">— Không gắn điểm cụ thể —</option>
-                {destinations.map((d) => (
-                  <option key={d.id} value={d.id}>{d.name} ({d.area})</option>
-                ))}
-              </select>
-            </div>
-          )}
-
           <div>
-            <label className="sa-field-label" htmlFor="sa-desc">Mô tả ngắn tình trạng đường</label>
+            <label className="sa-field-label" htmlFor="sa-desc">Mô tả ngắn tình trạng đường (không bắt buộc)</label>
             <textarea
               id="sa-desc"
               className="sa-textarea"
@@ -343,6 +494,59 @@ export function ReportRoadAlertDialog({
               </label>
             )}
           </div>
+
+          {destinations.length > 0 && (
+            <div className="sa-advanced">
+              <button
+                type="button"
+                className="sa-advanced-toggle"
+                aria-expanded={showAdvanced}
+                onClick={() => setShowAdvanced((v) => !v)}
+              >
+                <span className="sa-advanced-left">
+                  {showAdvanced ? <ChevronDown size={15} aria-hidden="true" /> : <ChevronRight size={15} aria-hidden="true" />}
+                  <span>Tùy chọn nâng cao</span>
+                </span>
+                {selectedDestination && (
+                  <span className="sa-advanced-badge">{selectedDestination.name}</span>
+                )}
+              </button>
+
+              {showAdvanced && (
+                <div className="sa-advanced-body">
+                  <label className="sa-field-label" htmlFor="sa-dest-link" style={{ marginBottom: 0 }}>
+                    Gắn gần điểm đến (không bắt buộc)
+                  </label>
+                  <input
+                    type="text"
+                    className="sa-input"
+                    placeholder="Lọc nhanh tên điểm đến hoặc khu vực..."
+                    value={destinationQuery}
+                    onChange={(e) => setDestinationQuery(e.target.value)}
+                  />
+                  <select
+                    id="sa-dest-link"
+                    className="sa-select"
+                    value={destinationId}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setDestinationId(id);
+                      const found = destinations.find((d) => d.id === id);
+                      if (found) {
+                        setCoordinates({ latitude: found.latitude, longitude: found.longitude });
+                        setGpsStatusNote(`Đã lấy tọa độ gần ${found.name}.`);
+                      }
+                    }}
+                  >
+                    <option value="">— Không gắn điểm cụ thể —</option>
+                    {filteredDestinations.map((d) => (
+                      <option key={d.id} value={d.id}>{d.name} ({d.area})</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="sa-modal-footer">

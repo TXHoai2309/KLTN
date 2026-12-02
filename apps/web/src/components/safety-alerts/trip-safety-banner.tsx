@@ -69,7 +69,8 @@ export function TripSafetyBanner({
                 {m.nearestDistanceKm === 0 || m.nearestDistanceKm === null
                   ? `tại ${m.matchedStopNames[0]}`
                   : `cách ${m.matchedStopNames[0]} ${m.nearestDistanceKm.toLocaleString("vi-VN")} km`}{" "}
-                ({m.alert.confirmCount} xác nhận)
+                ({m.alert.confirmCount} xác nhận
+                {m.alert.rescueContactedAt ? " · đã gọi cứu hộ" : ""})
               </li>
             ))}
           </ul>

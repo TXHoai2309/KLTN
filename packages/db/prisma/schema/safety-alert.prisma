@@ -43,10 +43,14 @@ model RoadSafetyAlert {
   confirmCount     Int                     @default(1)
   resolveVoteCount Int                     @default(0)
   lastConfirmedAt  DateTime                @default(now()) @db.Timestamptz(3)
-  resolvedAt       DateTime?               @db.Timestamptz(3)
-  resolvedByUserId String?
-  resolvedBy       User?                   @relation("RoadSafetyAlertResolver", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
-  hiddenReason     String?                 @db.VarChar(300)
+  resolvedAt              DateTime?               @db.Timestamptz(3)
+  resolvedByUserId        String?
+  resolvedBy              User?                   @relation("RoadSafetyAlertResolver", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+  rescueContactedAt       DateTime?               @db.Timestamptz(3)
+  rescueContactedByUserId String?
+  rescueContactedBy       User?                   @relation("RoadSafetyAlertRescueContacter", fields: [rescueContactedByUserId], references: [id], onDelete: SetNull)
+  rescueNote              String?                 @db.VarChar(300)
+  hiddenReason            String?                 @db.VarChar(300)
   createdAt        DateTime                @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime                @updatedAt @db.Timestamptz(3)
   votes            RoadSafetyAlertVote[]

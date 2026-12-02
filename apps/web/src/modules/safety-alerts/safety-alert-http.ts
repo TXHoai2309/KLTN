@@ -10,6 +10,7 @@ import {
   hideSafetyAlertByAdmin,
   listSafetyAlerts,
   listSafetyAlertsForTrip,
+  updateSafetyAlertRescueStatus,
   voteSafetyAlert,
   type SafetyAlertDependencies,
 } from "./safety-alert-service";
@@ -39,6 +40,9 @@ export const safetyAlertVoteResponse = (request: Request, id: string, deps: Safe
 
 export const safetyAlertHideResponse = (request: Request, id: string, deps: SafetyAlertDependencies) =>
   companionWriteResponse(request, (input, key) => hideSafetyAlertByAdmin(request.headers, id, input, key, deps));
+
+export const safetyAlertRescueStatusResponse = (request: Request, id: string, deps: SafetyAlertDependencies) =>
+  companionWriteResponse(request, (input, key) => updateSafetyAlertRescueStatus(request.headers, id, input, key, deps));
 
 export async function safetyAlertNearbyRescueResponse(request: Request, id: string, deps: SafetyAlertDependencies) {
   try {

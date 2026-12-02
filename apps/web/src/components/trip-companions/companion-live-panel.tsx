@@ -8,7 +8,7 @@ import { ReportRoadAlertDialog } from "@/components/safety-alerts/report-road-al
 import { compressImageIfNeeded } from "@/lib/client-image-compress";
 import type { MapCoordinate } from "@/modules/map/map-model";
 import type { PublicLocation } from "@/modules/destination/public-destination-list";
-import { haversineKm, roundDistanceKm } from "@/modules/safety-alerts/safety-alert-geo";
+import { haversineKm, parseBrowserGeolocationCoords, roundDistanceKm } from "@/modules/safety-alerts/safety-alert-geo";
 import {
   COMPANION_SHARE_MODES,
   COMPANION_SHARE_MODE_LABELS,
@@ -121,12 +121,20 @@ export function CompanionLivePanel({
     setError(null);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
+        const parsed = parseBrowserGeolocationCoords(pos?.coords);
+        if (!parsed) {
+          setBusy(false);
+          setGpsSharingActive(false);
+          setError("Tọa độ GPS trả về không hợp lệ. Bạn có thể chấm vị trí thủ công trên bản đồ.");
+          setManualModalOpen(true);
+          return;
+        }
         setGpsSharingActive(true);
         void sendLocation(
-          { latitude: Number(pos.coords.latitude.toFixed(6)), longitude: Number(pos.coords.longitude.toFixed(6)) },
+          { latitude: parsed.latitude, longitude: parsed.longitude },
           "GPS",
           mode,
-          pos.coords.accuracy,
+          parsed.accuracyMeters ?? undefined,
         );
       },
       () => {
@@ -147,11 +155,13 @@ export function CompanionLivePanel({
       if (typeof navigator === "undefined" || !navigator.geolocation) return;
       navigator.geolocation.getCurrentPosition(
         (pos) => {
+          const parsed = parseBrowserGeolocationCoords(pos?.coords);
+          if (!parsed) return;
           void sendLocation(
-            { latitude: Number(pos.coords.latitude.toFixed(6)), longitude: Number(pos.coords.longitude.toFixed(6)) },
+            { latitude: parsed.latitude, longitude: parsed.longitude },
             "GPS",
             shareModeRef.current,
-            pos.coords.accuracy,
+            parsed.accuracyMeters ?? undefined,
           );
         },
         () => {},
@@ -601,19 +611,12 @@ export function CompanionLivePanel({
 
         {/* Right: Group Map + Straggler Alert */}
         <div className="clive-map-wrap">
-          {mapLocations.length > 0 ? (
-            <DestinationMap
-              destinations={mapLocations}
-              label="Bản đồ vị trí thành viên nhóm đồng hành"
-              disableDefaultPopup={false}
-            />
-          ) : (
-            <div className="sa-map-empty" style={{ minHeight: 380 }}>
-              <MapPin size={24} aria-hidden="true" />
-              <strong>Chưa có vị trí, điểm hẹn hay SOS đang bật</strong>
-              <span>Bật chia sẻ vị trí hoặc tạo điểm hẹn để cả nhóm nhìn thấy nhau trên bản đồ Hà Giang.</span>
-            </div>
-          )}
+          <DestinationMap
+            destinations={mapLocations}
+            label="Bản đồ vị trí thành viên nhóm đồng hành"
+            disableDefaultPopup={false}
+            showEmptyMap
+          />
           {liveState.straggler && (
             <div className="clive-straggler-bar" role="status">
               <span>

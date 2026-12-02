@@ -45,6 +45,7 @@ model User {
   notifications UserNotification[]
   roadSafetyAlertsAuthored RoadSafetyAlert[] @relation("RoadSafetyAlertAuthor")
   roadSafetyAlertsResolved RoadSafetyAlert[] @relation("RoadSafetyAlertResolver")
+  roadSafetyAlertsRescueContacted RoadSafetyAlert[] @relation("RoadSafetyAlertRescueContacter")
   roadSafetyAlertVotes RoadSafetyAlertVote[]
   companionMemberLocations TripCompanionMemberLocation[]
   companionBeaconsCreated TripCompanionBeacon[] @relation("CompanionBeaconCreator")

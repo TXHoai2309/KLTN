@@ -8,8 +8,8 @@ import { mapStyle, readMapBackground, saveMapBackground, type MapBackground } fr
 import { loadMapLibrary, mountDestinationMap, type MapStyleController } from "@/modules/map/map-renderer";
 import { startMapSession } from "@/modules/map/map-session";
 
-export default function DestinationMap({ destinations, label = "Bản đồ điểm đến Hà Giang", returnTo, routeGeometry, disableDefaultPopup = false }: {
-  destinations: readonly PublicLocation[]; label?: string; returnTo?: ExploreReturnHref; routeGeometry?: RouteGeometry; disableDefaultPopup?: boolean;
+export default function DestinationMap({ destinations, label = "Bản đồ điểm đến Hà Giang", returnTo, routeGeometry, disableDefaultPopup = false, showEmptyMap = false }: {
+  destinations: readonly PublicLocation[]; label?: string; returnTo?: ExploreReturnHref; routeGeometry?: RouteGeometry; disableDefaultPopup?: boolean; showEmptyMap?: boolean;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapStyleController | null>(null);
@@ -23,16 +23,16 @@ export default function DestinationMap({ destinations, label = "Bản đồ đi�
   const styleRef = useRef(style);
   styleRef.current = style;
   useEffect(() => {
-    if (!container.current || points.length === 0) return;
+    if (!container.current || (!showEmptyMap && points.length === 0)) return;
     const host = container.current;
     return startMapSession({ load: loadMapLibrary, onState: setState,
       mount: (library, ready, fail) => mountDestinationMap(host, library, points, styleRef.current, returnTo, ready, fail,
         { routeGeometry, onMap: map => { mapRef.current = map; }, disablePopup: disableDefaultPopup }),
     });
     // points derive only from the same immutable result set used by List View.
-  }, [destinations, attempt, returnTo, routeGeometry, disableDefaultPopup]);
+  }, [destinations, attempt, returnTo, routeGeometry, disableDefaultPopup, showEmptyMap]);
   useEffect(() => { mapRef.current?.setStyle(style); }, [style]);
-  if (points.length === 0) return <section className="destination-map" aria-label={label}>
+  if (!showEmptyMap && points.length === 0) return <section className="destination-map" aria-label={label}>
     <div className="destination-map-state" role="status">{destinations.length
       ? "Các điểm đến này chưa có tọa độ hợp lệ để hiển thị trên bản đồ. Bạn vẫn có thể dùng Danh sách."
       : "Không tìm thấy điểm đến phù hợp."}</div>

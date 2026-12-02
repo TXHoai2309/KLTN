@@ -508,6 +508,333 @@
   color: var(--tv-accent);
 }
 
+/* Searchable category combobox */
+.sa-combo {
+  position: relative;
+}
+
+.sa-combo-trigger {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--tv-line);
+  background: var(--tv-surface);
+  color: var(--tv-ink);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 120ms ease;
+}
+
+.sa-combo-trigger:hover,
+.sa-combo-trigger[aria-expanded="true"] {
+  border-color: var(--tv-accent);
+}
+
+.sa-combo-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  background: var(--tv-surface);
+  border: 1px solid var(--tv-line);
+  border-radius: 10px;
+  box-shadow: var(--tv-shadow-float);
+  overflow: hidden;
+}
+
+.sa-combo-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--tv-sunken);
+  color: var(--tv-ink-3);
+}
+
+.sa-combo-search {
+  width: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--tv-ink);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.sa-combo-list {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sa-combo-item {
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--tv-ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.sa-combo-item:hover {
+  background: var(--tv-sunken);
+}
+
+.sa-combo-item.is-selected {
+  background: var(--tv-accent-tint);
+  color: var(--tv-accent);
+}
+
+.sa-combo-empty {
+  padding: 12px 10px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--tv-ink-3);
+}
+
+/* Collapsible advanced options */
+.sa-advanced {
+  border-top: 1px solid var(--tv-sunken);
+  padding-top: 10px;
+}
+
+.sa-advanced-toggle {
+  width: 100%;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: var(--tv-ink-2);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.sa-advanced-toggle:hover {
+  color: var(--tv-ink);
+}
+
+.sa-advanced-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sa-advanced-badge {
+  font-size: 11.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--tv-accent-tint);
+  color: var(--tv-accent);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sa-advanced-body {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--tv-sunken);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sa-gps-note {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--tv-ink-3);
+}
+
+/* Community self-operating explainer strip */
+.sa-guide-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--tv-surface);
+  border: 1px solid var(--tv-line);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--tv-ink-2);
+}
+
+.sa-guide-strip strong {
+  color: var(--tv-ink);
+  font-weight: 600;
+}
+
+/* Rescue contacted status banner inside card */
+.sa-rescue-called {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: var(--tv-accent-tint);
+  border: 1px solid color-mix(in srgb, var(--tv-accent) 30%, var(--tv-line));
+  color: var(--tv-accent);
+  font-size: 12.5px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sa-rescue-called-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sa-rescue-called-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.sa-rescue-called-note {
+  color: var(--tv-ink);
+  margin: 0;
+}
+
+.sa-rescue-called-form {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--tv-sunken);
+  border: 1px solid var(--tv-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sa-rescue-called-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.sa-guest-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--tv-ink-3);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sa-guest-hint a {
+  color: var(--tv-accent);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.sa-guest-hint a:hover {
+  text-decoration: underline;
+}
+
+.sa-rescue-box-footer {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--tv-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--tv-ink-2);
+}
+
+.sa-sync-hint {
+  font-size: 12px;
+  color: var(--tv-ink-3);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sa-sync-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--tv-accent);
+  display: inline-block;
+}
+
+.sa-card.is-stale {
+  opacity: 0.78;
+  border-style: dashed;
+}
+
+.sa-tag-stale {
+  background: var(--tv-sunken);
+  color: var(--tv-ink-3);
+}
+
+.sa-tag-nearby {
+  background: var(--tv-accent-tint);
+  color: var(--tv-accent);
+}
+
+.sa-tag-far {
+  background: var(--tv-sunken);
+  color: var(--tv-ink-2);
+}
+
+.sa-soft-confirm {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--tv-warn-bg);
+  border: 1px solid color-mix(in srgb, var(--tv-warn-ink) 28%, transparent);
+  color: var(--tv-warn-ink);
+  font-size: 12.5px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sa-soft-confirm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .sa-sev-row {
   display: grid;
   grid-template-columns: 1fr 1fr;

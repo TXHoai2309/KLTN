@@ -6,6 +6,7 @@ import {
   hideSafetyAlertByAdmin,
   listSafetyAlerts,
   listSafetyAlertsForTrip,
+  updateSafetyAlertRescueStatus,
   voteSafetyAlert,
   type SafetyAlertDependencies,
 } from "./safety-alert-service";
@@ -28,6 +29,10 @@ type StoredAlert = {
   lastConfirmedAt: Date;
   resolvedAt: Date | null;
   resolvedByUserId: string | null;
+  rescueContactedAt: Date | null;
+  rescueContactedByUserId: string | null;
+  rescueContactedBy: { id: string; name: string } | null;
+  rescueNote: string | null;
   hiddenReason: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -42,6 +47,14 @@ function createFakeSafetyEnv(actorId = "user_a", actorRole: "TRAVELER" | "ADMIN"
   const votes: Array<{ alertId: string; userId: string; kind: "STILL_ACTIVE" | "RESOLVED" }> = [];
   const notifications: Array<{ userId: string; type: string; title: string; body: string }> = [];
   const idem = new Map<string, { requestHash: string; response: unknown }>();
+  const liveLocations: Array<{
+    userId: string;
+    publicationId: string;
+    latitude: number;
+    longitude: number;
+    expiresAt: Date;
+    updatedAt: Date;
+  }> = [];
   let seq = 0;
 
   const trips = [
@@ -101,6 +114,9 @@ function createFakeSafetyEnv(actorId = "user_a", actorRole: "TRAVELER" | "ADMIN"
       findMany: vi.fn(async () => trips),
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) => trips.find((t) => t.id === where.id) ?? null),
     },
+    tripCompanionMemberLocation: {
+      findMany: vi.fn(async () => liveLocations),
+    },
     userNotification: {
       createMany: vi.fn(async ({ data }: { data: Array<{ userId: string; type: string; title: string; body: string }> }) => {
         notifications.push(...data);
@@ -130,6 +146,10 @@ function createFakeSafetyEnv(actorId = "user_a", actorRole: "TRAVELER" | "ADMIN"
           lastConfirmedAt: (data.lastConfirmedAt as Date) ?? now,
           resolvedAt: null,
           resolvedByUserId: null,
+          rescueContactedAt: null,
+          rescueContactedByUserId: null,
+          rescueContactedBy: null,
+          rescueNote: null,
           hiddenReason: null,
           createdAt: now,
           updatedAt: now,
@@ -161,6 +181,15 @@ function createFakeSafetyEnv(actorId = "user_a", actorRole: "TRAVELER" | "ADMIN"
         if (typeof data.status === "string") row.status = data.status as StoredAlert["status"];
         if (data.resolvedAt instanceof Date) row.resolvedAt = data.resolvedAt;
         if (typeof data.resolvedByUserId === "string") row.resolvedByUserId = data.resolvedByUserId;
+        if ("rescueContactedAt" in data) row.rescueContactedAt = (data.rescueContactedAt as Date | null) ?? null;
+        if ("rescueContactedByUserId" in data) {
+          const uid = (data.rescueContactedByUserId as string | null) ?? null;
+          row.rescueContactedByUserId = uid;
+          row.rescueContactedBy = uid
+            ? { id: uid, name: uid === "user_a" ? "Trần Minh" : uid === "user_b" ? "Nguyễn An" : "Lê Lan" }
+            : null;
+        }
+        if ("rescueNote" in data) row.rescueNote = (data.rescueNote as string | null) ?? null;
         if (typeof data.hiddenReason === "string") row.hiddenReason = data.hiddenReason;
         return row;
       }),
@@ -207,6 +236,7 @@ function createFakeSafetyEnv(actorId = "user_a", actorRole: "TRAVELER" | "ADMIN"
   return {
     alerts,
     notifications,
+    liveLocations,
     deps,
     switchActor(id: string, role: "TRAVELER" | "ADMIN" = "TRAVELER") {
       currentActor = { id, role };
@@ -345,5 +375,103 @@ describe("Road safety alerts service (ADR-67)", () => {
     expect(rescue.items[0]!.name).toBe("Tiệm sửa xe Đồng Văn");
     expect(rescue.items[0]!.kind).toBe("REPAIR");
     expect(rescue.items[0]!.googleMapsUrl).toContain("google.com/maps/dir");
+  });
+
+  it("allows marking and unsetting rescue-contacted status with proper permissions", async () => {
+    const env = createFakeSafetyEnv("user_a", "TRAVELER");
+    const created = await createSafetyAlert(
+      new Headers(),
+      { category: "ACCIDENT", severity: "HIGH", description: "", latitude: 23.2455, longitude: 105.411 },
+      "k_rescue_1",
+      env.deps,
+    );
+    expect(created.status).toBe("SUCCESS");
+    if (created.status !== "SUCCESS") throw new Error("expected success");
+
+    // Another traveler marks rescue contacted with optional note
+    env.switchActor("user_b", "TRAVELER");
+    const marked = await updateSafetyAlertRescueStatus(
+      new Headers(),
+      created.data.id,
+      { contacted: true, note: "Đã gọi Cứu hộ A Toàn, 15p nữa tới" },
+      "r_mark_1",
+      env.deps,
+    );
+    expect(marked.status).toBe("SUCCESS");
+    if (marked.status !== "SUCCESS") throw new Error("expected success");
+    expect(marked.data.rescueContactedAt).toBeTruthy();
+    expect(marked.data.rescueContactedByLabel).toBe("Nguyễn An");
+    expect(marked.data.rescueNote).toBe("Đã gọi Cứu hộ A Toàn, 15p nữa tới");
+
+    // Unrelated user_c cannot unset user_b's rescue mark
+    env.switchActor("user_c", "TRAVELER");
+    const denied = await updateSafetyAlertRescueStatus(
+      new Headers(),
+      created.data.id,
+      { contacted: false },
+      "r_deny_1",
+      env.deps,
+    );
+    expect(denied.status).toBe("FAILED");
+    if (denied.status === "FAILED") expect(denied.httpStatus).toBe(403);
+
+    // Author user_a can unset rescue mark
+    env.switchActor("user_a", "TRAVELER");
+    const unset = await updateSafetyAlertRescueStatus(
+      new Headers(),
+      created.data.id,
+      { contacted: false },
+      "r_unset_1",
+      env.deps,
+    );
+    expect(unset.status).toBe("SUCCESS");
+    if (unset.status === "SUCCESS") {
+      expect(unset.data.rescueContactedAt).toBeNull();
+      expect(unset.data.rescueNote).toBeNull();
+    }
+  });
+
+  it("notifies nearby live-location sharers, marks >24h alerts stale (sorted last), and lets Admin cleanly resolve", async () => {
+    const env = createFakeSafetyEnv("user_a", "TRAVELER");
+    env.liveLocations.push({
+      userId: "user_live_near",
+      publicationId: "pub_1",
+      latitude: 23.245,
+      longitude: 105.41,
+      expiresAt: new Date("2026-12-10T12:00:00.000Z"),
+      updatedAt: new Date("2026-12-10T02:55:00.000Z"),
+    });
+
+    const created = await createSafetyAlert(
+      new Headers(),
+      { category: "LANDSLIDE", severity: "HIGH", description: "Sạt lở gần khúc cua", latitude: 23.2455, longitude: 105.411 },
+      "k_live_1",
+      env.deps,
+    );
+    expect(created.status).toBe("SUCCESS");
+    expect(env.notifications.some((n) => n.userId === "user_live_near" && n.type === "SAFETY_ALERT_MATCHED")).toBe(true);
+
+    // Simulate an older alert (> 24h since lastConfirmedAt) + a fresh alert
+    env.alerts[0]!.lastConfirmedAt = new Date("2026-12-08T00:00:00.000Z");
+    const fresh = await createSafetyAlert(
+      new Headers(),
+      { category: "FOG", severity: "ADVISORY", description: "Sương mù mới", latitude: 23.27, longitude: 105.36 },
+      "k_live_2",
+      env.deps,
+    );
+    expect(fresh.status).toBe("SUCCESS");
+
+    const listed = await listSafetyAlerts(new Headers(), {}, env.deps);
+    expect(listed.items).toHaveLength(2);
+    expect(listed.items[0]!.isStale).toBe(false);
+    expect(listed.items[1]!.isStale).toBe(true);
+
+    // Admin resolves stale alert cleanly to RESOLVED (not HIDDEN_BY_ADMIN)
+    env.switchActor("admin_1", "ADMIN");
+    const adminResolved = await voteSafetyAlert(new Headers(), env.alerts[0]!.id, { kind: "RESOLVED" }, "v_admin_res", env.deps);
+    expect(adminResolved.status).toBe("SUCCESS");
+    if (adminResolved.status === "SUCCESS") {
+      expect(adminResolved.data.status).toBe("RESOLVED");
+    }
   });
 });
