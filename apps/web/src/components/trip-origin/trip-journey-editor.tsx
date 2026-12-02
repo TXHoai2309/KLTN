@@ -121,57 +121,66 @@ export default function TripJourneyEditor({
       className="trip-journey-editor"
       aria-label={systemScheduled ? "Nơi xuất phát và cách lên Hà Giang" : "Nơi xuất phát và giờ đi/về"}
     >
-      {systemScheduled && (
-        <fieldset className="trip-journey-way-group">
-          <legend className="text-sm font-semibold mb-2">Cách lên Hà Giang</legend>
-          <div className="flex flex-wrap gap-3">
-            {visibleWays.map(way => (
-              <label key={way} className="inline-flex items-center gap-2 text-sm cursor-pointer">
-                <input
-                  type="radio"
-                  name={`${id}-way`}
-                  value={way}
-                  checked={wayToHaGiang === way}
-                  disabled={disabled}
-                  onChange={() => handleWayChange(way)}
-                />
-                <span>{choosesVehicle ? VEHICLE_WAY_LABELS[way] : WAY_TO_HA_GIANG_LABELS[way]}</span>
-              </label>
-            ))}
-          </div>
-          {choosesVehicle && (wayToHaGiang === "OWN_VEHICLE" ? (
-            <div className="trip-journey-vehicle mt-2 flex flex-wrap gap-3" role="radiogroup" aria-label="Xe bạn đi">
-              {(["MOTORCYCLE", "CAR"] as const).map(vehicle => (
-                <label key={vehicle} className="inline-flex items-center gap-2 text-sm cursor-pointer">
-                  <input type="radio" name={`${id}-vehicle`} value={vehicle} checked={transport === vehicle} disabled={disabled} onChange={() => onTransportChange?.(vehicle)} />
-                  <span>{vehicle === "MOTORCYCLE" ? "Xe máy" : "Ô tô"}</span>
-                </label>
-              ))}
-            </div>
-          ) : viaHaNoi ? (
-            <div className="trip-journey-vehicle mt-2 flex flex-col gap-2" role="radiogroup" aria-label="Từ Hà Nội lên Hà Giang">
-              {ONWARD_CHOICES.map(choice => (
-                <label key={choice.value} className="inline-flex items-center gap-2 text-sm cursor-pointer">
-                  <input type="radio" name={`${id}-onward`} value={choice.value} checked={onward === choice.value} disabled={disabled} onChange={() => handleOnwardChange(choice.value)} />
-                  <span>{choice.label}</span>
-                </label>
-              ))}
-              <p className="trip-time-hint">Giờ {wayToHaGiang === "FLIGHT_COACH" ? "bay" : "tàu"}{onward === "COACH" ? " và xe khách" : ""} là ước tính.{onward === "COACH" ? "" : " Nên tới Hà Nội từ tối hôm trước để sáng ngày đầu lái lên."}</p>
-            </div>
-          ) : (
-            <p className="trip-time-hint mt-1.5">Thuê xe máy ở TP Hà Giang. Giờ xe khách là ước tính, hệ thống tự chọn chuyến.</p>
-          ))}
-          <p className="trip-time-hint mt-1.5">
-            Hệ thống tự xếp giờ đi, giờ về và ngày di chuyển phù hợp sau khi xác nhận nơi xuất phát.
-          </p>
-        </fieldset>
-      )}
-
+      {/* Origin first: which ways are offered depends on how far the confirmed origin is. */}
       <OriginLocationPicker
         origin={currentJourney.origin}
         onChange={handleOriginChange}
         disabled={disabled}
       />
+
+      {systemScheduled && (
+        <div className="trip-journey-way-section">
+          <fieldset className="trip-journey-way-group">
+            <legend>Cách lên Hà Giang</legend>
+            <div className="trip-journey-choices">
+              {visibleWays.map(way => (
+                <label key={way} className="trip-journey-choice">
+                  <input
+                    type="radio"
+                    name={`${id}-way`}
+                    value={way}
+                    checked={wayToHaGiang === way}
+                    disabled={disabled}
+                    onChange={() => handleWayChange(way)}
+                  />
+                  <span>{choosesVehicle ? VEHICLE_WAY_LABELS[way] : WAY_TO_HA_GIANG_LABELS[way]}</span>
+                </label>
+              ))}
+            </div>
+            {choosesVehicle && wayToHaGiang === "OWN_VEHICLE" && (
+              <div className="trip-journey-subgroup">
+                <span id={`${id}-vehicle-label`} className="trip-journey-subgroup-label">Xe bạn đi</span>
+                <div className="trip-journey-vehicle trip-journey-choices" role="radiogroup" aria-labelledby={`${id}-vehicle-label`}>
+                  {(["MOTORCYCLE", "CAR"] as const).map(vehicle => (
+                    <label key={vehicle} className="trip-journey-choice">
+                      <input type="radio" name={`${id}-vehicle`} value={vehicle} checked={transport === vehicle} disabled={disabled} onChange={() => onTransportChange?.(vehicle)} />
+                      <span>{vehicle === "MOTORCYCLE" ? "Xe máy" : "Ô tô"}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+            {choosesVehicle && viaHaNoi && (
+              <div className="trip-journey-subgroup">
+                <span id={`${id}-onward-label`} className="trip-journey-subgroup-label">Từ Hà Nội lên Hà Giang</span>
+                <div className="trip-journey-vehicle trip-journey-choices" role="radiogroup" aria-labelledby={`${id}-onward-label`}>
+                  {ONWARD_CHOICES.map(choice => (
+                    <label key={choice.value} className="trip-journey-choice">
+                      <input type="radio" name={`${id}-onward`} value={choice.value} checked={onward === choice.value} disabled={disabled} onChange={() => handleOnwardChange(choice.value)} />
+                      <span>{choice.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+            <p className="trip-time-hint">
+              {choosesVehicle && wayToHaGiang === "COACH" && "Thuê xe máy tại TP Hà Giang, giờ xe khách là ước tính. "}
+              {choosesVehicle && viaHaNoi && `Giờ ${wayToHaGiang === "FLIGHT_COACH" ? "bay" : "tàu"}${onward === "COACH" ? " và xe khách" : ""} là ước tính.${onward === "COACH" ? "" : " Nên tới Hà Nội từ tối hôm trước để sáng ngày đầu lái lên."} `}
+              Hệ thống tự xếp giờ đi, giờ về và ngày di chuyển theo nơi xuất phát.
+            </p>
+          </fieldset>
+        </div>
+      )}
 
       {!systemScheduled && (
         <>

@@ -207,6 +207,116 @@
   color: var(--muted-foreground);
 }
 
+/* Origin + "Cách lên Hà Giang" (system-scheduled editor) */
+.trip-journey-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.trip-time-hint {
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+}
+
+.trip-journey-way-section {
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.trip-journey-way-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.trip-journey-way-group > legend {
+  /* Same scale as .trip-origin-title so both sections read as peers. */
+  margin-bottom: 0.625rem;
+  padding: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+/* Wide minimum keeps the 4 ways at 2×2 in the modal instead of 3 + 1. */
+.trip-journey-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.5rem;
+}
+
+/* Follow-up question (vehicle / onward leg): indented under the chosen way so it never reads as part of the same list. */
+.trip-journey-subgroup {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  padding-left: 0.875rem;
+  border-left: 2px solid color-mix(in srgb, var(--primary) 35%, var(--border));
+}
+
+.trip-journey-subgroup-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.trip-journey-subgroup .trip-journey-choices {
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+}
+
+.trip-journey-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background-color: var(--card);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.trip-journey-choice input {
+  flex-shrink: 0;
+  accent-color: var(--primary);
+}
+
+.trip-journey-choice:hover {
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+}
+
+.trip-journey-choice:has(input:checked) {
+  border-color: var(--primary);
+  background-color: color-mix(in srgb, var(--primary) 8%, var(--card));
+  font-weight: 500;
+}
+
+.trip-journey-choice:has(input:focus-visible) {
+  outline: 2px solid var(--ring, var(--primary));
+  outline-offset: 2px;
+}
+
+.trip-journey-choice:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trip-journey-choice {
+    transition: none;
+  }
+}
+
 /* Review section styles */
 .trip-journey-review-card {
   display: flex;
