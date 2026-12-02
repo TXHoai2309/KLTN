@@ -1714,3 +1714,24 @@ The application accumulated 12 external service integrations, including paid scr
 - Requires one additive Prisma migration (`crawler.prisma`) and one cron entry in `vercel.json` (`CRON_SECRET` configured on Vercel).
 - Existing `Constraint Validator`, `APPROVED_ACCESS_ROUTE_PRICES` (ADR-52), and legacy SerpApi/Firecrawl/Places/AddressKit adapter unit tests remain intact while runtime wiring defaults to the Zero-API providers.
 - Cloud egress IPs from Vercel `sin1` may occasionally be filtered by small Vietnamese websites; `BLOCKED_BY_POLICY` handling plus per-source carry-forward prevents partial blocks from degrading live data.
+
+## ADR-70 — Independent Routing Provider (`MAPS.routingProvider`) & Per-Operation Route Memoization (2026-12-02)
+
+- **Status:** Accepted by the owner (2026-12-02). Narrowly extends the `MAPS` runtime-config contract without changing display map rendering, Constraint Validator rules, or database schema.
+- **Date:** 2026-12-02
+
+### Context
+
+Google Routes API classifies `travelMode: "TWO_WHEELER"` (used for `MOTORCYCLE` trips) under the `Routes: Compute Routes Enterprise` SKU (`6EBD-08E5-319A`, 1,000 free requests/month), causing paid overage (~€39.45 across 3,888 requests over 30 days) even when the owner only wants Google Maps for interactive map display. Separately, multi-pass itinerary planning (`proposeItinerary`, `repairOvertimeItinerary`, `scheduleSelection`, `planner-service`) repeatedly re-fetched identical verified road legs across arrangement, overtime repair rounds, and weather passes.
+
+### Decision
+
+1. **Separate `routingProvider` switch under `MAPS` in `/admin/settings`:** Add `routingProvider: "AUTO" | "GOOGLE" | "STADIA"` (default `"AUTO"` = follow `MAPS.provider`) to `mapSettingsSchema` (`runtime-config-contract.ts`) and `/admin/settings` (`settings-client.tsx`). Legacy encrypted `MAPS` rows missing `routingProvider` remain valid and default to `"AUTO"`.
+2. **Keep display maps & origin search on `MAPS.provider`, route calculation on `resolveRoutingProvider(settings)`:** `createRuntimeRouting()` and `reference-itinerary-server.ts` resolve server-side routing exclusively from `resolveRoutingProvider(settings)` (so Google Maps can remain active for UI maps while Stadia Maps handles road distance/duration/polylines via `STADIA_MAPS_API_KEY`). Module-level singletons (`reference-itinerary-server.ts`) refresh resolved routing settings on a 10-second TTL and partition `getReferenceSampleTimeline`'s cache key by active routing provider so Admin switches take effect immediately without restart. `createRuntimeRouting()` also memoizes `runtimeSetting("STADIA", "apiKey")` per resolution window instead of querying `runtime_config` once per leg.
+3. **Per-operation route memoization (`memoizeRouteProvider`):** Add `memoizeRouteProvider` in `planner-routes.ts` and wrap route providers per operation in `proposeItinerary`, `repairOvertimeItinerary`, `scheduleSelection`, `createPlannerService.propose`, and `seed-reference-itineraries.mts` (which also reads provider-matched `destination_travel_time` rows). Only `VERIFIED` results are retained in-memory for the lifetime of that operation; non-`VERIFIED` results and rejections are evicted so transient failures and timeouts can retry.
+
+### Consequences
+
+- Zero Prisma schema or migration changes; switching `routingProvider` between `STADIA`, `GOOGLE`, and `AUTO` takes effect at runtime in `/admin/settings` without redeployment.
+- Preserves existing `Constraint Validator` freshness on `saveTrip` and `applyEdit` (`US-32`), preserves `itinerary-map-model.ts` rendering of `STADIA_MAPS` geometries on Google Maps basemaps, and keeps `GOOGLE_MAPS` content blocked on Stadia basemaps.
+- Eliminates repeated upstream routing calls within a single planning/repair turn, reducing both Stadia credit consumption and latency.

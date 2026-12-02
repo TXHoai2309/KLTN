@@ -47,6 +47,8 @@ export type ReferencePlanDependencies = {
   routes: RouteProvider;
   /** Stored routing results for the current destination revisions; a hit is a real routed leg, a miss asks `routes`. */
   travelLookup?: (transport: "MOTORCYCLE" | "CAR", candidates: readonly PlannerCandidate[]) => Promise<TravelTimeCacheBundle | null>;
+  /** Active routing provider key used to partition the public sample timeline cache when routing switches. */
+  routingProviderKey?: () => Promise<string>;
   /** ADR-66 §4: optional SerpApi flight lookup for two-layer airport verification on far origins. */
   flightLookup?: FlightLookup | null;
   routeTimeoutMs?: number;

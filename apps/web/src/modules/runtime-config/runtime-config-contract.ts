@@ -49,11 +49,17 @@ export const qaSettingsSchema = z.object({
   cleanupDatabaseName: databaseName,
 }).strict();
 export type QaSettings = z.infer<typeof qaSettingsSchema>;
+export const mapRoutingProviderSchema = z.enum(["AUTO", "GOOGLE", "STADIA"]);
+export type MapRoutingProvider = z.infer<typeof mapRoutingProviderSchema>;
 export const mapSettingsSchema = z.object({
   provider: z.enum(["GOOGLE", "STADIA"]),
+  routingProvider: mapRoutingProviderSchema.default("AUTO"),
   googleMapId: z.string().trim().max(128).regex(/^[a-zA-Z0-9_-]*$/u),
 }).strict();
 export type MapSettings = z.infer<typeof mapSettingsSchema>;
+export function resolveRoutingProvider(settings: Pick<MapSettings, "provider" | "routingProvider">): "GOOGLE" | "STADIA" {
+  return settings.routingProvider === "AUTO" ? settings.provider : settings.routingProvider;
+}
 
 export const settingSchemas = {
   APPLICATION: applicationSettingsSchema.partial(),

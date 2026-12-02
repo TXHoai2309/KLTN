@@ -87,3 +87,88 @@ export async function resolvePlannerRoutes(pairs: readonly RoutePair[], provider
   }, missingLeg, timeoutMs);
   return new Map(pairs.map((pair, index) => [pair.to.id, results[index]!]));
 }
+
+const MEMOIZED_PROVIDERS = new WeakSet<RouteProvider>();
+
+function formatCoord(value: number): string {
+  return Number.isFinite(value) ? value.toFixed(6) : String(value);
+}
+
+function coordinateCacheKey(
+  from: { latitude: number; longitude: number },
+  to: { latitude: number; longitude: number },
+  transport: TripTransport,
+): string {
+  return `${formatCoord(from.latitude)},${formatCoord(from.longitude)}>${formatCoord(to.latitude)},${formatCoord(to.longitude)}:${transport}`;
+}
+
+function raceWithAbort<T>(pending: Promise<T>, signal: AbortSignal, onAbort: () => T): Promise<T> {
+  if (signal.aborted) return Promise.resolve(onAbort());
+  let listener: (() => void) | undefined;
+  const aborted = new Promise<T>(resolve => {
+    listener = () => resolve(onAbort());
+    signal.addEventListener("abort", listener, { once: true });
+  });
+  return Promise.race([pending, aborted]).finally(() => {
+    if (listener) signal.removeEventListener("abort", listener);
+  });
+}
+
+/**
+ * Per-operation in-memory memoization for verified legs and coordinate routes.
+ * Avoids repeating identical upstream routing calls across arrangement, overtime repair rounds, and weather passes.
+ * Non-VERIFIED results and rejected promises are never retained, so transient failures or timeouts can retry.
+ */
+export function memoizeRouteProvider(provider: RouteProvider): RouteProvider {
+  if (MEMOIZED_PROVIDERS.has(provider)) return provider;
+  const routeCache = new Map<string, Promise<TravelLeg>>();
+  const coordCache = new Map<string, Promise<JourneyRoute>>();
+  const wrapped: RouteProvider = {
+    route(pair, signal) {
+      if (signal.aborted) return Promise.resolve(missingLeg(pair, "TIMEOUT"));
+      const key = `${pair.from.id}:${pair.to.id}:${coordinateCacheKey(pair.from, pair.to, pair.transport)}`;
+      const existing = routeCache.get(key);
+      if (existing) return raceWithAbort(existing, signal, () => missingLeg(pair, "TIMEOUT"));
+      const pending = Promise.resolve(provider.route(pair, signal)).then(
+        leg => {
+          if (leg.status !== "VERIFIED") routeCache.delete(key);
+          return leg;
+        },
+        error => {
+          routeCache.delete(key);
+          throw error;
+        },
+      );
+      routeCache.set(key, pending);
+      return pending;
+    },
+    ...(provider.coordinateRoute
+      ? {
+          coordinateRoute(pair, signal) {
+            if (signal.aborted) {
+              return Promise.resolve({ status: "INSUFFICIENT_DATA", reason: "TIMEOUT", durationSeconds: null, distanceMeters: null, provider: null });
+            }
+            const key = coordinateCacheKey(pair.from, pair.to, pair.transport);
+            const existing = coordCache.get(key);
+            if (existing) {
+              return raceWithAbort(existing, signal, () => ({ status: "INSUFFICIENT_DATA", reason: "TIMEOUT", durationSeconds: null, distanceMeters: null, provider: null }));
+            }
+            const pending = Promise.resolve(provider.coordinateRoute!(pair, signal)).then(
+              route => {
+                if (route.status !== "VERIFIED") coordCache.delete(key);
+                return route;
+              },
+              error => {
+                coordCache.delete(key);
+                throw error;
+              },
+            );
+            coordCache.set(key, pending);
+            return pending;
+          },
+        }
+      : {}),
+  };
+  MEMOIZED_PROVIDERS.add(wrapped);
+  return wrapped;
+}

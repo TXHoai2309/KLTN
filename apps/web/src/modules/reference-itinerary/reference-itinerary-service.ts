@@ -354,7 +354,8 @@ export async function getReferenceSampleTimeline(slug: string, deps: Pick<Refere
   const dto = await publishedForCopy(slug, deps.database);
   const now = (deps.now ?? (() => new Date()))();
   const options = sampleOptionsOf(dto, now);
-  const key = `${dto.id}:${dto.updatedAt}:${options.startDate}:${options.transport}:coach-hn-v2`;
+  const providerKey = deps.plan.routingProviderKey ? await deps.plan.routingProviderKey().catch(() => "") : "";
+  const key = `${dto.id}:${dto.updatedAt}:${options.startDate}:${options.transport}:coach-hn-v2${providerKey ? `:${providerKey}` : ""}`;
   const cached = sampleCache.get(key);
   // A failed attempt is retried after a few minutes instead of being kept for the full TTL.
   if (cached && now.getTime() - cached.at < (cached.value ? SAMPLE_TTL_MS : 5 * 60_000)) return cached.value;
