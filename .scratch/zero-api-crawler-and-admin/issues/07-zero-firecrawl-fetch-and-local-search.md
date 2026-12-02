@@ -1,0 +1,12 @@
+# 07: Zero-Firecrawl fetchPage (PoliteFetcher) & Local Snapshot/RAG webSearch
+
+**What to build:** Remove the mandatory Firecrawl v2 runtime dependency from the Assistant's web research tools (`fetchPage` and `webSearch`). Replace `fetchPage` with a self-hosted polite page-scraping adapter powered by `PoliteFetcher` (enforcing public-HTTPS-only validation, DNS private-IP SSRF protection, RFC 9309 `robots.txt` compliance, bounded byte reads, anti-bot challenge detection, HTML-to-clean-text extraction, and untrusted web-data sanitization). When `FIRECRAWL_API_KEY` is absent, route `webSearch` to perform ranked search across all active `Catalog snapshot` datasets (`TRANSIT`, `LODGING`, `FLIGHTS`, `DINING`, `FUEL`) and reviewed local RAG documents, returning structured hits with valid public source URLs that `fetchPage` can open safely if deeper reading is requested (never scraping Google Search results). Keep the existing Firecrawl adapter intact as an optional override if a key is explicitly configured, preserving all existing Firecrawl unit tests.
+
+**Blocked by:** 01: Crawler Persistence Foundation, Parallel Fetcher & TRANSIT DB Snapshot Tracer Bullet; 03: Daily Zone 2 Fuel Price Crawler (FUEL) & DB-Backed Cost Calculator; 04: Hà Giang 10-Cluster Homestay Crawler (LODGING) & Zero-API searchHotels; 05: 8-Airport Airfare Crawler (FLIGHTS), Honest Airline Fare Table & Cost Integration; 06: Hà Giang 10-Cluster Dining/Cafe Crawler (DINING) & Crawled Reference Item Suggestions/Pinning
+
+**Status:** ready-for-agent
+
+- [ ] `fetchPage` extracts clean bounded text from allowed public HTTPS URLs using `PoliteFetcher` with zero Firecrawl dependency, blocking private/internal IPs (SSRF guard), `robots.txt` disallowed paths, and anti-bot challenge pages cleanly.
+- [ ] When `FIRECRAWL_API_KEY` is unset, `webSearch` searches across active crawled snapshots (`TRANSIT`, `LODGING`, `FLIGHTS`, `DINING`, `FUEL`) and reviewed RAG documents, returning ranked hits with valid public source URLs (never scraping Google Search).
+- [ ] Existing URL-allowlist guard (`fetchPage` only opens URLs returned by `webSearch` in the same turn) and untrusted web-data wrapping remain strictly enforced.
+- [ ] Existing Firecrawl adapter and all `tripsage-web` unit tests remain green alongside new seam tests covering SSRF blocking, `robots.txt` enforcement, HTML sanitization, and zero-key local snapshot+RAG search.
